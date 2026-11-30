@@ -1405,6 +1405,19 @@ describe("redmine://issues/{id}", () => {
     );
   });
 
+  it("returns a description and a note of 4001 characters whole, as their markers are longer than the cut", async () => {
+    const text = "t".repeat(4_001);
+    const { client } = await serve({
+      ...ROUTES,
+      "GET /issues/7.json": () =>
+        json({ issue: { ...ISSUE, description: text, journals: [journal(1, [], text)] } }),
+    });
+    const { contents } = await client.readResource({ uri: "redmine://issues/7" });
+    const lines = (contents as { text: string }[])[0]!.text.split("\n");
+    expect(lines.filter((line) => line === `> ${text}`)).toHaveLength(2);
+    expect(lines.filter((line) => line.includes("[clipped:"))).toEqual([]);
+  });
+
   it("heads each journal with its #note-N", async () => {
     const { client } = await serve({
       ...ROUTES,
