@@ -209,7 +209,7 @@ export const issueContextTool: ToolSpec = defineTool({
     "Call it first when asked to work on, triage or summarize an issue, instead of issues_get.",
     "Returns {issue, allowed_statuses: the statuses it can move to next, relations: read from this issue, children: subtasks with their status, attachments: metadata, watchers, journals, journals_total, journals_omitted, journals_before}.",
     "Journals come oldest first. Each one's note is N in the issue page's #note-N; Redmine's own number is higher after a journal hidden from this key, such as another user's private note.",
-    "Past the result budget, journals stop, and long notes, then a long description, end in a clip marker naming the call for all of it.",
+    "Over budget, journals stop, and long notes, then a long description, are cut to fit with a clip marker naming the call for all of it.",
     "Pages with journals_before or journals_after, and the call a journal's clip marker names, return the issue as {id, updated_on} only.",
     "Next: issues_transition to change the status by name, issues_update for other fields or a note, attachments_download for a file.",
   ].join(" "),
@@ -411,9 +411,9 @@ async function journalPage(
  * `head` and the page's journals with their notes whole, when that fits the budget. Otherwise `head`
  * takes as many journals of the page as fit with their notes clipped. Then their notes come whole one
  * at a time from the newest, each one that still fits. When `head` does not fit with one journal,
- * `clippedHead` takes its place and keeps one journal at least, so paging moves on even when the
- * issue alone is over the budget. Without a budget, as for the issue resource, the text is clipped and
- * the count alone decides.
+ * `clippedHead` takes its place the same way, if that fits. A page keeps one journal at least, so
+ * paging moves on even when the issue alone is over the budget. Without a budget, as for the issue
+ * resource, the text is clipped and the count alone decides.
  */
 function fit<H extends object>(
   head: H,
@@ -441,7 +441,9 @@ function fit<H extends object>(
     return build(start, count, whole);
   };
   const described = page(head);
-  return head === clippedHead || fits(described) ? described : page(clippedHead);
+  if (head === clippedHead || fits(described)) return described;
+  const cut = page(clippedHead);
+  return fits(cut) ? cut : described;
 }
 
 /**

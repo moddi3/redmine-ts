@@ -1171,6 +1171,65 @@ describe("journals under the result budget", () => {
     expect(bytes(page)).toBeLessThanOrEqual(32_000);
   });
 
+  it("cuts the description beside a journal in full only when the cut makes the result fit, to the byte", async () => {
+    const routes = withJournals([journal(1, [], "z".repeat(10_000)), journal(2, [], "Short")], {
+      description: LONG,
+    });
+    const args = { journals: 1, full: [1] };
+    const whole = (await context((await serve(routes)).client, args)) as Context & {
+      issue: object;
+    };
+    const cut = {
+      ...whole,
+      issue: {
+        ...whole.issue,
+        description: `${"x".repeat(4_000)}\n[clipped: 1000 more characters. Call issues_get with issue_id 7 for all of it.]`,
+      },
+    };
+    const fitting = await serve(routes, {}, { maxResultBytes: bytes(cut) });
+    expect(await context(fitting.client, args)).toEqual(cut);
+    const tight = await serve(routes, {}, { maxResultBytes: bytes(cut) - 1 });
+    expect(await context(tight.client, args)).toEqual(whole);
+  });
+
+  it("keeps the description whole beside a journal in full that passes the budget alone", async () => {
+    const routes = withJournals([journal(1, [], "z".repeat(40_000)), journal(2, [], "Short")], {
+      description: LONG,
+    });
+    const page = (await context((await serve(routes)).client, {
+      journals: 1,
+      full: [1],
+    })) as Context & {
+      issue: { description: string };
+    };
+    expect(page.issue.description).toBe(LONG);
+    expect(page.journals.map(({ id, notes }) => [id, notes.length])).toEqual([
+      [1, 40_000],
+      [2, 5],
+    ]);
+    expect(bytes(page)).toBeGreaterThan(32_000);
+  });
+
+  it.each([0, 20])(
+    "keeps the description whole when the attachments alone pass the budget, with journals %i",
+    async (journals) => {
+      const attachments = Array.from({ length: 300 }, (_, n) => ({
+        ...ISSUE.attachments[0]!,
+        id: 100 + n,
+        filename: `build-${n}.log`,
+      }));
+      const routes = withJournals(SIXTY.slice(0, 5), { description: LONG, attachments });
+      const page = (await context((await serve(routes)).client, { journals })) as Context & {
+        issue: { description: string };
+        attachments: unknown[];
+      };
+      expect(page.issue.description).toBe(LONG);
+      expect(page.attachments).toHaveLength(300);
+      expect(page.journals.map((entry) => entry.id)).toEqual(journals === 0 ? [] : [5]);
+      expect(bytes(page)).toBeGreaterThan(32_000);
+    },
+  );
+
   it("returns the notes whole on a page whose description is cut, when they fit", async () => {
     const note = "w".repeat(6_000);
     const { client } = await serve(
