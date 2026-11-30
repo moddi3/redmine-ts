@@ -312,6 +312,22 @@ describe("issue_context", () => {
     );
   });
 
+  it("with journals 0, clips a long description only when the issue alone does not fit", async () => {
+    const args = { issue_id: 7, journals: 0 };
+    const budget = await overBudget(args);
+    const description = async (maxResultBytes: number) => {
+      const { client } = await serve(ROUTES, {}, { maxResultBytes });
+      const context = (await callOk(client, "issue_context", args)).structuredContent as {
+        issue: { description: string };
+      };
+      return context.issue.description;
+    };
+    expect(await description(budget + 1)).toBe(LONG);
+    expect(await description(budget)).toBe(
+      `${"x".repeat(4000)}\n[clipped: 1000 more characters. Call issues_get with issue_id 7 for all of it.]`,
+    );
+  });
+
   it("clips a journal in a result over the budget before the description, with a marker whose call returns it whole with the issue as {id, updated_on}, in one issues.get", async () => {
     const args = { issue_id: 7, journals: 2 };
     const { client, seen } = await serve(ROUTES, {}, { maxResultBytes: await overBudget(args) });
@@ -1140,6 +1156,36 @@ describe("journals under the result budget", () => {
     expect(bytes(grown)).toBeGreaterThan(9_000);
   });
 
+  it("cuts a description that does not fit with one journal, then fills the page with journals again", async () => {
+    const { client } = await serve(
+      withJournals(SIXTY.slice(0, 20), { description: "d".repeat(33_000) }),
+    );
+    const page = (await context(client, {})) as Context & { issue: { description: string } };
+    expect(page.issue.description).toBe(
+      `${"d".repeat(4_000)}\n[clipped: 29000 more characters. Call issues_get with issue_id 7 for all of it.]`,
+    );
+    expect(page.journals.map((entry) => entry.id)).toEqual(
+      Array.from({ length: 20 }, (_, n) => n + 1),
+    );
+    expect(page).toMatchObject({ journals_omitted: 0, journals_before: null });
+    expect(bytes(page)).toBeLessThanOrEqual(32_000);
+  });
+
+  it("returns the notes whole on a page whose description is cut, when they fit", async () => {
+    const note = "w".repeat(6_000);
+    const { client } = await serve(
+      withJournals([journal(1, [], "Older"), journal(2, [], note)], {
+        description: "d".repeat(33_000),
+      }),
+    );
+    const page = (await context(client, {})) as Context & { issue: { description: string } };
+    expect(page.issue.description).toContain("[clipped: 29000 more characters.");
+    expect(page.journals.map(({ id, notes }) => [id, notes])).toEqual([
+      [1, "Older"],
+      [2, note],
+    ]);
+  });
+
   it("returns the notes of the journals that stay whole, when they fit once older journals are left out", async () => {
     const routes = withJournals([journal(1, [], LONG), journal(2, [], LONG)]);
     const budget = bytes(await context((await serve(routes)).client, { journals: 1 }));
@@ -1338,6 +1384,24 @@ describe("redmine://issues/{id}", () => {
     const shown = [...content!.text.matchAll(/\(journal (\d+)\)/g)].map((match) => match[1]);
     expect(content!.text).toContain(
       `5 older left out. The issue_context tool returns them with journals_before: ${shown[0]}.`,
+    );
+  });
+
+  it("keeps a description whole when its marker is as long as the part it replaces, and cuts one a character longer", async () => {
+    const lines = async (description: string) => {
+      const { client } = await serve({
+        ...ROUTES,
+        "GET /issues/7.json": () => json({ issue: { ...ISSUE, description } }),
+      });
+      const { contents } = await client.readResource({ uri: "redmine://issues/7" });
+      return (contents as { text: string }[])[0]!.text.split("\n");
+    };
+    expect(await lines("d".repeat(4_078))).toContain(`> ${"d".repeat(4_078)}`);
+    expect(await lines("d".repeat(4_079))).toEqual(
+      expect.arrayContaining([
+        `> ${"d".repeat(4_000)}`,
+        "> [clipped: 79 more characters. Call issues_get with issue_id 7 for all of it.]",
+      ]),
     );
   });
 
