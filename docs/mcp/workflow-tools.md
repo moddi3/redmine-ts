@@ -27,8 +27,8 @@ A line longer than 350 characters shows an excerpt of at most 350 characters, wi
 `issue_context` returns descriptions and notes whole while the result fits in the [result budget](tools.md#result-size). When the result does not fit, `issue_context` makes room in this order:
 
 1. It leaves out the oldest journals of the page, until the rest fits with notes cut at 4000 characters. The result says how many journals it left out.
-2. It returns the notes of the journals that stay whole when they fit that way too. Otherwise it cuts each note longer than 4000 characters, and adds a marker that names the call for the full text.
-3. It cuts a description longer than 4000 characters, with a marker, only when the description does not fit with the newest journal of the page. With `journals` 0, it cuts the description only when the issue alone does not fit.
+2. It makes the notes of the journals that stay whole again, one at a time from the newest. Each note that still fits stays whole. A note that does not fit whole stays cut at 4000 characters, with a marker that names the call for the full text, and the next older note gets its turn.
+3. It cuts a description longer than 4000 characters, with a marker, only when the description does not fit with the newest journal of the page. It then fills the page again by steps 1 and 2. With `journals` 0, it cuts the description only when the issue alone does not fit.
 
 The description comes last because it states the task, and the next page returns the journals left out. A text stays whole when its marker would take at least as many bytes as the part the marker replaces, counted as the [result budget](tools.md#result-size) counts them. A Cyrillic letter takes 2 bytes, so a Russian note of 4080 characters can be cut, and an English one stays whole.
 

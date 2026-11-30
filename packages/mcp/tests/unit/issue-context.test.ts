@@ -1196,6 +1196,101 @@ describe("journals under the result budget", () => {
     expect(bytes(page)).toBe(budget);
   });
 
+  it("returns the newer of two long notes whole when either fits whole but not both", async () => {
+    const routes = withJournals([
+      journal(1, [], "a".repeat(5_000)),
+      journal(2, [], "b".repeat(5_000)),
+    ]);
+    const whole = await context((await serve(routes)).client, {});
+    const expected = {
+      ...whole,
+      journals: [
+        { ...whole.journals[0]!, notes: `${"a".repeat(4_000)}${clipped(1_000)}` },
+        whole.journals[1]!,
+      ],
+    };
+    const { client } = await serve(routes, {}, { maxResultBytes: bytes(expected) });
+    expect(await context(client, {})).toEqual(expected);
+  });
+
+  it.each([
+    ["a short description", "Short", "Short"],
+    [
+      "a description it cuts",
+      "d".repeat(33_000),
+      `${"d".repeat(4_000)}\n[clipped: 29000 more characters. Call issues_get with issue_id 7 for all of it.]`,
+    ],
+  ])(
+    "returns the newest note whole when it fits whole beside an older note that does not, with %s, and cuts it at one byte less",
+    async (_, description, shown) => {
+      const older = "a".repeat(9_000);
+      const newer = "b".repeat(5_000);
+      const routes = withJournals([journal(1, [], older), journal(2, [], newer)], { description });
+      const roomy = await serve(routes, {}, { maxResultBytes: 100_000 });
+      const whole = (await context(roomy.client, {})) as Context & { issue: object };
+      const olderCut = `${older.slice(0, 4_000)}${clipped(5_000)}`;
+      const expected = {
+        ...whole,
+        issue: { ...whole.issue, description: shown },
+        journals: [{ ...whole.journals[0]!, notes: olderCut }, whole.journals[1]!],
+      };
+      const fitting = await serve(routes, {}, { maxResultBytes: bytes(expected) });
+      expect(await context(fitting.client, {})).toEqual(expected);
+
+      const tight = await serve(routes, {}, { maxResultBytes: bytes(expected) - 1 });
+      const cut = await context(tight.client, {});
+      expect(cut.journals.map(({ notes }) => notes)).toEqual([
+        olderCut,
+        `${newer.slice(0, 4_000)}${clipped(1_000, 2)}`,
+      ]);
+    },
+  );
+
+  it("cuts a Cyrillic note whose whole text takes more bytes than the room left, and returns an older note whole that fits", async () => {
+    const older = "o".repeat(4_800);
+    const newer = "Пользователь не может войти после смены пароля. ".repeat(100).slice(0, 4_600);
+    const routes = withJournals([journal(1, [], older), journal(2, [], newer)]);
+    const whole = await context((await serve(routes)).client, {});
+    const newerCut = `${newer.slice(0, 4_000)}${clipped(600, 2)}`;
+    const expected = {
+      ...whole,
+      journals: [whole.journals[0]!, { ...whole.journals[1]!, notes: newerCut }],
+    };
+    const olderCut = `${older.slice(0, 4_000)}${clipped(800)}`;
+    expect(newer.length - newerCut.length).toBeLessThan(older.length - olderCut.length);
+    expect(bytes(newer) - bytes(newerCut)).toBeGreaterThan(bytes(older) - bytes(olderCut));
+    const { client } = await serve(routes, {}, { maxResultBytes: bytes(expected) });
+    expect(await context(client, {})).toEqual(expected);
+  });
+
+  it("keeps a journal in full whole beside long notes, and returns the newest of them whole when it fits", async () => {
+    const full = "f".repeat(6_000);
+    const older = "a".repeat(9_000);
+    const newer = "b".repeat(5_000);
+    const routes = withJournals([
+      journal(1, [], full),
+      journal(2, [], older),
+      journal(3, [], newer),
+    ]);
+    const args = { journals: 2, full: [1] };
+    const whole = await context((await serve(routes)).client, args);
+    const expected = {
+      ...whole,
+      journals: [
+        whole.journals[0]!,
+        { ...whole.journals[1]!, notes: `${older.slice(0, 4_000)}${clipped(5_000, 2)}` },
+        whole.journals[2]!,
+      ],
+    };
+    const { client } = await serve(routes, {}, { maxResultBytes: bytes(expected) });
+    expect(await context(client, args)).toEqual(expected);
+    expect(expected.journals.map(({ id, notes }) => [id, notes.length])).toEqual([
+      [1, 6_000],
+      [2, 4_000 + clipped(5_000, 2).length],
+      [3, 5_000],
+    ]);
+  });
+
   it("does not cut a description and a note one character over the cap, where the marker is longer than the cut", async () => {
     const text = "t".repeat(4_001);
     const routes = withJournals([journal(1, [], "Older"), journal(2, [], text)], {

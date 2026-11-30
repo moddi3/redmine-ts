@@ -338,8 +338,10 @@ async function firstPage(
 
 interface JournalPage {
   readonly available: number;
-  /** The newest `count` journals of the page, with notes cut at TEXT_CAP when `clipped`. */
-  page(count: number, clipped: boolean): Journals;
+  /** Ids of the newest `count` journals of the page whose notes `clip` cuts, newest first. */
+  clippable(count: number): number[];
+  /** The newest `count` journals of the page, with notes cut at TEXT_CAP but those in `wholeNotes`. */
+  page(count: number, wholeNotes: ReadonlySet<number>): Journals;
 }
 
 /**
@@ -376,17 +378,26 @@ async function journalPage(
       return [journal, { entry, notes: clip(entry.notes, TEXT_CAP, rest, budget) }];
     }),
   );
+  const newestOf = (count: number) => (count === 0 ? [] : newest.slice(-count));
   return {
     available: newest.length,
-    page: (count, clipped) => {
-      const page = count === 0 ? [] : newest.slice(-count);
+    clippable: (count) =>
+      newestOf(count)
+        .filter((journal) => {
+          const { entry, notes } = entries.get(journal)!;
+          return notes !== entry.notes;
+        })
+        .map((journal) => journal.id)
+        .toReversed(),
+    page: (count, wholeNotes) => {
+      const page = newestOf(count);
       const omitted = range.length - page.length;
       return {
         journals: candidates
           .filter((journal) => page.includes(journal) || whole.has(journal.id))
           .map((journal) => {
             const { entry, notes } = entries.get(journal)!;
-            return clipped ? { ...entry, notes } : entry;
+            return wholeNotes.has(journal.id) ? entry : { ...entry, notes };
           }),
         journals_total: all.length,
         journals_omitted: omitted,
@@ -398,10 +409,11 @@ async function journalPage(
 
 /**
  * `head` and the page's journals with their notes whole, when that fits the budget. Otherwise `head`
- * takes as many journals of the page as fit with their notes clipped, and those notes come whole
- * when they fit too. When `head` does not fit with one journal, `clippedHead` takes its place and
- * keeps one journal at least, so paging moves on even when the issue alone is over the budget.
- * Without a budget, as for the issue resource, the text is clipped and the count alone decides.
+ * takes as many journals of the page as fit with their notes clipped. Then their notes come whole one
+ * at a time from the newest, each one that still fits. When `head` does not fit with one journal,
+ * `clippedHead` takes its place and keeps one journal at least, so paging moves on even when the
+ * issue alone is over the budget. Without a budget, as for the issue resource, the text is clipped and
+ * the count alone decides.
  */
 function fit<H extends object>(
   head: H,
@@ -409,20 +421,24 @@ function fit<H extends object>(
   journals: JournalPage,
   budget: ResultBudget | undefined,
 ): H & Journals {
-  const build = (start: H, count: number, clipped: boolean) => ({
+  const build = (start: H, count: number, whole: ReadonlySet<number>) => ({
     ...start,
-    ...journals.page(count, clipped),
+    ...journals.page(count, whole),
   });
-  if (budget === undefined) return build(clippedHead, journals.available, true);
+  if (budget === undefined) return build(clippedHead, journals.available, new Set());
   const fits = (result: object) => budget.size(result) <= budget.bytes;
-  const whole = build(head, journals.available, false);
-  if (fits(whole)) return whole;
+  const all = build(head, journals.available, new Set(journals.clippable(journals.available)));
+  if (fits(all)) return all;
   const page = (start: H) => {
     const count = fittingCount(budget, journals.available, (candidate) =>
-      build(start, candidate, true),
+      build(start, candidate, new Set()),
     );
-    const unclipped = build(start, count, false);
-    return fits(unclipped) ? unclipped : build(start, count, true);
+    const whole = new Set<number>();
+    for (const id of journals.clippable(count)) {
+      whole.add(id);
+      if (!fits(build(start, count, whole))) whole.delete(id);
+    }
+    return build(start, count, whole);
   };
   const described = page(head);
   return head === clippedHead || fits(described) ? described : page(clippedHead);
