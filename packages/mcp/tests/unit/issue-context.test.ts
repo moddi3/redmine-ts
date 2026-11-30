@@ -1168,6 +1168,49 @@ describe("journals under the result budget", () => {
     expect(JSON.stringify(await context(tight.client, { journals: 2 }))).not.toContain("[clipped:");
   });
 
+  it.each([
+    ["Cyrillic", "Пользователь не может войти после смены пароля. ".repeat(90).slice(0, 4_080)],
+    ["CJK", `${"n".repeat(4_000)}${"界".repeat(70)}`],
+  ])(
+    "cuts a %s note whose cut part takes more bytes than its marker, to keep the description whole",
+    async (_, note) => {
+      const routes = withJournals([journal(1, [], note)], {
+        description: "Описание задачи. ".repeat(400),
+      });
+      const whole = await context((await serve(routes)).client, {});
+      const cut = `${note.slice(0, 4_000)}${clipped(note.length - 4_000)}`;
+      const expected = { ...whole, journals: [{ ...whole.journals[0]!, notes: cut }] };
+      const { client } = await serve(routes, {}, { maxResultBytes: bytes(expected) });
+      expect(await context(client, {})).toEqual(expected);
+    },
+  );
+
+  it("keeps a note whole when hiding the API keys in it leaves the cut part fewer bytes than its marker", async () => {
+    const config = { auth: { apiKey: "a3f9c2e1b7d4058f6e2a9c1b3d5f7e9a0c2e4f61" } };
+    const routes = withJournals([
+      journal(1, [], "a".repeat(2_000)),
+      journal(2, [], "Older"),
+      journal(3, [], `${"n".repeat(4_000)}${config.auth.apiKey.repeat(3)}`),
+    ]);
+    const two = await context((await serve(routes, config)).client, { journals: 2 });
+    expect(two.journals[1]!.notes).toBe(
+      `${"n".repeat(4_000)}${"[hidden by @redmine-ts/mcp]".repeat(3)}`,
+    );
+    const { client } = await serve(routes, config, { maxResultBytes: bytes(two) });
+    expect(await context(client, { journals: 3 })).toEqual(two);
+  });
+
+  it("keeps a note whole when its marker takes as many bytes as the part it replaces", async () => {
+    expect(bytes(clipped(108))).toBe(bytes("t".repeat(108)));
+    const text = "t".repeat(4_108);
+    const { client } = await serve(
+      withJournals([journal(1, [], text)]),
+      {},
+      { maxResultBytes: 1_000 },
+    );
+    expect((await context(client, {})).journals[0]!.notes).toBe(text);
+  });
+
   it("keeps journals in full on top of the page, whatever their size", async () => {
     const { client } = await serve(ROUTES, {}, { maxResultBytes: 1_000 });
     const whole = await context(client, { journals: 0, full: [24] });

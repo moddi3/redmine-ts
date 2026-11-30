@@ -280,7 +280,7 @@ async function issueContext(
   if (input.journals_before === undefined && input.journals_after === undefined && !fullOnly) {
     return firstPage(rm, lookups, issue, input, budget);
   }
-  const page = await journalPage(rm, lookups, issue, input);
+  const page = await journalPage(rm, lookups, issue, input, budget);
   const head = { issue: { id: issue.id, updated_on: issue.updated_on } };
   return fit(head, head, page, budget);
 }
@@ -293,7 +293,7 @@ async function firstPage(
   budget: ResultBudget | undefined,
 ): Promise<FirstPage> {
   const [page, children] = await Promise.all([
-    journalPage(rm, lookups, issue, input),
+    journalPage(rm, lookups, issue, input, budget),
     childrenOf(rm, issue),
   ]);
   const fields = Object.fromEntries(
@@ -325,7 +325,12 @@ async function firstPage(
   const cut =
     description === null
       ? null
-      : clip(description, TEXT_CAP, `Call issues_get with issue_id ${issue.id} for all of it.`);
+      : clip(
+          description,
+          TEXT_CAP,
+          `Call issues_get with issue_id ${issue.id} for all of it.`,
+          budget,
+        );
   const clipped =
     cut === description ? head : { ...head, issue: { ...head.issue, description: cut } };
   return fit(head, clipped, page, budget);
@@ -347,6 +352,7 @@ async function journalPage(
   lookups: Lookups,
   issue: Issue,
   { journals, full, journals_before, journals_after }: ContextInput,
+  budget: ResultBudget | undefined,
 ): Promise<JournalPage> {
   const all = issue.journals ?? [];
   const whole = new Set(full);
@@ -367,7 +373,7 @@ async function journalPage(
         private_notes: journal.private_notes ?? false,
         changes: changesOf(journal, names, customFields, rest),
       };
-      return [journal, { entry, rest }];
+      return [journal, { entry, notes: clip(entry.notes, TEXT_CAP, rest, budget) }];
     }),
   );
   return {
@@ -379,8 +385,8 @@ async function journalPage(
         journals: candidates
           .filter((journal) => page.includes(journal) || whole.has(journal.id))
           .map((journal) => {
-            const { entry, rest } = entries.get(journal)!;
-            return clipped ? { ...entry, notes: clip(entry.notes, TEXT_CAP, rest) } : entry;
+            const { entry, notes } = entries.get(journal)!;
+            return clipped ? { ...entry, notes } : entry;
           }),
         journals_total: all.length,
         journals_omitted: omitted,

@@ -30,7 +30,7 @@ A line longer than 350 characters shows an excerpt of at most 350 characters, wi
 2. It returns the notes of the journals that stay whole when they fit that way too. Otherwise it cuts each note longer than 4000 characters, and adds a marker that names the call for the full text.
 3. It cuts a description longer than 4000 characters, with a marker, only when the description does not fit with the newest journal of the page. With `journals` 0, it cuts the description only when the issue alone does not fit.
 
-The description comes last because it states the task, and the next page returns the journals left out. A text stays whole when its marker would be at least as long as the part the marker replaces.
+The description comes last because it states the task, and the next page returns the journals left out. A text stays whole when its marker would take at least as many bytes as the part the marker replaces, counted as the [result budget](tools.md#result-size) counts them. A Cyrillic letter takes 2 bytes, so a Russian note of 4080 characters can be cut, and an English one stays whole.
 
 A description's marker names `issues_get`. A journal's marker names `issue_context` with `journals` 0 and the journal's id in `full`, which returns that journal unclipped even when it is older than the newest `journals`. That call returns the issue as `{id, updated_on}`, because the page with the marker carried the rest.
 
