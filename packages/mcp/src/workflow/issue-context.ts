@@ -7,7 +7,7 @@ import type { Issue } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import { roundHours } from "../hours.ts";
-import { fitCount } from "../result-budget.ts";
+import { fittingCount } from "../result-budget.ts";
 import type { ResultBudget } from "../result-budget.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { UNTRUSTED } from "../user-text.ts";
@@ -209,8 +209,8 @@ export const issueContextTool: ToolSpec = defineTool({
     "Call it first when asked to work on, triage or summarize an issue, instead of issues_get.",
     "Returns {issue, allowed_statuses: the statuses it can move to next, relations: read from this issue, children: subtasks with their status, attachments: metadata, watchers, journals, journals_total, journals_omitted, journals_before}.",
     "Journals come oldest first. Each one's note is N in the issue page's #note-N; Redmine's own number is higher after a journal hidden from this key, such as another user's private note.",
-    `Descriptions and notes over ${TEXT_CAP} characters end in a clip marker naming the call for all of it.`,
-    "Journals stop at the result budget. Pages with journals_before or journals_after, and the call a journal's clip marker names, return the issue as {id, updated_on} only.",
+    "Over budget, journals stop, and long notes, then a long description, are cut with a clip marker naming the call for all of it.",
+    "Pages with journals_before or journals_after, and the call a journal's clip marker names, return the issue as {id, updated_on} only.",
     "Next: issues_transition to change the status by name, issues_update for other fields or a note, attachments_download for a file.",
   ].join(" "),
   input: z.strictObject({
@@ -280,8 +280,9 @@ async function issueContext(
   if (input.journals_before === undefined && input.journals_after === undefined && !fullOnly) {
     return firstPage(rm, lookups, issue, input, budget);
   }
-  const page = await journalPage(rm, lookups, issue, input);
-  return fit({ issue: { id: issue.id, updated_on: issue.updated_on } }, page, budget);
+  const page = await journalPage(rm, lookups, issue, input, budget);
+  const head = { issue: { id: issue.id, updated_on: issue.updated_on } };
+  return fit(head, head, page, budget);
 }
 
 async function firstPage(
@@ -292,7 +293,7 @@ async function firstPage(
   budget: ResultBudget | undefined,
 ): Promise<FirstPage> {
   const [page, children] = await Promise.all([
-    journalPage(rm, lookups, issue, input),
+    journalPage(rm, lookups, issue, input, budget),
     childrenOf(rm, issue),
   ]);
   const fields = Object.fromEntries(
@@ -300,15 +301,7 @@ async function firstPage(
   );
   const { description } = issue;
   const head = {
-    issue: roundHours({
-      ...fields,
-      id: issue.id,
-      subject: issue.subject,
-      description:
-        description === null
-          ? null
-          : clip(description, TEXT_CAP, `Call issues_get with issue_id ${issue.id} for all of it.`),
-    }),
+    issue: roundHours({ ...fields, id: issue.id, subject: issue.subject, description }),
     allowed_statuses: (issue.allowed_statuses ?? []).map(({ id, name, is_closed }) => ({
       id,
       name,
@@ -329,12 +322,26 @@ async function firstPage(
       ? {}
       : { watchers: issue.watchers.map(({ id, name }) => ({ id, name })) }),
   };
-  return fit(head, page, budget);
+  const cut =
+    description === null
+      ? null
+      : clip(
+          description,
+          TEXT_CAP,
+          `Call issues_get with issue_id ${issue.id} for all of it.`,
+          budget,
+        );
+  const clipped =
+    cut === description ? head : { ...head, issue: { ...head.issue, description: cut } };
+  return fit(head, clipped, page, budget);
 }
 
 interface JournalPage {
   readonly available: number;
-  page(count: number): Journals;
+  /** Ids of the newest `count` journals of the page whose notes `clip` cuts, newest first. */
+  clippable(count: number): number[];
+  /** The newest `count` journals of the page, with notes cut at TEXT_CAP but those in `wholeNotes`. */
+  page(count: number, wholeNotes: ReadonlySet<number>): Journals;
 }
 
 /**
@@ -347,6 +354,7 @@ async function journalPage(
   lookups: Lookups,
   issue: Issue,
   { journals, full, journals_before, journals_after }: ContextInput,
+  budget: ResultBudget | undefined,
 ): Promise<JournalPage> {
   const all = issue.journals ?? [];
   const whole = new Set(full);
@@ -363,22 +371,34 @@ async function journalPage(
         note: noteNumber(all, journal),
         user: journal.user?.name ?? null,
         created_on: journal.created_on,
-        notes: clip(journal.notes ?? "", TEXT_CAP, rest),
+        notes: journal.notes ?? "",
         private_notes: journal.private_notes ?? false,
         changes: changesOf(journal, names, customFields, rest),
       };
-      return [journal, entry];
+      return [journal, { entry, notes: clip(entry.notes, TEXT_CAP, rest, budget) }];
     }),
   );
+  const newestOf = (count: number) => (count === 0 ? [] : newest.slice(-count));
   return {
     available: newest.length,
-    page: (count) => {
-      const page = count === 0 ? [] : newest.slice(-count);
+    clippable: (count) =>
+      newestOf(count)
+        .filter((journal) => {
+          const { entry, notes } = entries.get(journal)!;
+          return notes !== entry.notes;
+        })
+        .map((journal) => journal.id)
+        .toReversed(),
+    page: (count, wholeNotes) => {
+      const page = newestOf(count);
       const omitted = range.length - page.length;
       return {
         journals: candidates
           .filter((journal) => page.includes(journal) || whole.has(journal.id))
-          .map((journal) => entries.get(journal)!),
+          .map((journal) => {
+            const { entry, notes } = entries.get(journal)!;
+            return wholeNotes.has(journal.id) ? entry : { ...entry, notes };
+          }),
         journals_total: all.length,
         journals_omitted: omitted,
         journals_before: page.length > 0 && omitted > 0 ? page[0]!.id : null,
@@ -388,19 +408,42 @@ async function journalPage(
 }
 
 /**
- * `head` with as many journals of the page as the budget fits, and one at least, so paging moves on
- * even when the issue alone is over the budget. Without a budget, as for the issue resource, the
- * count alone decides.
+ * `head` and the page's journals with their notes whole, when that fits the budget. Otherwise `head`
+ * takes as many journals of the page as fit with their notes clipped. Then their notes come whole one
+ * at a time from the newest, each one that still fits. When `head` does not fit with one journal,
+ * `clippedHead` takes its place the same way, if that fits. A page keeps one journal at least, so
+ * paging moves on even when the issue alone is over the budget. Without a budget, as for the issue
+ * resource, the text is clipped and the count alone decides.
  */
 function fit<H extends object>(
   head: H,
+  clippedHead: H,
   journals: JournalPage,
   budget: ResultBudget | undefined,
 ): H & Journals {
-  const build = (count: number) => ({ ...head, ...journals.page(count) });
-  return budget === undefined
-    ? build(journals.available)
-    : fitCount(budget, journals.available, build);
+  const build = (start: H, count: number, whole: ReadonlySet<number>) => ({
+    ...start,
+    ...journals.page(count, whole),
+  });
+  if (budget === undefined) return build(clippedHead, journals.available, new Set());
+  const fits = (result: object) => budget.size(result) <= budget.bytes;
+  const all = build(head, journals.available, new Set(journals.clippable(journals.available)));
+  if (fits(all)) return all;
+  const page = (start: H) => {
+    const count = fittingCount(budget, journals.available, (candidate) =>
+      build(start, candidate, new Set()),
+    );
+    const whole = new Set<number>();
+    for (const id of journals.clippable(count)) {
+      whole.add(id);
+      if (!fits(build(start, count, whole))) whole.delete(id);
+    }
+    return build(start, count, whole);
+  };
+  const described = page(head);
+  if (head === clippedHead || fits(described)) return described;
+  const cut = page(clippedHead);
+  return fits(cut) ? cut : described;
 }
 
 /**

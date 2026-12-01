@@ -24,7 +24,15 @@ A line longer than 350 characters shows an excerpt of at most 350 characters, wi
 
 ### Get text that was cut
 
-`issue_context` cuts descriptions and notes longer than 4000 characters, and adds a marker that names the call for the full text. The result says how many journals it left out. For a description, that call is `issues_get`. For a journal, it is `issue_context` with `journals` 0 and the journal's id in `full`, which returns that journal unclipped even when it is older than the newest `journals`. That call returns the issue as `{id, updated_on}`, because the page with the marker carried the rest.
+`issue_context` returns descriptions and notes whole while the result fits in the [result budget](tools.md#result-size). When the result does not fit, `issue_context` makes room in this order:
+
+1. It leaves out the oldest journals of the page, until the rest fits with notes cut at 4000 characters. The result says how many journals it left out.
+2. It makes the notes of the journals that stay whole again, one at a time from the newest. Each note that still fits stays whole. A note that does not fit whole stays cut at 4000 characters, with a marker that names the call for the full text, and the next older note gets its turn.
+3. It cuts a description longer than 4000 characters, with a marker, only when the description does not fit with the newest journal of the page, and the result fits once the description is cut. It then fills the page again by steps 1 and 2. With `journals` 0, or for an issue without journals, it cuts the description only when the issue alone does not fit, and fits with the description cut. When the result does not fit even with the description cut, the description comes whole, and the result goes over the budget. A large journal in `full` can do that, and so can an issue whose attachments alone pass the budget.
+
+The description comes last because it states the task, and the next page returns the journals left out. A text stays whole when its marker would take at least as many bytes as the part the marker replaces, counted as the [result budget](tools.md#result-size) counts them. A Cyrillic letter takes 2 bytes, so a Russian note of 4080 characters can be cut, and an English note of 4080 plain letters stays whole.
+
+A description's marker names `issues_get`. A journal's marker names `issue_context` with `journals` 0 and the journal's id in `full`, which returns that journal unclipped even when it is older than the newest `journals`. That call returns the issue as `{id, updated_on}`, because the page with the marker carried the rest.
 
 ### Link to a note
 
@@ -71,4 +79,4 @@ A path must resolve inside the directory once the server follows its symlinks. B
 
 ## Read an issue as a resource
 
-The server offers the resource template `redmine://issues/{id}`. A read of `redmine://issues/123` returns issue 123 as Markdown, built from the same data as `issue_context`. The first line holds the warning about user-written text, and the user-written text comes quoted. The resource holds the newest 20 journals, and the [result budget](tools.md#result-size) does not apply to it. An unknown URI or a missing issue returns an MCP error.
+The server offers the resource template `redmine://issues/{id}`. A read of `redmine://issues/123` returns issue 123 as Markdown, built from the same data as `issue_context`. The first line holds the warning about user-written text, and the user-written text comes quoted. The resource holds the newest 20 journals, and the [result budget](tools.md#result-size) does not apply to it. So the resource cuts descriptions and notes longer than 4000 characters in every read, with the marker that [Get text that was cut](#get-text-that-was-cut) describes. The exception is a text that passes 4000 characters by no more than the length of its marker, about 80 characters for a description and about 110 for a note. That text comes whole, because its marker would be at least as long as the part it replaces. An unknown URI or a missing issue returns an MCP error.
