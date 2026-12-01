@@ -1272,6 +1272,59 @@ describe("journals under the result budget", () => {
     expect(await context(client, {})).toEqual(expected);
   });
 
+  it("returns the newer long note whole before a smaller older one, when only one fits whole", async () => {
+    const older = "a".repeat(5_000);
+    const newer = "b".repeat(6_000);
+    const routes = withJournals([journal(1, [], older), journal(2, [], newer)]);
+    const whole = await context((await serve(routes)).client, {});
+    const expected = {
+      ...whole,
+      journals: [
+        { ...whole.journals[0]!, notes: `${older.slice(0, 4_000)}${clipped(1_000)}` },
+        whole.journals[1]!,
+      ],
+    };
+    const { client } = await serve(routes, {}, { maxResultBytes: bytes(expected) });
+    expect(await context(client, {})).toEqual(expected);
+  });
+
+  it("goes on past the first note it returns whole, at the default budget", async () => {
+    const oldest = "a".repeat(28_000);
+    const middle = "b".repeat(5_000);
+    const newest = "c".repeat(5_000);
+    const { client } = await serve(
+      withJournals([journal(1, [], oldest), journal(2, [], middle), journal(3, [], newest)]),
+    );
+    const page = await context(client, {});
+    expect(page.journals.map(({ notes }) => notes)).toEqual([
+      `${oldest.slice(0, 4_000)}${clipped(24_000)}`,
+      middle,
+      newest,
+    ]);
+  });
+
+  it("returns long notes whole on a journals_before page that fits, and the newer one whole when only one does", async () => {
+    const older = "a".repeat(5_000);
+    const newer = "b".repeat(5_000);
+    const routes = withJournals([
+      journal(1, [], older),
+      journal(2, [], newer),
+      journal(3, [], "Newest"),
+    ]);
+    const args = { journals: 2, journals_before: 3 };
+    const whole = await context((await serve(routes)).client, args);
+    expect(whole.journals.map(({ notes }) => notes)).toEqual([older, newer]);
+    const expected = {
+      ...whole,
+      journals: [
+        { ...whole.journals[0]!, notes: `${older.slice(0, 4_000)}${clipped(1_000)}` },
+        whole.journals[1]!,
+      ],
+    };
+    const { client } = await serve(routes, {}, { maxResultBytes: bytes(expected) });
+    expect(await context(client, args)).toEqual(expected);
+  });
+
   it.each([
     ["a short description", "Short", "Short"],
     [
@@ -1409,6 +1462,18 @@ describe("journals under the result budget", () => {
       { maxResultBytes: 1_000 },
     );
     expect((await context(client, {})).journals[0]!.notes).toBe(text);
+  });
+
+  it("cuts a note one character past the length where its marker ties the part it replaces", async () => {
+    const text = "t".repeat(4_109);
+    const { client } = await serve(
+      withJournals([journal(1, [], text)]),
+      {},
+      { maxResultBytes: 1_000 },
+    );
+    expect((await context(client, {})).journals[0]!.notes).toBe(
+      `${"t".repeat(4_000)}${clipped(109)}`,
+    );
   });
 
   it("keeps journals in full on top of the page, whatever their size", async () => {
