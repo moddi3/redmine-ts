@@ -1614,7 +1614,7 @@ describe("attachments on the first page", () => {
     attachments: { id: number }[];
     attachments_total: number;
     attachments_omitted: number;
-    journals: { id: number; changes: unknown[] }[];
+    journals: { id: number; notes: string; changes: unknown[] }[];
   }
 
   const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
@@ -1653,6 +1653,13 @@ describe("attachments on the first page", () => {
   };
   /** 130 files in Redmine's order, oldest first, one a minute. */
   const MANY = Array.from({ length: 130 }, (_, n) => file(1000 + n, n));
+  /** 100 files, whose list takes more than a quarter of the default budget. */
+  const HUNDRED = MANY.slice(0, 100);
+  const SHORT = Array.from({ length: 3 }, (_, n) => journal(n + 1, [], `Note ${n + 1}`));
+  /** 75 journals with notes of about 900 characters, too many with 130 files for the whole result to fit. */
+  const SEVENTY_FIVE = Array.from({ length: 75 }, (_, n) =>
+    journal(n + 1, [], `Note ${n + 1} ${"y".repeat(900)}`),
+  );
 
   it("lists every file, newest first by created_on and then id, when they fit in a quarter of the budget", async () => {
     // Redmine sends them oldest first. Files 3 and 4 share a minute, and file 2 is newer than both.
@@ -1682,8 +1689,40 @@ describe("attachments on the first page", () => {
     ]);
   });
 
-  it("lists the newest files that fit in a quarter of the budget and counts the rest", async () => {
-    const page = await filesOf(routesWith(MANY));
+  // A list always cut to the quarter fails this.
+  it.each([
+    ["journals 0", { journals: 0 }, {}],
+    ["three short journals", {}, { journals: SHORT }],
+  ])(
+    "lists every file, well past a quarter of the budget, when the whole result fits, with %s",
+    async (_, args, fields) => {
+      const page = await filesOf(routesWith(HUNDRED, fields), args);
+      expect(page.attachments).toEqual(HUNDRED.toReversed().map(entry));
+      expect(page).toMatchObject({ attachments_total: 100, attachments_omitted: 0 });
+      expect(bytes({ attachments: page.attachments })).toBeGreaterThan(8_000);
+    },
+  );
+
+  // A whole result measured with a margin, or a list between the quarter and all of it, fails this.
+  it("lists every file at a budget of the whole result, and cuts the list to a quarter at one byte less", async () => {
+    const routes = routesWith(HUNDRED, { journals: SHORT });
+    const whole = bytes(await filesOf(routes));
+    const exact = await filesOf(routes, {}, whole);
+    expect(exact).toMatchObject({ attachments_total: 100, attachments_omitted: 0 });
+    expect(exact.attachments).toHaveLength(100);
+    const under = await filesOf(routes, {}, whole - 1);
+    const newest = HUNDRED.toReversed().map(entry);
+    const count = under.attachments.length;
+    const quarter = Math.floor((whole - 1) / 4);
+    expect(under.attachments).toEqual(newest.slice(0, count));
+    expect(bytes({ attachments: newest.slice(0, count) })).toBeLessThanOrEqual(quarter);
+    expect(bytes({ attachments: newest.slice(0, count + 1) })).toBeGreaterThan(quarter);
+    expect(under).toMatchObject({ attachments_total: 100, attachments_omitted: 100 - count });
+    expect(under.journals.map(({ id }) => id)).toEqual([1, 2, 3]);
+  });
+
+  it("lists the newest files that fit in a quarter of the budget and counts the rest, when the whole result does not fit", async () => {
+    const page = await filesOf(routesWith(MANY, { journals: SEVENTY_FIVE }));
     const newest = MANY.toReversed().map(entry);
     const count = page.attachments.length;
     expect(count).toBeGreaterThan(1);
@@ -1708,17 +1747,33 @@ describe("attachments on the first page", () => {
     expect(page).toMatchObject({ attachments_total: 2, attachments_omitted: 1 });
   });
 
-  it("returns the 20 journals asked for on an issue with 130 files and 75 journals", async () => {
-    const journals = Array.from({ length: 75 }, (_, n) =>
-      journal(n + 1, [], `Note ${n + 1} ${"y".repeat(800)}`),
-    );
-    const page = await filesOf(routesWith(MANY, { journals }));
+  // Leaving journals out before the list is cut fails this.
+  it("cuts the list before it leaves out a journal: 130 files and 75 journals return the 20 journals asked for", async () => {
+    const page = await filesOf(routesWith(MANY, { journals: SEVENTY_FIVE }));
     expect(page.journals.map(({ id }) => id)).toEqual(Array.from({ length: 20 }, (_, n) => n + 56));
+    expect(page.attachments_omitted).toBeGreaterThan(0);
+    expect(bytes({ attachments: page.attachments })).toBeLessThanOrEqual(8_000);
     expect(bytes(page)).toBeLessThanOrEqual(32_000);
   });
 
+  // A fallback that cuts the list only together with the description, or that clips every note once
+  // the list is cut, fails this.
+  it("returns the description and notes whole on a page that fits only because the list was cut", async () => {
+    const notes = ["y".repeat(4_500), "z".repeat(4_500)];
+    const journals = notes.map((text, n) => journal(n + 1, [], text));
+    const page = (await filesOf(
+      routesWith(MANY, { description: LONG, journals }),
+      {},
+      24_000,
+    )) as Files & { issue: { description: string } };
+    expect(page.attachments_omitted).toBeGreaterThan(0);
+    expect(page.issue.description).toBe(LONG);
+    expect(page.journals.map((entry) => entry.notes)).toEqual(notes);
+    expect(bytes(page)).toBeLessThanOrEqual(24_000);
+  });
+
   it("names a call that returns every file", async () => {
-    const { client } = await serve(routesWith(MANY));
+    const { client } = await serve(routesWith(MANY, { journals: SEVENTY_FIVE }));
     const page = (await callOk(client, "issue_context", { issue_id: 7 }))
       .structuredContent as unknown as Files;
     expect(page.attachments_omitted).toBeGreaterThan(0);
@@ -1739,9 +1794,9 @@ describe("attachments on the first page", () => {
     ]);
     const journals = [added, ...Array.from({ length: 3 }, (_, n) => journal(n + 2, [], "Later"))];
     const routes = routesWith(MANY, { journals });
-    const first = await filesOf(routes, { journals: 4 });
+    const first = await filesOf(routes, { journals: 4 }, 8_000);
     expect(first.attachments.map(({ id }) => id)).not.toContain(oldest.id);
-    const before = await filesOf(routes, { journals: 1, journals_before: 2 });
+    const before = await filesOf(routes, { journals: 1, journals_before: 2 }, 8_000);
     for (const page of [first, before]) {
       expect(page.journals[0]!.changes).toEqual([
         { field: "File", from: null, to: oldest.filename, attachment_id: oldest.id },

@@ -21,9 +21,9 @@ export const DEFAULT_JOURNALS = 20;
 const MAX_JOURNALS = 100;
 
 /**
- * The share of the result budget that the attachment list may take on a first page. The rest is for
- * the issue and the journals asked for, which an agent reads first. Each journal that adds a file
- * names it too, so the newest files are the ones a recent journal points at.
+ * The share of the result budget that the attachment list may take on a first page that does not fit
+ * whole. The rest is for the issue and the journals asked for, which an agent reads first. Each
+ * journal that adds a file names it too, so the newest files are the ones a recent journal points at.
  */
 const ATTACHMENTS_SHARE = 1 / 4;
 
@@ -142,7 +142,7 @@ const IssueContextSchema = z.object({
   relations: Relations.optional().describe(LATER_PAGE),
   children: Children.optional().describe(LATER_PAGE),
   attachments: Attachments.optional().describe(
-    `Newest first, as many as fit in a quarter of the result budget, one at least. ${LATER_PAGE}`,
+    `Newest first. All of them when the whole result fits the budget; otherwise as many as fit in a quarter of it, one at least. ${LATER_PAGE}`,
   ),
   attachments_total: z.int().optional().describe(`The issue's attachments. ${LATER_PAGE}`),
   attachments_omitted: z
@@ -369,7 +369,7 @@ async function firstPage(
         );
   const clipped =
     cut === description ? head : { ...head, issue: { ...head.issue, description: cut } };
-  return fit(head, clipped, page, budget);
+  return fit(head, clipped, page, budget, { ...head, attachments: files, attachments_omitted: 0 });
 }
 
 interface JournalPage {
@@ -445,7 +445,8 @@ async function journalPage(
 }
 
 /**
- * `head` and the page's journals with their notes whole, when that fits the budget. Otherwise `head`
+ * `whole` and the page's journals with their notes whole, when that fits the budget. `whole` is `head`
+ * with nothing left out, such as every attachment of a first page. Otherwise `head`
  * takes as many journals of the page as fit with their notes clipped. Then their notes come whole one
  * at a time from the newest, each one that still fits. When `head` does not fit with one journal,
  * `clippedHead` takes its place the same way, if that fits. A page keeps one journal at least, so
@@ -457,6 +458,7 @@ function fit<H extends object>(
   clippedHead: H,
   journals: JournalPage,
   budget: ResultBudget | undefined,
+  whole: H = head,
 ): H & Journals {
   const build = (start: H, count: number, whole: ReadonlySet<number>) => ({
     ...start,
@@ -464,7 +466,7 @@ function fit<H extends object>(
   });
   if (budget === undefined) return build(clippedHead, journals.available, new Set());
   const fits = (result: object) => budget.size(result) <= budget.bytes;
-  const all = build(head, journals.available, new Set(journals.clippable(journals.available)));
+  const all = build(whole, journals.available, new Set(journals.clippable(journals.available)));
   if (fits(all)) return all;
   const page = (start: H) => {
     const count = fittingCount(budget, journals.available, (candidate) =>
