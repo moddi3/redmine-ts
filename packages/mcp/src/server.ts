@@ -77,8 +77,8 @@ export interface RedmineMcpOptions {
    * filling a result. A list page then ends early, with next_offset at the first item left out,
    * issue_context and issues_get return journals_before for the older journals, and raw_request
    * returns the start of the response. Each result carries its JSON twice, and the budget counts one
-   * copy, because most clients read one. Default 32,000, under Cursor's 40,000 bytes and Codex's about
-   * 48,000. Above 49,000, those tools also carry `_meta["anthropic/maxResultSizeChars"]`, set to the
+   * copy, because most clients read one. Default 32,000, under Codex's default of about 48,000
+   * bytes. Above 49,000, those tools also carry `_meta["anthropic/maxResultSizeChars"]`, set to the
    * budget plus 1,000, so Claude Code keeps their results inline instead of saving those over 50,000
    * characters to a file. From 1,000 to 499,000, as Claude Code takes at most 500,000 there.
    */

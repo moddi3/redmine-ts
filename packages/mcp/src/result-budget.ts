@@ -1,7 +1,7 @@
-// Clients limit the size of one tool result: the Cursor CLI at 40,000 bytes, Codex at about 48,000
-// and OpenCode at 51,200, and Claude Code saves one over 50,000 characters to a file. The "Result
-// size" section of docs/mcp/tools.md lists them with sources. List tools, issue_context, issues_get
-// with journals and raw_request stop filling a result at a budget in UTF-8 bytes of its compact JSON.
+// Clients limit the size of one tool result: Codex at about 48,000 bytes by default and OpenCode at
+// 51,200, and Claude Code saves one over 50,000 characters to a file. The "Result size" section of
+// docs/mcp/tools.md lists them with sources. List tools, issue_context, issues_get with journals and
+// raw_request stop filling a result at a budget in UTF-8 bytes of its compact JSON.
 // Each result carries the JSON twice, as a text block and as structuredContent. Most clients read one
 // of the two, so the budget counts one copy.
 
