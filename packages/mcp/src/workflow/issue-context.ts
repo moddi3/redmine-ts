@@ -565,10 +565,12 @@ export async function issueMarkdown(
 ): Promise<string> {
   const issue = await rm.issues.get({ issue_id, include: [...INCLUDES] });
   const input = { issue_id, journals: DEFAULT_JOURNALS, full: [] };
-  return markdown(await firstPage(rm, lookups, issue, input, undefined));
+  const files = (issue.attachments ?? []).toSorted(newestFirst);
+  return markdown(await firstPage(rm, lookups, issue, input, undefined), files);
 }
 
-function markdown(context: FirstPage): string {
+/** `files` are the issue's attachments as Redmine sends them, newest first, with author and date. */
+function markdown(context: FirstPage, files: readonly Attachment[]): string {
   const { issue, journals } = context;
   const facts: [string, string | number | null | undefined][] = [
     ["Project", issue.project?.name],
@@ -622,9 +624,9 @@ function markdown(context: FirstPage): string {
     ),
     ...section(
       "Attachments",
-      context.attachments.map(
+      files.map(
         (file) =>
-          `- ${file.filename} (id ${file.id}, ${file.filesize} bytes, ${file.content_type ?? "unknown type"})${file.description === undefined ? "" : `: ${file.description}`}`,
+          `- ${file.filename} (id ${file.id}, ${file.filesize} bytes, ${file.content_type ?? "unknown type"}${file.author ? `, by ${file.author.name}` : ""}, ${file.created_on})${file.description ? `: ${file.description}` : ""}`,
       ),
     ),
     ...section(
