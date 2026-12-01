@@ -1225,20 +1225,18 @@ describe("journals under the result budget", () => {
   });
 
   it.each([0, 20])(
-    "keeps the description whole when the attachments alone pass the budget, with journals %i",
+    "keeps the description whole when the issue's fields alone pass the budget, with journals %i",
     async (journals) => {
-      const attachments = Array.from({ length: 300 }, (_, n) => ({
-        ...ISSUE.attachments[0]!,
+      const custom_fields = Array.from({ length: 300 }, (_, n) => ({
         id: 100 + n,
-        filename: `build-${n}.log`,
+        name: `Field ${n}`,
+        value: "z".repeat(120),
       }));
-      const routes = withJournals(SIXTY.slice(0, 5), { description: LONG, attachments });
+      const routes = withJournals(SIXTY.slice(0, 5), { description: LONG, custom_fields });
       const page = (await context((await serve(routes)).client, { journals })) as Context & {
         issue: { description: string };
-        attachments: unknown[];
       };
       expect(page.issue.description).toBe(LONG);
-      expect(page.attachments).toHaveLength(300);
       expect(page.journals.map((entry) => entry.id)).toEqual(journals === 0 ? [] : [5]);
       expect(bytes(page)).toBeGreaterThan(32_000);
     },
@@ -1598,6 +1596,131 @@ describe("journals under the result budget", () => {
     const page = await context(client, { journals: 2, journals_before: 24 });
     expect(page.journals.map((entry) => entry.id)).toEqual([22, 23]);
     expect(page).toMatchObject({ journals_omitted: 21, journals_before: 22 });
+  });
+});
+
+describe("attachments on the first page", () => {
+  interface Files {
+    attachments: { id: number }[];
+    attachments_total: number;
+    attachments_omitted: number;
+    journals: { id: number }[];
+  }
+
+  const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
+  /** A file as Redmine sends it, created `minute` minutes into the day. */
+  const file = (id: number, minute: number, fields: Record<string, unknown> = {}) => ({
+    id,
+    filename: `Screenshot ${id}.png`,
+    filesize: 20_000 + id,
+    content_type: "image/png",
+    description: null,
+    content_url: `http://redmine.test/attachments/download/${id}/shot.png`,
+    author: { id: 1, name: "Redmine Admin" },
+    created_on: new Date(Date.UTC(2026, 9, 1, 0, minute)).toISOString().replace(".000", ""),
+    ...fields,
+  });
+  /** The entry issue_context lists for `source`. */
+  const entry = (source: ReturnType<typeof file>) => ({
+    id: source.id,
+    filename: source.filename,
+    filesize: source.filesize,
+    content_type: source.content_type,
+    description: source.description,
+    author: source.author.name,
+    created_on: source.created_on,
+  });
+  const routesWith = (attachments: unknown[], fields: Record<string, unknown> = {}) => ({
+    ...ROUTES,
+    "GET /issues/7.json": () =>
+      json({ issue: { ...ISSUE, description: "Short", attachments, ...fields } }),
+  });
+  const filesOf = async (
+    routes: Readonly<Record<string, Route>>,
+    args: Record<string, unknown> = {},
+    maxResultBytes?: number,
+  ) => {
+    const { client } = await serve(routes, {}, maxResultBytes ? { maxResultBytes } : {});
+    return (await callOk(client, "issue_context", { issue_id: 7, ...args }))
+      .structuredContent as unknown as Files;
+  };
+  /** 130 files in Redmine's order, oldest first, one a minute. */
+  const MANY = Array.from({ length: 130 }, (_, n) => file(1000 + n, n));
+
+  it("lists every file, newest first by created_on and then id, when they fit in a quarter of the budget", async () => {
+    // Redmine sends them oldest first. Files 3 and 4 share a minute, and file 2 is newer than both.
+    const files = [file(1, 0), file(3, 5), file(4, 5), file(2, 9)];
+    const page = await filesOf(routesWith(files));
+    expect(page.attachments).toEqual(files.toReversed().map(entry));
+    expect(page).toMatchObject({ attachments_total: 4, attachments_omitted: 0 });
+  });
+
+  it("lists the newest files that fit in a quarter of the budget and counts the rest", async () => {
+    const page = await filesOf(routesWith(MANY));
+    const newest = MANY.toReversed().map(entry);
+    const count = page.attachments.length;
+    expect(count).toBeGreaterThan(1);
+    expect(page.attachments).toEqual(newest.slice(0, count));
+    expect(bytes({ attachments: newest.slice(0, count) })).toBeLessThanOrEqual(8_000);
+    expect(bytes({ attachments: newest.slice(0, count + 1) })).toBeGreaterThan(8_000);
+    expect(page).toMatchObject({ attachments_total: 130, attachments_omitted: 130 - count });
+  });
+
+  it("keeps the share at a quarter of a budget set lower", async () => {
+    const page = await filesOf(routesWith(MANY), {}, 4_000);
+    const newest = MANY.toReversed().map(entry);
+    const count = page.attachments.length;
+    expect(bytes({ attachments: newest.slice(0, count) })).toBeLessThanOrEqual(1_000);
+    expect(bytes({ attachments: newest.slice(0, count + 1) })).toBeGreaterThan(1_000);
+  });
+
+  it("lists the newest file when it alone passes the share", async () => {
+    const files = [file(1, 0), file(2, 1, { description: "d".repeat(3_000) })];
+    const page = await filesOf(routesWith(files), {}, 8_000);
+    expect(page.attachments.map(({ id }) => id)).toEqual([2]);
+    expect(page).toMatchObject({ attachments_total: 2, attachments_omitted: 1 });
+  });
+
+  it("returns the 20 journals asked for on an issue with 130 files and 75 journals", async () => {
+    const journals = Array.from({ length: 75 }, (_, n) =>
+      journal(n + 1, [], `Note ${n + 1} ${"y".repeat(800)}`),
+    );
+    const page = await filesOf(routesWith(MANY, { journals }));
+    expect(page.journals.map(({ id }) => id)).toEqual(Array.from({ length: 20 }, (_, n) => n + 56));
+    expect(bytes(page)).toBeLessThanOrEqual(32_000);
+  });
+
+  it("names a call that returns every file", async () => {
+    const { client } = await serve(routesWith(MANY));
+    const page = (await callOk(client, "issue_context", { issue_id: 7 }))
+      .structuredContent as unknown as Files;
+    expect(page.attachments_omitted).toBeGreaterThan(0);
+    const issue = (await callOk(client, "issues_get", { issue_id: 7, include: ["attachments"] }))
+      .structuredContent as { attachments: unknown[] };
+    expect(issue.attachments).toHaveLength(page.attachments_total);
+  });
+
+  it("leaves the files and their counts off a journals_before or journals_after page, and with journals 0 and full", async () => {
+    const journals = Array.from({ length: 5 }, (_, n) => journal(n + 1, [], `Note ${n + 1}`));
+    const routes = routesWith(MANY, { journals });
+    for (const args of [
+      { journals: 2, journals_before: 4 },
+      { journals_after: 2 },
+      { journals: 0, full: [1] },
+    ]) {
+      const page = await filesOf(routes, args);
+      expect(page, JSON.stringify(args)).not.toHaveProperty("attachments");
+      expect(page, JSON.stringify(args)).not.toHaveProperty("attachments_total");
+      expect(page, JSON.stringify(args)).not.toHaveProperty("attachments_omitted");
+    }
+  });
+
+  it("lists every file in the issue resource, which has no budget, newest first", async () => {
+    const { client } = await serve(routesWith(MANY));
+    const { contents } = await client.readResource({ uri: "redmine://issues/7" });
+    const text = (contents as { text: string }[])[0]!.text;
+    const ids = [...text.matchAll(/^- Screenshot (\d+)\.png/gm)].map((match) => Number(match[1]));
+    expect(ids).toEqual(MANY.toReversed().map(({ id }) => id));
   });
 });
 

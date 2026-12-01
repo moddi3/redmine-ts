@@ -20,6 +20,13 @@ import type { Lookups } from "./lookups.ts";
 export const DEFAULT_JOURNALS = 20;
 const MAX_JOURNALS = 100;
 
+/**
+ * The share of the result budget that the attachment list may take on a first page. The rest is for
+ * the issue and the journals asked for, which an agent reads first. Each journal that adds a file
+ * names it too, so the newest files are the ones a recent journal points at.
+ */
+const ATTACHMENTS_SHARE = 1 / 4;
+
 const INCLUDES = [
   "children",
   "attachments",
@@ -136,7 +143,16 @@ const IssueContextSchema = z.object({
   allowed_statuses: Statuses.optional().describe(LATER_PAGE),
   relations: Relations.optional().describe(LATER_PAGE),
   children: Children.optional().describe(LATER_PAGE),
-  attachments: Attachments.optional().describe(LATER_PAGE),
+  attachments: Attachments.optional().describe(
+    `Newest first, as many as fit in a quarter of the result budget, one at least. ${LATER_PAGE}`,
+  ),
+  attachments_total: z.int().optional().describe(`The issue's attachments. ${LATER_PAGE}`),
+  attachments_omitted: z
+    .int()
+    .optional()
+    .describe(
+      `Older attachments left out of attachments. issues_get with this issue_id and include ["attachments"] returns all of them. ${LATER_PAGE}`,
+    ),
   watchers: z
     .array(z.object({ id: z.int(), name: z.string() }))
     .optional()
@@ -204,6 +220,8 @@ type FirstPage = IssueContext & {
   relations: z.output<typeof Relations>;
   children: z.output<typeof Children>;
   attachments: z.output<typeof Attachments>;
+  attachments_total: number;
+  attachments_omitted: number;
 };
 
 type Journals = Pick<
@@ -217,7 +235,7 @@ export const issueContextTool: ToolSpec = defineTool({
   description: [
     "Everything needed to work on one issue in one call, with ids in journals resolved to names.",
     "Call it first when asked to work on, triage or summarize an issue, instead of issues_get.",
-    "Returns {issue, allowed_statuses: the statuses it can move to next, relations: read from this issue, children: subtasks with their status, attachments: metadata, watchers, journals, journals_total, journals_omitted, journals_before}.",
+    "Returns {issue, allowed_statuses: the statuses it can move to next, relations: read from this issue, children: subtasks with their status, attachments: newest files, watchers, journals, journals_total, journals_omitted, journals_before}.",
     "Journals come oldest first. Each one's note is N in the issue page's #note-N; Redmine's own number is higher after a journal hidden from this key, such as another user's private note.",
     "Over budget, journals stop, and long notes, then a long description, are cut with a clip marker naming the call for all of it.",
     "Pages with journals_before or journals_after, and the call a journal's clip marker names, return the issue as {id, updated_on} only.",
@@ -310,6 +328,23 @@ async function firstPage(
     Object.entries(issue).filter(([key]) => !(INCLUDES as readonly string[]).includes(key)),
   );
   const { description } = issue;
+  const files = (issue.attachments ?? []).toSorted(newestFirst).map((file) => ({
+    id: file.id,
+    filename: file.filename,
+    filesize: file.filesize,
+    content_type: file.content_type,
+    description: file.description,
+    author: file.author?.name ?? null,
+    created_on: file.created_on,
+  }));
+  const listed =
+    budget === undefined
+      ? files.length
+      : fittingCount(
+          { ...budget, bytes: Math.floor(budget.bytes * ATTACHMENTS_SHARE) },
+          files.length,
+          (count) => ({ attachments: files.slice(0, count) }),
+        );
   const head = {
     issue: roundHours({ ...fields, id: issue.id, subject: issue.subject, description }),
     allowed_statuses: (issue.allowed_statuses ?? []).map(({ id, name, is_closed }) => ({
@@ -319,15 +354,9 @@ async function firstPage(
     })),
     relations: (issue.relations ?? []).flatMap((relation) => relationFrom(issue.id, relation)),
     children,
-    attachments: (issue.attachments ?? []).map((file) => ({
-      id: file.id,
-      filename: file.filename,
-      filesize: file.filesize,
-      content_type: file.content_type,
-      description: file.description,
-      author: file.author?.name ?? null,
-      created_on: file.created_on,
-    })),
+    attachments: files.slice(0, listed),
+    attachments_total: files.length,
+    attachments_omitted: files.length - listed,
     ...(issue.watchers === undefined
       ? {}
       : { watchers: issue.watchers.map(({ id, name }) => ({ id, name })) }),
@@ -473,6 +502,14 @@ function after(all: readonly Journal[], id: number | undefined): readonly Journa
 }
 
 type Journal = NonNullable<Issue["journals"]>[number];
+
+type Attachment = NonNullable<Issue["attachments"]>[number];
+
+/** By created_on, then id, newest first. */
+function newestFirst(a: Attachment, b: Attachment): number {
+  if (a.created_on !== b.created_on) return a.created_on < b.created_on ? 1 : -1;
+  return b.id - a.id;
+}
 
 function relationFrom(
   issueId: number,
