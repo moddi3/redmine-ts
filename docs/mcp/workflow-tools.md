@@ -4,7 +4,7 @@ Some behavior of the hand-written tools needs more than their descriptions. This
 
 ## Read an issue with `issue_context`
 
-`issue_context` returns one issue with what an agent needs to work on it: the full description, the statuses it can move to, its relations and subtasks, attachment metadata, watchers, and its newest journals as readable changes. [MCP tools](tools.md#workflow-tools) lists every workflow tool.
+`issue_context` returns one issue with what an agent needs to work on it: the full description, the statuses it can move to, its relations and subtasks, its newest attachments, watchers, and its newest journals as readable changes. [MCP tools](tools.md#workflow-tools) lists every workflow tool.
 
 ### Page through the journals
 
@@ -14,9 +14,15 @@ A page with `journals_before` returns the issue as `{id, updated_on}`, with the 
 
 A page holds at least one journal, so paging moves on even when the issue alone is over the budget. An epic with hundreds of subtasks can be that large, and so can an issue with a long text custom field. The first page then holds the issue and one journal, and goes over the budget by that much.
 
+### Find the attachments
+
+The first page lists the issue's attachments newest first, by `created_on` and then by id. It lists as many as fit in a quarter of the [result budget](tools.md#result-size), 8,000 bytes by default, and one at least. The rest of the budget is for the issue and the journals. `attachments_total` counts the issue's attachments, and `attachments_omitted` counts the older ones the list leaves out. `issues_get` with the issue's id and `include: ["attachments"]` returns all of them. Pages with `journals_before` or `journals_after`, and calls with `journals` 0 and ids in `full`, carry no attachments and no counts.
+
+Each attachment comes as `{id, filename, filesize, content_type, description}`, with `description` left out when the file has none. The journal that added a file shows who added it and when, as the next section describes. A file attached when the issue was created has no journal. The issue's `author` added it when the issue was created, at `created_on`, unless the issue was copied with its files. A copied file keeps the author and date of the original. `attachments_get` returns the author and date of any file.
+
 ### Read what changed
 
-`issue_context` turns each journal detail into `{field, from, to}` with names, such as `{"field": "Status", "from": "New", "to": "In Progress"}`. It takes the names of statuses, trackers, and priorities from lists it caches for 5 minutes. It takes the names of assignees, categories, versions, and projects from the issue's project, and fetches them only when a journal needs them. A lookup the key may not read leaves the raw id.
+`issue_context` turns each journal detail into `{field, from, to}` with names, such as `{"field": "Status", "from": "New", "to": "In Progress"}`. It takes the names of statuses, trackers, and priorities from lists it caches for 5 minutes. It takes the names of assignees, categories, versions, and projects from the issue's project, and fetches them only when a journal needs them. A lookup the key may not read leaves the raw id. A change that adds a file also carries the attachment's id, such as `{"field": "File", "from": null, "to": "shot.png", "attachment_id": 123}`, so the journal is enough to call `attachments_download`. A change that removes a file has no id, because the file can no longer be downloaded.
 
 A change to the description whose old or new text spans lines or is longer than 350 characters comes as `{field, diff}` instead, such as `{"field": "Description", "diff": "@@ line 13 @@\n  13. Step 13\n- 14. Step 14\n+ 14. Step fourteen\n  15. Step 15"}`. A change to a custom field comes as a diff only when a value spans lines. The diff lists the changed lines, `-` for old and `+` for new, with one unchanged line around each run of changes. In each run, the removed lines come before the added ones. `N` in `@@ line N @@` is the number of the run's first line in the new text.
 
@@ -28,7 +34,7 @@ A line longer than 350 characters shows an excerpt of at most 350 characters, wi
 
 1. It leaves out the oldest journals of the page, until the rest fits with notes cut at 4000 characters. The result says how many journals it left out.
 2. It makes the notes of the journals that stay whole again, one at a time from the newest. Each note that still fits stays whole. A note that does not fit whole stays cut at 4000 characters, with a marker that names the call for the full text, and the next older note gets its turn.
-3. It cuts a description longer than 4000 characters, with a marker, only when the description does not fit with the newest journal of the page, and the result fits once the description is cut. It then fills the page again by steps 1 and 2. With `journals` 0, or for an issue without journals, it cuts the description only when the issue alone does not fit, and fits with the description cut. When the result does not fit even with the description cut, the description comes whole, and the result goes over the budget. A large journal in `full` can do that, and so can an issue whose attachments alone pass the budget.
+3. It cuts a description longer than 4000 characters, with a marker, only when the description does not fit with the newest journal of the page, and the result fits once the description is cut. It then fills the page again by steps 1 and 2. With `journals` 0, or for an issue without journals, it cuts the description only when the issue alone does not fit, and fits with the description cut. When the result does not fit even with the description cut, the description comes whole, and the result goes over the budget. A large journal in `full` can do that.
 
 The description comes last because it states the task, and the next page returns the journals left out. A text stays whole when its marker would take at least as many bytes as the part the marker replaces, counted as the [result budget](tools.md#result-size) counts them. A Cyrillic letter takes 2 bytes, so a Russian note of 4080 characters can be cut, and an English note of 4080 plain letters stays whole.
 
@@ -79,4 +85,4 @@ A path must resolve inside the directory once the server follows its symlinks. B
 
 ## Read an issue as a resource
 
-The server offers the resource template `redmine://issues/{id}`. A read of `redmine://issues/123` returns issue 123 as Markdown, built from the same data as `issue_context`. The first line holds the warning about user-written text, and the user-written text comes quoted. The resource holds the newest 20 journals, and the [result budget](tools.md#result-size) does not apply to it. So the resource cuts descriptions and notes longer than 4000 characters in every read, with the marker that [Get text that was cut](#get-text-that-was-cut) describes. The exception is a text that passes 4000 characters by no more than the length of its marker, about 80 characters for a description and about 110 for a note. That text comes whole, because its marker would be at least as long as the part it replaces. An unknown URI or a missing issue returns an MCP error.
+The server offers the resource template `redmine://issues/{id}`. A read of `redmine://issues/123` returns issue 123 as Markdown, built from the same data as `issue_context`. The first line holds the warning about user-written text, and the user-written text comes quoted. The resource holds the newest 20 journals, and the [result budget](tools.md#result-size) does not apply to it. So the resource cuts descriptions and notes longer than 4000 characters in every read, with the marker that [Get text that was cut](#get-text-that-was-cut) describes. The exception is a text that passes 4000 characters by no more than the length of its marker, about 80 characters for a description and about 110 for a note. That text comes whole, because its marker would be at least as long as the part it replaces. The resource lists every attachment, newest first, each as its filename, id, size, content type, and description. An unknown URI or a missing issue returns an MCP error.
