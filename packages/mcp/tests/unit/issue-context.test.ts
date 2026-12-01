@@ -1815,6 +1815,16 @@ describe("attachments on the first page", () => {
     expect(bytes(page)).toBeLessThanOrEqual(24_000);
   });
 
+  it("names both counts, the cut over the budget, and the call that returns every file in the tool description", async () => {
+    const { client } = await serve(ROUTES);
+    const { tools } = await client.listTools();
+    const description = tools.find((tool) => tool.name === "issue_context")!.description!;
+    for (const name of ["attachments_total", "attachments_omitted", "quarter"]) {
+      expect(description).toContain(name);
+    }
+    expect(description).toContain('issues_get with include ["attachments"] lists all');
+  });
+
   it("names a call that returns every file", async () => {
     const { client } = await serve(routesWith(MANY, { journals: SEVENTY_FIVE }));
     const page = (await callOk(client, "issue_context", { issue_id: 7 }))
