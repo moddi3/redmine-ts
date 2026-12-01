@@ -18,7 +18,7 @@ export type Journal = NonNullable<Issue["journals"]>[number];
 type Detail = Journal["details"][number];
 
 export type Change =
-  | { field: string; from: string | null; to: string | null }
+  | { field: string; from: string | null; to: string | null; attachment_id?: number }
   | { field: string; diff: string };
 
 /** What an attribute's id points at. */
@@ -102,7 +102,11 @@ function change(
   const render = renderer(detail, names);
   const show = (value: string | null): string | null =>
     value === null || value === "" ? value : render(value);
-  return { field, from: show(from), to: show(to) };
+  const changed = { field, from: show(from), to: show(to) };
+  // A removed file can no longer be downloaded, so only an added one carries its id.
+  return detail.property === "attachment" && to !== null
+    ? { ...changed, attachment_id: Number(detail.name) }
+    : changed;
 }
 
 function showsAsDiff({ property, name, old_value, new_value }: Detail): boolean {

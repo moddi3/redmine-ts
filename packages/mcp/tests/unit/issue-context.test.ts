@@ -243,7 +243,7 @@ describe("issue_context", () => {
       },
       { field: "Severity", from: "S2", to: "S1" },
       { field: "Custom field 99", from: null, to: "x" },
-      { field: "File", from: null, to: "build.log" },
+      { field: "File", from: null, to: "build.log", attachment_id: 30 },
       { field: "Relation", from: null, to: "blocked by #13" },
     ]);
     expect(reassigned?.changes).toEqual([{ field: "Assignee", from: "Mallory", to: "Jane Doe" }]);
@@ -975,6 +975,20 @@ describe("journal changes to long or multi-line text", () => {
     ]);
   });
 
+  it("gives an added file its attachment id, for attachments_download, and a removed file none", async () => {
+    expect(
+      await changesFor(
+        { property: "attachment", name: "31", old_value: null, new_value: "shot.png" },
+        { property: "attachment", name: "30", old_value: "build.log", new_value: null },
+        attr("subject", "a", "b"),
+      ),
+    ).toEqual([
+      { field: "File", from: null, to: "shot.png", attachment_id: 31 },
+      { field: "File", from: "build.log", to: null },
+      { field: "Subject", from: "a", to: "b" },
+    ]);
+  });
+
   it("keeps from and to for a description on one line of up to 350 characters, and for a subject, a file name or a custom field on one line of any length", async () => {
     const long = "y".repeat(350);
     const subject = "s".repeat(255);
@@ -992,7 +1006,7 @@ describe("journal changes to long or multi-line text", () => {
     ).toEqual([
       { field: "Description", from: "Login fails", to: long },
       { field: "Subject", from: "a", to: subject },
-      { field: "File", from: null, to: filename },
+      { field: "File", from: null, to: filename, attachment_id: 30 },
       { field: "Severity", from: option, to: `${option}B` },
       { field: "Custom field 99", from: null, to: text },
     ]);

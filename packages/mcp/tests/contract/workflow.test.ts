@@ -16,6 +16,7 @@ interface Change {
   field: string;
   from: string | null;
   to: string | null;
+  attachment_id?: number;
 }
 
 describeServers("workflow tools", (server) => {
@@ -542,7 +543,12 @@ describeServers("workflow tools", (server) => {
     const changes: Change[] = context.journals.flatMap(
       (journal: { changes: Change[] }) => journal.changes,
     );
-    expect(changes).toContainEqual({ field: "File", from: null, to: filename });
+    expect(changes).toContainEqual({
+      field: "File",
+      from: null,
+      to: filename,
+      attachment_id: file.id,
+    });
 
     const download = await ok("attachments_download", { attachment_id: file.id });
     expect(download.structuredContent).toMatchObject({

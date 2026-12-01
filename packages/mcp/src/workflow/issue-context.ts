@@ -156,7 +156,17 @@ const IssueContextSchema = z.object({
         private_notes: z.boolean(),
         changes: z.array(
           z.union([
-            z.object({ field: z.string(), from: z.string().nullable(), to: z.string().nullable() }),
+            z.object({
+              field: z.string(),
+              from: z.string().nullable(),
+              to: z.string().nullable(),
+              attachment_id: z
+                .int()
+                .optional()
+                .describe(
+                  "On a File change that adds a file: the attachment's id, for attachments_download. A removed file has none.",
+                ),
+            }),
             z.object({
               field: z.string(),
               diff: z
