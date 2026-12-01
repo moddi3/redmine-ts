@@ -510,10 +510,9 @@ type Journal = NonNullable<Issue["journals"]>[number];
 
 type Attachment = NonNullable<Issue["attachments"]>[number];
 
-/** By created_on, then id, newest first. */
+/** By the instant of created_on, then id, newest first. */
 function newestFirst(a: Attachment, b: Attachment): number {
-  if (a.created_on !== b.created_on) return a.created_on < b.created_on ? 1 : -1;
-  return b.id - a.id;
+  return Date.parse(b.created_on) - Date.parse(a.created_on) || b.id - a.id;
 }
 
 function relationFrom(

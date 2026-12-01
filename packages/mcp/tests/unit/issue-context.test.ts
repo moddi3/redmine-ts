@@ -1661,12 +1661,21 @@ describe("attachments on the first page", () => {
     journal(n + 1, [], `Note ${n + 1} ${"y".repeat(900)}`),
   );
 
-  it("lists every file, newest first by created_on and then id, when they fit in a quarter of the budget", async () => {
-    // Redmine sends them oldest first. Files 3 and 4 share a minute, and file 2 is newer than both.
-    const files = [file(1, 0), file(3, 5), file(4, 5), file(2, 9)];
+  // Reversing Redmine's order, or comparing created_on as strings, fails this.
+  it("lists every file newest first, by the instant of created_on and then by id", async () => {
+    const files = [
+      file(3, 30),
+      // The highest id, and the oldest but one.
+      file(9, 0),
+      // Created in the same minute as file 3.
+      file(1, 30),
+      file(6, 30),
+      // 23:40 on the day before, though the string sorts after the others.
+      file(4, 0, { created_on: "2026-10-01T02:40:00+03:00" }),
+    ];
     const page = await filesOf(routesWith(files));
-    expect(page.attachments).toEqual(files.toReversed().map(entry));
-    expect(page).toMatchObject({ attachments_total: 4, attachments_omitted: 0 });
+    expect(page.attachments.map(({ id }) => id)).toEqual([6, 3, 1, 9, 4]);
+    expect(page).toMatchObject({ attachments_total: 5, attachments_omitted: 0 });
   });
 
   it("lists each file as {id, filename, filesize, content_type}, and description only when it has one", async () => {
