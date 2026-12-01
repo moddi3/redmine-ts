@@ -338,7 +338,12 @@ async function firstPage(
     budget === undefined
       ? files.length
       : fittingCount(
-          { ...budget, bytes: Math.floor(budget.bytes * ATTACHMENTS_SHARE) },
+          {
+            ...budget,
+            bytes: Math.floor(budget.bytes * ATTACHMENTS_SHARE),
+            // The result carries the warning once, at its top, so the list is measured without it.
+            size: (value) => new TextEncoder().encode(budget.redactedJson(value)).length,
+          },
           files.length,
           (count) => ({ attachments: files.slice(0, count) }),
         );

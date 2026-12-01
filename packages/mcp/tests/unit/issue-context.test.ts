@@ -1740,6 +1740,29 @@ describe("attachments on the first page", () => {
     expect(bytes({ attachments: newest.slice(0, count + 1) })).toBeGreaterThan(1_000);
   });
 
+  // Measuring the list with the warning on user-written text, which the result carries once at its
+  // top, lists one file fewer here.
+  it("measures the share without the warning, for files with descriptions and multi-byte names", async () => {
+    const files = Array.from({ length: 6 }, (_, n) =>
+      file(n + 1, n, {
+        filename: `Снимок экрана ${n + 1}.png`,
+        description: `Страница входа после шага ${n + 1}, с ошибкой в поле пароля`,
+      }),
+    );
+    const newest = files.toReversed().map((source) => ({
+      ...entry(source),
+      description: source.description,
+    }));
+    const quarter = bytes({ attachments: newest.slice(0, 4) });
+    const page = await filesOf(routesWith(files), {}, quarter * 4);
+    expect(page.attachments).toEqual(newest.slice(0, 4));
+    expect(page).toMatchObject({ attachments_total: 6, attachments_omitted: 2 });
+    const warned = (count: number) =>
+      bytes({ warning: UNTRUSTED, attachments: newest.slice(0, count) });
+    expect(warned(4)).toBeGreaterThan(quarter);
+    expect(warned(3)).toBeLessThanOrEqual(quarter);
+  });
+
   it("lists the newest file when it alone passes the share", async () => {
     const files = [file(1, 0), file(2, 1, { description: "d".repeat(3_000) })];
     const page = await filesOf(routesWith(files), {}, 8_000);
