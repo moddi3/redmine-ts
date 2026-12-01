@@ -529,16 +529,33 @@ describeServers("workflow tools", (server) => {
       content_text: "build ok\nline two\n",
     });
     expect(ref).toMatchObject({ token: expect.any(String), filename });
-    await value("issues_update", { issue_id, notes: "Log attached.", uploads: [ref] });
+    const plain = await value("attachments_upload", {
+      filename: `${marker}.txt`,
+      content_text: "plain",
+    });
+    await value("issues_update", { issue_id, notes: "Log attached.", uploads: [ref, plain] });
 
     const context = await value("issue_context", { issue_id });
     const file = context.attachments.find(
       (attachment: { filename: string }) => attachment.filename === filename,
     );
-    expect(file).toMatchObject({
+    expect(file).toEqual({
+      id: expect.any(Number),
+      filename,
       filesize: 18,
+      content_type: "text/plain",
       description: "Uploaded over MCP",
-      author: "Redmine Admin",
+    });
+    // A file uploaded without a description lists none.
+    expect(
+      context.attachments.find((attachment: { filename: string }) =>
+        attachment.filename.endsWith(".txt"),
+      ),
+    ).toEqual({
+      id: expect.any(Number),
+      filename: `${marker}.txt`,
+      filesize: 5,
+      content_type: expect.any(String),
     });
     const changes: Change[] = context.journals.flatMap(
       (journal: { changes: Change[] }) => journal.changes,

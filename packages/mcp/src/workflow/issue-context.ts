@@ -122,9 +122,7 @@ const Attachments = z.array(
     filename: z.string(),
     filesize: z.int(),
     content_type: z.string().nullable(),
-    description: z.string().nullable(),
-    author: z.string().nullable(),
-    created_on: z.string(),
+    description: z.string().optional(),
   }),
 );
 
@@ -328,14 +326,13 @@ async function firstPage(
     Object.entries(issue).filter(([key]) => !(INCLUDES as readonly string[]).includes(key)),
   );
   const { description } = issue;
+  // The journal that added a file shows who added it and when.
   const files = (issue.attachments ?? []).toSorted(newestFirst).map((file) => ({
     id: file.id,
     filename: file.filename,
     filesize: file.filesize,
     content_type: file.content_type,
-    description: file.description,
-    author: file.author?.name ?? null,
-    created_on: file.created_on,
+    ...(file.description ? { description: file.description } : {}),
   }));
   const listed =
     budget === undefined
@@ -621,7 +618,7 @@ function markdown(context: FirstPage): string {
       "Attachments",
       context.attachments.map(
         (file) =>
-          `- ${file.filename} (id ${file.id}, ${file.filesize} bytes, ${file.content_type ?? "unknown type"}${file.author === null ? "" : `, by ${file.author}`}, ${file.created_on})${file.description ? `: ${file.description}` : ""}`,
+          `- ${file.filename} (id ${file.id}, ${file.filesize} bytes, ${file.content_type ?? "unknown type"})${file.description === undefined ? "" : `: ${file.description}`}`,
       ),
     ),
     ...section(
