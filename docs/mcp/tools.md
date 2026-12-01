@@ -161,7 +161,7 @@ Some clients take less than the default budget:
 - Cline keeps the start and the end of a result over 8,000 characters. It counts both copies of the JSON.
 - Pi keeps the first and the last 10 KiB of a result over 20 KiB when the model calls the tool directly, and saves the whole result to a file.
 - Grok Build keeps the first 20,000 bytes of a result and saves the whole result to a file.
-- [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.4.7) cuts a result over 10 KB and saves the whole result to a file. Antigravity CLI replaced Gemini CLI for individual accounts on 2026-06-18.
+- [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.4.7) cuts a result over 10 KB and saves the whole result to a file.
 
 To fit these limits, list tools, `issue_context`, `issues_get`, and `raw_request` stop filling a result at a budget. The budget is 32,000 bytes of compact JSON by default. It fits under each limit in the table, with room for the warning block. A list page then ends early, as [Page through a list](#page-through-a-list) describes. `issue_context` pages through the journals, as [Read an issue with `issue_context`](workflow-tools.md#read-an-issue-with-issue_context) describes. It cuts long notes and descriptions in the order that [Get text that was cut](workflow-tools.md#get-text-that-was-cut) describes.
 
