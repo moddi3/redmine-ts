@@ -1438,6 +1438,23 @@ describe("journals under the result budget", () => {
     },
   );
 
+  it("cuts a Cyrillic description whose cut part takes more bytes than its marker", async () => {
+    const description = "Ж".repeat(4_050);
+    const routes = withJournals([], { description });
+    const whole = (await context((await serve(routes)).client, { journals: 0 })) as Context & {
+      issue: object;
+    };
+    const expected = {
+      ...whole,
+      issue: {
+        ...whole.issue,
+        description: `${description.slice(0, 4_000)}\n[clipped: 50 more characters. Call issues_get with issue_id 7 for all of it.]`,
+      },
+    };
+    const { client } = await serve(routes, {}, { maxResultBytes: bytes(expected) });
+    expect(await context(client, { journals: 0 })).toEqual(expected);
+  });
+
   it("keeps a note whole when hiding the API keys in it leaves the cut part fewer bytes than its marker", async () => {
     const config = { auth: { apiKey: "a3f9c2e1b7d4058f6e2a9c1b3d5f7e9a0c2e4f61" } };
     const routes = withJournals([
