@@ -30,7 +30,7 @@ A line longer than 350 characters shows an excerpt of at most 350 characters, wi
 
 ### Get text that was cut
 
-`issue_context` returns every attachment, and descriptions and notes whole, while the result fits in the [result budget](tools.md#result-size). When the result does not fit, `issue_context` makes room in this order:
+`issue_context` returns descriptions and notes whole, and every attachment on the first page, while the result fits in the [result budget](tools.md#result-size). When the result does not fit, `issue_context` makes room in this order:
 
 1. It cuts the attachment list to the newest files that fit in a quarter of the budget, as [Find the attachments](#find-the-attachments) describes. The next steps fill the rest of the budget, and the list stays cut even when they leave room.
 2. It leaves out the oldest journals of the page, until the rest fits with notes cut at 4000 characters. The result says how many journals it left out.
