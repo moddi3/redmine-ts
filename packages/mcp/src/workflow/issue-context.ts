@@ -20,6 +20,13 @@ import type { Lookups } from "./lookups.ts";
 export const DEFAULT_JOURNALS = 20;
 const MAX_JOURNALS = 100;
 
+/**
+ * The share of the result budget that the attachment list may take on a first page that does not fit
+ * whole. The rest is for the issue and the journals asked for, which an agent reads first. Each
+ * journal that adds a file names it too, so the newest files are the ones a recent journal points at.
+ */
+const ATTACHMENTS_SHARE = 1 / 4;
+
 const INCLUDES = [
   "children",
   "attachments",
@@ -115,9 +122,7 @@ const Attachments = z.array(
     filename: z.string(),
     filesize: z.int(),
     content_type: z.string().nullable(),
-    description: z.string().nullable(),
-    author: z.string().nullable(),
-    created_on: z.string(),
+    description: z.string().optional(),
   }),
 );
 
@@ -136,7 +141,16 @@ const IssueContextSchema = z.object({
   allowed_statuses: Statuses.optional().describe(LATER_PAGE),
   relations: Relations.optional().describe(LATER_PAGE),
   children: Children.optional().describe(LATER_PAGE),
-  attachments: Attachments.optional().describe(LATER_PAGE),
+  attachments: Attachments.optional().describe(
+    `Newest first. All of them when the whole result fits the budget; otherwise as many as fit in a quarter of it, one at least. ${LATER_PAGE}`,
+  ),
+  attachments_total: z.int().optional().describe(`The issue's attachments. ${LATER_PAGE}`),
+  attachments_omitted: z
+    .int()
+    .optional()
+    .describe(
+      `Older attachments left out of attachments. issues_get with this issue_id and include ["attachments"] returns all of them. ${LATER_PAGE}`,
+    ),
   watchers: z
     .array(z.object({ id: z.int(), name: z.string() }))
     .optional()
@@ -156,7 +170,17 @@ const IssueContextSchema = z.object({
         private_notes: z.boolean(),
         changes: z.array(
           z.union([
-            z.object({ field: z.string(), from: z.string().nullable(), to: z.string().nullable() }),
+            z.object({
+              field: z.string(),
+              from: z.string().nullable(),
+              to: z.string().nullable(),
+              attachment_id: z
+                .int()
+                .optional()
+                .describe(
+                  "On a File change that adds a file the issue still has: the attachment's id, for attachments_download. A file the issue no longer has carries none.",
+                ),
+            }),
             z.object({
               field: z.string(),
               diff: z
@@ -194,6 +218,8 @@ type FirstPage = IssueContext & {
   relations: z.output<typeof Relations>;
   children: z.output<typeof Children>;
   attachments: z.output<typeof Attachments>;
+  attachments_total: number;
+  attachments_omitted: number;
 };
 
 type Journals = Pick<
@@ -205,13 +231,12 @@ export const issueContextTool: ToolSpec = defineTool({
   name: "issue_context",
   title: "Get issue context",
   description: [
-    "Everything needed to work on one issue in one call, with ids in journals resolved to names.",
-    "Call it first when asked to work on, triage or summarize an issue, instead of issues_get.",
-    "Returns {issue, allowed_statuses: the statuses it can move to next, relations: read from this issue, children: subtasks with their status, attachments: metadata, watchers, journals, journals_total, journals_omitted, journals_before}.",
-    "Journals come oldest first. Each one's note is N in the issue page's #note-N; Redmine's own number is higher after a journal hidden from this key, such as another user's private note.",
-    "Over budget, journals stop, and long notes, then a long description, are cut with a clip marker naming the call for all of it.",
-    "Pages with journals_before or journals_after, and the call a journal's clip marker names, return the issue as {id, updated_on} only.",
-    "Next: issues_transition to change the status by name, issues_update for other fields or a note, attachments_download for a file.",
+    "Everything to work on, triage or summarize an issue in one call, with ids in journals as names. Call it first, not issues_get.",
+    "Returns {issue, allowed_statuses: next statuses, relations: read from this issue, children: subtasks with status, attachments: newest first, attachments_total, attachments_omitted, watchers, journals, journals_total, journals_omitted, journals_before}.",
+    "Journals come oldest first. Each one's note is N in #note-N; Redmine's own is higher after one hidden from this key, such as another user's private note.",
+    'Over budget, attachments are cut to the newest in a quarter of it (issues_get with include ["attachments"] lists all), then journals stop, then long notes, then a long description, get a clip marker naming the call for all of it.',
+    "journals_before, journals_after and the call a journal's clip marker names return the issue as {id, updated_on} only.",
+    "Next: issues_transition sets the status by name, issues_update other fields or a note, attachments_download a file.",
   ].join(" "),
   input: z.strictObject({
     issue_id: z.int().positive().describe("The issue id, 123 for #123."),
@@ -300,6 +325,27 @@ async function firstPage(
     Object.entries(issue).filter(([key]) => !(INCLUDES as readonly string[]).includes(key)),
   );
   const { description } = issue;
+  // The journal that attached a file names who attached it and when.
+  const files = (issue.attachments ?? []).toSorted(newestFirst).map((file) => ({
+    id: file.id,
+    filename: file.filename,
+    filesize: file.filesize,
+    content_type: file.content_type,
+    ...(file.description ? { description: file.description } : {}),
+  }));
+  const listed =
+    budget === undefined
+      ? files.length
+      : fittingCount(
+          {
+            ...budget,
+            bytes: Math.floor(budget.bytes * ATTACHMENTS_SHARE),
+            // The result carries the warning once, at its top, so the list is measured without it.
+            size: (value) => new TextEncoder().encode(budget.redactedJson(value)).length,
+          },
+          files.length,
+          (count) => ({ attachments: files.slice(0, count) }),
+        );
   const head = {
     issue: roundHours({ ...fields, id: issue.id, subject: issue.subject, description }),
     allowed_statuses: (issue.allowed_statuses ?? []).map(({ id, name, is_closed }) => ({
@@ -309,15 +355,9 @@ async function firstPage(
     })),
     relations: (issue.relations ?? []).flatMap((relation) => relationFrom(issue.id, relation)),
     children,
-    attachments: (issue.attachments ?? []).map((file) => ({
-      id: file.id,
-      filename: file.filename,
-      filesize: file.filesize,
-      content_type: file.content_type,
-      description: file.description,
-      author: file.author?.name ?? null,
-      created_on: file.created_on,
-    })),
+    attachments: files.slice(0, listed),
+    attachments_total: files.length,
+    attachments_omitted: files.length - listed,
     ...(issue.watchers === undefined
       ? {}
       : { watchers: issue.watchers.map(({ id, name }) => ({ id, name })) }),
@@ -333,7 +373,7 @@ async function firstPage(
         );
   const clipped =
     cut === description ? head : { ...head, issue: { ...head.issue, description: cut } };
-  return fit(head, clipped, page, budget);
+  return fit(head, clipped, page, budget, { ...head, attachments: files, attachments_omitted: 0 });
 }
 
 interface JournalPage {
@@ -363,6 +403,7 @@ async function journalPage(
   const candidates = all.filter((journal) => newest.includes(journal) || whole.has(journal.id));
   const names = await resolveNames(rm, lookups, issue, candidates);
   const customFields = new Map((issue.custom_fields ?? []).map((cf) => [String(cf.id), cf.name]));
+  const files = new Set((issue.attachments ?? []).map((file) => String(file.id)));
   const entries = new Map(
     candidates.map((journal) => {
       const rest = whole.has(journal.id) ? undefined : journalRest(issue.id, journal.id);
@@ -373,7 +414,7 @@ async function journalPage(
         created_on: journal.created_on,
         notes: journal.notes ?? "",
         private_notes: journal.private_notes ?? false,
-        changes: changesOf(journal, names, customFields, rest),
+        changes: changesOf(journal, names, customFields, files, rest),
       };
       return [journal, { entry, notes: clip(entry.notes, TEXT_CAP, rest, budget) }];
     }),
@@ -408,7 +449,8 @@ async function journalPage(
 }
 
 /**
- * `head` and the page's journals with their notes whole, when that fits the budget. Otherwise `head`
+ * `whole` and the page's journals with their notes whole, when that fits the budget. `whole` is `head`
+ * with nothing left out, such as every attachment of a first page. Otherwise `head`
  * takes as many journals of the page as fit with their notes clipped. Then their notes come whole one
  * at a time from the newest, each one that still fits. When `head` does not fit with one journal,
  * `clippedHead` takes its place the same way, if that fits. A page keeps one journal at least, so
@@ -420,6 +462,7 @@ function fit<H extends object>(
   clippedHead: H,
   journals: JournalPage,
   budget: ResultBudget | undefined,
+  whole: H = head,
 ): H & Journals {
   const build = (start: H, count: number, whole: ReadonlySet<number>) => ({
     ...start,
@@ -427,7 +470,7 @@ function fit<H extends object>(
   });
   if (budget === undefined) return build(clippedHead, journals.available, new Set());
   const fits = (result: object) => budget.size(result) <= budget.bytes;
-  const all = build(head, journals.available, new Set(journals.clippable(journals.available)));
+  const all = build(whole, journals.available, new Set(journals.clippable(journals.available)));
   if (fits(all)) return all;
   const page = (start: H) => {
     const count = fittingCount(budget, journals.available, (candidate) =>
@@ -463,6 +506,13 @@ function after(all: readonly Journal[], id: number | undefined): readonly Journa
 }
 
 type Journal = NonNullable<Issue["journals"]>[number];
+
+type Attachment = NonNullable<Issue["attachments"]>[number];
+
+/** By the instant of created_on, then id, newest first. */
+function newestFirst(a: Attachment, b: Attachment): number {
+  return Date.parse(b.created_on) - Date.parse(a.created_on) || b.id - a.id;
+}
 
 function relationFrom(
   issueId: number,
@@ -515,10 +565,12 @@ export async function issueMarkdown(
 ): Promise<string> {
   const issue = await rm.issues.get({ issue_id, include: [...INCLUDES] });
   const input = { issue_id, journals: DEFAULT_JOURNALS, full: [] };
-  return markdown(await firstPage(rm, lookups, issue, input, undefined));
+  const files = (issue.attachments ?? []).toSorted(newestFirst);
+  return markdown(await firstPage(rm, lookups, issue, input, undefined), files);
 }
 
-function markdown(context: FirstPage): string {
+/** `files` are the issue's attachments as Redmine sends them, newest first, with author and date. */
+function markdown(context: FirstPage, files: readonly Attachment[]): string {
   const { issue, journals } = context;
   const facts: [string, string | number | null | undefined][] = [
     ["Project", issue.project?.name],
@@ -572,9 +624,9 @@ function markdown(context: FirstPage): string {
     ),
     ...section(
       "Attachments",
-      context.attachments.map(
+      files.map(
         (file) =>
-          `- ${file.filename} (id ${file.id}, ${file.filesize} bytes, ${file.content_type ?? "unknown type"}${file.author === null ? "" : `, by ${file.author}`}, ${file.created_on})${file.description ? `: ${file.description}` : ""}`,
+          `- ${file.filename} (id ${file.id}, ${file.filesize} bytes, ${file.content_type ?? "unknown type"}${file.author ? `, by ${file.author.name}` : ""}, ${file.created_on})${file.description ? `: ${file.description}` : ""}`,
       ),
     ),
     ...section(

@@ -16,6 +16,7 @@ interface Change {
   field: string;
   from: string | null;
   to: string | null;
+  attachment_id?: number;
 }
 
 describeServers("workflow tools", (server) => {
@@ -528,21 +529,43 @@ describeServers("workflow tools", (server) => {
       content_text: "build ok\nline two\n",
     });
     expect(ref).toMatchObject({ token: expect.any(String), filename });
-    await value("issues_update", { issue_id, notes: "Log attached.", uploads: [ref] });
+    const plain = await value("attachments_upload", {
+      filename: `${marker}.txt`,
+      content_text: "plain",
+    });
+    await value("issues_update", { issue_id, notes: "Log attached.", uploads: [ref, plain] });
 
     const context = await value("issue_context", { issue_id });
     const file = context.attachments.find(
       (attachment: { filename: string }) => attachment.filename === filename,
     );
-    expect(file).toMatchObject({
+    expect(file).toEqual({
+      id: expect.any(Number),
+      filename,
       filesize: 18,
+      content_type: "text/plain",
       description: "Uploaded over MCP",
-      author: "Redmine Admin",
+    });
+    // A file uploaded without a description lists none.
+    expect(
+      context.attachments.find((attachment: { filename: string }) =>
+        attachment.filename.endsWith(".txt"),
+      ),
+    ).toEqual({
+      id: expect.any(Number),
+      filename: `${marker}.txt`,
+      filesize: 5,
+      content_type: expect.any(String),
     });
     const changes: Change[] = context.journals.flatMap(
       (journal: { changes: Change[] }) => journal.changes,
     );
-    expect(changes).toContainEqual({ field: "File", from: null, to: filename });
+    expect(changes).toContainEqual({
+      field: "File",
+      from: null,
+      to: filename,
+      attachment_id: file.id,
+    });
 
     const download = await ok("attachments_download", { attachment_id: file.id });
     expect(download.structuredContent).toMatchObject({
@@ -554,6 +577,14 @@ describeServers("workflow tools", (server) => {
     const saved = await value("attachments_save", { attachment_id: file.id });
     expect(saved.path.startsWith(realpathSync(dir))).toBe(true);
     expect(readFileSync(saved.path, "utf8")).toBe("build ok\nline two\n");
+
+    // Once the file is deleted, the journal that added it no longer names its id.
+    await sdk.attachments.delete({ attachment_id: file.id });
+    const after = await value("issue_context", { issue_id });
+    const added = after.journals
+      .flatMap((journal: { changes: Change[] }) => journal.changes)
+      .filter((change: Change) => change.to === filename);
+    expect(added).toEqual([{ field: "File", from: null, to: filename }]);
   });
 
   it("reads the issue resource as Markdown", async () => {
