@@ -987,6 +987,17 @@ describe("journal changes to long or multi-line text", () => {
     ]);
   });
 
+  it("gives no attachment id to a change that removes a file, even one with the id of a file the issue has", async () => {
+    expect(
+      await changesFor({
+        property: "attachment",
+        name: "30",
+        old_value: "build.log",
+        new_value: null,
+      }),
+    ).toEqual([{ field: "File", from: "build.log", to: null }]);
+  });
+
   it("gives no attachment id to a journal that added a file the issue no longer has", async () => {
     // File 31 was added, then deleted, so the issue lists only file 30.
     expect(

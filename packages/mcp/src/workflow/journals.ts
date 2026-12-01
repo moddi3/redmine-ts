@@ -105,8 +105,8 @@ function change(
   const show = (value: string | null): string | null =>
     value === null || value === "" ? value : render(value);
   const changed = { field, from: show(from), to: show(to) };
-  // Only a file the issue still has can be downloaded, so only that one carries its id.
-  return detail.property === "attachment" && files.has(detail.name)
+  // Only a file the issue still has can be downloaded, so only a change that adds one carries its id.
+  return detail.property === "attachment" && to !== null && files.has(detail.name)
     ? { ...changed, attachment_id: Number(detail.name) }
     : changed;
 }
