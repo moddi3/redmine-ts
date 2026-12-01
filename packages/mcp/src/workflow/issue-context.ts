@@ -325,7 +325,7 @@ async function firstPage(
     Object.entries(issue).filter(([key]) => !(INCLUDES as readonly string[]).includes(key)),
   );
   const { description } = issue;
-  // The journal that added a file shows who added it and when.
+  // The journal that attached a file names who attached it and when.
   const files = (issue.attachments ?? []).toSorted(newestFirst).map((file) => ({
     id: file.id,
     filename: file.filename,
