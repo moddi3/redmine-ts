@@ -80,20 +80,22 @@ export function noteNumber(journals: readonly Journal[], journal: Journal): numb
   return journals.indexOf(journal) + 1;
 }
 
-/** `customFields` names the issue's custom fields by id. */
+/** `customFields` names the issue's custom fields by id, and `files` holds the ids of its attachments. */
 export function changesOf(
   journal: Journal,
   names: Names,
   customFields: ReadonlyMap<string, string>,
+  files: ReadonlySet<string>,
   rest: Rest,
 ): Change[] {
-  return journal.details.map((detail) => change(detail, names, customFields, rest));
+  return journal.details.map((detail) => change(detail, names, customFields, files, rest));
 }
 
 function change(
   detail: Detail,
   names: Names,
   customFields: ReadonlyMap<string, string>,
+  files: ReadonlySet<string>,
   rest: Rest,
 ): Change {
   const field = fieldLabel(detail, customFields);
@@ -103,8 +105,8 @@ function change(
   const show = (value: string | null): string | null =>
     value === null || value === "" ? value : render(value);
   const changed = { field, from: show(from), to: show(to) };
-  // A removed file can no longer be downloaded, so only an added one carries its id.
-  return detail.property === "attachment" && to !== null
+  // Only a file the issue still has can be downloaded, so only that one carries its id.
+  return detail.property === "attachment" && files.has(detail.name)
     ? { ...changed, attachment_id: Number(detail.name) }
     : changed;
 }

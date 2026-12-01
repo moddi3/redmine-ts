@@ -973,18 +973,30 @@ describe("journal changes to long or multi-line text", () => {
     ]);
   });
 
-  it("gives an added file its attachment id, for attachments_download, and a removed file none", async () => {
+  it("gives an added file the issue still has its attachment id, for attachments_download, and a removed file none", async () => {
     expect(
       await changesFor(
-        { property: "attachment", name: "31", old_value: null, new_value: "shot.png" },
-        { property: "attachment", name: "30", old_value: "build.log", new_value: null },
+        { property: "attachment", name: "30", old_value: null, new_value: "build.log" },
+        { property: "attachment", name: "29", old_value: "shot.png", new_value: null },
         attr("subject", "a", "b"),
       ),
     ).toEqual([
-      { field: "File", from: null, to: "shot.png", attachment_id: 31 },
-      { field: "File", from: "build.log", to: null },
+      { field: "File", from: null, to: "build.log", attachment_id: 30 },
+      { field: "File", from: "shot.png", to: null },
       { field: "Subject", from: "a", to: "b" },
     ]);
+  });
+
+  it("gives no attachment id to a journal that added a file the issue no longer has", async () => {
+    // File 31 was added, then deleted, so the issue lists only file 30.
+    expect(
+      await changesFor({
+        property: "attachment",
+        name: "31",
+        old_value: null,
+        new_value: "shot.png",
+      }),
+    ).toEqual([{ field: "File", from: null, to: "shot.png" }]);
   });
 
   it("keeps from and to for a description on one line of up to 350 characters, and for a subject, a file name or a custom field on one line of any length", async () => {
@@ -1602,7 +1614,7 @@ describe("attachments on the first page", () => {
     attachments: { id: number }[];
     attachments_total: number;
     attachments_omitted: number;
-    journals: { id: number }[];
+    journals: { id: number; changes: unknown[] }[];
   }
 
   const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
@@ -1713,6 +1725,28 @@ describe("attachments on the first page", () => {
     const issue = (await callOk(client, "issues_get", { issue_id: 7, include: ["attachments"] }))
       .structuredContent as { attachments: unknown[] };
     expect(issue.attachments).toHaveLength(page.attachments_total);
+  });
+
+  it("gives a journal the id of a file the issue still has, when the list leaves the file out, and on a journals_before page", async () => {
+    const oldest = MANY[0]!;
+    const added = journal(1, [
+      {
+        property: "attachment",
+        name: String(oldest.id),
+        old_value: null,
+        new_value: oldest.filename,
+      },
+    ]);
+    const journals = [added, ...Array.from({ length: 3 }, (_, n) => journal(n + 2, [], "Later"))];
+    const routes = routesWith(MANY, { journals });
+    const first = await filesOf(routes, { journals: 4 });
+    expect(first.attachments.map(({ id }) => id)).not.toContain(oldest.id);
+    const before = await filesOf(routes, { journals: 1, journals_before: 2 });
+    for (const page of [first, before]) {
+      expect(page.journals[0]!.changes).toEqual([
+        { field: "File", from: null, to: oldest.filename, attachment_id: oldest.id },
+      ]);
+    }
   });
 
   it("leaves the files and their counts off a journals_before or journals_after page, and with journals 0 and full", async () => {

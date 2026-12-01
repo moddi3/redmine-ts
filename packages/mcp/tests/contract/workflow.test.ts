@@ -577,6 +577,14 @@ describeServers("workflow tools", (server) => {
     const saved = await value("attachments_save", { attachment_id: file.id });
     expect(saved.path.startsWith(realpathSync(dir))).toBe(true);
     expect(readFileSync(saved.path, "utf8")).toBe("build ok\nline two\n");
+
+    // Once the file is deleted, the journal that added it no longer names its id.
+    await sdk.attachments.delete({ attachment_id: file.id });
+    const after = await value("issue_context", { issue_id });
+    const added = after.journals
+      .flatMap((journal: { changes: Change[] }) => journal.changes)
+      .filter((change: Change) => change.to === filename);
+    expect(added).toEqual([{ field: "File", from: null, to: filename }]);
   });
 
   it("reads the issue resource as Markdown", async () => {

@@ -178,7 +178,7 @@ const IssueContextSchema = z.object({
                 .int()
                 .optional()
                 .describe(
-                  "On a File change that adds a file: the attachment's id, for attachments_download. A removed file has none.",
+                  "On a File change that adds a file the issue still has: the attachment's id, for attachments_download. A file the issue no longer has carries none.",
                 ),
             }),
             z.object({
@@ -399,6 +399,7 @@ async function journalPage(
   const candidates = all.filter((journal) => newest.includes(journal) || whole.has(journal.id));
   const names = await resolveNames(rm, lookups, issue, candidates);
   const customFields = new Map((issue.custom_fields ?? []).map((cf) => [String(cf.id), cf.name]));
+  const files = new Set((issue.attachments ?? []).map((file) => String(file.id)));
   const entries = new Map(
     candidates.map((journal) => {
       const rest = whole.has(journal.id) ? undefined : journalRest(issue.id, journal.id);
@@ -409,7 +410,7 @@ async function journalPage(
         created_on: journal.created_on,
         notes: journal.notes ?? "",
         private_notes: journal.private_notes ?? false,
-        changes: changesOf(journal, names, customFields, rest),
+        changes: changesOf(journal, names, customFields, files, rest),
       };
       return [journal, { entry, notes: clip(entry.notes, TEXT_CAP, rest, budget) }];
     }),
