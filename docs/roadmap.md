@@ -301,7 +301,7 @@ A key whose user is not an admin no longer gets those 14 tools in `tools/list`, 
 
 ### Result budget
 
-List pages and `issue_context` stop at a budget of 32,000 UTF-8 bytes, measured on one copy of the result's JSON. `REDMINE_MCP_MAX_RESULT_BYTES` changes the budget. Cursor takes 40,000 bytes, Codex about 48,000, and OpenCode 51,200. Russian text takes 1.6 to 1.75 bytes per character, so the server counts the budget in bytes. A page ends before the item that would pass the budget, and `next_offset` points at that item. `issue_context` pages older journals with `journals_before` (`.audit/decisions.tsv`, phase `product-calls`).
+List pages and `issue_context` stop at a budget of 32,000 UTF-8 bytes, measured on one copy of the result's JSON. `REDMINE_MCP_MAX_RESULT_BYTES` changes the budget. [Result size](mcp/tools.md#result-size) lists the client limits under it. Russian text takes 1.6 to 1.75 bytes per character, so the server counts the budget in bytes. A page ends before the item that would pass the budget, and `next_offset` points at that item. `issue_context` pages older journals with `journals_before` (`.audit/decisions.tsv`, phase `product-calls`).
 
 ### After phase 4
 
