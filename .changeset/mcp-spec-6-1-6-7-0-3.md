@@ -17,7 +17,7 @@ Input schemas change with the SDK:
 - `relations_create` takes an array of ids or a comma-separated string in `issue_to_id`, and `relation_type` is optional.
 - `search_list` and `search_list_by_project` make `q` optional. `search_list_by_project` takes `projects` and the `all`, `my_projects` and `bookmarks` scopes.
 - `users_create`, `users_update` and `my_account_update` take `mail_notification: "only_my_watches"` and `pref.auto_watch_on: ["issue_assigned_to_me"]`, and their descriptions say both need Redmine 7.0. `pref.warn_on_leaving_unsaved` takes `"0"` or `"1"`, not a boolean.
-- `projects_list`, `users_list` and `time_entries_list` take `cf_` filters and `query_id`. `projects_list`, `users_list` and `files_list` take `sort`, and `users_list` takes `is_member_of_group`.
+- `projects_list`, `users_list` and `time_entries_list` take `cf_` filters and `query_id`. `projects_list`, `users_list` and `files_list` take `sort`, and `users_list` takes the `is_member_of_group` filter under `where`, with `{not}`, `{any: true}` and `{none: true}`.
 - `news_list` takes `project_id`, `wiki_get` takes `version`, and `queries_list` takes `type`.
 - `time_entries_create` and `time_entries_update` accept `null` in `comments`, and `time_entries_update` in `issue_id`. `news_create` and `news_update` accept `null` in `summary`, and `versions_create` and `versions_update` in `description`.
 
@@ -27,6 +27,8 @@ Outputs:
 - `news_list` and `news_list_by_project` items have no `attachments` or `comments`, and their `summary` can be `null`.
 - Fields that Redmine always sends are required: the journal `user` in `issues_get`, the `author` of news and wiki pages, and `customized_type` in `custom_fields_list`.
 - `memberships_list`, `memberships_get` and `memberships_create` carry `group_anonymous` and `group_non_member` when the membership belongs to one of those groups.
+
+Descriptions that the specs wrote for raw Redmine now say what this server returns. Issue journals and changesets and news comments come oldest first whatever the user's `comments_sorting` preference. `query_id` says that `where` may hold only one `project_id` next to it. `search_list` and `search_list_by_project` return `total_count: 0` for a query with no usable tokens, where Redmine sends `null`. `include` is described as a list.
 
 `wiki_get`, `wiki_get_version` and `wiki_delete` no longer repeat the spec's 302 for a title renamed with a redirect, which this MCP server never returns. Their descriptions say what a call gets instead: a `not_acceptable` (406) error from the reads, and a 422 error from `wiki_delete`, which leaves the page in place.
 
