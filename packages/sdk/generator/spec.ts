@@ -201,3 +201,34 @@ export function* operations(
     }
   }
 }
+
+/**
+ * The latest spec with each sentence of overlay.sentences replaced. Fails when a pointer names nothing or its
+ * description does not hold the sentence exactly once.
+ */
+export function replaceSentences(
+  specs: readonly SpecFile[],
+  sentences: Readonly<Record<string, { replaces: string; text: string }>>,
+): SpecFile[] {
+  const latest = structuredClone(specs.at(-1)!);
+  for (const [pointer, { replaces, text }] of Object.entries(sentences)) {
+    let node: unknown = latest.doc;
+    for (const segment of pointer.slice(2).split("/")) {
+      const key = segment.replaceAll("~1", "/").replaceAll("~0", "~");
+      node = Array.isArray(node)
+        ? node.find((p: { name?: string }) => p.name === key)
+        : (node as Record<string, unknown> | undefined)?.[key];
+    }
+    const description = (node as { description?: unknown } | undefined)?.description;
+    if (typeof description !== "string") {
+      throw new Error(`overlay.sentences: ${pointer} has no description`);
+    }
+    if (description.split(replaces).length !== 2) {
+      throw new Error(
+        `overlay.sentences: the description at ${pointer} does not hold what it replaces once; re-read it`,
+      );
+    }
+    (node as { description: string }).description = description.replace(replaces, () => text);
+  }
+  return [...specs.slice(0, -1), latest];
+}

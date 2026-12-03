@@ -249,6 +249,59 @@ describe("operation descriptors", () => {
     );
   });
 
+  test("overlay.sentences replaces a sentence only while the spec's description holds it once", async () => {
+    const text = Object.values(generated.files).join("\n");
+    for (const { replaces, text: replacement } of Object.values(overlay.sentences)) {
+      expect(text).not.toContain(replaces);
+      expect(text).toContain(replacement);
+    }
+    const journals = "#/components/schemas/issue/properties/journals";
+    const changed = withSpecs((v) => {
+      v["7.0"]!.components.schemas.issue!.properties!.journals!.description = "Fixed upstream.";
+    });
+    await expect(generate(changed)).rejects.toThrow(
+      `overlay.sentences: the description at ${journals} does not hold what it replaces once`,
+    );
+    const twice = withSpecs((v) => {
+      const issue = v["7.0"]!.components.schemas.issue!.properties!.journals!;
+      issue.description += ` ${overlay.sentences[journals]!.replaces}`;
+    });
+    await expect(generate(twice)).rejects.toThrow(
+      `overlay.sentences: the description at ${journals} does not hold what it replaces once`,
+    );
+    const q = "#/paths/~1search.{format}/get/parameters/q";
+    const changedParam = withSpecs((v) => {
+      const param = v["7.0"]!.paths["/search.{format}"]!.get!.parameters!.find(
+        (p) => "name" in p && p.name === "q",
+      ) as { description: string };
+      param.description = "Fixed upstream.";
+    });
+    await expect(generate(changedParam)).rejects.toThrow(
+      `overlay.sentences: the description at ${q} does not hold what it replaces once`,
+    );
+    const misspelled = "#/components/schemas/isue/properties/journals";
+    await expect(
+      generate(specs, {
+        ...overlay,
+        sentences: { ...overlay.sentences, [misspelled]: overlay.sentences[journals]! },
+      }),
+    ).rejects.toThrow(`overlay.sentences: ${misspelled} has no description`);
+  });
+
+  test("an include is a list the client joins with commas, so its description does not say comma-separated", async () => {
+    const field = CATALOG.find((e) => e.id === "getIssue")!.inputSchema.properties!.include!;
+    expect(field.description).toMatch(/^List of associated data to include/);
+    const changed = withSpecs((v) => {
+      const param = v["7.0"]!.paths["/issues/{issue_id}.{format}"]!.get!.parameters!.find(
+        (p) => "name" in p && p.name === "include",
+      ) as { description: string };
+      param.description = "Associated data, separated by commas.";
+    });
+    await expect(generate(changed)).rejects.toThrow(
+      'getIssue: include no longer starts "Comma-separated list of "',
+    );
+  });
+
   test("stability comes from overlay.stableTags, which must name real tags", async () => {
     expect(ops.getIssues.stability).toBe("stable");
     expect(ops.getVersionsByProject.stability).toBe("alpha");

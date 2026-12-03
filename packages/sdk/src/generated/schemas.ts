@@ -163,7 +163,7 @@ export interface Issue {
   updated_on: string;
   closed_on: string | null;
   /**
-   * Ordered by commit time, oldest first by default. The current user's `comments_sorting` preference reverses the order when set to `desc`.
+   * Ordered by commit time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.
    */
   changesets?: {
     revision: string;
@@ -183,7 +183,7 @@ export interface Issue {
   /**
    * Included with `include=journals`. Private journals are visible to their author and users with the View private notes permission.
    * Redmine omits journals with no notes and no changes visible to the current user.
-   * Ordered by creation time, oldest first by default. The current user's `comments_sorting` preference reverses the order when set to `desc`.
+   * Ordered by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.
    */
   journals?: {
     /**
@@ -488,7 +488,7 @@ export interface News {
   created_on: string;
   attachments?: Attachment[];
   /**
-   * Ordered by creation time, oldest first by default. The current user's `comments_sorting` preference reverses the order when set to `desc`.
+   * Ordered by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.
    */
   comments?: NewsComment[];
 }

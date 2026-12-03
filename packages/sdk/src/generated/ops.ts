@@ -735,13 +735,13 @@ export interface GetIssuesByProjectInput<
 > extends ListInput<GetIssuesByProjectWhere> {
   project_id: number | string;
   /**
-   * Comma-separated list of associated data to include for each issue.
+   * List of associated data to include for each issue.
    * Values: `attachments` (file attachments), `relations` (issue relations)
    */
   include?: readonly I[];
   /**
    * ID of a saved query to apply. When specified, the saved query's filter criteria are used.
-   * Other filter parameters in the same request are ignored.
+   * Next to it, `where` may hold only one `project_id`.
    * Use GET /queries.json to retrieve available saved queries.
    */
   query_id?: number;
@@ -1174,7 +1174,7 @@ export interface GetTimeEntriesByProjectInput extends ListInput<GetTimeEntriesBy
    */
   to?: string;
   /**
-   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Other filter parameters, including `f[]`, are ignored; `sort` can override the saved sort order.
+   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only one `project_id`; `sort` can override the saved sort order.
    */
   query_id?: number;
 }

@@ -569,13 +569,13 @@ export interface GetIssuesInput<
   I extends GetIssuesInclude = GetIssuesInclude,
 > extends ListInput<GetIssuesWhere> {
   /**
-   * Comma-separated list of associated data to include for each issue.
+   * List of associated data to include for each issue.
    * Values: `attachments` (file attachments), `relations` (issue relations)
    */
   include?: readonly I[];
   /**
    * ID of a saved query to apply. When specified, the saved query's filter criteria are used.
-   * Other filter parameters in the same request are ignored.
+   * Next to it, `where` may hold only one `project_id`.
    * Use GET /queries.json to retrieve available saved queries.
    */
   query_id?: number;
@@ -670,7 +670,7 @@ export type GetIssueInclude =
 export interface GetIssueInput<I extends GetIssueInclude = GetIssueInclude> {
   issue_id: number;
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `children` (child issues and their descendants, limited to issues visible to the current user), `attachments` (file attachments), `relations` (issue relations), `changesets` (associated VCS changesets), `journals` (change history and notes), `watchers` (users watching the issue), `allowed_statuses` (status transitions available for the current user)
    * The `children` field is omitted for leaf issues. For non-leaf issues, it may be empty when none of their children are visible.
    */
@@ -865,12 +865,12 @@ export interface GetProjectsInput<
   I extends GetProjectsInclude = GetProjectsInclude,
 > extends ListInput<GetProjectsWhere> {
   /**
-   * Comma-separated list of associated data to include for each project.
+   * List of associated data to include for each project.
    * Values: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)
    */
   include?: readonly I[];
   /**
-   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Other filter parameters, including `f[]`, are ignored; `sort` can override the saved sort order.
+   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only one `project_id`; `sort` can override the saved sort order.
    */
   query_id?: number;
 }
@@ -932,7 +932,7 @@ export type GetProjectInclude =
 export interface GetProjectInput<I extends GetProjectInclude = GetProjectInclude> {
   project_id: number | string;
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)
    */
   include?: readonly I[];
@@ -1176,7 +1176,7 @@ export interface GetUsersInput<
   I extends GetUsersInclude = GetUsersInclude,
 > extends ListInput<GetUsersWhere> {
   /**
-   * Comma-separated list of associated data to include for each user.
+   * List of associated data to include for each user.
    * Values: `auth_source` (authentication source information)
    */
   include?: readonly I[];
@@ -1193,7 +1193,7 @@ export interface GetUsersInput<
    */
   group_id?: string;
   /**
-   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Other filter parameters, including `f[]`, are ignored; `sort` can override the saved sort order.
+   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only one `project_id`; `sort` can override the saved sort order.
    */
   query_id?: number;
 }
@@ -1253,7 +1253,7 @@ export type GetUserInclude = "memberships" | "groups" | "auth_source";
 export interface GetUserInput<I extends GetUserInclude = GetUserInclude> {
   user_id: number;
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `memberships` (project memberships with roles, limited to projects visible to the current user), `groups` (groups the user belongs to), `auth_source` (authentication source information)
    */
   include?: readonly I[];
@@ -1322,7 +1322,7 @@ export type GetCurrentUserInclude = "memberships" | "groups" | "auth_source";
 
 export interface GetCurrentUserInput<I extends GetCurrentUserInclude = GetCurrentUserInclude> {
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `memberships` (project memberships with roles, limited to projects visible to the current user), `groups` (groups the user belongs to), `auth_source` (authentication source information)
    */
   include?: readonly I[];
@@ -1559,7 +1559,7 @@ export interface GetTimeEntriesInput extends ListInput<GetTimeEntriesWhere> {
    */
   to?: string;
   /**
-   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Other filter parameters, including `f[]`, are ignored; `sort` can override the saved sort order.
+   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only one `project_id`; `sort` can override the saved sort order.
    */
   query_id?: number;
 }
@@ -1618,7 +1618,7 @@ export type GetNewsInclude = "attachments" | "comments";
 export interface GetNewsInput<I extends GetNewsInclude = GetNewsInclude> {
   news_id: number;
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `attachments` (file attachments), `comments` (comments/replies on the news item)
    */
   include?: readonly I[];
@@ -1766,7 +1766,7 @@ export interface GetWikiPageInput<I extends GetWikiPageInclude = GetWikiPageIncl
   project_id: number | string;
   wiki_page_title: string;
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `attachments` (file attachments)
    */
   include?: readonly I[];
@@ -1827,7 +1827,7 @@ export interface GetWikiPageByVersionInput<
   wiki_page_title: string;
   version_id: number;
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `attachments` (file attachments)
    */
   include?: readonly I[];
@@ -1927,7 +1927,7 @@ export type GetGroupInclude = "users" | "memberships";
 export interface GetGroupInput<I extends GetGroupInclude = GetGroupInclude> {
   group_id: number;
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `users` (list of users in the group), `memberships` (project memberships with roles, limited to projects visible to the current user)
    */
   include?: readonly I[];
@@ -1966,7 +1966,7 @@ export type GetCustomFieldsInput = ListInput<never>;
 
 export interface GetSearchInput extends ListInput<never> {
   /**
-   * Search query split into at most five unique tokens; quoted phrases form one token. Non-Han tokens need at least two characters, while a Han character can be a token. If the query is omitted or has no usable tokens, Redmine returns an empty result and `total_count: null`. By default, all tokens must match; use `all_words` to allow any token to match.
+   * Search query split into at most five unique tokens; quoted phrases form one token. Non-Han tokens need at least two characters, while a Han character can be a token. If the query is omitted or has no usable tokens, the result is empty and `total_count` is 0, where Redmine sends `null`. By default, all tokens must match; use `all_words` to allow any token to match.
    */
   q?: string;
   /**
@@ -2032,7 +2032,7 @@ export interface GetSearchInput extends ListInput<never> {
 export interface GetSearchByProjectInput extends ListInput<never> {
   project_id: number | string;
   /**
-   * Search query split into at most five unique tokens; quoted phrases form one token. Non-Han tokens need at least two characters, while a Han character can be a token. If the query is omitted or has no usable tokens, Redmine returns an empty result and `total_count: null`. By default, all tokens must match; use `all_words` to allow any token to match.
+   * Search query split into at most five unique tokens; quoted phrases form one token. Non-Han tokens need at least two characters, while a Han character can be a token. If the query is omitted or has no usable tokens, the result is empty and `total_count` is 0, where Redmine sends `null`. By default, all tokens must match; use `all_words` to allow any token to match.
    */
   q?: string;
   /**
@@ -2192,7 +2192,7 @@ export interface GetWikiStartPageInput<
 > {
   project_id: number | string;
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `attachments` (file attachments)
    */
   include?: readonly I[];

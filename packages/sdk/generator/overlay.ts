@@ -87,6 +87,12 @@ export interface Overlay {
    */
   sparseIncludes: readonly string[];
   safety: Readonly<Record<string, Safety>>;
+  /**
+   * JSON pointer into the latest spec -> a sentence of that node's description that is true of Redmine and false
+   * for this client, and the text that replaces it. `replaces` must occur once in the description, so generation
+   * fails when the spec's text changes. A `parameters` segment names a parameter written inline by its name.
+   */
+  sentences: Readonly<Record<string, { replaces: string; text: string; reason: string }>>;
   /** operationId -> a description that replaces the spec's, which is `replaces` ("" when the spec has none). */
   descriptions: Readonly<Record<string, { replaces: string; text: string; reason: string }>>;
   /**
@@ -118,6 +124,30 @@ const RELATIONS: Readonly<Record<string, string>> = {
   follows: "follows",
   copied_to: "copied to",
   copied_from: "copied from",
+};
+
+const COMMENTS_SORTING =
+  "The current user's `comments_sorting` preference reverses the order when set to `desc`.";
+
+/** Sorted oldest first by quirks.ts#normalizeResponse, which `normalize: false` turns off. */
+const OLDEST_FIRST: { replaces: string; text: string; reason: string } = {
+  replaces: COMMENTS_SORTING,
+  text: "This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
+  reason:
+    "normalizeResponse puts journals, changesets and news comments oldest first, and the MCP server always normalizes, on 6.1 and 7.0: tests/contract/comments-sorting.test.ts.",
+};
+
+const QUERY_ID_TEXT = "Next to it, `where` may hold only one `project_id`.";
+
+const QUERY_ID_REASON =
+  "Redmine ignores the other filters, and listing.ts#checkScope refuses them with invalid_input: tests/unit/listing.test.ts.";
+
+const NO_TOKENS = {
+  replaces:
+    "If the query is omitted or has no usable tokens, Redmine returns an empty result and `total_count: null`.",
+  text: "If the query is omitted or has no usable tokens, the result is empty and `total_count` is 0, where Redmine sends `null`.",
+  reason:
+    "wire.ts#decodePage counts the items when total_count is not a number; Redmine 6.1 and 7.0 send null: tests/contract/search.test.ts.",
 };
 
 export const overlay: Overlay = {
@@ -285,6 +315,29 @@ export const overlay: Overlay = {
     "auth_source",
   ],
   safety: {},
+  sentences: {
+    "#/components/schemas/issue/properties/journals": OLDEST_FIRST,
+    "#/components/schemas/issue/properties/changesets": OLDEST_FIRST,
+    "#/components/schemas/news/properties/comments": OLDEST_FIRST,
+    "#/components/parameters/query_id": {
+      replaces:
+        "Other filter parameters, including `f[]`, are ignored; `sort` can override the saved sort order.",
+      text: "Next to it, `where` may hold only one `project_id`; `sort` can override the saved sort order.",
+      reason: QUERY_ID_REASON,
+    },
+    "#/paths/~1issues.{format}/get/parameters/query_id": {
+      replaces: "Other filter parameters in the same request are ignored.",
+      text: QUERY_ID_TEXT,
+      reason: QUERY_ID_REASON,
+    },
+    "#/paths/~1projects~1{project_id}~1issues.{format}/get/parameters/query_id": {
+      replaces: "Other filter parameters in the same request are ignored.",
+      text: QUERY_ID_TEXT,
+      reason: QUERY_ID_REASON,
+    },
+    "#/paths/~1search.{format}/get/parameters/q": NO_TOKENS,
+    "#/paths/~1projects~1{project_id}~1search.{format}/get/parameters/q": NO_TOKENS,
+  },
   descriptions: {
     updateMembership: {
       replaces: "",

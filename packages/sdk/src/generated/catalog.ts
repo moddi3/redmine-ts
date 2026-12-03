@@ -330,7 +330,7 @@ const outIssue: JsonSchema = {
     closed_on: { type: ["string", "null"], format: "date-time" },
     changesets: {
       description:
-        "Ordered by commit time, oldest first by default. The current user's `comments_sorting` preference reverses the order when set to `desc`.",
+        "Ordered by commit time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
       type: "array",
       items: {
         type: "object",
@@ -358,7 +358,7 @@ const outIssue: JsonSchema = {
     },
     journals: {
       description:
-        "Included with `include=journals`. Private journals are visible to their author and users with the View private notes permission.\nRedmine omits journals with no notes and no changes visible to the current user.\nOrdered by creation time, oldest first by default. The current user's `comments_sorting` preference reverses the order when set to `desc`.",
+        "Included with `include=journals`. Private journals are visible to their author and users with the View private notes permission.\nRedmine omits journals with no notes and no changes visible to the current user.\nOrdered by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
       type: "array",
       items: {
         type: "object",
@@ -759,7 +759,7 @@ const outNews: JsonSchema = {
     attachments: { type: "array", items: outAttachment },
     comments: {
       description:
-        "Ordered by creation time, oldest first by default. The current user's `comments_sorting` preference reverses the order when set to `desc`.",
+        "Ordered by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
       type: "array",
       items: outNewsComment,
     },
@@ -1194,12 +1194,12 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["attachments", "relations"] },
           description:
-            "Comma-separated list of associated data to include for each issue.\nValues: `attachments` (file attachments), `relations` (issue relations)",
+            "List of associated data to include for each issue.\nValues: `attachments` (file attachments), `relations` (issue relations)",
         },
         query_id: {
           type: "integer",
           description:
-            "ID of a saved query to apply. When specified, the saved query's filter criteria are used.\nOther filter parameters in the same request are ignored.\nUse GET /queries.json to retrieve available saved queries.",
+            "ID of a saved query to apply. When specified, the saved query's filter criteria are used.\nNext to it, `where` may hold only one `project_id`.\nUse GET /queries.json to retrieve available saved queries.",
         },
         where: {
           description:
@@ -2155,7 +2155,7 @@ export const CATALOG: readonly CatalogEntry[] = [
             ],
           },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `children` (child issues and their descendants, limited to issues visible to the current user), `attachments` (file attachments), `relations` (issue relations), `changesets` (associated VCS changesets), `journals` (change history and notes), `watchers` (users watching the issue), `allowed_statuses` (status transitions available for the current user)\nThe `children` field is omitted for leaf issues. For non-leaf issues, it may be empty when none of their children are visible.",
+            "List of associated data to include in the response.\nValues: `children` (child issues and their descendants, limited to issues visible to the current user), `attachments` (file attachments), `relations` (issue relations), `changesets` (associated VCS changesets), `journals` (change history and notes), `watchers` (users watching the issue), `allowed_statuses` (status transitions available for the current user)\nThe `children` field is omitted for leaf issues. For non-leaf issues, it may be empty when none of their children are visible.",
         },
       },
       required: ["issue_id"],
@@ -2347,12 +2347,12 @@ export const CATALOG: readonly CatalogEntry[] = [
             ],
           },
           description:
-            "Comma-separated list of associated data to include for each project.\nValues: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)",
+            "List of associated data to include for each project.\nValues: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)",
         },
         query_id: {
           type: "integer",
           description:
-            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Other filter parameters, including `f[]`, are ignored; `sort` can override the saved sort order.",
+            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only one `project_id`; `sort` can override the saved sort order.",
         },
         where: {
           description:
@@ -2637,7 +2637,7 @@ export const CATALOG: readonly CatalogEntry[] = [
             ],
           },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)",
+            "List of associated data to include in the response.\nValues: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)",
         },
       },
       required: ["project_id"],
@@ -2983,7 +2983,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["auth_source"] },
           description:
-            "Comma-separated list of associated data to include for each user.\nValues: `auth_source` (authentication source information)",
+            "List of associated data to include for each user.\nValues: `auth_source` (authentication source information)",
         },
         name: {
           type: "string",
@@ -2998,7 +2998,7 @@ export const CATALOG: readonly CatalogEntry[] = [
         query_id: {
           type: "integer",
           description:
-            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Other filter parameters, including `f[]`, are ignored; `sort` can override the saved sort order.",
+            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only one `project_id`; `sort` can override the saved sort order.",
         },
         where: {
           description:
@@ -3336,7 +3336,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["memberships", "groups", "auth_source"] },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `memberships` (project memberships with roles, limited to projects visible to the current user), `groups` (groups the user belongs to), `auth_source` (authentication source information)",
+            "List of associated data to include in the response.\nValues: `memberships` (project memberships with roles, limited to projects visible to the current user), `groups` (groups the user belongs to), `auth_source` (authentication source information)",
         },
       },
       required: ["user_id"],
@@ -3470,7 +3470,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["memberships", "groups", "auth_source"] },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `memberships` (project memberships with roles, limited to projects visible to the current user), `groups` (groups the user belongs to), `auth_source` (authentication source information)",
+            "List of associated data to include in the response.\nValues: `memberships` (project memberships with roles, limited to projects visible to the current user), `groups` (groups the user belongs to), `auth_source` (authentication source information)",
         },
       },
       additionalProperties: false,
@@ -3509,7 +3509,7 @@ export const CATALOG: readonly CatalogEntry[] = [
         query_id: {
           type: "integer",
           description:
-            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Other filter parameters, including `f[]`, are ignored; `sort` can override the saved sort order.",
+            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only one `project_id`; `sort` can override the saved sort order.",
         },
         where: {
           description:
@@ -4015,7 +4015,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["attachments", "comments"] },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `attachments` (file attachments), `comments` (comments/replies on the news item)",
+            "List of associated data to include in the response.\nValues: `attachments` (file attachments), `comments` (comments/replies on the news item)",
         },
       },
       required: ["news_id"],
@@ -4455,7 +4455,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["attachments"] },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `attachments` (file attachments)",
+            "List of associated data to include in the response.\nValues: `attachments` (file attachments)",
         },
         version: {
           type: "integer",
@@ -4580,7 +4580,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["attachments"] },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `attachments` (file attachments)",
+            "List of associated data to include in the response.\nValues: `attachments` (file attachments)",
         },
       },
       required: ["project_id", "wiki_page_title", "version_id"],
@@ -5022,7 +5022,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["users", "memberships"] },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `users` (list of users in the group), `memberships` (project memberships with roles, limited to projects visible to the current user)",
+            "List of associated data to include in the response.\nValues: `users` (list of users in the group), `memberships` (project memberships with roles, limited to projects visible to the current user)",
         },
       },
       required: ["group_id"],
@@ -5190,7 +5190,7 @@ export const CATALOG: readonly CatalogEntry[] = [
         q: {
           type: "string",
           description:
-            "Search query split into at most five unique tokens; quoted phrases form one token. Non-Han tokens need at least two characters, while a Han character can be a token. If the query is omitted or has no usable tokens, Redmine returns an empty result and `total_count: null`. By default, all tokens must match; use `all_words` to allow any token to match.",
+            "Search query split into at most five unique tokens; quoted phrases form one token. Non-Han tokens need at least two characters, while a Han character can be a token. If the query is omitted or has no usable tokens, the result is empty and `total_count` is 0, where Redmine sends `null`. By default, all tokens must match; use `all_words` to allow any token to match.",
         },
         scope: {
           type: "string",
@@ -5292,7 +5292,7 @@ export const CATALOG: readonly CatalogEntry[] = [
         q: {
           type: "string",
           description:
-            "Search query split into at most five unique tokens; quoted phrases form one token. Non-Han tokens need at least two characters, while a Han character can be a token. If the query is omitted or has no usable tokens, Redmine returns an empty result and `total_count: null`. By default, all tokens must match; use `all_words` to allow any token to match.",
+            "Search query split into at most five unique tokens; quoted phrases form one token. Non-Han tokens need at least two characters, while a Han character can be a token. If the query is omitted or has no usable tokens, the result is empty and `total_count` is 0, where Redmine sends `null`. By default, all tokens must match; use `all_words` to allow any token to match.",
         },
         scope: {
           type: "string",
@@ -5665,7 +5665,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["attachments"] },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `attachments` (file attachments)",
+            "List of associated data to include in the response.\nValues: `attachments` (file attachments)",
         },
         version: {
           type: "integer",

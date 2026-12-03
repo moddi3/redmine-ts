@@ -37,6 +37,9 @@ const TRANSPORT_QUERY = new Set(["offset", "limit", "nometa", "format", "page", 
 /** Keys ListInput contributes to every list input. The spec's own `sort` param is ListInput.sort. */
 const LIST_KEYS = ["where", "sort", "pageSize", "paging"];
 
+/** How the spec opens an include's description. The input is an array, which the client joins with commas. */
+const CSV_INCLUDE = "Comma-separated list of ";
+
 /** A description that names a filter operator, such as "Supports `=` (default), `!`, `*` and `!*`". */
 const NAMES_OPERATORS = /`(?:=|!|\*|!\*|~|!~|>=|<=|><|\^|\$)`|\boperators?\b/i;
 
@@ -280,7 +283,12 @@ function analyze(
     } else if (p.name === "include") {
       includes = (p.schema.items?.enum ?? []).map(String);
       query.include = "csv";
-      field(p, "include", "readonly I[]", {
+      const csv = p.description ?? "";
+      if (!csv.startsWith(CSV_INCLUDE)) {
+        fail(`include no longer starts "${CSV_INCLUDE}"; re-read what it says of the format`);
+      }
+      const listed = { ...p, description: `List of ${csv.slice(CSV_INCLUDE.length)}` };
+      field(listed, "include", "readonly I[]", {
         type: "array",
         items: { type: "string", enum: includes },
       });
