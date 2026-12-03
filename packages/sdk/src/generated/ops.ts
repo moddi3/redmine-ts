@@ -1322,7 +1322,7 @@ export interface UpdateGroupViaPatchInput {
 export interface UpdateJournalViaPatchInput {
   journal_id: number;
   /**
-   * A journal with empty `notes` and no property changes (`details`) remains editable but is omitted from the issue's `include=journals` response until notes are added.
+   * On Redmine 6.1.0 to 6.1.3 and on 7.0.0, a journal left with empty `notes` and no property changes (`details`) is deleted. On 6.1.4, 7.0.1 and later it remains editable but is omitted from the issue's `include=journals` response until notes are added.
    */
   notes?: string | null;
   /**

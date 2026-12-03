@@ -327,6 +327,14 @@ export const overlay: Overlay = {
     "#/components/schemas/issue/properties/journals": OLDEST_FIRST,
     "#/components/schemas/issue/properties/changesets": OLDEST_FIRST,
     "#/components/schemas/news/properties/comments": OLDEST_FIRST,
+    "#/components/requestBodies/update_journal/content/application~1json/schema/properties/journal/properties/notes":
+      {
+        replaces:
+          "A journal with empty `notes` and no property changes (`details`) remains editable but is omitted from the issue's `include=journals` response until notes are added.",
+        text: "On Redmine 6.1.0 to 6.1.3 and on 7.0.0, a journal left with empty `notes` and no property changes (`details`) is deleted. On 6.1.4, 7.0.1 and later it remains editable but is omitted from the issue's `include=journals` response until notes are added.",
+        reason:
+          "The same fact as overlay.descriptions.updateJournal: JournalsController#update destroyed such a journal until Redmine #44258, fixed in 6.1.4 and 7.0.1, and the client cannot tell the versions apart.",
+      },
     "#/paths/~1search.{format}/get/parameters/q": NO_TOKENS,
     "#/paths/~1projects~1{project_id}~1search.{format}/get/parameters/q": NO_TOKENS,
   },
