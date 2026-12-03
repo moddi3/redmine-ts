@@ -4426,7 +4426,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "wiki",
     verb: "get",
     title: "Show wiki page",
-    description: "",
+    description:
+      "For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-a-wiki-page",
     method: "GET",
     safety: "read",
@@ -4523,7 +4524,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     verb: "delete",
     title: "Delete wiki page",
     description:
-      "When the requested title refers to a redirect, Redmine returns 302 without deleting the page. Send the DELETE request to the current title to delete the page.",
+      "For a title renamed with a redirect, Redmine answers 302 and deletes nothing. This client follows the redirect, so the call fails with an `http` error, status 422, and the page stays. Delete the page by its current title.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Deleting-a-wiki-page",
     method: "DELETE",
     safety: "idempotent",
@@ -4549,7 +4550,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     verb: "getVersion",
     title: "Show wiki page by specific version",
     description:
-      "Returns the requested content version. If the requested title is a redirect, the 302 response has a `Location` header that points to the current title and retains the requested version number.",
+      "Returns the requested content version. For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.",
     docsUrl:
       "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-an-old-version-of-a-wiki-page",
     method: "GET",

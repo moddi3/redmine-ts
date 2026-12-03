@@ -1,4 +1,5 @@
 import { expect, it } from "vite-plus/test";
+import { CATALOG } from "../../src/generated/catalog.ts";
 import { RedmineError } from "../../src/index.ts";
 import { cleanups, clientFor, describeServers, freshProject, unique } from "./helpers.ts";
 
@@ -61,6 +62,40 @@ describeServers("wiki pages and URL encoding", (server) => {
       .get({ project_id: project.id, wiki_page_title })
       .catch((e: unknown) => e);
     expect(RedmineError.is(error, "not_found")).toBe(true);
+  });
+
+  it("an old title after a rename with a redirect: reads are not_acceptable, delete is a 422 that keeps the page, as the descriptions say", async () => {
+    const project = await freshProject(admin, cleanup, "wiki");
+    const old = unique("Old");
+    const current = unique("Current");
+    await admin.wiki.update({ project_id: project.id, wiki_page_title: old, text: "v1" });
+    await admin.wiki.update({
+      project_id: project.id,
+      wiki_page_title: old,
+      text: "v2",
+      title: current,
+      redirect_existing_links: "1",
+    });
+    const failure = (call: Promise<unknown>) =>
+      call.then(
+        () => undefined,
+        (e: unknown) => (e as RedmineError).data,
+      );
+    const at = { project_id: project.id, wiki_page_title: old };
+
+    expect(await failure(admin.wiki.get(at))).toEqual({ kind: "not_acceptable", status: 406 });
+    expect(await failure(admin.wiki.getVersion({ ...at, version_id: 1 }))).toEqual({
+      kind: "not_acceptable",
+      status: 406,
+    });
+    expect(await failure(admin.wiki.delete(at))).toEqual({ kind: "http", status: 422, body: "" });
+    expect((await admin.wiki.get({ project_id: project.id, wiki_page_title: current })).text).toBe(
+      "v2",
+    );
+    const described = (id: string) => CATALOG.find((e) => e.id === id)?.description ?? "";
+    expect(described("getWikiPage")).toContain("`not_acceptable` (406)");
+    expect(described("getWikiPageByVersion")).toContain("`not_acceptable` (406)");
+    expect(described("deleteWikiPage")).toContain("status 422");
   });
 
   it("getStartPage reads the page the wiki starts at, Wiki by default", async () => {

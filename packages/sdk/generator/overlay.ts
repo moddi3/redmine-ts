@@ -275,6 +275,26 @@ export const overlay: Overlay = {
       reason:
         "JournalsController#update destroyed such a journal until Redmine #44258, fixed in 6.1.4 and 7.0.1. The 6.1.6 and 7.0.3 specs describe only the fixed behavior, on the `notes` field, and the client cannot tell 6.1.3 from 6.1.4.",
     },
+    getWikiPage: {
+      replaces: "",
+      text: "For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.",
+      reason:
+        "The specs give no description and list a 302, which this client never returns: fetch follows the Location, which has no .json, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
+    },
+    getWikiPageByVersion: {
+      replaces:
+        "Returns the requested content version. If the requested title is a redirect, the 302 response has a `Location` header that points to the current title and retains the requested version number.",
+      text: "Returns the requested content version. For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.",
+      reason:
+        "This client never returns the 302 the spec describes: fetch follows the Location, which has no .json, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
+    },
+    deleteWikiPage: {
+      replaces:
+        "When the requested title refers to a redirect, Redmine returns 302 without deleting the page. Send the DELETE request to the current title to delete the page.",
+      text: "For a title renamed with a redirect, Redmine answers 302 and deletes nothing. This client follows the redirect, so the call fails with an `http` error, status 422, and the page stays. Delete the page by its current title.",
+      reason:
+        "This client never returns the 302 the spec describes: fetch repeats the DELETE at the Location, which has no .json, and Redmine refuses it with 422, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
+    },
   },
   stableTags: ["Issues", "Projects", "Users", "Time Entries", "News"],
   resolved: {
