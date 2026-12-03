@@ -69,7 +69,7 @@ export interface RedmineMcpOptions {
   /**
    * Returns API keys as Redmine sends them. By default each `api_key` value becomes
    * `[hidden by @redmine-ts/mcp]`, and so does a string `apiKey` or `bearer` credential of 20 or more
-   * characters wherever a response repeats it.
+   * characters in each string value of a JSON response and anywhere in a response that is not JSON.
    */
   dangerouslyRevealApiKeys?: boolean;
   /**
