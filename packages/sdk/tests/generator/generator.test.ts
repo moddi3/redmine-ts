@@ -5,7 +5,13 @@ import { generate } from "../../generator/generate.ts";
 import { mergeSpecs } from "../../generator/merge.ts";
 import { analyzeOperations } from "../../generator/operations.ts";
 import { overlay } from "../../generator/overlay.ts";
-import { loadSpecs, type Schema, type SpecFile } from "../../generator/spec.ts";
+import {
+  loadSpecs,
+  type Operation,
+  type Param,
+  type Schema,
+  type SpecFile,
+} from "../../generator/spec.ts";
 import { uploadKey } from "../../src/core/op.ts";
 import { CATALOG } from "../../src/generated/catalog.ts";
 import { ops } from "../../src/generated/ops.ts";
@@ -330,6 +336,65 @@ describe("operation descriptors", () => {
       "overlay.aliases.updateIssueViaPatch: downloadAttachmentById is hidden too (replaced by a hand-written extra)",
     );
   });
+
+  const aliasCopy = (path: string, target: string, edit: (op: Operation) => void) => {
+    const copied = withSpecs((v) => {
+      for (const doc of Object.values(v)) {
+        const { parameters, get } = structuredClone(doc.paths[path]!);
+        get!.operationId = `${target}Copy`;
+        edit(get!);
+        doc.paths[path.replace(".{format}", "/copy.{format}")] = { parameters, get };
+      }
+    });
+    return generate(copied, {
+      ...overlay,
+      aliases: { ...overlay.aliases, [`${target}Copy`]: target },
+    });
+  };
+  const param = (op: Operation, name: string) =>
+    (op.parameters as Param[]).find((p) => "name" in p && p.name === name)!;
+
+  test("an alias that is an exact copy of its target passes", async () => {
+    expect((await aliasCopy("/users.{format}", "getUsers", () => {})).report.hidden).toContainEqual(
+      { id: "getUsersCopy", reason: "alias of getUsers" },
+    );
+  });
+
+  test.each<[string, string, string, (op: Operation) => void]>([
+    [
+      "filters",
+      "/users.{format}",
+      "getUsers",
+      (op) => {
+        const status = param(op, "status");
+        status.description = status.description!.replace(", `!*` (none)", "");
+      },
+    ],
+    [
+      "includes",
+      "/issues/{issue_id}.{format}",
+      "getIssue",
+      (op) => (param(op, "include").schema.items!.enum = ["children"]),
+    ],
+    [
+      "response",
+      "/issues/{issue_id}.{format}",
+      "getIssue",
+      (op) => {
+        const body = op.responses["200"] as { content: Record<string, { schema: Schema }> };
+        const schema = body.content["application/json"]!.schema;
+        schema.properties = { ticket: schema.properties!.issue! };
+        schema.required = ["ticket"];
+      },
+    ],
+  ])(
+    "an alias that differs from its target in %s fails generation",
+    async (what, path, target, edit) => {
+      await expect(aliasCopy(path, target, edit)).rejects.toThrow(
+        `overlay.aliases.${target}Copy: its ${what} differs from ${target}`,
+      );
+    },
+  );
 
   test("user bodies carry send_information and pref beside the envelope", () => {
     expect(ops.createUser.body).toEqual({
