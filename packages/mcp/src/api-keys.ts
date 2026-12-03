@@ -11,13 +11,18 @@ export interface Redact {
   (value: unknown): unknown;
 }
 
-export function redactor(auth: Auth | undefined, reveal: boolean): Redact {
+export function revealKeys(text: string): string;
+export function revealKeys(error: RedmineError): ReturnType<RedmineError["toJSON"]>;
+export function revealKeys(value: unknown): unknown;
+export function revealKeys(value: unknown): unknown {
+  return value instanceof RedmineError ? value.toJSON() : value;
+}
+
+export function redactor(auth: Auth | undefined): Redact {
   const sent =
     auth && ("apiKey" in auth ? auth.apiKey : "bearer" in auth ? auth.bearer : undefined);
   const credential =
-    !reveal && typeof sent === "string" && sent.length >= SHORTEST_CREDENTIAL_TO_HIDE
-      ? sent
-      : undefined;
+    typeof sent === "string" && sent.length >= SHORTEST_CREDENTIAL_TO_HIDE ? sent : undefined;
   function redact(text: string): string;
   function redact(error: RedmineError): ReturnType<RedmineError["toJSON"]>;
   function redact(value: unknown): unknown;
@@ -31,22 +36,21 @@ export function redactor(auth: Auth | undefined, reveal: boolean): Redact {
     return Object.fromEntries(
       Object.entries(value).map(([key, field]) => [
         key,
-        key === "api_key" && !reveal ? HIDDEN : redact(field),
+        key === "api_key" ? HIDDEN : redact(field),
       ]),
     );
   }
   return redact;
 }
 
-const FILE = "*/*";
+const SDK_DOWNLOAD_ACCEPT = "*/*";
 
 const API_KEY_IN_TEXT = /("api_key"\s*:\s*)"(?:[^"\\]|\\.)*"?/g;
 
 export function hidingKeys(send: typeof fetch, redact: Redact): typeof fetch {
   return async (input, init) => {
-    const file = !(input instanceof Request) && new Headers(init?.headers).get("accept") === FILE;
     const response = await send(input, init);
-    if (file && response.ok) return response;
+    if (response.ok && isSdkDownload(input, init)) return response;
     const text = await response.text();
     const headers = new Headers(response.headers);
     headers.delete("content-length");
@@ -57,6 +61,12 @@ export function hidingKeys(send: typeof fetch, redact: Redact): typeof fetch {
       headers,
     });
   };
+}
+
+function isSdkDownload(...[input, init]: Parameters<typeof fetch>): boolean {
+  return (
+    !(input instanceof Request) && new Headers(init?.headers).get("accept") === SDK_DOWNLOAD_ACCEPT
+  );
 }
 
 function hide(text: string, redact: Redact): string {

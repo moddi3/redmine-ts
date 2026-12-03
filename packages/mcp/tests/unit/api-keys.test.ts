@@ -218,7 +218,7 @@ describe("api_key in an error body that is not JSON", () => {
 });
 
 describe("hidingKeys", () => {
-  const redact = redactor({ apiKey: CREDENTIAL }, false);
+  const redact = redactor({ apiKey: CREDENTIAL });
   const body = JSON.stringify({ user: { api_key: OTHER_KEY }, echoed: CREDENTIAL });
   const answer = () =>
     new Response(body, {

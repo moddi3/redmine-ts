@@ -11,7 +11,7 @@ import type { CallToolResult, JsonSchemaType, Tool } from "@modelcontextprotocol
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig, RedmineVersion } from "@redmine-ts/sdk";
 import pkg from "../package.json" with { type: "json" };
-import { hidingKeys, redactor } from "./api-keys.ts";
+import { hidingKeys, redactor, revealKeys } from "./api-keys.ts";
 import type { Redact } from "./api-keys.ts";
 import {
   BY_METHOD,
@@ -125,7 +125,7 @@ export function createRedmineMcpServer(
   checkResultBytes(maxResultBytes);
   const access = config.access ?? "full";
   const reveal = dangerouslyRevealApiKeys === true;
-  const redact = redactor(config.auth, reveal);
+  const redact: Redact = reveal ? revealKeys : redactor(config.auth);
   const send =
     observe === undefined
       ? withUserAgent(config.fetch)
