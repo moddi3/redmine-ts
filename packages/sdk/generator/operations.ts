@@ -43,6 +43,31 @@ const CSV_INCLUDE = "Comma-separated list of ";
 /** A description that names a filter operator, such as "Supports `=` (default), `!`, `*` and `!*`". */
 const NAMES_OPERATORS = /`(?:=|!|\*|!\*|~|!~|>=|<=|><|\^|\$)`|\boperators?\b/i;
 
+/** How the specs say that Redmine ignores other filters beside `query_id`. queryIdNote takes its place. */
+const QUERY_ID_IGNORED =
+  /Other filter parameters(?:, including `f\[\]`,| in the same request) are ignored/;
+
+/**
+ * What a caller may send beside `query_id`, from the facts listing.ts#checkScope enforces: `where` holds at most
+ * a `project_id` of one project, and a project in the path scopes the saved query. `ignored` names the top-level
+ * inputs Redmine drops beside it.
+ */
+function queryIdNote(
+  projectFilter: boolean,
+  pathProject: boolean,
+  ignored: readonly string[],
+): string {
+  const clauses = [
+    projectFilter ? "`where` may hold only a `project_id` of one project" : "`where` must be empty",
+    ...(pathProject ? ["the saved query runs inside `project_id`"] : []),
+    ...(ignored.length > 0
+      ? [`Redmine ignores ${ignored.map((name) => `\`${name}\``).join(" and ")}`]
+      : []),
+  ];
+  const last = clauses.pop()!;
+  return `Next to it, ${clauses.length > 0 ? `${clauses.join(", ")}, and ${last}` : last}`;
+}
+
 type Cap = "not" | "range" | "text" | "contains" | "presence";
 
 const CAPS: Partial<Record<Cap, readonly string[]>> = {
@@ -300,6 +325,27 @@ function analyze(
       query[p.name] = "scalar";
       field(p, p.name, tsType(p.schema));
     }
+  }
+
+  const queryId = fields.findIndex((f) => f.key === "query_id");
+  if (queryId !== -1) {
+    const p = params.find((q) => q.name === "query_id")!;
+    const spec = p.description ?? "";
+    if (spec.split(QUERY_ID_IGNORED).length !== 2) {
+      fail("query_id no longer says once that Redmine ignores other filters; re-read it");
+    }
+    const ignored = overlay.queryIdIgnores.find((g) => g.ops.includes(id))?.params ?? [];
+    const note = queryIdNote(
+      where.some((f) => f.name === "project_id"),
+      pathParams.some((q) => q.name === "project_id"),
+      ignored,
+    );
+    const description = spec.replace(QUERY_ID_IGNORED, note);
+    fields[queryId] = {
+      ...fields[queryId]!,
+      doc: jsDoc(description, sinceTag(p["x-since"])),
+      description,
+    };
   }
 
   let body: RequestBody = null;
@@ -638,6 +684,18 @@ function checkOverlay(ops: OpModel[], doc: OpenApi, overlay: Overlay): void {
       const field = op.fields.find((f) => f.key === key);
       if (!field?.type.includes("null")) {
         throw new Error(`overlay.clearAsEmpty.${id}: ${key} is not a nullable body field`);
+      }
+    }
+  }
+  for (const { ops: ids, params } of overlay.queryIdIgnores) {
+    for (const id of ids) {
+      const query = need("queryIdIgnores", id).descriptor.query;
+      if (query.query_id === undefined)
+        throw new Error(`overlay.queryIdIgnores.${id}: no query_id`);
+      for (const name of params) {
+        if (name === "query_id" || query[name] === undefined) {
+          throw new Error(`overlay.queryIdIgnores.${id}: no top-level query input ${name}`);
+        }
       }
     }
   }

@@ -72,7 +72,7 @@ console.log(`${twoProjects} open issues in projects 1 and 2, not counting their 
 
 ### Filters that need one project
 
-Redmine drops some filters without an error and returns a wider list, so the client refuses them with `invalid_input` on every request. `category_id` and `subproject_id`, and `issue.category_id` on time entries, need one `project_id`, because Redmine offers them only inside one project. Next to a `query_id`, the only filter allowed is one `project_id`, because Redmine runs the saved query's own filters.
+Redmine drops some filters without an error and returns a wider list, so the client refuses them with `invalid_input` on every request. `category_id` and `subproject_id`, and `issue.category_id` on time entries, need one `project_id`, because Redmine offers them only inside one project. Next to a `query_id`, `where` may hold only one `project_id`, on the issue and time entry lists that have that filter, because Redmine runs the saved query's own filters. On time entries, Redmine also ignores `from` and `to` next to a `query_id`. The client still sends them, so leave them out.
 
 ### Include closed issues
 

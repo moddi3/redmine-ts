@@ -7,12 +7,14 @@ import { analyzeOperations } from "../../generator/operations.ts";
 import { overlay } from "../../generator/overlay.ts";
 import {
   loadSpecs,
+  replaceSentences,
   type Operation,
   type Param,
   type Schema,
   type SpecFile,
 } from "../../generator/spec.ts";
-import { uploadKey } from "../../src/core/op.ts";
+import { RedmineError } from "../../src/core/errors.ts";
+import { uploadKey, type AnyOp } from "../../src/core/op.ts";
 import { CATALOG } from "../../src/generated/catalog.ts";
 import { ops } from "../../src/generated/ops.ts";
 import type {
@@ -23,6 +25,7 @@ import type {
   User,
   WikiPage,
 } from "../../src/generated/schemas.ts";
+import { json, testEngine } from "../unit/fixtures/fake-fetch.ts";
 
 const root = resolve(import.meta.dirname, "../..");
 const specs = loadSpecs(resolve(root, "../../spec/redmine-openapi"));
@@ -805,6 +808,83 @@ describe("operation descriptors", () => {
 
   test("a described reference written as allOf of one $ref is that reference", () => {
     expectTypeOf<User["auth_source"]>().toEqualTypeOf<IdName | undefined>();
+  });
+
+  test("every query_id note says what the client sends beside a saved query", async () => {
+    const merged = mergeSpecs(replaceSentences(specs, overlay.sentences), overlay.resolved);
+    const notes = analyzeOperations(merged, overlay).ops.flatMap((m) => {
+      const field = m.fields.find((f) => f.key === "query_id");
+      return field ? [[m.descriptor.id, field.description ?? ""] as const] : [];
+    });
+    expect(notes.map(([id]) => id).sort()).toEqual(
+      Object.values(ops)
+        .filter((o) => "query_id" in o.query)
+        .map((o) => o.id)
+        .sort(),
+    );
+    for (const [id, description] of notes) {
+      const op: AnyOp = ops[id as keyof typeof ops];
+      const note = /Next to it, ([^;.]*)/.exec(description)?.[1] ?? "";
+      const send = async (where: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
+        const items = op.response.kind === "list" ? op.response.items : "";
+        const { list, requests } = testEngine(() => json({ [items]: [], total_count: 0 }));
+        const path = op.pathParams.includes("project_id") ? { project_id: 1 } : {};
+        const error = await list(op, { ...path, ...extra, query_id: 7, where })
+          .page()
+          .then(
+            () => undefined,
+            (e: unknown) => (e instanceof RedmineError ? e.kind : String(e)),
+          );
+        return { error, sent: requests.map((r) => r.url) };
+      };
+      const sent = async (where: Record<string, unknown>, extra?: Record<string, unknown>) => {
+        const { error, sent: urls } = await send(where, extra);
+        expect(error, `${id} ${JSON.stringify(where)}`).toBeUndefined();
+        expect(urls, id).toHaveLength(1);
+        return urls[0]!;
+      };
+      const refused = async (where: Record<string, unknown>) =>
+        expect(await send(where), `${id} ${JSON.stringify(where)}`).toEqual({
+          error: "invalid_input",
+          sent: [],
+        });
+
+      const projectFilter = note.startsWith("`where` may hold only a `project_id` of one project");
+      expect(projectFilter || note.startsWith("`where` must be empty"), `${id}: ${note}`).toBe(
+        true,
+      );
+      expect(await sent({}), id).toBeDefined();
+      const other = Object.keys(op.filters).find(
+        (k) => k !== "project_id" && !op.filters[k]!.scoped,
+      )!;
+      await refused({ [other]: { raw: "1" } });
+      if (projectFilter) {
+        expect((await sent({ project_id: 1 })).searchParams.get("project_id"), id).toBe("1");
+        await refused({ project_id: [1, 2] });
+      } else {
+        await refused({ project_id: 1 });
+      }
+      expect(note.includes("the saved query runs inside `project_id`"), id).toBe(
+        op.pathParams.includes("project_id"),
+      );
+      const ignored = [...(/Redmine ignores (.*)$/.exec(note)?.[1] ?? "").matchAll(/`(\w+)`/g)];
+      for (const [, name] of ignored) {
+        expect(op.query, `${id} ${name}`).toHaveProperty(name!);
+        const url = await sent({}, { [name!]: "2099-01-01" });
+        expect(url.searchParams.get(name!), `${id} ${name}`).toBe("2099-01-01");
+      }
+    }
+
+    const fixed = withSpecs((v) => {
+      v["7.0"]!.components.parameters.query_id!.description = "ID of a saved query.";
+    });
+    await expect(generate(fixed)).rejects.toThrow(
+      "getProjects: query_id no longer says once that Redmine ignores other filters",
+    );
+    const queryIdIgnores = [{ ops: ["getUsers"], params: ["from"], reason: "" }];
+    await expect(generate(specs, { ...overlay, queryIdIgnores })).rejects.toThrow(
+      "overlay.queryIdIgnores.getUsers: no top-level query input from",
+    );
   });
 
   test("time entry from/to are plain query params, not filters", () => {

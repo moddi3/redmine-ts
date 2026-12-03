@@ -28,7 +28,7 @@ Outputs:
 - Fields that Redmine always sends are required: the journal `user` in `issues_get`, the `author` of news and wiki pages, and `customized_type` in `custom_fields_list`.
 - `memberships_list`, `memberships_get` and `memberships_create` carry `group_anonymous` and `group_non_member` when the membership belongs to one of those groups.
 
-Descriptions that the specs wrote for raw Redmine now say what this server returns. Issue journals and changesets and news comments come oldest first whatever the user's `comments_sorting` preference. `query_id` says that `where` may hold only one `project_id` next to it. `search_list` and `search_list_by_project` return `total_count: 0` for a query with no usable tokens, where Redmine sends `null`. `include` is described as a list.
+Descriptions that the specs wrote for raw Redmine now say what this server returns. Issue journals and changesets and news comments come oldest first whatever the user's `comments_sorting` preference. `query_id` says what each list takes next to it: one `project_id` in `where` on `issues_list` and `time_entries_list`, an empty `where` elsewhere, and on time entries no `from` or `to`, which Redmine ignores there. `search_list` and `search_list_by_project` return `total_count: 0` for a query with no usable tokens, where Redmine sends `null`. `include` is described as a list.
 
 `wiki_get`, `wiki_get_version` and `wiki_delete` no longer repeat the spec's 302 for a title renamed with a redirect, which this MCP server never returns. Their descriptions say what a call gets instead: a `not_acceptable` (406) error from the reads, and a 422 error from `wiki_delete`, which leaves the page in place.
 

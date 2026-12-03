@@ -575,7 +575,7 @@ export interface GetIssuesInput<
   include?: readonly I[];
   /**
    * ID of a saved query to apply. When specified, the saved query's filter criteria are used.
-   * Next to it, `where` may hold only one `project_id`.
+   * Next to it, `where` may hold only a `project_id` of one project.
    * Use GET /queries.json to retrieve available saved queries.
    */
   query_id?: number;
@@ -870,7 +870,7 @@ export interface GetProjectsInput<
    */
   include?: readonly I[];
   /**
-   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only one `project_id`; `sort` can override the saved sort order.
+   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` must be empty; `sort` can override the saved sort order.
    */
   query_id?: number;
 }
@@ -1193,7 +1193,7 @@ export interface GetUsersInput<
    */
   group_id?: string;
   /**
-   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only one `project_id`; `sort` can override the saved sort order.
+   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` must be empty; `sort` can override the saved sort order.
    */
   query_id?: number;
 }
@@ -1559,7 +1559,7 @@ export interface GetTimeEntriesInput extends ListInput<GetTimeEntriesWhere> {
    */
   to?: string;
   /**
-   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only one `project_id`; `sort` can override the saved sort order.
+   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only a `project_id` of one project, and Redmine ignores `from` and `to`; `sort` can override the saved sort order.
    */
   query_id?: number;
 }

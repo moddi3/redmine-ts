@@ -63,6 +63,11 @@ export interface Overlay {
    * filter the spec describes in prose cannot become a top-level string.
    */
   plainParams: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /**
+   * Top-level query inputs Redmine ignores beside `query_id`, grouped like commaLists. The generator names them in
+   * the `query_id` description of each operation, after what listing.ts#checkScope allows in `where` there.
+   */
+  queryIdIgnores: readonly { ops: readonly string[]; params: readonly string[]; reason: string }[];
   /** Filter name -> words compiled to operator codes. Words whose code a filter lacks are dropped. */
   filterWords: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** Filter name -> what its value is, for filters whose spec neither lists values nor implies a kind. */
@@ -136,11 +141,6 @@ const OLDEST_FIRST: { replaces: string; text: string; reason: string } = {
   reason:
     "normalizeResponse puts journals, changesets and news comments oldest first, and the MCP server always normalizes, on 6.1 and 7.0: tests/contract/comments-sorting.test.ts.",
 };
-
-const QUERY_ID_TEXT = "Next to it, `where` may hold only one `project_id`.";
-
-const QUERY_ID_REASON =
-  "Redmine ignores the other filters, and listing.ts#checkScope refuses them with invalid_input: tests/unit/listing.test.ts.";
 
 const NO_TOKENS = {
   replaces:
@@ -277,6 +277,14 @@ export const overlay: Overlay = {
         "The specs call it the legacy shortcut that Redmine turns into is_member_of_group with `=`; the filter takes the operators.",
     },
   },
+  queryIdIgnores: [
+    {
+      ops: ["getTimeEntries", "getTimeEntriesByProject"],
+      params: ["from", "to"],
+      reason:
+        "TimeEntryQuery#build_from_params turns from and to into a spent_on filter, and retrieve_query skips it for a saved query. With query_id, from=2099-01-01 and to=2000-01-01 left the result unchanged, while alone each returned nothing, on 6.1.6 and 7.0.3: .audit/probes/query-id-inputs.out.txt.",
+    },
+  ],
   filterWords: { status_id: { open: "o", closed: "c", any: "*" } },
   projectScoped: [
     { ops: ["getIssues", "getIssuesByProject"], filters: ["category_id", "subproject_id"] },
@@ -319,22 +327,6 @@ export const overlay: Overlay = {
     "#/components/schemas/issue/properties/journals": OLDEST_FIRST,
     "#/components/schemas/issue/properties/changesets": OLDEST_FIRST,
     "#/components/schemas/news/properties/comments": OLDEST_FIRST,
-    "#/components/parameters/query_id": {
-      replaces:
-        "Other filter parameters, including `f[]`, are ignored; `sort` can override the saved sort order.",
-      text: "Next to it, `where` may hold only one `project_id`; `sort` can override the saved sort order.",
-      reason: QUERY_ID_REASON,
-    },
-    "#/paths/~1issues.{format}/get/parameters/query_id": {
-      replaces: "Other filter parameters in the same request are ignored.",
-      text: QUERY_ID_TEXT,
-      reason: QUERY_ID_REASON,
-    },
-    "#/paths/~1projects~1{project_id}~1issues.{format}/get/parameters/query_id": {
-      replaces: "Other filter parameters in the same request are ignored.",
-      text: QUERY_ID_TEXT,
-      reason: QUERY_ID_REASON,
-    },
     "#/paths/~1search.{format}/get/parameters/q": NO_TOKENS,
     "#/paths/~1projects~1{project_id}~1search.{format}/get/parameters/q": NO_TOKENS,
   },
