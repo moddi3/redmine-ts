@@ -1,4 +1,4 @@
-import { CHANGE_CAP, marker } from "./clip.ts";
+import { CHANGE_CAP, marker, NEVER_CLIP } from "./clip.ts";
 import type { Rest } from "./clip.ts";
 
 type Sign = " " | "-" | "+";
@@ -10,7 +10,7 @@ type Same = (x: number, y: number) => boolean;
 interface Line {
   sign: Sign;
   text: string;
-  at: number;
+  lineInNew: number;
 }
 
 type Span = [from: number, to: number];
@@ -26,6 +26,8 @@ export const LINE_CAP = 350;
 
 const LEAD = 40;
 
+const MIN_ELIDED = 2;
+
 const MAX_EDITS = 1000;
 
 export function lineDiff(from: string, to: string, rest: Rest): string {
@@ -34,11 +36,11 @@ export function lineDiff(from: string, to: string, rest: Rest): string {
     return from === to ? "No change." : "Only line endings changed.";
   }
   const all = whole(lines);
-  if (rest === undefined) return all;
+  if (rest === NEVER_CLIP) return all;
   let diff = "";
   let shown = 0;
   rows: for (const [first, last] of hunks(lines)) {
-    const header = `${diff === "" ? "" : "\n"}@@ line ${lines[first]!.at} @@`;
+    const header = `${diff === "" ? "" : "\n"}@@ line ${lines[first]!.lineInNew} @@`;
     if (diff.length + header.length + 4 > CHANGE_CAP) break;
     diff += header;
     shown += header.length;
@@ -73,7 +75,7 @@ function numbered(a: readonly string[], b: readonly string[]): Line[] {
   let y = 0;
   for (const [sign, count] of script(a.length, b.length, (i, j) => a[i] === b[j])) {
     for (let n = 0; n < count; n++) {
-      lines.push({ sign, text: sign === "+" ? b[y]! : a[x]!, at: y + 1 });
+      lines.push({ sign, text: sign === "+" ? b[y]! : a[x]!, lineInNew: y + 1 });
       if (sign !== "+") x++;
       if (sign !== "-") y++;
     }
@@ -85,7 +87,7 @@ function script(n: number, m: number, same: Same): Run[] {
   const [head, tail] = ends(n, m, same);
   const runs: Run[] = [];
   add(runs, " ", head);
-  for (const [sign, count] of middle(same, head, n - tail, m - tail)) {
+  for (const [sign, count] of myers(same, head, n - tail, m - tail)) {
     add(runs, sign, count);
   }
   add(runs, " ", tail);
@@ -115,7 +117,7 @@ function add(runs: Run[], sign: Sign, count: number): void {
   else runs.push([sign, count]);
 }
 
-function middle(same: Same, start: number, endA: number, endB: number): Run[] {
+function myers(same: Same, start: number, endA: number, endB: number): Run[] {
   const n = endA - start;
   const m = endB - start;
   const most = Math.min(n + m, MAX_EDITS);
@@ -208,7 +210,7 @@ function whole(lines: readonly Line[]): string {
   return hunks(lines)
     .map(([first, last]) =>
       [
-        `@@ line ${lines[first]!.at} @@`,
+        `@@ line ${lines[first]!.lineInNew} @@`,
         ...lines.slice(first, last + 1).map(({ sign, text }) => `${sign} ${text}`),
       ].join("\n"),
     )
@@ -311,9 +313,10 @@ function visible(text: string, budget: number, changes?: Changes): Span[] {
 function around(text: string, spans: readonly Span[]): Span[] {
   return spans.map(([from, to]) => {
     const start = snap(text, Math.max(0, from - LEAD));
+    const end = to + LEAD;
     return [
-      start <= 1 ? 0 : start,
-      to + LEAD >= text.length - 1 ? text.length : snap(text, to + LEAD),
+      start < MIN_ELIDED ? 0 : start,
+      text.length - end < MIN_ELIDED ? text.length : snap(text, end),
     ];
   });
 }

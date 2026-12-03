@@ -4,10 +4,12 @@ export const TEXT_CAP = 4000;
 
 export const CHANGE_CAP = 1000;
 
-export type Rest = string | undefined;
+export const NEVER_CLIP: unique symbol = Symbol("never clip");
+
+export type Rest = string | typeof NEVER_CLIP;
 
 export function clip(text: string, cap: number, rest: Rest, budget?: ResultBudget): string {
-  if (rest === undefined || text.length <= cap) return text;
+  if (rest === NEVER_CLIP || text.length <= cap) return text;
   const end = /[\uD800-\uDBFF]/.test(text.charAt(cap - 1)) ? cap - 1 : cap;
   const clipped = `${text.slice(0, end)}${marker(text.length - end, rest)}`;
   const size = (value: string) => (budget === undefined ? value.length : budget.size(value));

@@ -7,7 +7,7 @@ import type { ResultBudget } from "../result-budget.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { UNTRUSTED } from "../user-text.ts";
 import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
-import { clip, journalRest, TEXT_CAP } from "./clip.ts";
+import { clip, journalRest, NEVER_CLIP, TEXT_CAP } from "./clip.ts";
 import { bestEffort, defineTool, ToolError } from "./define.ts";
 import { LINE_CAP } from "./diff.ts";
 import { changesOf, FROM_TO_CAP, noteNumber, RELATION_PHRASES, resolveNames } from "./journals.ts";
@@ -289,7 +289,7 @@ async function issueContext(
   }
   const page = await journalPage(rm, lookups, issue, input, budget);
   const head = { issue: { id: issue.id, updated_on: issue.updated_on } };
-  return fit(head, head, page, budget);
+  return fitJournalPage({ complete: head, described: head, clipped: head }, page, budget);
 }
 
 async function firstPage(
@@ -343,7 +343,8 @@ async function firstPage(
         );
   const clipped =
     cut === description ? head : { ...head, issue: { ...head.issue, description: cut } };
-  return fit(head, clipped, page, budget, { ...head, attachments: files, attachments_omitted: 0 });
+  const complete = { ...head, attachments: files, attachments_omitted: 0 };
+  return fitJournalPage({ complete, described: head, clipped }, page, budget);
 }
 
 interface JournalPage {
@@ -369,7 +370,7 @@ async function journalPage(
   const files = new Set((issue.attachments ?? []).map((file) => String(file.id)));
   const entries = new Map(
     candidates.map((journal) => {
-      const rest = whole.has(journal.id) ? undefined : journalRest(issue.id, journal.id);
+      const rest = whole.has(journal.id) ? NEVER_CLIP : journalRest(issue.id, journal.id);
       const entry: IssueContext["journals"][number] = {
         id: journal.id,
         note: noteNumber(all, journal),
@@ -416,36 +417,40 @@ async function journalPage(
   };
 }
 
-function fit<H extends object>(
-  head: H,
-  clippedHead: H,
+interface Heads<H> {
+  readonly complete: H;
+  readonly described: H;
+  readonly clipped: H;
+}
+
+function fitJournalPage<H extends object>(
+  { complete, described, clipped }: Heads<H>,
   journals: JournalPage,
   budget: ResultBudget | undefined,
-  whole: H = head,
 ): H & Journals {
-  const build = (start: H, count: number, whole: ReadonlySet<number>) => ({
+  const build = (start: H, count: number, wholeNotes: ReadonlySet<number>) => ({
     ...start,
-    ...journals.page(count, whole),
+    ...journals.page(count, wholeNotes),
   });
-  if (budget === undefined) return build(clippedHead, journals.available, new Set());
+  if (budget === undefined) return build(clipped, journals.available, new Set());
   const fits = (result: object) => budget.size(result) <= budget.bytes;
-  const all = build(whole, journals.available, new Set(journals.clippable(journals.available)));
+  const all = build(complete, journals.available, new Set(journals.clippable(journals.available)));
   if (fits(all)) return all;
   const page = (start: H) => {
     const count = fittingCount(budget, journals.available, (candidate) =>
       build(start, candidate, new Set()),
     );
-    const whole = new Set<number>();
+    const wholeNotes = new Set<number>();
     for (const id of journals.clippable(count)) {
-      whole.add(id);
-      if (!fits(build(start, count, whole))) whole.delete(id);
+      wholeNotes.add(id);
+      if (!fits(build(start, count, wholeNotes))) wholeNotes.delete(id);
     }
-    return build(start, count, whole);
+    return build(start, count, wholeNotes);
   };
-  const described = page(head);
-  if (head === clippedHead || fits(described)) return described;
-  const cut = page(clippedHead);
-  return fits(cut) ? cut : described;
+  const withDescription = page(described);
+  if (described === clipped || fits(withDescription)) return withDescription;
+  const cut = page(clipped);
+  return fits(cut) ? cut : withDescription;
 }
 
 function before(all: readonly Journal[], id: number | undefined): readonly Journal[] {

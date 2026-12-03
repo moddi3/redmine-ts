@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { CHANGE_CAP } from "../../src/workflow/clip.ts";
+import { NEVER_CLIP } from "../../src/workflow/clip.ts";
 import { LINE_CAP, lineDiff } from "../../src/workflow/diff.ts";
 
 const REST = "Read the rest elsewhere.";
@@ -272,7 +273,7 @@ function check({ old, next, from, to, edited }: Case): string[] {
     if (diff !== (from === to ? "No change." : "Only line endings changed.")) fail(diff);
     return problems;
   }
-  const whole = lineDiff(from, to, undefined);
+  const whole = lineDiff(from, to, NEVER_CLIP);
   const wholeRows = read(whole, old, next, true, fail).flat();
   if (wholeRows.some((row) => row.shown !== row.text)) fail("a line in full is cut");
   if (wholeRows.filter((row) => row.sign !== " ").length !== edits) fail("not the fewest edits");
