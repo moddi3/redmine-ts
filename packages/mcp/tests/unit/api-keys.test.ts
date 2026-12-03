@@ -59,6 +59,9 @@ describe("API keys", () => {
         json({
           api_key: KEY,
           users: [{ id: 1, api_key: OTHER_KEY, groups: [{ id: 2, api_key: KEY }] }],
+          plugin: { api_key: { value: KEY } },
+          keys: { api_key: [KEY, OTHER_KEY] },
+          numeric: { api_key: 4815162342 },
           api_key_hint: "kept",
         }),
     });
@@ -66,6 +69,9 @@ describe("API keys", () => {
     const response = {
       api_key: HIDDEN,
       users: [{ id: 1, api_key: HIDDEN, groups: [{ id: 2, api_key: HIDDEN }] }],
+      plugin: { api_key: HIDDEN },
+      keys: { api_key: HIDDEN },
+      numeric: { api_key: HIDDEN },
       api_key_hint: "kept",
     };
     expect(result.structuredContent).toEqual({ response });
@@ -158,11 +164,14 @@ describe("API keys", () => {
   });
 
   it("hides nothing with dangerouslyRevealApiKeys", async () => {
+    const page = `<pre>{"api_key":"${OTHER_KEY}","received":"${CREDENTIAL}"}</pre>`;
     const { client } = await serve(
       {
         "GET /users/current.json": () => json({ user: { ...user, api_key: KEY } }),
         "GET /refused.json": () =>
           json({ user: { api_key: OTHER_KEY }, received: CREDENTIAL }, 400),
+        "GET /page.json": () =>
+          new Response(page, { status: 500, headers: { "content-type": "text/html" } }),
       },
       { auth: { apiKey: CREDENTIAL } },
       { dangerouslyRevealApiKeys: true },
@@ -173,6 +182,8 @@ describe("API keys", () => {
     expect(lastJson(refused)).toMatchObject({
       body: JSON.stringify({ user: { api_key: OTHER_KEY }, received: CREDENTIAL }),
     });
+    const failed = await callError(client, "raw_request", { method: "GET", path: "page.json" });
+    expect(lastJson(failed)).toMatchObject({ status: 500, body: page });
   });
 });
 
@@ -211,7 +222,11 @@ describe("hidingKeys", () => {
   const body = JSON.stringify({ user: { api_key: OTHER_KEY }, echoed: CREDENTIAL });
   const answer = () =>
     new Response(body, {
-      headers: { "content-type": "application/json", "content-encoding": "gzip" },
+      headers: {
+        "content-type": "application/json",
+        "content-encoding": "gzip",
+        "content-length": String(new TextEncoder().encode(body).length),
+      },
     });
   const url = "http://redmine.test/users/1.json";
 
@@ -270,6 +285,7 @@ describe("hidingKeys", () => {
     const response = await hidingKeys(async () => answer(), redact)(url, {
       headers: { Accept: "application/json" },
     });
+    expect(answer().headers.get("content-length")).toBe(String(body.length));
     expect(response.headers.get("content-encoding")).toBeNull();
     expect(response.headers.get("content-length")).toBeNull();
     expect(response.headers.get("content-type")).toBe("application/json");
