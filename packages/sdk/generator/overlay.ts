@@ -57,6 +57,12 @@ export interface Overlay {
     filters: Readonly<Record<string, string>>;
     reason: string;
   }[];
+  /**
+   * operationId -> query parameter -> why it takes a plain value although its description names operators.
+   * The generator refuses any other query parameter that names operators without an `Operators:` line, so a
+   * filter the spec describes in prose cannot become a top-level string.
+   */
+  plainParams: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** Filter name -> words compiled to operator codes. Words whose code a filter lacks are dropped. */
   filterWords: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** Filter name -> what its value is, for filters whose spec neither lists values nor implies a kind. */
@@ -224,7 +230,23 @@ export const overlay: Overlay = {
       reason:
         "The 6.1.6 and 7.0.3 specs describe the syntax in prose. TimeEntryQuery#sql_for_issue_parent_id_field on 6.1 and 7.0 splits `=` on any non-digit and matches `~` on strict descendants.",
     },
+    {
+      ops: ["getUsers"],
+      filters: {
+        is_member_of_group:
+          "Filter by group membership.\nFormat: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (none)\nExamples: `1|2`, `!3`, `*`",
+      },
+      reason:
+        "The 6.1.6 and 7.0.3 specs name the operators in prose. UserQuery reads is_member_of_group as a list_optional filter on 6.1 and 7.0: tests/contract/users.test.ts.",
+    },
   ],
+  plainParams: {
+    getUsers: {
+      name: "The specs say Redmine always matches `~` (contains) and ignores an operator prefix.",
+      group_id:
+        "The specs call it the legacy shortcut that Redmine turns into is_member_of_group with `=`; the filter takes the operators.",
+    },
+  },
   filterWords: { status_id: { open: "o", closed: "c", any: "*" } },
   projectScoped: [
     { ops: ["getIssues", "getIssuesByProject"], filters: ["category_id", "subproject_id"] },
@@ -236,6 +258,7 @@ export const overlay: Overlay = {
   filterValues: {
     "author.group": "group id",
     member_of_group: "group id",
+    is_member_of_group: "group id",
     "user.group": "group id",
     "author.role": "role id",
     assigned_to_role: "role id",

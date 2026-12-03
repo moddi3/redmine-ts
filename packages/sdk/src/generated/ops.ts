@@ -2399,14 +2399,7 @@ export const getUsers: Op<"getUsers", GetUsersInput, Listing<UserSummary>> = {
   method: "GET",
   path: "users.json",
   pathParams: [],
-  query: {
-    include: "csv",
-    name: "scalar",
-    group_id: "scalar",
-    query_id: "scalar",
-    is_member_of_group: "scalar",
-    sort: "scalar",
-  },
+  query: { include: "csv", name: "scalar", group_id: "scalar", query_id: "scalar", sort: "scalar" },
   filters: {
     status: { ops: ["=", "!", "*", "!*"] },
     auth_source_id: { ops: ["=", "!", "*", "!*"] },
@@ -2460,6 +2453,7 @@ export const getUsers: Op<"getUsers", GetUsersInput, Listing<UserSummary>> = {
       ],
     },
     admin: { ops: ["=", "!"] },
+    is_member_of_group: { ops: ["=", "!", "*", "!*"] },
   },
   customFieldFilters: true,
   body: null,

@@ -1154,6 +1154,17 @@ export interface GetUsersWhere {
    */
   admin?: Cond<string | number, "not">;
   /**
+   * Filter by group membership.
+   * Value: group id.
+   * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
+   *
+   * `raw` takes Redmine's own syntax:
+   * Format: `[operator]value[|value2|...]`
+   * Operators: `=` (default), `!` (not equal), `*` (any), `!*` (none)
+   * Examples: `1|2`, `!3`, `*`
+   */
+  is_member_of_group?: Cond<string | number, "not" | "presence">;
+  /**
    * Custom field by id, such as `cf_12`. Its format decides the operators.
    * Value: per the field's format.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
@@ -1185,10 +1196,6 @@ export interface GetUsersInput<
    * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Other filter parameters, including `f[]`, are ignored; `sort` can override the saved sort order.
    */
   query_id?: number;
-  /**
-   * Filter by group membership. Supports `=` (default), `!`, `*` and `!*`; separate group IDs with pipes. Unlike the legacy `group_id` shortcut, this filter accepts operators.
-   */
-  is_member_of_group?: string;
 }
 
 export interface CreateUserInput {

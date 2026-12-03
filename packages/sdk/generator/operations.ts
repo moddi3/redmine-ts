@@ -37,6 +37,9 @@ const TRANSPORT_QUERY = new Set(["offset", "limit", "nometa", "format", "page", 
 /** Keys ListInput contributes to every list input. The spec's own `sort` param is ListInput.sort. */
 const LIST_KEYS = ["where", "sort", "pageSize", "paging"];
 
+/** A description that names a filter operator, such as "Supports `=` (default), `!`, `*` and `!*`". */
+const NAMES_OPERATORS = /`(?:=|!|\*|!\*|~|!~|>=|<=|><|\^|\$)`|\boperators?\b/i;
+
 type Cap = "not" | "range" | "text" | "contains" | "presence";
 
 const CAPS: Partial<Record<Cap, readonly string[]>> = {
@@ -128,8 +131,17 @@ export function analyzeOperations(merged: Merged, overlay: Overlay): Operations 
   }
   const includeMisses: string[] = [];
   const syntaxUsed = new Set<string>();
-  const ops = merged.ops.map((m) => analyze(m, doc, overlay, includeMisses, syntaxUsed));
+  const plainUsed = new Set<string>();
+  const ops = merged.ops.map((m) => analyze(m, doc, overlay, includeMisses, syntaxUsed, plainUsed));
   checkOverlay(ops, doc, overlay);
+  for (const [id, params] of Object.entries(overlay.plainParams)) {
+    for (const name of Object.keys(params)) {
+      if (!plainUsed.has(`${id} ${name}`))
+        throw new Error(
+          `overlay.plainParams: ${id} ${name} is no query parameter naming operators`,
+        );
+    }
+  }
   for (const { ops: ids, filters } of overlay.filterSyntax) {
     for (const key of ids.flatMap((id) => Object.keys(filters).map((name) => `${id} ${name}`))) {
       if (!syntaxUsed.has(key))
@@ -176,6 +188,7 @@ function analyze(
   overlay: Overlay,
   includeMisses: string[],
   syntaxUsed: Set<string>,
+  plainUsed: Set<string>,
 ): OpModel {
   const { op } = m;
   const id = op.operationId;
@@ -218,7 +231,17 @@ function analyze(
     const operators = /^Operators: (.*)$/m.exec(description)?.[1];
     if (p.name === "cf_x" && p.schema.type === "object") {
       customFieldFilters = true;
-    } else if (operators) {
+      continue;
+    }
+    if (!operators && NAMES_OPERATORS.test(description)) {
+      if (overlay.plainParams[id]?.[p.name] === undefined) {
+        fail(
+          `query parameter ${p.name} names operators without an Operators line; describe it in overlay.filterSyntax or name it in overlay.plainParams`,
+        );
+      }
+      plainUsed.add(`${id} ${p.name}`);
+    }
+    if (operators) {
       const codes = [...operators.matchAll(/`([^`]+)`/g)].map((x) => x[1]!);
       const words = Object.fromEntries(
         Object.entries(overlay.filterWords[p.name] ?? {}).filter(([, code]) =>

@@ -3000,11 +3000,6 @@ export const CATALOG: readonly CatalogEntry[] = [
           description:
             "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Other filter parameters, including `f[]`, are ignored; `sort` can override the saved sort order.",
         },
-        is_member_of_group: {
-          type: "string",
-          description:
-            "Filter by group membership. Supports `=` (default), `!`, `*` and `!*`; separate group IDs with pipes. Unlike the legacy `group_id` shortcut, this filter accepts operators.",
-        },
         where: {
           description:
             'Filters keyed by Redmine filter name. A value or an array means equals any of them. An object with one operator picks another comparison: {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value. Every filter also takes {raw: "..."} in Redmine\'s own syntax, such as a relative date. Dates are YYYY-MM-DD. Timestamps are UTC to the second, such as 2026-10-31T08:00:00Z. A lower bound on a time also matches the second before it.',
@@ -3186,6 +3181,22 @@ export const CATALOG: readonly CatalogEntry[] = [
                     "Format: `[operator]value`\nOperators: `=` (default), `!` (not equal)\nValues: `1` (admin), `0` (non-admin)\nExamples: `1`, `!1`",
                 },
                 opNot,
+              ],
+            },
+            is_member_of_group: {
+              description:
+                'Filter by group membership.\nValue: group id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+              anyOf: [
+                scalar,
+                scalars,
+                {
+                  ...opRaw,
+                  description:
+                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (none)\nExamples: `1|2`, `!3`, `*`",
+                },
+                opNot,
+                opAny,
+                opNone,
               ],
             },
           },

@@ -346,9 +346,14 @@ describe("operation descriptors", () => {
         doc.paths[path.replace(".{format}", "/copy.{format}")] = { parameters, get };
       }
     });
+    const plain = overlay.plainParams[target];
     return generate(copied, {
       ...overlay,
       aliases: { ...overlay.aliases, [`${target}Copy`]: target },
+      plainParams: { ...overlay.plainParams, ...(plain ? { [`${target}Copy`]: plain } : {}) },
+      filterSyntax: overlay.filterSyntax.map((g) =>
+        g.ops.includes(target) ? { ...g, ops: [...g.ops, `${target}Copy`] } : g,
+      ),
     });
   };
   const param = (op: Operation, name: string) =>
@@ -652,6 +657,34 @@ describe("operation descriptors", () => {
     });
     await expect(generate(listed)).rejects.toThrow(
       "overlay.filterSyntax: getIssues project_id is no filter without its own Operators line",
+    );
+  });
+
+  test("a query parameter that names operators in prose is a filter or a named plain parameter", async () => {
+    expect(ops.getUsers.filters.is_member_of_group?.ops).toEqual(["=", "!", "*", "!*"]);
+    expect(ops.getUsers.query).not.toHaveProperty("is_member_of_group");
+    expect(ops.getUsers.query).toMatchObject({ name: "scalar", group_id: "scalar" });
+
+    const filterSyntax = overlay.filterSyntax.filter((g) => !("is_member_of_group" in g.filters));
+    await expect(generate(specs, { ...overlay, filterSyntax })).rejects.toThrow(
+      "getUsers: query parameter is_member_of_group names operators without an Operators line",
+    );
+    const prose = withSpecs((v) => {
+      const param = v["7.0"]!.paths["/projects.{format}"]!.get!.parameters!.find(
+        (p) => "name" in p && p.name === "sort",
+      ) as { description: string };
+      param.description += " Prefix a field with `!` to exclude it.";
+    });
+    await expect(generate(prose)).rejects.toThrow(
+      "getProjects: query parameter sort names operators without an Operators line",
+    );
+    await expect(
+      generate(specs, {
+        ...overlay,
+        plainParams: { getUsers: { ...overlay.plainParams.getUsers, status: "stale" } },
+      }),
+    ).rejects.toThrow(
+      "overlay.plainParams: getUsers status is no query parameter naming operators",
     );
   });
 
