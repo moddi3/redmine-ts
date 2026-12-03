@@ -4,7 +4,7 @@ import type { Access, RedmineConfig, RedmineVersion } from "@redmine-ts/sdk";
 import { describe, expect, it } from "vite-plus/test";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
-import { catalogTools, describeTool, toolName } from "../../src/catalog-tools.ts";
+import { ADMIN_ONLY, catalogTools, describeTool, toolName } from "../../src/catalog-tools.ts";
 import { connect, lastJson, texts } from "../connect.ts";
 
 // ajv-formats is CommonJS with its plugin on `default`.
@@ -315,10 +315,55 @@ describe("tools/list", () => {
       const tool = tools.find((candidate) => candidate.name === toolName(entry))!;
       for (const sentence of entry.description.replace(/\s+/g, " ").split(/(?<=\.) (?=[A-Z`])/)) {
         if (!tool.description!.includes(sentence)) {
-          expect(sentence, tool.name).toMatch(/^Lists visible \w+\.$/);
+          expect(sentence, tool.name).toMatch(
+            ADMIN_ONLY[entry.id] === undefined
+              ? /^Lists visible \w+\.$/
+              : /^Lists visible \w+\.$|^Requires an administrator\.$/,
+          );
         }
       }
     }
+  });
+
+  it("drops the spec's admin sentence where the admin note says it", async () => {
+    const { client } = await server();
+    const { tools } = await client.listTools();
+    const admin = tools.filter((tool) => tool.description!.includes("Needs an admin key."));
+    expect(admin).toHaveLength(Object.keys(ADMIN_ONLY).length);
+    for (const tool of admin) {
+      expect(tool.description, tool.name).not.toContain("Requires an administrator.");
+    }
+  });
+
+  it("reads issues_list's description in the order of its parts", () => {
+    const entry = catalog.find((candidate) => candidate.id === "getIssues")!;
+    expect(describeTool(entry, undefined)).toBe(
+      [
+        "List issues.",
+        "Without a saved query or explicit status filter, only open issues are returned.",
+        "Available filters depend on the project modules, enabled core fields, custom fields and the current user's permissions.",
+        "Returns one page, {items, total_count, offset, limit, next_offset}. Call again with offset = next_offset until it is null.",
+        "Items carry only id, project, tracker, status, assigned_to, subject, updated_on, and what include names.",
+        "fields adds any of priority, author, category, fixed_version, parent, description, start_date, due_date, done_ratio, is_private, estimated_hours, total_estimated_hours, spent_hours, total_spent_hours, custom_fields, created_on, closed_on, attachments, relations.",
+        "detailed: true returns every field.",
+        "A large page may end before limit; follow next_offset.",
+        "Docs: https://www.redmine.org/projects/redmine/wiki/Rest_Issues#Listing-issues",
+      ].join(" "),
+    );
+  });
+
+  it("reads a tool's parts in order and keeps its effect and version note before the spec's sentences", () => {
+    const entry = catalog.find((candidate) => candidate.id === "removeUsersFromGroup")!;
+    const head = "Remove users from group. Needs an admin key.";
+    const tail =
+      "Deletes permanently. Redmine has no undo. Returns {ok: true}. Needs Redmine 7.0 or newer.";
+    expect(describeTool(entry, ADMIN_ONLY[entry.id])).toBe(
+      `${head} ${tail} Docs: https://www.redmine.org/projects/redmine/wiki/Rest_Groups`,
+    );
+    const said = Array.from({ length: 80 }, (_, i) => `S${i} ${"x".repeat(10)}.`).join(" ");
+    expect(describeTool({ ...entry, description: said }, ADMIN_ONLY[entry.id])).toMatch(
+      /^Remove users from group\. Needs an admin key\. (S\d+ x{10}\. )+Deletes permanently\. Redmine has no undo\. Needs Redmine 7\.0 or newer\.$/,
+    );
   });
 
   it("fits a description under the cap when the title and the admin note alone pass it", () => {
