@@ -14,6 +14,22 @@ A page with `journals_before` returns the issue as `{id, updated_on}`, with the 
 
 A page holds at least one journal, so paging moves on even when the issue alone is over the budget. An epic with hundreds of subtasks can be that large, and so can an issue with a long text custom field. The first page then holds the issue and one journal, and goes over the budget by that much.
 
+### Read only the discussion
+
+Most journals on a busy issue have no notes. They record a status change, an edited description, or an added file. With `notes_only: true`, `issue_context` returns only the journals with notes, so a page holds the discussion. Each one keeps its `changes`, such as the status change made with a comment. A journal whose notes are only whitespace has no notes.
+
+The flag changes which journals a page is cut from, and the counts that page them:
+
+| Field              | Without `notes_only`                                                       | With `notes_only: true`                                                    |
+| ------------------ | -------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `journals`         | The newest journals after `journals_after` and before `journals_before`.   | The newest journals with notes in that range.                              |
+| `journals_omitted` | Older journals in the range that the next pages return.                    | Older journals with notes in the range that the next pages return.         |
+| `journals_before`  | The id of the oldest journal returned, or `null` when none is left out.    | The id of the oldest journal returned, or `null` when no note is left out. |
+| `journals_total`   | Every journal on the issue.                                                | Every journal on the issue, with or without notes.                         |
+| `note`             | N in the issue page's `#note-N`, counted among every journal the key sees. | The same number, counted among every journal with or without notes.        |
+
+Pass `notes_only: true` again with `journals_before` or `journals_after` to page on through the notes. A page without the flag pages through every journal. A journal in `full` comes with or without notes. One without notes comes in addition to the page and never counts in `journals_omitted`.
+
 ### Find the attachments
 
 The first page lists the issue's attachments newest first, by `created_on` and then by id. It lists every attachment while the whole result fits the [result budget](tools.md#result-size), with every journal of the page, and every note and the description whole. When the whole result does not fit, the list is cut first, before any journal is left out. It then lists as many as fit in a quarter of the budget, 8,000 bytes by default, and one at least, so one file with a long description can take more than the quarter. The rest of the budget is for the issue and the journals, as [Get text that was cut](#get-text-that-was-cut) describes. Room that the journals leave unused does not go back to the list. `attachments_total` counts the issue's attachments, and `attachments_omitted` counts the older ones the list leaves out, 0 when it lists them all. `issues_get` with the issue's id and `include: ["attachments"]` returns all of them. Pages with `journals_before` or `journals_after`, and calls with `journals` 0 and ids in `full`, carry no attachments and no counts.

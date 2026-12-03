@@ -496,6 +496,72 @@ describeServers("workflow tools", (server) => {
     ]);
   });
 
+  it("with notes_only, pages through the notes alone, numbered as #note-N among every journal and the private notes the key may see", async () => {
+    const issue = await sdk.issues.create({
+      project_id: server.projectIdentifier,
+      subject: `MCP notes only ${marker}`,
+      description: "One",
+    });
+    cleanup.push(() => sdk.issues.delete({ issue_id: issue.id }));
+    await sdk.issues.update({ issue_id: issue.id, notes: "Note 1" });
+    await sdk.issues.update({ issue_id: issue.id, notes: "Private 2", private_notes: true });
+    await sdk.issues.update({ issue_id: issue.id, description: "Two" });
+    await sdk.issues.update({ issue_id: issue.id, done_ratio: 10 });
+    await sdk.issues.update({ issue_id: issue.id, notes: "Decision 5", status_id: 2 });
+    await sdk.issues.update({ issue_id: issue.id, description: "Three" });
+    await sdk.issues.update({ issue_id: issue.id, done_ratio: 20 });
+    const login = `notes-${marker}`;
+    const outsider = await sdk.users.create({
+      login,
+      firstname: "Notes",
+      lastname: "Reader",
+      mail: `${login}@example.net`,
+      password: "notes-reader-pass-1",
+    });
+    cleanup.push(() => sdk.users.delete({ user_id: outsider.id }));
+    const { api_key: apiKey } = await sdk.users.get({ user_id: outsider.id });
+
+    interface Notes extends Page {
+      journals: { id: number; note: number; notes: string; changes: { field: string }[] }[];
+    }
+    const page = async (args: Record<string, unknown>, on = client) =>
+      (await ok("issue_context", { issue_id: issue.id, notes_only: true, ...args }, on))
+        .structuredContent as unknown as Notes;
+    const shown = (notes: Notes) => notes.journals.map(({ note, notes }) => [note, notes]);
+
+    const first = await page({});
+    expect(shown(first)).toEqual([
+      [1, "Note 1"],
+      [2, "Private 2"],
+      [5, "Decision 5"],
+    ]);
+    expect(first.journals[2]!.changes.map((change) => change.field)).toEqual(["Status"]);
+    expect(first).toMatchObject({ journals_total: 7, journals_omitted: 0, journals_before: null });
+
+    const newest = await page({ journals: 1 });
+    expect(shown(newest)).toEqual([[5, "Decision 5"]]);
+    expect(newest).toMatchObject({ journals_omitted: 2, journals_before: newest.journals[0]!.id });
+    const older = await page({ journals: 1, journals_before: newest.journals_before });
+    expect(shown(older)).toEqual([[2, "Private 2"]]);
+    expect(older).toMatchObject({ journals_omitted: 1, journals_before: older.journals[0]!.id });
+    const oldest = await page({ journals: 1, journals_before: older.journals_before });
+    expect(shown(oldest)).toEqual([[1, "Note 1"]]);
+    expect(oldest).toMatchObject({ journals_omitted: 0, journals_before: null });
+    const after = await page({ journals_after: oldest.journals[0]!.id });
+    expect(shown(after)).toEqual([
+      [2, "Private 2"],
+      [5, "Decision 5"],
+    ]);
+
+    const user = await connectTo(server, "full", { apiKey });
+    const theirs = await page({}, user);
+    expect(shown(theirs)).toEqual([
+      [1, "Note 1"],
+      [4, "Decision 5"],
+    ]);
+    expect(theirs).toMatchObject({ journals_total: 6, journals_omitted: 0 });
+  });
+
   it("returns the journal that notes were added in, which journals_update edits and issue_context numbers the same", async () => {
     const issue = await sdk.issues.create({
       project_id: server.projectIdentifier,

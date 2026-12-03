@@ -1,3 +1,4 @@
+import type { Client } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vite-plus/test";
 import { UNTRUSTED } from "../../src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
@@ -2064,5 +2065,251 @@ describe("redmine://issues/{id}", () => {
     await expect(client.readResource({ uri: "redmine://issues/999" })).rejects.toThrow(
       /Issue 999 does not exist/,
     );
+  });
+});
+
+describe("notes_only", () => {
+  interface Entry {
+    id: number;
+    note: number;
+    notes: string;
+    changes: unknown[];
+  }
+  interface Page {
+    journals: Entry[];
+    journals_total: number;
+    journals_omitted: number;
+    journals_before: number | null;
+  }
+  type Fixture = ReturnType<typeof journal>[];
+
+  const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
+  const description = (id: number) =>
+    attr(
+      "description",
+      `Step ${id}\n${"d".repeat(200)}\nEnd`,
+      `Step ${id + 1}\n${"d".repeat(200)}\nEnd`,
+    );
+  const added = (id: number) => ({
+    property: "attachment",
+    name: String(id),
+    old_value: null,
+    new_value: `shot-${id}.png`,
+  });
+  /** Every fifth journal a note of growing length, every third a status change with a note, the rest history alone. */
+  const MIXED: Fixture = Array.from({ length: 60 }, (_, n) => {
+    const id = n + 1;
+    if (id % 5 === 0) return journal(id, [], `Note ${id} ${"n".repeat(id * 20)}`);
+    if (id % 3 === 0) return journal(id, [attr("status_id", "1", "2")], `Moved ${id}`);
+    return journal(id, id % 2 === 0 ? [description(id)] : [added(id), added(id + 100)]);
+  });
+  const NO_NOTES: Fixture = Array.from({ length: 12 }, (_, n) => journal(n + 1, [added(n + 1)]));
+  const ALL_NOTES: Fixture = Array.from({ length: 25 }, (_, n) =>
+    journal(n + 1, [], `Note ${n + 1} ${"a".repeat(300)}`),
+  );
+  const HUGE: Fixture = [
+    journal(1, [], "First."),
+    journal(2, [description(2)]),
+    journal(3, [], `Huge ${"h".repeat(6_000)}`),
+    journal(4, [added(4)]),
+    journal(5, [], "Last."),
+  ];
+  /**
+   * The measured shape: a page of 29 journals with one note, then 22 description edits and 6 journals
+   * that add 6 files each, about 20 KB of history, after 30 older notes.
+   */
+  const MEASURED: Fixture = [
+    ...Array.from({ length: 30 }, (_, n) => journal(n + 1, [], `Earlier note ${n + 1}`)),
+    journal(31, [attr("status_id", "1", "2")], "Decision: ship the fix behind the flag."),
+    ...Array.from({ length: 28 }, (_, n) => {
+      const id = n + 32;
+      return n % 5 === 4 || n === 27
+        ? journal(
+            id,
+            Array.from({ length: 6 }, (_, f) => added(id * 10 + f)),
+          )
+        : journal(id, [description(id)]);
+    }),
+  ];
+
+  const routes = (journals: Fixture) => ({
+    ...ROUTES,
+    "GET /issues/7.json": () =>
+      json({ issue: { ...ISSUE, description: "Short", attachments: [], journals } }),
+  });
+  const call = async (client: Client, args: Record<string, unknown>) => {
+    const result = await client.callTool({
+      name: "issue_context",
+      arguments: { issue_id: 7, notes_only: true, ...args },
+    });
+    expect(result.isError, texts(result).join("\n")).toBeFalsy();
+    return result.structuredContent as unknown as Page;
+  };
+
+  /**
+   * Walks journals_before from the page `args` asks for to the oldest, and checks every page against
+   * the journals with notes in the range: each returned once and in order, none skipped, the counts
+   * saying what is left, and every journal numbered by its place among all of them.
+   */
+  async function walk(
+    client: Client,
+    journals: Fixture,
+    budget: number,
+    args: Record<string, unknown>,
+  ) {
+    const after = args.journals_after as number | undefined;
+    const full = new Set((args.full as number[] | undefined) ?? []);
+    const range = journals.filter(
+      (entry) => entry.notes.trim() !== "" && (after === undefined || entry.id > after),
+    );
+    const at = (id: number) => range.findIndex((entry) => entry.id === id);
+    const read: number[] = [];
+    let before: number | null | undefined;
+    let pages = 0;
+    do {
+      const page = await call(
+        client,
+        before ? { ...args, full: [], journals_before: before } : args,
+      );
+      const label = `${JSON.stringify(args)} at ${budget} bytes, page ${pages + 1}`;
+      expect(page.journals_total, label).toBe(journals.length);
+      for (const entry of page.journals) {
+        const source = journals.find((candidate) => candidate.id === entry.id)!;
+        expect(entry.note, label).toBe(journals.indexOf(source) + 1);
+        expect(entry.changes, label).toHaveLength(source.details.length);
+        if (source.notes.trim() === "") expect(full.has(entry.id) && pages === 0, label).toBe(true);
+      }
+      // The page's own journals are the run of the range that ends where the last page began.
+      const end = before ? at(before) : range.length;
+      const shown = new Set(page.journals.map((entry) => entry.id));
+      let start = end;
+      while (start > 0 && shown.has(range[start - 1]!.id)) start -= 1;
+      const own = range.slice(start, end).map((entry) => entry.id);
+      expect(
+        page.journals
+          .filter((entry) => !own.includes(entry.id))
+          .every((entry) => full.has(entry.id)),
+        label,
+      ).toBe(true);
+      expect(page, label).toMatchObject({
+        journals_omitted: start,
+        journals_before: start > 0 && own.length > 0 ? range[start]!.id : null,
+      });
+      if (range.length > 0) expect(own.length, label).toBeGreaterThan(0);
+      // A page keeps one journal at least, even over the budget.
+      if (own.length > 1) expect(bytes(page), label).toBeLessThanOrEqual(budget);
+      read.unshift(...own);
+      before = page.journals_before;
+      pages += 1;
+    } while (before !== null && pages <= range.length);
+    expect(read, JSON.stringify(args)).toEqual(range.map((entry) => entry.id));
+    return pages;
+  }
+
+  const FIXTURES: [string, Fixture][] = [
+    ["mixed", MIXED],
+    ["no notes", NO_NOTES],
+    ["every journal with notes", ALL_NOTES],
+    ["a note larger than the budget", HUGE],
+    ["the measured shape", MEASURED],
+  ];
+
+  it.each(FIXTURES)(
+    "pages %s by journals_before and from journals_after, each note once and none skipped",
+    async (_, journals) => {
+      for (const budget of [1_000, 3_000, 8_000, 32_000]) {
+        const { client } = await serve(routes(journals), {}, { maxResultBytes: budget });
+        // The outputSchema is checked once; compiling it for every page is slow.
+        await callOk(client, "issue_context", { issue_id: 7, notes_only: true });
+        for (const count of [1, 3, 20, 100]) {
+          await walk(client, journals, budget, { journals: count });
+          await walk(client, journals, budget, { journals: count, journals_after: 10 });
+        }
+      }
+    },
+  );
+
+  it("returns a journal in full with or without notes, and pages on from the notes", async () => {
+    for (const budget of [3_000, 32_000]) {
+      const { client } = await serve(routes(MIXED), {}, { maxResultBytes: budget });
+      for (const full of [[5], [7], [5, 7], [54], [48, 51], [58]]) {
+        await walk(client, MIXED, budget, { journals: 3, full });
+      }
+    }
+    const { client } = await serve(routes(MIXED));
+    const page = await call(client, { journals: 2, full: [7, 10] });
+    expect(page.journals.map((entry) => entry.id)).toEqual([7, 10, 57, 60]);
+    expect(page.journals[0]).toMatchObject({
+      note: 7,
+      notes: "",
+      changes: [expect.anything(), expect.anything()],
+    });
+    expect(page).toMatchObject({ journals_total: 60, journals_omitted: 26, journals_before: 57 });
+    const only = await call(client, { journals: 0, full: [7] });
+    expect(only.journals.map((entry) => entry.id)).toEqual([7]);
+    expect(only).toMatchObject({ journals_omitted: 28, journals_before: null });
+  });
+
+  it("keeps the changes of a journal with notes", async () => {
+    const { client } = await serve(routes(MIXED));
+    const page = await call(client, { journals: 1, journals_before: 7 });
+    expect(page.journals).toEqual([
+      expect.objectContaining({
+        id: 6,
+        note: 6,
+        notes: "Moved 6",
+        changes: [{ field: "Status", from: "New", to: "In Progress" }],
+      }),
+    ]);
+  });
+
+  it("returns no journals and none left out for an issue without notes", async () => {
+    const { client } = await serve(routes(NO_NOTES));
+    const page = await call(client, {});
+    expect(page).toMatchObject({
+      journals: [],
+      journals_total: 12,
+      journals_omitted: 0,
+      journals_before: null,
+    });
+  });
+
+  it("reaches the last decision of the measured shape in one call, where the default page holds no note", async () => {
+    expect(bytes(MEASURED.slice(31))).toBeGreaterThan(10_000);
+    const { client } = await serve(routes(MEASURED));
+    const plain = (await callOk(client, "issue_context", { issue_id: 7 }))
+      .structuredContent as unknown as Page;
+    expect(plain.journals.filter((entry) => entry.notes !== "")).toEqual([]);
+
+    const page = await call(client, {});
+    expect(page.journals.at(-1)).toMatchObject({
+      id: 31,
+      note: 31,
+      notes: "Decision: ship the fix behind the flag.",
+      changes: [{ field: "Status", from: "New", to: "In Progress" }],
+    });
+    expect(page.journals.map((entry) => entry.id)).toEqual(
+      Array.from({ length: 20 }, (_, n) => n + 12),
+    );
+    expect(page).toMatchObject({ journals_total: 59, journals_omitted: 11, journals_before: 12 });
+  });
+
+  it("changes nothing when false", async () => {
+    for (const args of [
+      {},
+      { journals: 3, journals_before: 50, full: [7] },
+      { journals_after: 40 },
+    ]) {
+      const { client } = await serve(routes(MIXED), {}, { maxResultBytes: 3_000 });
+      const plain = await client.callTool({
+        name: "issue_context",
+        arguments: { issue_id: 7, ...args },
+      });
+      const off = await client.callTool({
+        name: "issue_context",
+        arguments: { issue_id: 7, notes_only: false, ...args },
+      });
+      expect(off).toEqual(plain);
+    }
   });
 });
