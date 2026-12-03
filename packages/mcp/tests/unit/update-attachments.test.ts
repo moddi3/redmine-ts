@@ -262,47 +262,57 @@ describe("the files issues_update with uploads attached", () => {
   });
 
   it.each([
+    ["256 characters", "d".repeat(256), 256],
     [
-      "a description over 255 characters",
-      { ...Q, description: "d".repeat(300) },
-      "uploads[1].description is 300 characters",
+      "255 astral characters after a no-break space, which strip keeps",
+      `\u00a0${"😀".repeat(255)}`,
+      256,
     ],
-    [
-      "a filename over 255 characters",
-      { ...Q, filename: "😀".repeat(256) },
-      "uploads[1].filename is 256 characters",
-    ],
-  ])("refuse %s, which Redmine drops, before anything is sent", async (_, entry, message) => {
+  ])(
+    "refuse a description of %s, which Redmine drops, before anything is sent",
+    async (_, description, length) => {
+      const { routes } = redmine();
+      const { client, seen } = await serve(routes);
+      const result = await callError(client, "issues_update", {
+        issue_id: 7,
+        uploads: [P, { ...Q, description }],
+      });
+      expect(lastJson(result)).toMatchObject({
+        kind: "invalid_input",
+        detail: expect.stringContaining(`uploads[1].description is ${length} characters`),
+      });
+      expect(seen).toEqual([]);
+    },
+  );
+
+  const stripped = { NUL: "\0", tab: "\t", LF: "\n", VT: "\v", FF: "\f", CR: "\r", space: " " };
+
+  it.each([
+    ["255 characters", "d".repeat(255)],
+    ["255 astral characters, 510 UTF-16 units", "😀".repeat(255)],
+    ...Object.entries(stripped).map(([name, blank]) => [
+      `255 characters between two of ${name}, which strip removes`,
+      `${blank}${blank}${"d".repeat(255)}${blank}${blank}`,
+    ]),
+  ])("send a description of %s, which Redmine attaches", async (_, description) => {
     const { routes } = redmine();
     const { client, seen } = await serve(routes);
-    const result = await callError(client, "issues_update", { issue_id: 7, uploads: [P, entry] });
-    expect(lastJson(result)).toMatchObject({
-      kind: "invalid_input",
-      detail: expect.stringContaining(message),
-    });
-    expect(lastJson(result)).toMatchObject({ detail: expect.stringContaining("at most 255") });
-    expect(seen).toEqual([]);
+    const entry = { ...P, description };
+    await callOk(client, "issues_update", { issue_id: 7, uploads: [entry] });
+    expect(seen[0]?.body).toEqual({ issue: { uploads: [entry] } });
   });
 
   it.each([
-    ["a description of 255 characters", { description: "d".repeat(255) }],
-    [
-      "a description of 255 characters inside the blanks Redmine trims",
-      { description: ` \0${"d".repeat(255)}\0 \t` },
-    ],
-    ["a filename of 255 astral characters, 510 UTF-16 units", { filename: "😀".repeat(255) }],
-    ["a long path before a short filename", { filename: `${"a".repeat(300)}/b.txt` }],
-    [
-      "a long run of characters Redmine replaces with one _",
-      { filename: `${":".repeat(300)}.txt` },
-    ],
-    ["a blank filename, which Redmine ignores", { filename: " ".repeat(300) }],
-  ])("send an entry with %s, which Redmine attaches", async (_, fields) => {
-    const { routes } = redmine();
+    ["over 255 characters", "😀".repeat(256)],
+    ["that is only a path", "logs/"],
+    ["that is blank", " ".repeat(300)],
+  ])("send a filename %s as given, and report it if Redmine drops it", async (_, filename) => {
+    const { routes } = redmine({ attach: (upload) => upload.filename !== filename });
     const { client, seen } = await serve(routes);
-    const entry = { token: P.token, filename: P.filename, ...fields };
-    await callOk(client, "issues_update", { issue_id: 7, uploads: [entry] });
+    const entry = { ...P, filename };
+    const result = await callOk(client, "issues_update", { issue_id: 7, uploads: [entry] });
     expect(seen[0]?.body).toEqual({ issue: { uploads: [entry] } });
+    expect(result.structuredContent).toEqual({ ok: true, attachments: [], not_attached: [0] });
   });
 
   it("are not looked for without uploads", async () => {
@@ -311,6 +321,17 @@ describe("the files issues_update with uploads attached", () => {
     const result = await callOk(client, "issues_update", { issue_id: 7, uploads: [] });
     expect(result.structuredContent).toEqual({ ok: true });
     expect(sent(seen)).toEqual(["PUT /issues/7.json"]);
+  });
+});
+
+describe("issues_update with notes and no uploads", () => {
+  it("reads nothing after the write when the journals cannot be read before it", async () => {
+    const { routes } = redmine();
+    routes["GET /issues/7.json"] = () => json({ errors: ["Something went wrong"] }, 500);
+    const { client, seen } = await serve(routes);
+    const result = await callOk(client, "issues_update", { issue_id: 7, notes: "Checking." });
+    expect(result.structuredContent).toEqual({ ok: true });
+    expect(sent(seen)).toEqual(["GET /issues/7.json?include=journals", "PUT /issues/7.json"]);
   });
 });
 
