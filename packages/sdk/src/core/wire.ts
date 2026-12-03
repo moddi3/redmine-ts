@@ -30,9 +30,10 @@ export function planRequest(
   for (const [key, style] of Object.entries(op.query))
     appendQuery(params, op, key, style, input[key]);
   let filters: Record<string, Compiled> = {};
-  if (input.where !== undefined && !Object.hasOwn(op.query, "where")) {
-    if (!isRecord(input.where)) throw invalidInput("`where` must be an object", op.id);
-    filters = compileWhere(op, input.where);
+  const where = filtersIn(op, input);
+  if (where !== undefined) {
+    if (!isRecord(where)) throw invalidInput("`where` must be an object", op.id);
+    filters = compileWhere(op, where);
   }
   checkScope(op, filters, params.has("query_id"));
   const query = extra.query ?? {};
@@ -115,6 +116,11 @@ export function planRequest(
     replayable: true,
     lockVersion: carriesLockVersion(payload),
   };
+}
+
+function filtersIn(op: Op, input: Readonly<Record<string, unknown>>): unknown {
+  const whereIsQueryParameter = Object.hasOwn(op.query, "where");
+  return whereIsQueryParameter ? undefined : input.where;
 }
 
 function carriesLockVersion(payload: unknown): boolean {
@@ -424,13 +430,15 @@ function truncate(text: string): string {
 export function retryDecision(
   op: Op,
   error: RedmineError,
-  attempt: number,
+  retriesMade: number,
   policy: RetryPolicy,
   replayable: boolean,
   retryAfterMs: number | undefined,
 ): { retry: false } | { retry: true; delayMs: number } {
-  if (!replayable || attempt >= policy.attempts || !isRetryable(op, error)) return { retry: false };
-  const jitter = Math.random() * policy.baseMs * 2 ** attempt;
+  if (!replayable || retriesMade >= policy.attempts || !isRetryable(op, error)) {
+    return { retry: false };
+  }
+  const jitter = Math.random() * policy.baseMs * 2 ** retriesMade;
   return { retry: true, delayMs: Math.min(policy.maxMs, retryAfterMs ?? jitter) };
 }
 
