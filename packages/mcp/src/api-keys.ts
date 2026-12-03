@@ -43,19 +43,26 @@ export function redactor(auth: Auth | undefined, reveal: boolean): Redact {
   return redact;
 }
 
+/** The Accept the SDK sends for a file download, and for nothing else. */
+const FILE = "*/*";
+
+/** An api_key in JSON text, its value cut anywhere or not, as in a body that does not parse. */
+const API_KEY_IN_TEXT = /("api_key"\s*:\s*)"(?:[^"\\]|\\.)*"?/g;
+
 /**
- * `send` with the keys hidden in every body Redmine answers but a file's: the records of a JSON
- * request and the body of any failure. A file downloads as it is stored, so attachments_save writes it
- * unchanged.
+ * `send` with the keys hidden in every body Redmine answers but a file's. A request is a file download
+ * only when its Accept is exactly FILE, so a successful download writes as stored. Any other request,
+ * an unknown one included, and any failure, is hidden.
  */
 export function hidingKeys(send: typeof fetch, redact: Redact): typeof fetch {
   return async (input, init) => {
+    const file = accept(input, init) === FILE;
     const response = await send(input, init);
-    const file = new Headers(init?.headers).get("accept") !== "application/json";
     if (file && response.ok) return response;
     const text = await response.text();
     const headers = new Headers(response.headers);
     headers.delete("content-length");
+    headers.delete("content-encoding");
     return new Response(text === "" ? null : hide(text, redact), {
       status: response.status,
       statusText: response.statusText,
@@ -64,10 +71,16 @@ export function hidingKeys(send: typeof fetch, redact: Redact): typeof fetch {
   };
 }
 
+/** The Accept fetch sends: `init.headers` replace the headers of a Request input. */
+function accept(input: Parameters<typeof fetch>[0], init: RequestInit | undefined): string | null {
+  if (init?.headers !== undefined) return new Headers(init.headers).get("accept");
+  return input instanceof Request ? input.headers.get("accept") : null;
+}
+
 function hide(text: string, redact: Redact): string {
   try {
     return JSON.stringify(redact(JSON.parse(text)));
   } catch {
-    return redact(text);
+    return redact(text).replace(API_KEY_IN_TEXT, `$1"${HIDDEN}"`);
   }
 }

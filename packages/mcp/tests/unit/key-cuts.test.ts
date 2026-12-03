@@ -112,6 +112,31 @@ describe("the server's own key across a cut", () => {
     },
   );
 
+  it.each(across(57))(
+    "is hidden whole in a custom field's diff stopped at 1000 characters, key at %i of the line it cuts",
+    async (at) => {
+      const lines = Array.from(
+        { length: 40 },
+        (_, n) => `${String(n).padStart(2, "0")}${"z".repeat(98)}`,
+      );
+      lines[9] = `09${keyAt(at - 2, 98)}`;
+      const sent = await issueContext(
+        {
+          custom_fields: [{ id: 5, name: "Steps", value: "" }],
+          journals: [
+            journal(1, "", [
+              { property: "cf", name: "5", old_value: lines.join("\n"), new_value: "" },
+            ]),
+          ],
+        },
+        { journals: 1 },
+      );
+      expect(sent).toContain('"field":"Steps"');
+      expect(sent).toContain("[clipped:");
+      expect(keyParts(sent)).toEqual([]);
+    },
+  );
+
   it.each(across(300))(
     "is hidden whole in the excerpt of a long line, cut 40 characters before its change, key at %i",
     async (at) => {
@@ -146,6 +171,18 @@ describe("the server's own key across a cut", () => {
     expect(text).toContain("[clipped:");
     expect(keyParts(text)).toEqual([]);
   });
+
+  it.each(across(4_000))(
+    "is hidden whole in a note in the issue resource, key at %i",
+    async (at) => {
+      const { client } = await serve(routes({ journals: [journal(1, keyAt(at, 6_000))] }), {
+        auth,
+      });
+      const text = JSON.stringify(await client.readResource({ uri: "redmine://issues/7" }));
+      expect(text).toContain("[clipped:");
+      expect(keyParts(text)).toEqual([]);
+    },
+  );
 
   // At a budget of 1000 bytes, response_text holds the first 562 characters of the JSON, which are
   // {"text": and the first 553 of the text.
@@ -182,32 +219,32 @@ describe("the server's own key across a cut", () => {
   });
 });
 
-describe("an attachment that holds the server's own key", () => {
-  const file = new TextEncoder().encode(
-    JSON.stringify({ api_key: KEY, note: `key ${KEY}` }, null, 2),
-  );
-  const routes: Record<string, Route> = {
-    "GET /attachments/30.json": () =>
-      json({
-        attachment: {
-          id: 30,
-          filename: "settings.json",
-          filesize: file.length,
-          content_type: "application/json",
-          description: null,
-          content_url: "http://redmine.test/attachments/download/30/settings.json",
-          author: { id: 1, name: "Redmine Admin" },
-          created_on: "2026-10-01T10:00:00Z",
-        },
-      }),
-    "GET /attachments/download/30/settings.json": () =>
-      new Response(file, { headers: { "content-type": "application/json" } }),
-  };
+const file = new TextEncoder().encode(
+  JSON.stringify({ api_key: KEY, note: `key ${KEY}` }, null, 2),
+);
+const attachmentRoutes: Record<string, Route> = {
+  "GET /attachments/30.json": () =>
+    json({
+      attachment: {
+        id: 30,
+        filename: "settings.json",
+        filesize: file.length,
+        content_type: "application/json",
+        description: null,
+        content_url: "http://redmine.test/attachments/download/30/settings.json",
+        author: { id: 1, name: "Redmine Admin" },
+        created_on: "2026-10-01T10:00:00Z",
+      },
+    }),
+  "GET /attachments/download/30/settings.json": () =>
+    new Response(file, { headers: { "content-type": "application/json" } }),
+};
 
+describe("an attachment that holds the server's own key", () => {
   it("is saved byte for byte by attachments_save", async () => {
     const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-key-"));
     try {
-      const { client } = await serve(routes, { auth }, { filesDir: dir });
+      const { client } = await serve(attachmentRoutes, { auth }, { filesDir: dir });
       const saved = await callOk(client, "attachments_save", { attachment_id: 30 });
       const { path } = saved.structuredContent as { path: string };
       expect(new Uint8Array(readFileSync(path))).toEqual(file);
@@ -217,10 +254,53 @@ describe("an attachment that holds the server's own key", () => {
   });
 
   it("returns the text with the key hidden from attachments_download", async () => {
-    const { client } = await serve(routes, { auth });
+    const { client } = await serve(attachmentRoutes, { auth });
     const result = await callOk(client, "attachments_download", { attachment_id: 30 });
     expect(result.structuredContent).toMatchObject({ content: "text" });
     expect((result.structuredContent as { text: string }).text).toContain(`key ${HIDDEN}`);
     expect(keyParts(JSON.stringify(result))).toEqual([]);
+  });
+});
+
+describe("the server's own key across the 2 KiB the client keeps of a failure", () => {
+  it.each(across(2_048))("is hidden whole in an HTML error page, key at %i", async (at) => {
+    const { client } = await serve(
+      {
+        "GET /custom.json": () =>
+          new Response(keyAt(at, 3_000), { status: 500, headers: { "content-type": "text/html" } }),
+      },
+      { auth },
+    );
+    const result = await callError(client, "raw_request", { method: "GET", path: "custom.json" });
+    expect(lastJson(result)).toMatchObject({ kind: "http", status: 500 });
+    expect(keyParts(JSON.stringify(result))).toEqual([]);
+  });
+
+  it.each(
+    across(2_048).flatMap((at) => [
+      ["attachments_download", at],
+      ["attachments_save", at],
+    ]),
+  )("is hidden whole when %s fails, key at %i", async (tool, at) => {
+    const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-key-"));
+    try {
+      const { client } = await serve(
+        {
+          ...attachmentRoutes,
+          "GET /attachments/download/30/settings.json": () =>
+            new Response(keyAt(at, 3_000), {
+              status: 500,
+              headers: { "content-type": "text/plain" },
+            }),
+        },
+        { auth },
+        { filesDir: dir },
+      );
+      const result = await callError(client, tool, { attachment_id: 30 });
+      expect(lastJson(result)).toMatchObject({ kind: "http", status: 500 });
+      expect(keyParts(JSON.stringify(result))).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 });

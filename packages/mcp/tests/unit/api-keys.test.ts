@@ -1,4 +1,7 @@
+import { createRedmine } from "@redmine-ts/sdk";
+import { catalog } from "@redmine-ts/sdk/catalog";
 import { describe, expect, it } from "vite-plus/test";
+import { hidingKeys, redactor } from "../../src/api-keys.ts";
 import { lastJson } from "../connect.ts";
 import { callError, callOk, json, serve } from "./harness.ts";
 
@@ -170,5 +173,114 @@ describe("API keys", () => {
     expect(lastJson(refused)).toMatchObject({
       body: JSON.stringify({ user: { api_key: OTHER_KEY }, received: CREDENTIAL }),
     });
+  });
+});
+
+describe("api_key in an error body that is not JSON", () => {
+  it.each([
+    [
+      "an HTML page",
+      "text/html",
+      `<html><body><pre>{"user":{"id":3,"api_key":"${OTHER_KEY}"}}</pre></body></html>`,
+    ],
+    [
+      "plain text with a JSON snippet",
+      "text/plain",
+      `ActionView::Template::Error while rendering {"api_key": "${OTHER_KEY}", "login": "jsmith"}`,
+    ],
+    [
+      "JSON that a proxy cut inside the key",
+      "application/json",
+      `{"user":{"id":3,"api_key":"${OTHER_KEY.slice(0, 25)}`,
+    ],
+  ])("returns the placeholder for api_key in %s", async (_, type, body) => {
+    const { client } = await serve({
+      "GET /custom.json": () =>
+        new Response(body, { status: 500, headers: { "content-type": type } }),
+    });
+    const result = await callError(client, "raw_request", { method: "GET", path: "custom.json" });
+    expect(lastJson(result)).toMatchObject({ kind: "http", status: 500 });
+    expect((lastJson(result) as { body: string }).body).toContain(`"api_key"`);
+    expect(JSON.stringify(result)).toContain(HIDDEN);
+    expect(JSON.stringify(result)).not.toContain(OTHER_KEY.slice(0, 20));
+  });
+});
+
+describe("hidingKeys", () => {
+  const redact = redactor({ apiKey: CREDENTIAL }, false);
+  const body = JSON.stringify({ user: { api_key: OTHER_KEY }, echoed: CREDENTIAL });
+  const answer = () =>
+    new Response(body, {
+      headers: { "content-type": "application/json", "content-encoding": "gzip" },
+    });
+  const url = "http://redmine.test/users/1.json";
+
+  it.each([
+    ["a Request", () => [new Request(url, { headers: { Accept: "application/json" } })] as const],
+    ["Accept in other case", () => [url, { headers: { Accept: "Application/JSON" } }] as const],
+    [
+      "Accept with a charset",
+      () => [url, { headers: { Accept: "application/json; charset=utf-8" } }] as const,
+    ],
+    ["no Accept", () => [url, {}] as const],
+    ["a Request with no Accept", () => [new Request(url)] as const],
+  ])("hides both keys in an answer to %s", async (_, args) => {
+    const [input, init] = args();
+    const text = await (await hidingKeys(async () => answer(), redact)(input, init)).text();
+    expect(text).not.toContain(OTHER_KEY);
+    expect(text).not.toContain(CREDENTIAL);
+  });
+
+  it.each([
+    ["init", () => [url, { headers: { Accept: "*/*" } }] as const],
+    ["Request", () => [new Request(url, { headers: { Accept: "*/*" } })] as const],
+  ])(
+    "passes a file through when its %s asks for */*, as the SDK does for a download",
+    async (_, args) => {
+      const [input, init] = args();
+      const response = await hidingKeys(async () => answer(), redact)(input, init);
+      expect(await response.text()).toBe(body);
+    },
+  );
+
+  it("drops content-encoding and content-length from an answer it rewrites", async () => {
+    const response = await hidingKeys(async () => answer(), redact)(url, {
+      headers: { Accept: "application/json" },
+    });
+    expect(response.headers.get("content-encoding")).toBeNull();
+    expect(response.headers.get("content-length")).toBeNull();
+    expect(response.headers.get("content-type")).toBe("application/json");
+  });
+
+  // Bytes that are not UTF-8, around the key: decoding them as text would change them.
+  const file = new Uint8Array([
+    0xff,
+    0xfe,
+    ...new TextEncoder().encode(`api_key ${CREDENTIAL}`),
+    0x80,
+  ]);
+  const downloads = catalog.filter((entry) => entry.output.kind === "binary");
+
+  it.each(downloads.map((entry) => [entry.id, entry] as const))(
+    "leaves the bytes of %s unchanged, so the SDK's download marker and the pass-through agree",
+    async (_, entry) => {
+      const rm = createRedmine({
+        baseUrl: "http://redmine.test",
+        auth: { apiKey: CREDENTIAL },
+        fetch: hidingKeys(async () => new Response(file), redact),
+      });
+      const call = (
+        rm as unknown as Record<
+          string,
+          Record<string, (input: unknown) => Promise<{ bytes(): Promise<Uint8Array> }>>
+        >
+      )[entry.namespace]![entry.verb]!;
+      const download = await call({ id: 30, filename: "settings.json" });
+      expect(await download.bytes()).toEqual(file);
+    },
+  );
+
+  it("finds the SDK's downloads in its catalog", () => {
+    expect(downloads).not.toHaveLength(0);
   });
 });
