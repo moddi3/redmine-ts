@@ -223,6 +223,17 @@ describe("hidingKeys", () => {
       () => [url, { headers: { Accept: "application/json; charset=utf-8" } }] as const,
     ],
     ["no Accept", () => [url, {}] as const],
+    [
+      "Accept that lists */* after JSON",
+      () => [url, { headers: { Accept: "application/json, */*" } }] as const,
+    ],
+    ["Accept */* with a q", () => [url, { headers: { Accept: "*/*;q=0.1" } }] as const],
+    [
+      "Accept that lists */* first",
+      () => [url, { headers: { Accept: "*/*, application/json" } }] as const,
+    ],
+    ["Accept image/*", () => [url, { headers: { Accept: "image/*" } }] as const],
+    ["Accept text/plain", () => [url, { headers: { Accept: "text/plain" } }] as const],
     ["a Request with no Accept", () => [new Request(url)] as const],
     [
       "a Request that asks for */*",
@@ -244,6 +255,15 @@ describe("hidingKeys", () => {
       headers: { Accept: "*/*" },
     });
     expect(await response.text()).toBe(body);
+  });
+
+  it("hides the rest of an api_key value after an escaped quote in a body that is not JSON", async () => {
+    const page = (value: string) => `<pre>{"api_key":"${value}"}</pre>`;
+    const response = await hidingKeys(
+      async () => new Response(page(`ab\\"${OTHER_KEY}`), { status: 500 }),
+      redact,
+    )(url, {});
+    expect(await response.text()).toBe(page(HIDDEN));
   });
 
   it("drops content-encoding and content-length from an answer it rewrites", async () => {
