@@ -1,5 +1,5 @@
 import { VERSIONS } from "../generated/versions.ts";
-import type { RetryPolicy } from "./config.ts";
+import type { BaseUrl, RetryPolicy } from "./config.ts";
 import { RedmineError, type RedmineErrorData } from "./errors.ts";
 import { checkScope, type Compiled, compileWhere, longForm, type Page } from "./listing.ts";
 import type { Op, QueryStyle } from "./op.ts";
@@ -16,7 +16,7 @@ export interface Plan {
 }
 
 export function planRequest(
-  base: URL,
+  base: BaseUrl,
   op: Op,
   input: Readonly<Record<string, unknown>>,
   extra: { as?: string; query?: Readonly<Record<string, string>> },
@@ -203,7 +203,7 @@ function currentRoleCheck(route: string, roleIds: readonly unknown[]): Unless {
   };
 }
 
-export function deletedBy(base: URL, plan: Plan): Deletion | undefined {
+export function deletedBy(base: BaseUrl, plan: Plan): Deletion | undefined {
   if (plan.method !== "PUT" && plan.method !== "PATCH") return undefined;
   // Rails squeezes repeated slashes and drops a trailing one before routing.
   const route = plan.url.pathname

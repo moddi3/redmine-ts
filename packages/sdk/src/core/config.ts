@@ -171,8 +171,12 @@ export interface CallOptions {
   onResponse?: (response: { readonly status: number }) => void;
 }
 
+declare const endsWithSlash: unique symbol;
+
+export type BaseUrl = URL & { readonly [endsWithSlash]: true };
+
 export interface ResolvedConfig {
-  readonly base: URL;
+  readonly base: BaseUrl;
   readonly version: RedmineVersion | undefined;
   readonly access: Access;
   readonly fetch: typeof fetch;
@@ -221,7 +225,7 @@ export function resolveRetry(retry: Partial<RetryPolicy> | false): RetryPolicy |
   };
 }
 
-function parseBase(raw: string | URL): URL {
+function parseBase(raw: string | URL): BaseUrl {
   let url: URL;
   try {
     url = new URL(raw);
@@ -235,7 +239,7 @@ function parseBase(raw: string | URL): URL {
     throw invalidInput("baseUrl must not contain credentials, pass them through `auth`");
   }
   if (!url.pathname.endsWith("/")) url.pathname += "/";
-  return url;
+  return url as BaseUrl;
 }
 
 /** setTimeout keeps a delay in a signed 32-bit integer and fires a longer one after 1 ms. */
