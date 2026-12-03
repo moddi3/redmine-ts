@@ -8,7 +8,7 @@ import {
   type FilterProse,
 } from "./filters.ts";
 import type { Merged } from "./merge.ts";
-import type { OpModel } from "./operations.ts";
+import { isVisible, type OpModel } from "./operations.ts";
 import { refName, type Schema } from "./spec.ts";
 import { pascal, propertyKey } from "./typescript.ts";
 
@@ -187,27 +187,25 @@ export function catalogFile(ops: OpModel[], merged: Merged): string {
     return kind === "item" ? { kind, schema, optional: op.maybeEmpty } : { kind, schema };
   };
 
-  const entries = ops
-    .filter((op) => op.verb)
-    .map((op) => {
-      const d = op.descriptor;
-      return code({
-        id: d.id,
-        namespace: op.namespace,
-        verb: op.verb!,
-        title: op.summary ?? d.id,
-        description: op.description?.trim() ?? "",
-        docsUrl: op.docsUrl ?? null,
-        method: d.method,
-        safety: d.safety,
-        since: d.since,
-        until: d.until,
-        stability: d.stability,
-        inputSchema: input(op),
-        inlineUploads: uploadKey(d) ?? null,
-        output: output(op),
-      });
+  const entries = ops.filter(isVisible).map((op) => {
+    const d = op.descriptor;
+    return code({
+      id: d.id,
+      namespace: op.namespace,
+      verb: op.verb,
+      title: op.summary ?? d.id,
+      description: op.description?.trim() ?? "",
+      docsUrl: op.docsUrl ?? null,
+      method: d.method,
+      safety: d.safety,
+      since: d.since,
+      until: d.until,
+      stability: d.stability,
+      inputSchema: input(op),
+      inlineUploads: uploadKey(d) ?? null,
+      output: output(op),
     });
+  });
 
   return `import type { CatalogEntry, JsonSchema } from "../core/catalog.ts";
 

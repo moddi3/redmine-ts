@@ -105,12 +105,18 @@ export interface Descriptor {
   stability: Stability;
 }
 
-export interface OpModel {
+export type OpModel = OpDetails & ({ verb: string; hidden: null } | { verb: null; hidden: string });
+
+export type VisibleOp = OpModel & { verb: string };
+
+export function isVisible(op: OpModel): op is VisibleOp {
+  return op.verb !== null;
+}
+
+interface OpDetails {
   descriptor: Descriptor;
   tag: string;
   namespace: string;
-  verb: string | null;
-  hidden: string | null;
   fields: Member[];
   where: Filter[];
   list: boolean;
@@ -436,8 +442,9 @@ function analyze(
     },
     tag: tag.name,
     namespace,
-    verb: hidden ? null : (overlay.verbs[id] ?? deriveVerb(id, method, list, tag.name)),
-    hidden,
+    ...(hidden
+      ? { verb: null, hidden }
+      : { verb: overlay.verbs[id] ?? deriveVerb(id, method, list, tag.name), hidden: null }),
     fields: fields.filter((f) => !(list && f.key === "sort")),
     where,
     list,

@@ -3,7 +3,13 @@ import { uploadKey } from "../src/core/op.ts";
 import { catalogFile } from "./catalog.ts";
 import { mergeSpecs, type Drift, type Merged } from "./merge.ts";
 import { CUSTOM_FIELD_PROSE, whereLegend } from "./filters.ts";
-import { analyzeOperations, filterDoc, type OpModel } from "./operations.ts";
+import {
+  analyzeOperations,
+  filterDoc,
+  isVisible,
+  type OpModel,
+  type VisibleOp,
+} from "./operations.ts";
 import { overlay as defaultOverlay, type Overlay } from "./overlay.ts";
 import {
   deref,
@@ -33,7 +39,7 @@ export interface Report {
   ops: number;
   hidden: { id: string; reason: string }[];
   schemas: number;
-  namespaces: Record<string, [string, string][]>;
+  namespaces: Record<string, [verb: string, operationId: string][]>;
   includeMisses: string[];
   inlineUploads: string[];
 }
@@ -305,10 +311,7 @@ function literal(v: unknown): string {
 }
 
 function inputsFile(ops: OpModel[], schemas: SchemaType[]): string {
-  const body = ops
-    .filter((o) => o.verb)
-    .map(inputTypes)
-    .join("\n");
+  const body = ops.filter(isVisible).map(inputTypes).join("\n");
   return (
     imports(body, [
       ["BinarySource", "../core/files.ts"],
@@ -340,19 +343,19 @@ function opsFile(ops: OpModel[], schemas: SchemaType[]): string {
       ["ListInput", "../core/listing.ts"],
       ["Listing", "../core/listing.ts"],
       ["Op", "../core/op.ts"],
-      ...inputImports(ops.filter((o) => o.verb)),
+      ...inputImports(ops.filter(isVisible)),
       ...schemaImports(schemas),
     ]) + body
   );
 }
 
 function slotsFile(ops: OpModel[]): string {
-  const byNamespace = new Map<string, OpModel[]>();
-  for (const op of ops)
-    if (op.verb) byNamespace.set(op.namespace, [...(byNamespace.get(op.namespace) ?? []), op]);
+  const byNamespace = new Map<string, VisibleOp[]>();
+  for (const op of ops.filter(isVisible))
+    byNamespace.set(op.namespace, [...(byNamespace.get(op.namespace) ?? []), op]);
   const entries = [...byNamespace].map(
     ([ns, list]) =>
-      `${propertyKey(ns)}: { ${list.map((o) => `${propertyKey(o.verb!)}: ops.${o.descriptor.id}`).join(", ")} },\n`,
+      `${propertyKey(ns)}: { ${list.map((o) => `${propertyKey(o.verb)}: ops.${o.descriptor.id}`).join(", ")} },\n`,
   );
   return `import type { SlotTable } from "../core/op.ts";
 import { ops } from "./ops.ts";
@@ -361,7 +364,7 @@ export const SLOTS: SlotTable = {\n${entries.join("")}};
 `;
 }
 
-function method(op: OpModel, oldest: string): string {
+function method(op: VisibleOp, oldest: string): string {
   const n = names(op);
   const generic = op.descriptor.includes.length > 0;
   const optional = !op.fields.some((f) => f.required);
@@ -382,7 +385,7 @@ function resourcesFile(ops: OpModel[], merged: Merged, schemas: SchemaType[]): s
       `version gating for removed operations is not generated yet: ${removed.map((o) => o.descriptor.id).join(", ")}`,
     );
   }
-  const visible = ops.filter((o) => o.verb);
+  const visible = ops.filter(isVisible);
   const tagOrder = merged.latest.tags.map((t) => t.name);
   const namespaces = [...new Set(visible.map((o) => o.namespace))].sort(
     (a, b) =>
@@ -418,7 +421,7 @@ function resourcesFile(ops: OpModel[], merged: Merged, schemas: SchemaType[]): s
     (ns) =>
       `${propertyKey(ns)}: { ${visible
         .filter((o) => o.namespace === ns)
-        .map((o) => `${propertyKey(o.verb!)}: ${JSON.stringify(o.descriptor.method)}`)
+        .map((o) => `${propertyKey(o.verb)}: ${JSON.stringify(o.descriptor.method)}`)
         .join("; ")} };\n`,
   );
   const additions = [...groups.keys()].filter((v) => v !== oldest);
