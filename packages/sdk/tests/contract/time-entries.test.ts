@@ -93,6 +93,33 @@ describeServers("time entries", (server) => {
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });
 
+  it("takes hours as a duration string such as 1:30 and reads the number back", async () => {
+    const { issue } = await projectWithIssue();
+
+    const created = await admin.timeEntries.create({
+      issue_id: issue.id,
+      activity_id,
+      hours: "1:30",
+    });
+
+    expect(created.hours).toBe(1.5);
+  });
+
+  it("deleteMany deletes every entry of ids", async () => {
+    const { issue } = await projectWithIssue();
+    const entries = [
+      await admin.timeEntries.create({ issue_id: issue.id, activity_id, hours: 1 }),
+      await admin.timeEntries.create({ issue_id: issue.id, activity_id, hours: 2 }),
+    ];
+
+    await admin.timeEntries.deleteMany({ ids: entries.map((e) => e.id) });
+
+    for (const { id } of entries) {
+      const error = await admin.timeEntries.get({ time_entry_id: id }).catch((e: unknown) => e);
+      expect(RedmineError.is(error, "not_found")).toBe(true);
+    }
+  });
+
   it("rejects an entry without hours as a validation error", async () => {
     const { issue } = await projectWithIssue();
 

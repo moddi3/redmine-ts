@@ -133,6 +133,48 @@ describeServers("issues", (server) => {
     expect(issue.journals[0]?.details?.some((d) => d.name === "subject")).toBe(true);
   });
 
+  it("private notes with property changes split into a private journal and one whose notes are null", async () => {
+    const created = await newIssue();
+    const notes = unique("private");
+
+    await admin.issues.update({
+      issue_id: created.id,
+      notes,
+      private_notes: true,
+      subject: `${created.subject} split`,
+    });
+
+    const { journals } = await admin.issues.get({ issue_id: created.id, include: ["journals"] });
+    expect(journals.map(({ notes, private_notes }) => ({ notes, private_notes }))).toEqual([
+      { notes: null, private_notes: false },
+      { notes, private_notes: true },
+    ]);
+  });
+
+  it("copy_from copies the source's subject when the copy names none", async () => {
+    const source = await newIssue();
+
+    const copy = await admin.issues.create({
+      project_id: server.projectIdentifier,
+      copy_from: source.id,
+    });
+    cleanup.add(() => admin.issues.delete({ issue_id: copy.id }));
+
+    expect(copy.id).not.toBe(source.id);
+    expect(copy.subject).toBe(source.subject);
+  });
+
+  it("deleteMany deletes every issue of ids", async () => {
+    const issues = [await newIssue(), await newIssue()];
+
+    await admin.issues.deleteMany({ ids: issues.map((i) => i.id) });
+
+    for (const { id } of issues) {
+      const error = await admin.issues.get({ issue_id: id }).catch((e: unknown) => e);
+      expect(RedmineError.is(error, "not_found")).toBe(true);
+    }
+  });
+
   it("updates custom fields and the multi-value field can be cleared", async () => {
     const created = await newIssue({ custom_fields: [{ id: Tags, value: ["a", "b"] }] });
 

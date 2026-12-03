@@ -7,6 +7,7 @@ export const SLOTS: SlotTable = {
   issues: {
     list: ops.getIssues,
     create: ops.createIssue,
+    deleteMany: ops.deleteIssues,
     get: ops.getIssue,
     update: ops.updateIssue,
     delete: ops.deleteIssue,
@@ -45,6 +46,7 @@ export const SLOTS: SlotTable = {
     get: ops.getTimeEntry,
     update: ops.updateTimeEntry,
     delete: ops.deleteTimeEntry,
+    deleteMany: ops.deleteTimeEntries,
   },
   news: {
     list: ops.getNewsList,
@@ -73,6 +75,7 @@ export const SLOTS: SlotTable = {
     update: ops.updateWikiPage,
     delete: ops.deleteWikiPage,
     getVersion: ops.getWikiPageByVersion,
+    getStartPage: ops.getWikiStartPage,
   },
   queries: { list: ops.getQueries },
   attachments: {
@@ -114,4 +117,5 @@ export const SLOTS: SlotTable = {
     addRelatedIssue: ops.addRelatedIssue,
     removeRelatedIssue: ops.removeRelatedIssue,
   },
+  watchers: { add: ops.addWatchers, remove: ops.removeWatcherFromResources },
 };

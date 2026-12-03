@@ -28,7 +28,7 @@ describe("catalog", () => {
 
     expect([...byMethod.keys()].sort()).toEqual(methods.sort());
     expect(catalog).toHaveLength(methods.length);
-    expect(catalog).toHaveLength(90);
+    expect(catalog).toHaveLength(95);
   });
 
   test("ids are unique", () => {
