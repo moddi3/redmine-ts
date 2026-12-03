@@ -100,9 +100,9 @@ export interface Clients {
 
 export function createClients({ sealer, fetch, allowedHosts, audiences }: ClientsOptions): Clients {
   const documents = new Map<string, { client: Client; fetched: number }>();
-  const documentFlights = createFlights<Client | string>(DOCUMENT_FETCHES);
+  const documentFetches = createSharedFetches<Client | string>(DOCUMENT_FETCHES);
   const keySets = new Map<string, { set: JSONWebKeySet; fetched: number }>();
-  const keySetFlights = createFlights<JSONWebKeySet | Unauthenticated>(KEY_SET_FETCHES);
+  const keySetFetches = createSharedFetches<JSONWebKeySet | Unauthenticated>(KEY_SET_FETCHES);
   const admitted = (host: string) => allowedHosts === undefined || allowedHosts.includes(host);
 
   async function resolve(clientId: string): Promise<Client | string | typeof BUSY> {
@@ -127,9 +127,9 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
     if (!admitted(url.hostname)) return `${url.hostname} is not an allowed client host`;
     const cached = documents.get(clientId);
     if (cached !== undefined && cached.fetched + CACHE_MS > Date.now()) return cached.client;
-    return documentFlights(
+    return documentFetches(
       clientId,
-      (current) => load(clientId, url, current),
+      (stillCurrent) => load(clientId, url, stillCurrent),
       () => recent(clientId),
     );
   }
@@ -146,10 +146,10 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
   async function load(
     clientId: string,
     url: URL,
-    current: () => boolean,
+    stillCurrent: () => boolean,
   ): Promise<Client | string> {
     const outcome = await fetchAndCheck(clientId, url);
-    if (!current()) return outcome;
+    if (!stillCurrent()) return outcome;
     if (typeof outcome === "string") {
       documents.delete(clientId);
     } else {
@@ -224,11 +224,11 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
     ) {
       return kept.set;
     }
-    return keySetFlights(
+    return keySetFetches(
       uri,
-      async (current) => {
+      async (stillCurrent) => {
         const outcome = await fetchKeySet(new URL(uri));
-        if (current() && "keys" in outcome) {
+        if (stillCurrent() && "keys" in outcome) {
           remember(keySets, uri, { set: outcome, fetched: Date.now() }, CACHE_SIZE);
         }
         return outcome;
@@ -292,7 +292,7 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
         };
       }
       const { client_name, redirect_uris, token_endpoint_auth_method } = parsed.data;
-      if (!REGISTERABLE_METHODS.has(token_endpoint_auth_method ?? "none")) {
+      if (!METHODS_REGISTERED_AS_NONE.has(token_endpoint_auth_method ?? "none")) {
         return {
           ok: false,
           error: "invalid_client_metadata",
@@ -361,37 +361,48 @@ export function redirectMatches(registered: string, requested: string): boolean 
   );
 }
 
-type Flights<T> = <L>(
+type SharedFetches<T> = <F>(
   key: string,
-  start: (current: () => boolean) => Promise<T>,
-  late: () => L,
-) => Promise<T | L>;
+  start: (stillCurrent: () => boolean) => Promise<T>,
+  whenSlotsFullOrLate: () => F,
+) => Promise<T | F>;
 
-function createFlights<T>(cap: number): Flights<T> {
+function createSharedFetches<T>(slots: number): SharedFetches<T> {
   const flights = new Map<string, { outcome: Promise<T>; until: number }>();
-  return async (key, start, late) => {
+  return async (key, start, whenSlotsFullOrLate) => {
     const now = Date.now();
     let flight = flights.get(key);
     if (flight === undefined || flight.until <= now) {
       let running = 0;
       for (const other of flights.values()) if (other.until > now) running++;
-      if (running >= cap) return late();
-      const current = () => flights.get(key) === started;
-      const started = { outcome: start(current), until: now + FLIGHT_MS };
+      if (running >= slots) return whenSlotsFullOrLate();
+      const stillCurrent = () => flights.get(key) === started;
+      const started = { outcome: start(stillCurrent), until: now + FLIGHT_MS };
       const land = () => {
-        if (current()) flights.delete(key);
+        if (stillCurrent()) flights.delete(key);
       };
       started.outcome.then(land, land);
-      remember(flights, key, started, CACHE_SIZE);
+      flights.delete(key);
+      if (flights.size >= CACHE_SIZE) forgetOldestExpired(flights, now);
+      flights.set(key, started);
       flight = started;
     }
-    return settled(flight.outcome, flight.until - now, late);
+    return outcomeWithin(flight.outcome, flight.until - now, whenSlotsFullOrLate);
   };
 }
 
-function settled<T, L>(outcome: Promise<T>, ms: number, late: () => L): Promise<T | L> {
+function forgetOldestExpired(flights: Map<string, { until: number }>, now: number): void {
+  for (const [key, flight] of flights) {
+    if (flight.until <= now) {
+      flights.delete(key);
+      return;
+    }
+  }
+}
+
+function outcomeWithin<T, F>(outcome: Promise<T>, ms: number, late: () => F): Promise<T | F> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const lapsed = new Promise<L>((resolve) => {
+  const lapsed = new Promise<F>((resolve) => {
     timer = setTimeout(() => resolve(late()), ms);
   });
   return Promise.race([outcome, lapsed]).finally(() => clearTimeout(timer));
@@ -450,7 +461,7 @@ function signingKeys(value: unknown): JSONWebKeySet | undefined {
   return keys.length === 0 ? undefined : { keys };
 }
 
-const REGISTERABLE_METHODS: ReadonlySet<string> = new Set([
+const METHODS_REGISTERED_AS_NONE: ReadonlySet<string> = new Set([
   "none",
   "client_secret_basic",
   "client_secret_post",
@@ -480,8 +491,10 @@ function documentUrl(clientId: string): URL | string {
   }
   if (url.href !== clientId) return "its URL is not in normalized form";
   if (url.pathname === "/") return "its URL has no path";
-  if (!bare(url)) return "its URL carries a port, credentials or a fragment";
-  return publicHost(url.hostname) ? url : "its URL does not name a public host";
+  if (!hasNoPortCredentialsOrFragment(url)) {
+    return "its URL carries a port, credentials or a fragment";
+  }
+  return isNonLocalDomainName(url.hostname) ? url : "its URL does not name a public host";
 }
 
 function keySetUrl(uri: string): URL | undefined {
@@ -491,14 +504,18 @@ function keySetUrl(uri: string): URL | undefined {
   } catch {
     return undefined;
   }
-  return url.protocol === "https:" && bare(url) && publicHost(url.hostname) ? url : undefined;
+  return url.protocol === "https:" &&
+    hasNoPortCredentialsOrFragment(url) &&
+    isNonLocalDomainName(url.hostname)
+    ? url
+    : undefined;
 }
 
-function bare(url: URL): boolean {
+function hasNoPortCredentialsOrFragment(url: URL): boolean {
   return url.port === "" && url.username === "" && url.password === "" && url.hash === "";
 }
 
-function publicHost(host: string): boolean {
+function isNonLocalDomainName(host: string): boolean {
   return (
     host.includes(".") &&
     !host.startsWith("[") &&
