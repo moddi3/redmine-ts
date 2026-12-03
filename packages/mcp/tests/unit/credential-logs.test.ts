@@ -208,13 +208,25 @@ describe("the CLI's stderr", () => {
             lines.map((line) => /serving MCP at (\S+)/.exec(line)?.[1]).find(Boolean),
           );
           await fetch(toolsList({ "x-redmine-api-key": MARKER }, url));
-          await until(() => (lines.length > 1 ? true : undefined));
+          await until(() => lines[1]);
         },
       );
-      expect(stderr).toContain("Redmine");
+      expect(stderr).toMatch(/^redmine-mcp: Redmine (rejected|answered)/m);
       expect(stderr).not.toContain(MARKER);
     },
   );
+
+  it("over stdio, hides REDMINE_API_KEY when Redmine repeats it in a 422", async () => {
+    echo = "a 422 that names it";
+    const stderr = await cli(
+      [],
+      { REDMINE_URL: baseUrl, REDMINE_API_KEY: MARKER },
+      async (lines) => void (await until(() => lines[0])),
+    );
+    expect(stderr).toBe(
+      `redmine-mcp: Redmine rejected the request on getCurrentUser: Key ${HIDDEN} is invalid`,
+    );
+  });
 });
 
 describe("createRedmineMcpServer", () => {

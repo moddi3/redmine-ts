@@ -108,6 +108,7 @@ export interface AuthorizationServer {
  * how long an API-key code could be replayed by a process that has not seen it redeemed.
  */
 const CODE_TTL = 60;
+
 /** Sign-in pages and states. OAuth 2.1 recommends at most 10 minutes. */
 const FLOW_TTL = 600;
 /** Never longer than Redmine's own token, which lasts 2 hours. An API key does not expire. */
@@ -120,6 +121,15 @@ const REFRESH_TTL = 30 * 24 * 3600;
  * sign-in stays; later, a second use means one leaked, and the sign-in ends.
  */
 const REUSE_WINDOW = 30;
+/** The error codes of RFC 6749 section 5.2 that a token endpoint answers. */
+const TOKEN_ERRORS: ReadonlySet<string> = new Set([
+  "invalid_request",
+  "invalid_client",
+  "invalid_grant",
+  "unauthorized_client",
+  "unsupported_grant_type",
+  "invalid_scope",
+]);
 /**
  * Margin between our token's end and Redmine's, for clocks and slow requests. A Redmine token shorter
  * than twice this keeps half its life as the margin, so ours is never issued expired.
@@ -940,10 +950,11 @@ export function createAuthorizationServer(
     if (error === "invalid_grant") {
       return invalidGrant("Redmine refused the grant: it was used, revoked or has expired");
     }
-    // Anything else is the operator's to fix, such as a wrong client secret.
+    // Anything else is the operator's to fix, such as a wrong client secret. Only a code from RFC 6749
+    // is logged, because a proxy may answer with any text, the secret sent to it included.
     onError?.(
       new Error(
-        `Redmine's token endpoint answered ${response.status}${typeof error === "string" ? ` ${error}` : ""}`,
+        `Redmine's token endpoint answered ${response.status}${typeof error === "string" && TOKEN_ERRORS.has(error) ? ` ${error}` : ""}`,
       ),
     );
     return { status: 502, error: "server_error", description: "Redmine refused the token request" };
