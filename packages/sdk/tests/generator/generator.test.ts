@@ -5,7 +5,7 @@ import { generate } from "../../generator/generate.ts";
 import { mergeSpecs } from "../../generator/merge.ts";
 import { analyzeOperations } from "../../generator/operations.ts";
 import { overlay } from "../../generator/overlay.ts";
-import { loadSpecs, type SpecFile } from "../../generator/spec.ts";
+import { loadSpecs, type Schema, type SpecFile } from "../../generator/spec.ts";
 import { uploadKey } from "../../src/core/op.ts";
 import { CATALOG } from "../../src/generated/catalog.ts";
 import { ops } from "../../src/generated/ops.ts";
@@ -154,6 +154,31 @@ describe("drift between vendored versions", () => {
     });
     await expect(generate(widened)).rejects.toThrow(
       `${pointer}: 6.1 an inline schema holds another shape than add_watcher`,
+    );
+  });
+
+  test.each<[string, (watcher: Schema) => void]>([
+    ["a field turns nullable", (w) => (w.properties!.user_id!.nullable = true)],
+    ["a field turns required", (w) => (w.required = ["user_id"])],
+    ["a field gains an enum", (w) => (w.properties!.user_id!.enum = [1])],
+    ["extra keys are refused", (w) => (w.additionalProperties = false)],
+  ])("a moved shape whose component changes fails generation when %s", async (_, edit) => {
+    const pointer =
+      "#/paths/~1issues~1{issue_id}~1watchers.{format}/post/requestBody/content/application~1json/schema";
+    const changed = withSpecs((v) => edit(v["7.0"]!.components.schemas.add_watcher!));
+    await expect(generate(changed)).rejects.toThrow(
+      `${pointer}: 6.1 an inline schema holds another shape than add_watcher`,
+    );
+  });
+
+  test("an enum value that a middle spec drops and the latest brings back fails generation", async () => {
+    const three = structuredClone(specs);
+    three.push({ ...structuredClone(three.at(-1)!), version: "7.1" });
+    const items = (i: number) =>
+      three[i]!.doc.components.schemas.pref!.properties!.auto_watch_on!.items!;
+    items(1).enum = items(1).enum!.filter((v) => v !== "issue_contributed_to");
+    await expect(generate(three)).rejects.toThrow(
+      '#/components/schemas/pref/properties/auto_watch_on/items: enum value "issue_contributed_to" disappears and comes back',
     );
   });
 
