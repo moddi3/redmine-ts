@@ -289,10 +289,10 @@ function memberFields(
 
 type Project = NonNullable<Output["project"]>;
 
-interface List {
-  emptied(data: Output): Output;
-  least(data: Output): Output;
-  takeBack(data: Output, whole: Output, budget: ResultBudget): Output;
+interface CuttableList {
+  withoutEntries(data: Output): Output;
+  smallest(data: Output): Output;
+  refill(data: Output, whole: Output, budget: ResultBudget): Output;
 }
 
 const fits = (data: Output, budget: ResultBudget) => budget.size(data) <= budget.bytes;
@@ -324,18 +324,18 @@ type Entries = readonly { id: number; name: string }[];
 function projectList(
   key: "versions" | "issue_categories" | "issue_custom_fields",
   pick: (entries: Entries, count: number) => Entries,
-): List {
+): CuttableList {
   const omitted = `${key}_omitted`;
   const build = (data: Output, entries: Entries, count: number) =>
     inProject(data, () => ({ [key]: pick(entries, count), [omitted]: entries.length - count }));
   return {
-    emptied: (data) =>
+    withoutEntries: (data) =>
       data.project?.[key]?.length ? inProject(data, () => ({ [key]: [] })) : data,
-    least: (data) => {
+    smallest: (data) => {
       const entries = data.project?.[key];
       return entries?.length ? build(data, entries, 0) : data;
     },
-    takeBack: (data, whole, budget) => {
+    refill: (data, whole, budget) => {
       const entries = whole.project![key]!;
       const all = restore(data, { [key]: entries }, [omitted]);
       if (fits(all, budget)) return all;
@@ -353,11 +353,11 @@ const withFields = (data: Output, kept: Fields, all: number): Output => ({
   custom_fields_omitted: all - kept.length,
 });
 
-const LISTS: readonly List[] = [
+const BY_TIE_PRIORITY: readonly CuttableList[] = [
   {
-    emptied: (data) =>
+    withoutEntries: (data) =>
       data.project?.members?.length ? inProject(data, () => ({ members: [] })) : data,
-    least: (data) =>
+    smallest: (data) =>
       data.project?.members?.length
         ? inProject(data, ({ members }) => ({
             members: null,
@@ -365,7 +365,7 @@ const LISTS: readonly List[] = [
             members_note: `Over the result budget. ${MEMBER_CALLS}.`,
           }))
         : data,
-    takeBack: (data, whole, budget) => {
+    refill: (data, whole, budget) => {
       const all = restore(data, { members: whole.project!.members }, [
         "members_total",
         "members_note",
@@ -375,12 +375,12 @@ const LISTS: readonly List[] = [
   },
   projectList("issue_custom_fields", (fields, count) => fields.slice(0, count)),
   projectList("issue_categories", (categories, count) => categories.slice(0, count)),
-  projectList("versions", (versions, count) => (count === 0 ? [] : versions.slice(-count))),
+  projectList("versions", (oldestFirst, count) => oldestFirst.slice(oldestFirst.length - count)),
   {
-    emptied: (data) => (data.custom_fields?.length ? { ...data, custom_fields: [] } : data),
-    least: (data) =>
+    withoutEntries: (data) => (data.custom_fields?.length ? { ...data, custom_fields: [] } : data),
+    smallest: (data) =>
       data.custom_fields?.length ? withFields(data, [], data.custom_fields.length) : data,
-    takeBack: (data, whole, budget) => {
+    refill: (data, whole, budget) => {
       const all = whole.custom_fields!;
       const { custom_fields_omitted: _, ...restored } = { ...data, custom_fields: all };
       if (fits(restored, budget)) return restored;
@@ -397,10 +397,10 @@ const LISTS: readonly List[] = [
 function fit(data: Output, budget: ResultBudget): Output {
   if (fits(data, budget)) return data;
   const size = budget.size(data);
-  const cut = LISTS.filter((list) => budget.size(list.least(data)) < size)
-    .map((list) => ({ list, bytes: size - budget.size(list.emptied(data)) }))
+  const cut = BY_TIE_PRIORITY.filter((list) => budget.size(list.smallest(data)) < size)
+    .map((list) => ({ list, bytes: size - budget.size(list.withoutEntries(data)) }))
     .sort((a, b) => a.bytes - b.bytes);
-  let fitted = cut.reduce((result, { list }) => list.least(result), data);
-  for (const { list } of cut) fitted = list.takeBack(fitted, data, budget);
+  let fitted = cut.reduce((result, { list }) => list.smallest(result), data);
+  for (const { list } of cut) fitted = list.refill(fitted, data, budget);
   return fitted;
 }

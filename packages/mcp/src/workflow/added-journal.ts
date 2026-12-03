@@ -98,16 +98,16 @@ export async function writeAndReadBack(
   const journals = before !== undefined;
   if (!journals && uploads.length === 0) return {};
   const [issue, me] = await Promise.all([
-    rm.issues
-      .get({
+    withoutFailingTheWrite(
+      rm.issues.get({
         issue_id,
         include: [
           ...(journals ? (["journals"] as const) : []),
           ...(uploads.length > 0 ? (["attachments"] as const) : []),
         ],
-      })
-      .catch(() => undefined),
-    journals ? lookups.currentUser().catch(() => undefined) : undefined,
+      }),
+    ),
+    journals ? withoutFailingTheWrite(lookups.currentUser()) : undefined,
   ]);
   return {
     ...(issue === undefined || me === undefined || before === undefined
@@ -119,6 +119,10 @@ export async function writeAndReadBack(
         ? { attachments_unread: UNREAD }
         : filesAttached(issue, uploads)),
   };
+}
+
+function withoutFailingTheWrite<T>(read: Promise<T>): Promise<T | undefined> {
+  return read.catch(() => undefined);
 }
 
 function uploadIds(uploads: readonly Upload[]): number[] {
