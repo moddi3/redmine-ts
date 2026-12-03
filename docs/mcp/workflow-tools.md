@@ -64,11 +64,11 @@ The result comes whole while it fits the budget. Otherwise the tool leaves the m
 
 Then the members come back if they fit beside what remains. So the tool leaves the members out only when they do not fit beside the other lists as cut.
 
-A cut version list keeps the newest versions, as `issue_context` keeps the newest journals and files, because a new issue usually targets a coming release. Redmine lists versions by id, oldest first, with versions shared from other projects before the project's own, so the tool picks the highest ids and keeps them in Redmine's order. Custom fields, categories, and issue custom fields have no age that matters to a write, so they keep the order Redmine gives them.
+A cut version list keeps the newest versions, as `issue_context` keeps the newest journals and files, because a new issue usually targets a coming release. Redmine 6.1 and 7.0 list a project's versions by id, oldest first, which a contract test checks. The tool picks the highest ids and keeps them in Redmine's order. Custom fields, categories, and issue custom fields have no age that matters to a write, so they keep the order Redmine gives them.
 
 A later list loses entries only when every list before it is empty. Each `_omitted` field appears only when the tool cuts its list. `versions_omitted` counts the versions that `versions` would hold, open ones without `all_versions`, so it never counts closed or locked versions.
 
-The tool takes a step only when it makes the result smaller. A short member list stays when `members_total` and `members_note` would take more bytes than the members, and a list stays whole when its `_omitted` count would take more bytes than its entries. The statuses, trackers, priorities, time entry activities, current user, notes, and the project's own trackers and modules are never cut. So a budget smaller than those fields is passed, and the result is then as small as the tool can make it.
+The tool takes a step only when it makes the result smaller. A short member list stays when `members_total` and `members_note` would take more bytes than the members, and a list stays whole when its `_omitted` count would take more bytes than its entries. The statuses, trackers, priorities, time entry activities, current user, notes, and the project's own trackers and modules are never cut. So a budget smaller than those fields is passed, and the result is then as small as the tool can make it. On the contract-test servers on 2026-12-03, a key that is not an admin's got 1,616 bytes for a project with two members at the 1,000-byte minimum, with the versions and issue custom fields cut and the members kept, because their count and note would take more bytes.
 
 ## Find people
 

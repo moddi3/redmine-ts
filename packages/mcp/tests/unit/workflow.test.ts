@@ -585,7 +585,7 @@ describe("reference_data", () => {
 
   // Fails if a cut version list keeps the oldest versions instead of the newest by id, if it drops
   // the count of versions that are not open, if it empties the list or keeps fewer than fit, or if
-  // it keeps the last entries in Redmine's order, where a shared version from a parent comes first.
+  // it keeps the last entries in the order Redmine gives instead of the highest ids.
   it("keeps the newest open versions that fit and counts both kinds of versions left out", async () => {
     const versions = [
       { id: 900, status: "open" },

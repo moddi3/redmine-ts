@@ -154,6 +154,49 @@ describeServers("workflow tools", (server) => {
     expect(all.project).not.toHaveProperty("versions_not_open");
   });
 
+  // Fails if a cut version list keeps the oldest versions. Also shows that Redmine lists a project's
+  // versions by id, oldest first, a version shared from the parent project among them.
+  it("keeps the newest versions by id when the result budget cuts them", async () => {
+    const parent = await sdk.projects.create({
+      name: `${marker}-parent`,
+      identifier: `${marker}-parent`,
+      tracker_ids: [1],
+      enabled_module_names: ["issue_tracking"],
+    });
+    cleanup.push(() => sdk.projects.delete({ project_id: parent.id }));
+    const child = await sdk.projects.create({
+      name: `${marker}-child`,
+      identifier: `${marker}-child`,
+      parent_id: parent.id,
+      tracker_ids: [1],
+      enabled_module_names: ["issue_tracking"],
+    });
+    cleanup.unshift(() => sdk.projects.delete({ project_id: child.id }));
+    const older = await sdk.versions.create({ project_id: child.id, name: "older" });
+    const shared = await sdk.versions.create({
+      project_id: parent.id,
+      name: "shared",
+      sharing: "descendants",
+    });
+    const newer = await sdk.versions.create({ project_id: child.id, name: "newer" });
+    const listed = await sdk.versions.list({ project_id: child.id }).all();
+    expect(listed.map(({ id }) => id)).toEqual([older.id, shared.id, newer.id]);
+
+    const user = await connectTo(server, "full", { apiKey: server.userKey });
+    const whole = await ok("reference_data", { project_id: child.id }, user);
+    const bytes = new TextEncoder().encode(JSON.stringify(whole.structuredContent)).length;
+    const tight = await connectTo(server, "full", {
+      apiKey: server.userKey,
+      maxResultBytes: bytes - 1,
+    });
+    const cut = (await ok("reference_data", { project_id: child.id }, tight)).structuredContent as {
+      project: Record<string, any>;
+    };
+    expect(cut.project.versions.map(({ id }: { id: number }) => id)).toEqual([shared.id, newer.id]);
+    expect(cut.project.versions_omitted).toBe(1);
+    expect(cut.project.versions_not_open).toBe(0);
+  });
+
   it("transitions by name, refuses an unknown name, and shows the history with names in issue_context", async () => {
     const moved = await value("issues_transition", {
       issue_id,
