@@ -97,8 +97,8 @@ export interface RedmineMcpHandlerOptions extends Omit<RedmineConfig, "auth"> {
    */
   allowedHosts?: readonly string[];
   /**
-   * Requests the MCP SDK rejects and failures outside a tool result. A failed key check arrives with
-   * the key hidden. An error that `fetch`, `verifier` or `oauth.store` throws arrives as thrown.
+   * Requests the MCP SDK rejects and failures outside a tool result. A failure arrives with the
+   * credential of its request replaced when that credential has 20 characters or more.
    */
   onError?: (error: Error) => void;
   /**
