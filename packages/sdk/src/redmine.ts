@@ -138,9 +138,9 @@ export function createRedmine<
         ]),
       );
     }
-    for (const [namespace, methods] of Object.entries(extraMethods(engine, merge))) {
-      namespaces[namespace] = { ...namespaces[namespace], ...methods };
-    }
+    const extras = extraMethods(engine, merge);
+    namespaces.issues = { ...namespaces.issues, ...extras.issues };
+    namespaces.attachments = { ...namespaces.attachments, ...extras.attachments };
     const core: Core<V, A> = {
       with: (more) => build({ ...defaults, ...more }),
       request: async (raw, options) => engine.call(rawOp(raw), rawInput(raw), merge(options)),

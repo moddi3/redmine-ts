@@ -25,7 +25,6 @@ export default defineConfig({
       "quality/no-chained-type-assertions": "off",
       "@nkzw/no-instanceof": "off",
       "quality/no-array-filter-map": "off",
-      "typescript/no-unsafe-assignment": "off",
       "no-empty": ["error", { allowEmptyCatch: true }],
     },
     overrides: [
@@ -35,6 +34,7 @@ export default defineConfig({
           "import-x/no-namespace": "off",
           "typescript/no-unsafe-call": "off",
           "typescript/no-unsafe-return": "off",
+          "typescript/no-unsafe-assignment": "off",
         },
       },
       {
@@ -60,7 +60,12 @@ export default defineConfig({
           "typescript/no-unsafe-call": "off",
           "typescript/no-unsafe-member-access": "off",
           "typescript/no-unsafe-return": "off",
+          "typescript/no-unsafe-assignment": "off",
         },
+      },
+      {
+        files: ["scripts/contract-lock.ts"],
+        rules: { "typescript/no-unsafe-assignment": "off" },
       },
     ],
     options: { typeAware: true, typeCheck: true },
