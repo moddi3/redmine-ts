@@ -53,7 +53,6 @@ function handler(options: Partial<RedmineMcpHandlerOptions> = {}) {
   return { handle, errors };
 }
 
-/** A POST without Content-Length whose body the test sends piece by piece. */
 function upload(headers: Record<string, string> = { "x-redmine-api-key": "good-key" }) {
   const encoder = new TextEncoder();
   let body!: ReadableStreamDefaultController<Uint8Array>;
@@ -94,7 +93,6 @@ async function refusal(response: Response) {
   };
 }
 
-/** Advances the clock the budget reads past the 5 seconds after which a body counts as stalled. */
 function later(ms: number): void {
   const now = Date.now() + ms;
   vi.spyOn(Date, "now").mockReturnValue(now);
@@ -468,10 +466,7 @@ describe("the budget for request bodies in flight", () => {
 
     const chunk = (text: string) => `${text.length.toString(16)}\r\n${text}\r\n`;
 
-    /**
-     * Keeps sending 1 KiB every 250 ms after the answer, and resolves with how long the server took to
-     * close the connection. Node closes it once it has read nothing for keepAliveTimeout plus a second.
-     */
+    /** Node closes it once it has read nothing for keepAliveTimeout plus a second. */
     async function closedWhileSending(socket: Socket, piece: string): Promise<number> {
       const answeredAt = Date.now();
       const sending = setInterval(() => socket.write(piece), 250);
@@ -551,7 +546,6 @@ describe("the buffer a body is charged for", () => {
     createBodyBudget({ limit, timeoutMs: 60_000, maxBody, free });
   const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-  /** A body read by `budget`, sent in chunks of the sizes given to `send`. */
   function arriving(budget: BodyBudget, declared?: number) {
     let body!: ReadableStreamDefaultController<Uint8Array>;
     const request = new Request(publicUrl, {
@@ -570,7 +564,6 @@ describe("the buffer a body is charged for", () => {
     };
   }
 
-  /** Whether a whole body charged `bytes` past its free 64 KiB gets in now. */
   async function fits(budget: BodyBudget, bytes: number): Promise<boolean> {
     const probe = arriving(budget);
     await probe.send(free + bytes);

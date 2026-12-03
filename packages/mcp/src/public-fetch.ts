@@ -1,14 +1,9 @@
-// A fetch for URLs that clients choose, such as Client ID Metadata Documents, which must not reach the
-// server's own network. Node only: it checks the addresses a name resolves to inside the connection's
-// own lookup, so a name cannot pass the check and then connect somewhere private.
-
 import { lookup } from "node:dns";
 import type { LookupAddress, LookupOptions } from "node:dns";
 import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
 
-/** Loopback, private, link-local, shared, documentation, 6to4 relay, multicast and reserved ranges. */
 const NON_PUBLIC = new BlockList();
 for (const [network, prefix] of [
   ["0.0.0.0", 8],
@@ -60,7 +55,6 @@ type LookupCallback = (
   family?: number,
 ) => void;
 
-/** dns.lookup that fails unless every address the name has is public. */
 function publicLookup(hostname: string, options: LookupOptions, callback: LookupCallback): void {
   lookup(hostname, { ...options, all: true }, (error, addresses) => {
     if (error) return callback(error, []);

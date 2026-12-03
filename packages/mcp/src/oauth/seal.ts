@@ -1,9 +1,3 @@
-// Everything the authorization server hands out is sealed, so it keeps no store: AES-256-GCM under a
-// key derived with HKDF from the server secret, one key per purpose, with the issuer as associated
-// data. A value sealed for one purpose or one issuer never opens as another. WebCrypto only, the same
-// on Node, Bun and Workers.
-
-/** What a sealed value is for. A code never opens as a token, nor a registration as a state. */
 export type Purpose =
   | "registration"
   | "browser"
@@ -14,9 +8,7 @@ export type Purpose =
   | "refresh";
 
 export interface Sealer {
-  /** Seals `payload`, which then expires after `ttlSeconds` when given. */
   seal(purpose: Purpose, payload: object, ttlSeconds?: number): Promise<string>;
-  /** The payload, or undefined when the value is forged, sealed for another purpose, or expired. */
   open<T extends object>(
     purpose: Purpose,
     sealed: string,
@@ -27,26 +19,14 @@ const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const encoder = new TextEncoder();
 
-/** The secret must carry at least 256 bits, written as 32 characters or more. */
 export const MIN_SECRET_LENGTH = 32;
 
-/** What the secret must be, for messages that refuse one. */
 export const SECRET_RULE: string = `must be at least ${MIN_SECRET_LENGTH} random characters, such as the output of openssl rand -base64 32, not a phrase or a pattern`;
 
-/**
- * Whether `secret` is long and looks random. Anyone can read a sealed consent value off the consent
- * page and try guesses offline, so a guessable secret opens every token. This catches repeated
- * patterns; it cannot tell a long passphrase, which the rule forbids, from random text.
- */
 export function isStrongSecret(secret: string): boolean {
-  // 64 random hex digits use all 16 almost always, and fewer than 12 practically never.
   return secret.length >= MIN_SECRET_LENGTH && new Set(secret).size >= 12;
 }
 
-/**
- * Seals with the first secret and opens with any of them, so a rotation lists the new secret first
- * and the old one after it until what the old one sealed has expired.
- */
 export function createSealer(secrets: readonly string[], issuer: string): Sealer {
   const aad = encoder.encode(issuer);
   const keys = new Map<Purpose, Promise<CryptoKey[]>>();
@@ -111,17 +91,14 @@ async function deriveKey(secret: string, purpose: Purpose): Promise<CryptoKey> {
   );
 }
 
-/** Seconds since the epoch, the unit of `exp` and of OAuth lifetimes. */
 export function now(): number {
   return Math.floor(Date.now() / 1000);
 }
 
-/** 32 random bytes, base64url: a PKCE verifier, a nonce, a replay id. */
 export function randomToken(): string {
   return base64url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
-/** The PKCE S256 challenge of `verifier`, or the SHA-256 of any text, base64url. */
 export async function sha256(text: string): Promise<string> {
   return base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(text))));
 }

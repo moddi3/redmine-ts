@@ -1,8 +1,5 @@
-// Text Redmine users write reaches the agent unchanged, so results that carry it say so first.
-
 import type { Schema } from "./tools.ts";
 
-/** Fields Redmine users write. A result carrying any of them gets a warning block first. */
 const USER_TEXT = new Set([
   "subject",
   "title",
@@ -27,10 +24,7 @@ export function hasUserText(value: unknown): boolean {
   );
 }
 
-/**
- * Claude Code drops text blocks when structuredContent is present: https://github.com/anthropics/claude-code/issues/79944
- * The warning replaces a record's own `warning` field, such as a plugin's, so that one cannot stand in for it.
- */
+/** Claude Code drops text blocks when structuredContent is present: https://github.com/anthropics/claude-code/issues/79944 */
 export function withWarning(structured: Record<string, unknown>): Record<string, unknown> {
   if (!hasUserText(structured)) return structured;
   const warned: Record<string, unknown> = { warning: UNTRUSTED, ...structured };
@@ -38,10 +32,6 @@ export function withWarning(structured: Record<string, unknown>): Record<string,
   return warned;
 }
 
-/**
- * A schema that takes fields it does not name takes `warning` already, a record's own of any type
- * included, so only a closed one that may carry user text declares it.
- */
 export function allowWarning(schema: Schema): Schema {
   return schema.additionalProperties === false && mayCarryUserText(schema)
     ? {

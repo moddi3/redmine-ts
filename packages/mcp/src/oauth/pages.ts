@@ -1,6 +1,3 @@
-// The pages a person sees during sign-in. Every value is escaped, the CSP allows nothing but the one
-// inline stylesheet and form posts to the places the form may lead, and no site may frame the page.
-
 import type { Client } from "./clients.ts";
 import { randomToken } from "./seal.ts";
 import type { Scope } from "./scopes.ts";
@@ -50,21 +47,13 @@ export interface ConsentView {
   client: Client;
   redirectUri: string;
   scopes: readonly Scope[];
-  /** Redmine's host as people know it. */
   redmineHost: string;
-  /** Where the form posts: the authorize endpoint's path. */
   action: string;
-  /** The sealed request the form carries back. */
   consent: string;
-  /** Origins a submitted form may be redirected to: Redmine, and the client's redirect URI. */
   formTargets: readonly string[];
-  /** The fallback that asks for the person's API key instead of sending them to Redmine. */
   apiKey?: {
-    /** This server's host, which the address bar must show. */
     serverHost: string;
-    /** Where Redmine shows the key. */
     accountUrl: string;
-    /** Why the last key was refused. */
     error?: string;
   };
 }
@@ -114,10 +103,6 @@ export function consentPage(
   return page("Allow access to Redmine", body, view.formTargets, init);
 }
 
-/**
- * A web page that asks for a master key is what phishing looks like, so the page says how to tell it
- * is this one, and where the key goes.
- */
 function keyField(field: NonNullable<ConsentView["apiKey"]>, redmineHost: string): Html {
   return html`${field.error === undefined ? html`` : html`<p class="error">${field.error}</p>`}
     <p class="note">

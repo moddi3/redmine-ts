@@ -33,7 +33,6 @@ async function signIn(baseUrl: string, username: string, password: string) {
   return {
     comment: (news_id: number, comments: string) =>
       post(`news/${news_id}`, `news/${news_id}/comments`, { "comment[comments]": comments }),
-    /** The "Display comments" preference as the account page shows it. */
     commentsSorting: async () => {
       const html = await (await send("my/account")).text();
       const select = /<select[^>]*name="pref\[comments_sorting\]"[^>]*>([\s\S]*?)<\/select>/.exec(

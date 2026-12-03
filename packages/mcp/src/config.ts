@@ -1,6 +1,3 @@
-// The CLI boundary: flags and environment become one RedmineConfig, or one message naming what is
-// wrong. Values are never echoed, so a bad setting cannot leak the API key.
-
 import { statSync } from "node:fs";
 import { isIPv4, isIPv6 } from "node:net";
 import { resolve } from "node:path";
@@ -31,13 +28,11 @@ export type CliCommand =
       host: string;
       port: number;
       options: RedmineMcpHandlerOptions;
-      /** One line for each setting that is set and that HTTP does not read. */
       warnings: readonly string[];
     }
   | { kind: "help" }
   | { kind: "error"; message: string };
 
-/** Clear of Redmine's own 3000, the MCP Inspector's 6274 and 6277, and the usual 8000 and 8080. */
 const DEFAULT_PORT = 3737;
 
 export const USAGE: string = `Usage: redmine-mcp [--read-only] [--no-delete] [--dangerously-reveal-api-keys]
@@ -172,7 +167,6 @@ const PORT = "must be a port from 0 to 65535, where 0 picks a free one";
 const noWildcards = (entries: string[]) => entries.every((entry) => !entry.includes("*"));
 const WILDCARDS = "does not support wildcards: repeat the flag for each hostname";
 
-/** Settings HTTP does not read, and why, so a set one is warned about instead of silently dropped. */
 const NOT_READ_OVER_HTTP = {
   REDMINE_API_KEY: `each request sends its own key in ${API_KEY_HEADER}`,
   REDMINE_MCP_FILES_DIR: "clients over HTTP cannot use the server's local files",
@@ -185,7 +179,6 @@ const authSecret = z.preprocess(
   z.string().refine(isStrongSecret, { error: SECRET_RULE }).optional(),
 );
 
-/** Settings that mean nothing without REDMINE_MCP_AUTH_SECRET. */
 const OAUTH_ONLY = [
   "REDMINE_MCP_AUTH_PREVIOUS_SECRET",
   "REDMINE_OAUTH_CLIENT_ID",
@@ -195,7 +188,6 @@ const OAUTH_ONLY = [
   "--allow-client",
 ] as const;
 
-/** Flags are keyed as typed, so an issue's path names the flag. */
 const HttpSettings = Env.omit({ REDMINE_API_KEY: true, REDMINE_MCP_FILES_DIR: true })
   .extend({
     REDMINE_MCP_PUBLIC_URL: optionalText,
@@ -400,7 +392,6 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
   const loopback =
     host === "localhost" || host === "::1" || (isIPv4(host) && host.startsWith("127."));
   const hostnames = [...localhostAllowedHostnames(), isIPv6(host) ? `[${host}]` : host];
-  // A proxy that keeps the client's Host sends the public one, which no rebinding page can name.
   const publicHost = REDMINE_MCP_PUBLIC_URL && new URL(REDMINE_MCP_PUBLIC_URL).hostname;
   if (publicHost && !hostnames.includes(publicHost)) hostnames.push(publicHost);
   for (const name of proxyHosts) if (!hostnames.includes(name)) hostnames.push(name);
@@ -415,7 +406,6 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
       ...(REDMINE_VERSION === undefined ? {} : { version: REDMINE_VERSION }),
       access: requestedAccess(REDMINE_MCP_ACCESS, flags),
       allowedOrigins,
-      // A browser page on another site may reach a loopback port, but its Host still names that site.
       ...(knowsEveryHost ? { allowedHosts: hostnames } : {}),
       ...(REDMINE_MCP_PUBLIC_URL === undefined ? {} : { publicUrl: REDMINE_MCP_PUBLIC_URL }),
       ...(oauth === undefined ? {} : { oauth }),
@@ -429,7 +419,6 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
   };
 }
 
-/** The authorization server's settings, once superRefine has checked they fit together. */
 function oauthOptions(settings: z.infer<typeof HttpSettings>): RedmineOAuthOptions | undefined {
   const secret = settings.REDMINE_MCP_AUTH_SECRET;
   if (secret === undefined) return undefined;
@@ -445,7 +434,6 @@ function oauthOptions(settings: z.infer<typeof HttpSettings>): RedmineOAuthOptio
       ? {}
       : { allowedClientHosts: settings["--allow-client"] }),
     fetchClientMetadata: publicFetch,
-    // One process: its memory makes codes, states and refresh tokens single-use for real.
     store: memoryGrantStore(),
   };
   return settings["--api-key-login"]

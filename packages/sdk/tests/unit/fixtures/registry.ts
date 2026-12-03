@@ -134,7 +134,6 @@ export const updateWikiPage = op({
   safety: "write",
 });
 
-/** An upload-taking operation newer than the oldest version, like a future Documents API. */
 export const createDocument = op({
   id: "createDocument",
   method: "POST",

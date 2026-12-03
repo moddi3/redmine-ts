@@ -2,7 +2,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 
-/** The OpenAPI 3.0 subset the vendored Redmine specs use. */
 export interface Schema {
   type?: string;
   format?: string;
@@ -17,7 +16,6 @@ export interface Schema {
   required?: string[];
   additionalProperties?: Schema | boolean;
   description?: string;
-  /** Set by the merge: first version whose schema has this property. */
   "x-since"?: string;
 }
 
@@ -50,7 +48,6 @@ export interface Operation {
   description?: string;
   externalDocs?: { url: string };
   parameters?: (Param | Ref)[];
-  /** A reference in the document; `operations()` yields it resolved. */
   requestBody?: RequestBody;
   responses: Record<string, Response | Ref>;
 }
@@ -83,7 +80,6 @@ export interface OpenApi {
   };
 }
 
-/** One vendored spec: `7.0.1-r1.yaml` is version "7.0". */
 export interface SpecFile {
   file: string;
   version: string;
@@ -92,7 +88,6 @@ export interface SpecFile {
 
 const FILE = /^(\d+)\.(\d+)\.(\d+)-r(\d+)\.ya?ml$/;
 
-/** Oldest first, one file per x.y: the latest patch and revision wins. */
 export function loadSpecs(dir: string): SpecFile[] {
   const newest = new Map<string, { file: string; rank: [number, number] }>();
   for (const file of readdirSync(dir)) {
@@ -162,7 +157,6 @@ export function refName(ref: string): string {
   return ref.slice(ref.lastIndexOf("/") + 1);
 }
 
-/** Resolves `#/components/<kind>/<name>` references, following a reference to another reference. */
 export function deref<T>(doc: OpenApi, x: T | Ref): T {
   let node: unknown = x;
   while (isRef(node as object)) {
@@ -202,10 +196,6 @@ export function* operations(
   }
 }
 
-/**
- * The latest spec with each sentence of overlay.sentences replaced. Fails when a pointer names nothing or its
- * description does not hold the sentence exactly once.
- */
 export function replaceSentences(
   specs: readonly SpecFile[],
   sentences: Readonly<Record<string, { replaces: string; text: string }>>,

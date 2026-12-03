@@ -1,6 +1,3 @@
-// Uploads and downloads, the only code that touches binary bodies. They go through the engine, so auth,
-// timeouts, concurrency, impersonation and redaction match JSON calls.
-
 import type { Uploads } from "../generated/schemas.ts";
 import type { CallOptions } from "./config.ts";
 import type { Engine } from "./engine.ts";
@@ -43,7 +40,6 @@ export interface Download {
   bytes(): Promise<Uint8Array>;
 }
 
-/** Hand-written additions to the generated `attachments` namespace. */
 export interface AttachmentFiles {
   /**
    * Step 1 of Redmine's two-step upload: POST uploads.json with an application/octet-stream body
@@ -63,13 +59,9 @@ export interface AttachmentFiles {
   thumbnail(attachment: { id: number; size?: number }, options?: CallOptions): Promise<Download>;
 }
 
-/** The generated descriptors, passed in because core never imports generated data. */
 export interface AttachmentOps {
-  /** uploadAttachmentFile */
   upload: AnyOp;
-  /** downloadAttachmentFile */
   download: AnyOp;
-  /** downloadThumbnail */
   thumbnail: AnyOp;
 }
 
@@ -80,7 +72,6 @@ export function createAttachmentFiles(
   const send = createUploader(engine, upload);
   return {
     upload: send,
-    // Built from baseUrl and the id, never from the attachment's content_url.
     download: ({ id, filename }, options) =>
       engine.call(download, { attachment_id: id, filename }, options),
     thumbnail: ({ id, size }, options) =>
@@ -88,27 +79,18 @@ export function createAttachmentFiles(
   };
 }
 
-/**
- * Streams the engine has handed to fetch, from any client. A stream is read once, so an inline upload refuses
- * one of these before it sends anything. Module-wide, because a stream is no less used when another client sent
- * it, and a WeakSet keeps no stream alive.
- */
 const sentStreams = new WeakSet<ReadableStream>();
-/** Streams an inline upload took, so a call made meanwhile refuses them. */
 const claimedStreams = new WeakSet<ReadableStream>();
 
-/** The engine calls this as it hands a request body to fetch, so a call refused before that leaves the stream unused. */
 export function markSent(body: RequestInit["body"]): void {
   if (body instanceof ReadableStream) sentStreams.add(body);
 }
 
 type Uploader = (file: Omit<InlineUpload, "token">, options?: CallOptions) => Promise<UploadRef>;
 
-/** Step one of the upload, shared by `attachments.upload` and inline uploads. */
 function createUploader(engine: Engine, upload: AnyOp): Uploader {
   const fileKey = binaryKey(upload);
   return async ({ file, filename, content_type, description }, options) => {
-    // AnyOp erases the return type, so state what the upload resolves to.
     const created: unknown = await engine.call(
       upload,
       { [fileKey]: file, filename, content_type },
@@ -145,12 +127,6 @@ function binaryKey(upload: AnyOp): string {
 
 export type UploadingCall = (op: AnyOp, input: unknown, options: CallOptions) => Promise<unknown>;
 
-/**
- * Without a file entry this is `engine.call`. With one, every check that needs no network runs before the
- * first byte: access and version of both operations, each file entry, and the record's own input. The files
- * then upload one at a time in list order, and the record goes out with each replaced by its reference. A
- * RedmineError after that point carries `uploads`: the list as far as it got, for a retry.
- */
 export function createUploadingCall(engine: Engine, upload: AnyOp): UploadingCall {
   const send = createUploader(engine, upload);
   const fileKey = binaryKey(upload);
@@ -228,7 +204,6 @@ export function createUploadingCall(engine: Engine, upload: AnyOp): UploadingCal
   };
 }
 
-/** An entry with `file`, before its fields are checked. */
 interface FileEntry {
   file: unknown;
   filename?: unknown;
@@ -236,12 +211,10 @@ interface FileEntry {
   token?: unknown;
 }
 
-/** An entry with `file` is one the call uploads. Anything else goes to Redmine as given. */
 function isInline(entry: unknown): entry is FileEntry {
   return isRecord(entry) && entry.file !== undefined;
 }
 
-/** A streamed Download over a successful response. `filename` wins over the server's Content-Disposition. */
 export function toDownload(response: Response, filename: string | undefined): Download {
   const length = Number(response.headers.get("content-length") ?? Number.NaN);
   return {

@@ -31,7 +31,6 @@ const root = resolve(import.meta.dirname, "../..");
 const specs = loadSpecs(resolve(root, "../../spec/redmine-openapi"));
 const generated = await generate(specs);
 
-/** The `issue` envelope of updateIssue, which the specs share through components/requestBodies. */
 const issueBody = (doc: SpecFile["doc"]) =>
   doc.components.requestBodies.update_issue!.content["application/json"]!.schema!.properties!
     .issue!;
@@ -584,7 +583,6 @@ describe("operation descriptors", () => {
         "getTimeEntriesByProject.issue.parent_id=,",
       ].toSorted(),
     );
-    // Filters that read every value keep the default, including same-named ones on other operations.
     expect(ops.getProjects.filters.parent_id).not.toHaveProperty("join");
     expect(ops.getTimeEntries.filters.issue_id).not.toHaveProperty("join");
     expect(ops.getIssues.filters.assigned_to_id).not.toHaveProperty("join");

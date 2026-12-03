@@ -1,5 +1,3 @@
-// A line diff for a journal's change to long text, such as an edited description.
-
 import { CHANGE_CAP, marker } from "./clip.ts";
 import type { Rest } from "./clip.ts";
 
@@ -12,13 +10,11 @@ type Same = (x: number, y: number) => boolean;
 interface Line {
   sign: Sign;
   text: string;
-  /** Its number in the new text; for a removed line, the number of the new line that follows it. */
   at: number;
 }
 
 type Span = [from: number, to: number];
 
-/** Where a changed line differs from its partner, and from lines whose excerpts would read the same as its own. */
 interface Changes {
   partner: Span[];
   others: Span[];
@@ -26,13 +22,10 @@ interface Changes {
 
 const CONTEXT = 1;
 
-/** A line of a change's diff shows at most this many characters, … included. */
 export const LINE_CAP = 350;
 
-/** A long line shows this many characters on each side of each place it differs from its partner, so it never shows fewer. */
 const LEAD = 40;
 
-/** Past this many edits, the search stops where it got furthest, and every line or character after that counts as changed. */
 const MAX_EDITS = 1000;
 
 export function lineDiff(from: string, to: string, rest: Rest): string {
@@ -61,7 +54,6 @@ export function lineDiff(from: string, to: string, rest: Rest): string {
       if (room < 1) break rows;
       const windows = visible(text, Math.min(LINE_CAP, room), changes.get(n));
       const row = excerpt(text, windows);
-      // Where no window tells two lines apart, the diff stops, and the marker names the call for all of it.
       if (sign === "+" && (removed.get(row) ?? text) !== text) break rows;
       if (sign === "-") removed.set(row, text);
       diff += `\n${sign} ${row}`;
@@ -89,7 +81,6 @@ function numbered(a: readonly string[], b: readonly string[]): Line[] {
   return lines;
 }
 
-/** The shortest edit script from `n` old lines or characters to `m` new ones, each block of changes as its removals, then its additions. */
 function script(n: number, m: number, same: Same): Run[] {
   const [head, tail] = ends(n, m, same);
   const runs: Run[] = [];
@@ -124,7 +115,6 @@ function add(runs: Run[], sign: Sign, count: number): void {
   else runs.push([sign, count]);
 }
 
-/** Myers' shortest edit script from the old text's `start` up to `endA` to the new text's `start` up to `endB`. */
 function middle(same: Same, start: number, endA: number, endB: number): Run[] {
   const n = endA - start;
   const m = endB - start;
@@ -157,7 +147,6 @@ function middle(same: Same, start: number, endA: number, endB: number): Run[] {
   return [...backtrack(trace, x, y), ["-", n - x], ["+", m - y]];
 }
 
-/** The search's moves from `endX` and `endY` back to the start, `trace[d]` being the diagonals before step d. */
 function backtrack(trace: readonly Diagonals[], endX: number, endY: number): Run[] {
   const out: Run[] = [];
   let x = endX;
@@ -180,7 +169,6 @@ function backtrack(trace: readonly Diagonals[], endX: number, endY: number): Run
   return out.reverse();
 }
 
-/** The furthest point the search reached on each diagonal k, the old index minus the new, for k within ±radius. */
 class Diagonals {
   private readonly radius: number;
   private readonly x: Int32Array;
@@ -198,7 +186,6 @@ class Diagonals {
     this.x[k + this.radius] = x;
   }
 
-  /** A copy of diagonals -d-1 to d+1, all that step d reads. */
   around(d: number): Diagonals {
     return new Diagonals(d + 1, this.x.slice(this.radius - d - 1, this.radius + d + 2));
   }
@@ -228,7 +215,6 @@ function whole(lines: readonly Line[]): string {
     .join("\n");
 }
 
-/** The Changes, by line, of the block of changes from `start`, with its long lines paired as docs/mcp/workflow-tools.md says. */
 function blockChanges(lines: readonly Line[], start: number, room: number): Map<number, Changes> {
   let end = start;
   while (end < lines.length && lines[end]!.sign !== " ") end++;
@@ -239,7 +225,6 @@ function blockChanges(lines: readonly Line[], start: number, room: number): Map<
   }
   const pairs: Pair[] = [];
   for (const n of long) {
-    // Every other long line takes at most one partner first, so a line's partner is among its best long.length.
     const best: Pair[] = [];
     for (let k = start; k < end; k++) {
       if (lines[k]!.sign === lines[n]!.sign) continue;
@@ -281,12 +266,10 @@ function blockChanges(lines: readonly Line[], start: number, room: number): Map<
 
 type Pair = [shared: number, removed: number, added: number];
 
-/** Most shared characters first, then the earlier lines. */
 function byShared(a: Pair, b: Pair): number {
   return b[0] - a[0] || a[1] - b[1] || a[2] - b[2];
 }
 
-/** Where `a` and `b` differ: for each run of changes, its span in `a` and its span in `b`. */
 function differences(a: string, b: string): [Span[], Span[]] {
   const old: Span[] = [];
   const next: Span[] = [];
@@ -312,11 +295,6 @@ function differences(a: string, b: string): [Span[], Span[]] {
   return [old, next];
 }
 
-/**
- * The parts of `text` its excerpt shows in `budget` characters, … included: windows around where it
- * differs from its partner, then each window around where it differs from others that still fits, or
- * else its start.
- */
 function visible(text: string, budget: number, changes?: Changes): Span[] {
   if (text.length <= budget) return [[0, text.length]];
   if (changes === undefined || changes.partner.length + changes.others.length === 0) {
@@ -330,10 +308,8 @@ function visible(text: string, budget: number, changes?: Changes): Span[] {
   return windows;
 }
 
-/** Each span widened by LEAD, to the text's end when a … would hide only one character there. */
 function around(text: string, spans: readonly Span[]): Span[] {
   return spans.map(([from, to]) => {
-    // snap steps back, so a start can come within one character of 0 only after it.
     const start = snap(text, Math.max(0, from - LEAD));
     return [
       start <= 1 ? 0 : start,
@@ -352,7 +328,6 @@ function merge(windows: readonly Span[]): Span[] {
   return out;
 }
 
-/** The windows that fit in `budget` characters, … included, and the first that does not, cut short. */
 function fit(text: string, windows: readonly Span[], budget: number): Span[] {
   const out: Span[] = [];
   let used = 0;
@@ -371,7 +346,6 @@ function fit(text: string, windows: readonly Span[], budget: number): Span[] {
   return out;
 }
 
-/** `at`, or one less where `at` would split a surrogate pair. */
 function snap(text: string, at: number): number {
   return at > 0 && at < text.length && /[\uD800-\uDBFF]/.test(text.charAt(at - 1)) ? at - 1 : at;
 }

@@ -1,5 +1,3 @@
-// Typechecked by `vp check`, never executed.
-
 import {
   createRedmine,
   type Access,
@@ -76,7 +74,6 @@ export async function everyMethod() {
     await rm.attachments.upload({ file, filename: "a.bin" });
     await rm.request({ method: "DELETE", path: "plugin/things/1.json" });
   }
-  // The full client type is unchanged, whatever wide access produced it.
   equal<Redmine<LatestVersion, "full">, Redmine>(true);
   const fromConfig: Redmine<RedmineVersion> = createRedmine(config);
   const wide: Redmine = configured;
@@ -118,7 +115,6 @@ export async function derived() {
 }
 
 export async function assignability() {
-  // A function that only reads can ask for a read-only client and take any client.
   const openIssues = (rm: Redmine<LatestVersion, "read-only">) => rm.issues.list().count();
   await openIssues(full);
   await openIssues(writer);

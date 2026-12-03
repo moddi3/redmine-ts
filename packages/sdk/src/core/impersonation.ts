@@ -1,12 +1,10 @@
 // Redmine honours X-Redmine-Switch-User only for an admin key. For any other key it ignores the header
-// and runs the request as the key's own user, so a write is silently misattributed. The engine asks
-// this guard before it sends the first impersonated request.
+// and runs the request as the key's own user, so a write is silently misattributed.
 
 import { VERSIONS } from "../generated/versions.ts";
 import type { AnyOp } from "./op.ts";
 import { isRecord } from "./util.ts";
 
-/** The key's own user, read without `as`. Kept here because the engine never imports generated operations. */
 export const currentUserOp: AnyOp = {
   id: "getCurrentUser",
   method: "GET",
@@ -25,14 +23,9 @@ export const currentUserOp: AnyOp = {
 };
 
 export interface AdminGuard {
-  /** Whether the engine's key belongs to an admin. One check is shared by concurrent callers and then cached. */
   isAdmin(): Promise<boolean>;
 }
 
-/**
- * `fetchCurrentUser` resolves to the decoded `users/current` user. A failed check (network, 401) rejects
- * with its own error and is not cached, so the next call asks again instead of reporting a stale verdict.
- */
 export function createAdminGuard(fetchCurrentUser: () => Promise<unknown>): AdminGuard {
   let verdict: Promise<boolean> | undefined;
   return {

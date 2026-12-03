@@ -1,21 +1,12 @@
-// A body is held whole until it parses, so the bytes bodies hold are bounded across requests, not only
-// per request. There is one budget per handler, so one per process on Node and Bun and one per
-// isolate on Workers.
-
-/** A body that has not grown by this much in STALL_MS holds memory without moving. */
 const PROGRESS_BYTES = 128 * 1024;
 const STALL_MS = 5000;
-/** How long a body refused mid-read is still read and dropped, so the client reads the answer, not a reset. */
 const LINGER_MS = 5000;
 /** setTimeout fires at once for a longer delay. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
-/** Past this capacity a buffer grows by this much at a time instead of doubling. */
 const GROWTH_STEP = 1024 * 1024;
 
-/** About when a moving body that holds the budget has either grown or become stalled. */
 export const RETRY_AFTER_SECONDS: number = STALL_MS / 1000;
 
-/** `length` is refused by its declared length before any of it is read; the rest after reading some. */
 export type BodyRefusal =
   | "length"
   | "too_large"
@@ -26,9 +17,7 @@ export type BodyRefusal =
 
 export type BodyRead =
   | { readonly kind: "json"; readonly value: unknown }
-  /** Not JSON, so the MCP SDK reads these bytes, as received, and answers them as any broken body. */
   | { readonly kind: "other"; readonly bytes: Uint8Array<ArrayBuffer> }
-  /** `limit` is the number the answer names, in milliseconds for `late` and in bytes otherwise. */
   | { readonly kind: "refused"; readonly refusal: BodyRefusal; readonly limit: number };
 
 export interface BodyBudget {
@@ -36,11 +25,8 @@ export interface BodyBudget {
 }
 
 export interface BodyBudgetOptions {
-  /** Bytes of buffer all bodies in flight may hold at once, past each one's first `free` bytes. */
   readonly limit: number;
-  /** How long a body may take to arrive, from the first read. */
   readonly timeoutMs: number;
-  /** The largest body a request may send at all. */
   readonly maxBody: number;
   readonly free: number;
 }
@@ -48,20 +34,12 @@ export interface BodyBudgetOptions {
 type Chunk = Awaited<ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>>;
 
 interface Holder {
-  /** The body's buffer past `free`. */
   held: number;
   progressAt: number;
-  /** Set before the body is woken, when another body took its room or its deadline passed. */
   ended?: "stalled" | "late";
   wake?: () => void;
 }
 
-/**
- * Charges each body's buffer past `free` against `limit`, before the buffer grows. A body that needs
- * room the others hold gets it from stalled bodies, longest stalled first, or is refused; an upload
- * that keeps moving is never dropped for one that stopped. Any body still arriving `timeoutMs` after
- * its first read is refused.
- */
 export function createBodyBudget({
   limit,
   timeoutMs,
@@ -126,8 +104,6 @@ export function createBodyBudget({
         holder.ended ??= "late";
         holder.wake?.();
       }, timeoutMs);
-      // Bytes, decoded once at the end. A string grown chunk by chunk kept about 30 bytes of heap per
-      // byte received on Node and Bun when clients sent one byte every 2 ms, each its own chunk.
       let bytes = new Uint8Array(0);
       let received = 0;
       let mark = 0;
@@ -180,26 +156,13 @@ export function createBodyBudget({
   };
 }
 
-/**
- * The buffer for `size` bytes. It doubles up to GROWTH_STEP and then grows by GROWTH_STEP, so the
- * buffer the budget charges for is never more than GROWTH_STEP ahead of the bytes received, at the
- * cost of copying more of a large body. It stays within `free` while the body does, so a body within
- * `free` is never charged. It is capped at the declared length, so a body that arrives as declared
- * ends in a buffer of its exact size. It is not sized from the declared length up front, since a
- * client could declare 6.7 MiB, send 64 KiB and stop, and the budget would turn others away for bytes
- * that never come.
- */
 function capacity(current: number, size: number, ceiling: number, free: number): number {
   const grown =
     size <= free ? Math.min(current * 2, free) : current + Math.min(current, GROWTH_STEP);
   return Math.min(ceiling, Math.max(size, grown));
 }
 
-/**
- * Reads and drops the rest of a refused body for LINGER_MS, so the client can finish sending and read
- * the answer, then stops reading, so a client that keeps sending cannot keep the server reading.
- * Cancelling at once would destroy the socket on Node before the answer is written.
- */
+/** Cancelling at once would destroy the socket on Node before the answer is written. */
 function linger(reader: ReadableStreamDefaultReader<Uint8Array>): void {
   const timer = setTimeout(() => void reader.cancel().catch(() => undefined), LINGER_MS);
   const drain = async (): Promise<void> => {

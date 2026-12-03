@@ -1,6 +1,3 @@
-// Who may ask for a token. A client is a Client ID Metadata Document, an https URL the server fetches,
-// or a registration the server sealed into the client_id itself, so no client is ever stored.
-
 import type { JSONWebKeySet } from "jose";
 import { z } from "zod";
 import { isSigningAlg, peek, verifyAssertion } from "./assertion.ts";
@@ -10,18 +7,12 @@ import { readText } from "./web.ts";
 
 export interface Client {
   id: string;
-  /** The name the client gives itself. */
   name: string | undefined;
-  /** The host that serves the client's metadata document. Undefined for a registered client. */
   documentHost: string | undefined;
   redirectUris: readonly string[];
   authentication: ClientAuthentication;
 }
 
-/**
- * How a client proves itself at the token endpoint: with PKCE alone, or also with a JWT signed by a
- * key its metadata document publishes, inline or at a URL, and with the alg the document names.
- */
 export type ClientAuthentication =
   | { method: "none" }
   | {
@@ -30,72 +21,37 @@ export type ClientAuthentication =
       alg: SigningAlg | undefined;
     };
 
-/**
- * Why a client failed to authenticate: refused, for a proof or a document that is wrong, or
- * unreachable, when its document or key set could not be fetched.
- */
 export type Unauthenticated = { refused: string } | { unreachable: string };
 
 export interface ClientsOptions {
   sealer: Sealer;
-  /**
-   * Fetches metadata documents and the key sets they name. It must refuse private addresses where
-   * the runtime can tell.
-   */
   fetch: typeof fetch;
-  /** Hostnames a client must belong to. Undefined admits any client. */
   allowedHosts: readonly string[] | undefined;
-  /** What a client assertion's aud may name: the server's issuer and its token endpoint. */
   audiences: readonly string[];
 }
 
-/** Documents are small; the draft suggests 5 KB as the cap. */
 const DOCUMENT_MAX_BYTES = 5 * 1024;
 const FETCH_TIMEOUT_MS = 5000;
 const CACHE_MS = 5 * 60_000;
 const CACHE_SIZE = 256;
-/**
- * Documents one handler fetches at once, which is one process for the CLI and one isolate on Workers.
- * Each document is fetched about once per CACHE_MS, so sign-ins rarely need two at a time. The cap
- * bounds the sockets that unauthenticated authorize requests can make the server open.
- */
 const DOCUMENT_FETCHES = 8;
 /**
  * A fetch settles within its timeout, unless the request that started it was cancelled, as Workers
- * cancel the work of a request whose client disconnects. Its slot is then free after this long, and
- * requests that share it stop waiting.
+ * cancel the work of a request whose client disconnects.
  */
 const FLIGHT_MS = FETCH_TIMEOUT_MS + 1000;
-/**
- * While every slot is taken, a document or key set fetched within this time still serves its client,
- * so a flood of unknown client_ids or slow key sets cannot lock out a client the server has seen.
- */
 const STALE_MS = 60 * 60_000;
 const UNFETCHED = "its metadata document could not be fetched";
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** ChatGPT's key set, one RSA key, is 438 bytes. */
 const KEY_SET_MAX_BYTES = 16 * 1024;
-/**
- * Key sets one handler fetches at once. Only a grant sealed for a client that declared
- * private_key_jwt makes the server fetch one, at the token endpoint, so a few slots of their own
- * keep a flood of sign-ins from delaying them.
- */
 const KEY_SET_FETCHES = 4;
-/** A kid the kept key set lacks fetches it again once it is this old, so random kids cannot. */
 const KEY_SET_REFETCH_MS = 60_000;
 
-/**
- * What resolve answers when the client needs a fetch that cannot answer in time, because every slot is
- * taken or its own fetch did not settle, and no document or key set fetched within STALE_MS can serve it.
- */
 export const BUSY: unique symbol = Symbol("busy");
-/** Most slots free within one fetch timeout. */
 export const BUSY_RETRY_SECONDS: number = FETCH_TIMEOUT_MS / 1000;
 
-/** Names are shown on the consent page and sealed into registrations, so they stay short. */
 const NAME_MAX_LENGTH = 100;
-/** Keeps a registered client_id, which seals its redirect URIs, near 2 KB at most. */
 const REGISTERED_REDIRECTS = 5;
 const REDIRECT_MAX_LENGTH = 256;
 
@@ -104,7 +60,6 @@ const Document = z.object({
   client_name: z.string().trim().min(1).max(NAME_MAX_LENGTH).optional().catch(undefined),
   redirect_uris: z.array(z.string()).min(1).max(20),
   token_endpoint_auth_method: z.string().optional(),
-  // Read only for private_key_jwt, so a public client's document is checked as before.
   token_endpoint_auth_signing_alg: z.unknown().optional(),
   jwks: z.unknown().optional(),
   jwks_uri: z.unknown().optional(),
@@ -120,7 +75,6 @@ const KeySet = z.object({
 });
 
 const Registration = z.object({
-  // An empty or long name is dropped, not refused: the client still registers.
   client_name: z.string().trim().min(1).max(NAME_MAX_LENGTH).optional().catch(undefined),
   redirect_uris: z.array(z.string().max(REDIRECT_MAX_LENGTH)).min(1).max(REGISTERED_REDIRECTS),
   token_endpoint_auth_method: z.string().optional(),
@@ -136,17 +90,11 @@ export type Registered =
   | { ok: false; error: "invalid_client_metadata" | "invalid_redirect_uri"; description: string };
 
 export interface Clients {
-  /** The client a client_id names, why it is refused, or BUSY to try again in a moment. */
   resolve(clientId: string): Promise<Client | string | typeof BUSY>;
-  /**
-   * Checks the client_assertion of a client whose grant was sealed for private_key_jwt, against the
-   * keys its current document gives, or BUSY to try again in a moment.
-   */
   authenticate(
     clientId: string,
     assertion: string,
   ): Promise<Verified | Unauthenticated | typeof BUSY>;
-  /** Dynamic Client Registration (RFC 7591) for clients without a metadata document. */
   register(metadata: unknown): Promise<Registered>;
 }
 
@@ -186,16 +134,14 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
     );
   }
 
-  /** The document fetched within STALE_MS, for when no fetch can answer now, or BUSY. */
   function recent(clientId: string): Client | typeof BUSY {
     const kept = documents.get(clientId);
     return kept !== undefined && kept.fetched + STALE_MS > Date.now() ? kept.client : BUSY;
   }
 
   /**
-   * Fetches and checks a document, and keeps a valid one. A failure keeps nothing, as draft 02 of
-   * Client ID Metadata Documents forbids caching error responses and invalid documents (section 5.2).
-   * It also drops the copy held before, so a busy server never serves a client whose document fails.
+   * A failure keeps nothing, as draft 02 of Client ID Metadata Documents forbids caching error
+   * responses and invalid documents (section 5.2).
    */
   async function load(
     clientId: string,
@@ -212,10 +158,6 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
     return outcome;
   }
 
-  /**
-   * GETs a URL a client named: without following redirects, within the timeout, and at most
-   * `maxBytes` of it. The status is not repeated: it would tell the caller what answers there.
-   */
   async function download(
     url: URL,
     maxBytes: number,
@@ -269,11 +211,6 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
     };
   }
 
-  /**
-   * The key set at `uri`, kept for CACHE_MS. A `kid` it lacks fetches it again, at most once per
-   * KEY_SET_REFETCH_MS, so a rotated key works within a minute. A failed fetch is not kept, and the
-   * set fetched before stays until its time is up.
-   */
   async function keySet(
     uri: string,
     kid: unknown,
@@ -424,12 +361,6 @@ export function redirectMatches(registered: string, requested: string): boolean 
   );
 }
 
-/**
- * Starts a fetch for a key, or shares the one under way, with at most `cap` under way at once. A
- * caller gets `late()` when every slot is taken, or when the shared fetch is not done in its time.
- * `start` is told whether its flight is still the key's current one, once it has awaited something:
- * a flight stays current, even past its time, until a newer flight for the key starts.
- */
 type Flights<T> = <L>(
   key: string,
   start: (current: () => boolean) => Promise<T>,
@@ -437,8 +368,6 @@ type Flights<T> = <L>(
 ) => Promise<T | L>;
 
 function createFlights<T>(cap: number): Flights<T> {
-  // At most `cap` flights are within their time, and they started last, so dropping the oldest when
-  // the map is full drops only a flight past its time.
   const flights = new Map<string, { outcome: Promise<T>; until: number }>();
   return async (key, start, late) => {
     const now = Date.now();
@@ -460,10 +389,6 @@ function createFlights<T>(cap: number): Flights<T> {
   };
 }
 
-/**
- * A shared fetch's outcome, or `late()` once its time is up, since a cancelled fetch never settles.
- * Its sharers then know nothing about the client, so they get no refusal.
- */
 function settled<T, L>(outcome: Promise<T>, ms: number, late: () => L): Promise<T | L> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const lapsed = new Promise<L>((resolve) => {
@@ -472,7 +397,6 @@ function settled<T, L>(outcome: Promise<T>, ms: number, late: () => L): Promise<
   return Promise.race([outcome, lapsed]).finally(() => clearTimeout(timer));
 }
 
-/** Sets `key` as the newest entry of a map that keeps at most `size`, dropping the oldest. */
 function remember<V>(map: Map<string, V>, key: string, value: V, size: number): void {
   map.delete(key);
   if (map.size >= size) map.delete(map.keys().next().value!);
@@ -482,9 +406,8 @@ function remember<V>(map: Map<string, V>, key: string, value: V, size: number): 
 const PUBLIC: ClientAuthentication = { method: "none" };
 
 /**
- * How a document's client authenticates: with no method or `none`, by PKCE alone; with
- * `private_key_jwt`, also with keys from exactly one of `jwks` and `jwks_uri`. Draft 02 of Client ID
- * Metadata Documents forbids shared secrets, and the server checks nothing else.
+ * Draft 02 of Client ID Metadata Documents forbids shared secrets, and the server checks nothing
+ * else.
  */
 function authenticationOf(document: z.infer<typeof Document>): ClientAuthentication | string {
   const method = document.token_endpoint_auth_method;
@@ -516,12 +439,10 @@ function authenticationOf(document: z.infer<typeof Document>): ClientAuthenticat
     : { method, keys: { set }, alg };
 }
 
-/** Whether `set` has a key under `kid`. An assertion without a kid may be checked against any key. */
 function holds(set: JSONWebKeySet, kid: unknown): boolean {
   return kid === undefined || set.keys.some((key) => key.kid === kid);
 }
 
-/** A JWK Set's keys for signatures, which are those without `use` or with `sig`, if it has one. */
 function signingKeys(value: unknown): JSONWebKeySet | undefined {
   const parsed = KeySet.safeParse(value);
   if (!parsed.success) return undefined;
@@ -529,24 +450,16 @@ function signingKeys(value: unknown): JSONWebKeySet | undefined {
   return keys.length === 0 ? undefined : { keys };
 }
 
-/**
- * What a registration may ask for. The server is the registrar, so it may answer `none` to a client
- * that asked for a secret it never gets, as RFC 7591 allows, and an omitted method means
- * client_secret_basic there. Key-based methods are refused: their clients expect to prove a key. A
- * metadata document is the client's own declaration, so it gets no such rewrite.
- */
 const REGISTERABLE_METHODS: ReadonlySet<string> = new Set([
   "none",
   "client_secret_basic",
   "client_secret_post",
 ]);
 
-/** Whether `requested` is one of the client's redirect URIs. */
 export function allowsRedirect(client: Client, requested: string): boolean {
   return client.redirectUris.some((registered) => redirectMatches(registered, requested));
 }
 
-/** An https URL, or http on a loopback host, as the MCP spec allows. */
 function isRedirectUri(uri: string): boolean {
   let url: URL;
   try {
@@ -558,10 +471,6 @@ function isRedirectUri(uri: string): boolean {
   return url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK.has(url.hostname));
 }
 
-/**
- * The client_id as a document URL the server may fetch: https, normalized, with a path, on a public
- * name.
- */
 function documentUrl(clientId: string): URL | string {
   let url: URL;
   try {
@@ -575,7 +484,6 @@ function documentUrl(clientId: string): URL | string {
   return publicHost(url.hostname) ? url : "its URL does not name a public host";
 }
 
-/** A jwks_uri the server may fetch: https on a public name, as for documents. */
 function keySetUrl(uri: string): URL | undefined {
   let url: URL;
   try {
@@ -586,15 +494,10 @@ function keySetUrl(uri: string): URL | undefined {
   return url.protocol === "https:" && bare(url) && publicHost(url.hostname) ? url : undefined;
 }
 
-/** Without a port, credentials or a fragment. */
 function bare(url: URL): boolean {
   return url.port === "" && url.username === "" && url.password === "" && url.hash === "";
 }
 
-/**
- * IP literals and local names are refused here; a fetch that checks resolved addresses refuses the
- * rest.
- */
 function publicHost(host: string): boolean {
   return (
     host.includes(".") &&

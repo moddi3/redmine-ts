@@ -1,7 +1,3 @@
-// Redmine sends working API keys as api_key. A user gets their own key, and an admin gets the key of
-// any user. Keys are hidden in each response as it arrives, before any code reads or cuts its text,
-// because a cut through a key leaves a start that no longer matches it.
-
 import { RedmineError } from "@redmine-ts/sdk";
 import type { Auth } from "@redmine-ts/sdk";
 
@@ -15,7 +11,6 @@ export interface Redact {
   (value: unknown): unknown;
 }
 
-/** With `reveal`, nothing is hidden, and an error still becomes its JSON. */
 export function redactor(auth: Auth | undefined, reveal: boolean): Redact {
   const sent =
     auth && ("apiKey" in auth ? auth.apiKey : "bearer" in auth ? auth.bearer : undefined);
@@ -43,17 +38,10 @@ export function redactor(auth: Auth | undefined, reveal: boolean): Redact {
   return redact;
 }
 
-/** The Accept the SDK sends for a file download, and for nothing else. */
 const FILE = "*/*";
 
-/** An api_key in JSON text, its value cut anywhere or not, as in a body that does not parse. */
 const API_KEY_IN_TEXT = /("api_key"\s*:\s*)"(?:[^"\\]|\\.)*"?/g;
 
-/**
- * `send` with the keys hidden in every body Redmine answers but a file's. The SDK calls `fetch(url, init)`,
- * and a request is a file download only when `init.headers` ask for exactly FILE, so a successful download
- * writes as stored. Any other request, a `Request` input included, and any failure, is hidden.
- */
 export function hidingKeys(send: typeof fetch, redact: Redact): typeof fetch {
   return async (input, init) => {
     const file = !(input instanceof Request) && new Headers(init?.headers).get("accept") === FILE;

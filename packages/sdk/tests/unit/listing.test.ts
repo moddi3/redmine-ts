@@ -372,7 +372,6 @@ describe("project_id beyond one id or identifier", () => {
   });
 });
 
-/** A server over `total` issues with ids 1..total. `cap` is the most it will return per page. */
 function issueServer(
   total: number,
   cap = 100,

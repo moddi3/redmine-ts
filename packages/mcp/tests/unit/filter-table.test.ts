@@ -13,7 +13,6 @@ const CODEX_LIMIT = 5_000;
 
 const LISTS = ["issues_list", "time_entries_list", "users_list", "projects_list"];
 
-/** Every condition form a filter can take, for checking that the listed condition is looser. */
 const FORMS: readonly unknown[] = [
   1,
   "a",
@@ -53,7 +52,6 @@ function where(tools: readonly Tool[], name: string): Schema {
   return tools.find((tool) => tool.name === name)?.inputSchema.properties?.where as Schema;
 }
 
-/** Each filter in the table with the operators of the heading above it. */
 function table(description: string): { legend: string; rows: Map<string, [string, string[]]> } {
   const [legend = "", ...lines] = description.split("\n");
   const rows = new Map<string, [string, string[]]>();
@@ -71,7 +69,6 @@ function table(description: string): { legend: string; rows: Map<string, [string
   return { legend, rows };
 }
 
-/** The filters the input schema that checks calls accepts, with their operators besides raw. */
 function accepted(name: string): Map<string, string[]> {
   const filters = catalogTools.find((tool) => tool.name === name)!.inputSchema.properties!.where!;
   const patterns = Object.entries(filters.patternProperties ?? {});
@@ -216,7 +213,6 @@ describe("listed input schemas", () => {
       for (const tool of tools) {
         const json = JSON.stringify(tool.inputSchema);
         expect(new TextEncoder().encode(json).length, tool.name).toBeLessThan(CODEX_LIMIT);
-        // Zed inlines $ref again, Codex drops $defs when it compacts, and Gemini may refuse both.
         expect(json, tool.name).not.toMatch(/"\$(ref|defs)"/);
       }
     },

@@ -1,6 +1,3 @@
-// The server's own key, written by someone into a record, must not reach the agent in part where a
-// tool cuts the text.
-
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,12 +6,10 @@ import { lastJson } from "../connect.ts";
 import { callError, callOk, json, serve } from "./harness.ts";
 import type { Route } from "./harness.ts";
 
-/** Letters that no padding, date or name below contains four of in a row. */
 const KEY = "QvKwZjXpYmRbHgTfLdCsWuGoPaEhJkNq";
 const auth = { apiKey: KEY };
 const HIDDEN = "[hidden by @redmine-ts/mcp]";
 
-/** Each part of the key of four or more characters that `text` contains. */
 function keyParts(text: string): string[] {
   const parts: string[] = [];
   for (let start = 0; start + 4 <= KEY.length; start++) {
@@ -24,11 +19,9 @@ function keyParts(text: string): string[] {
   return parts;
 }
 
-/** `length` characters of `fill`, with the key starting at `at`. */
 const keyAt = (at: number, length: number, fill = "z") =>
   `${fill.repeat(at)}${KEY}${fill.repeat(Math.max(0, length - at - KEY.length))}`;
 
-/** Every start that puts the key across `cut`. */
 const across = (cut: number) =>
   Array.from({ length: KEY.length - 1 }, (_, n) => cut - KEY.length + 1 + n);
 
@@ -70,7 +63,6 @@ function routes(fields: Record<string, unknown>): Record<string, Route> {
 }
 
 async function issueContext(fields: Record<string, unknown>, args: Record<string, unknown>) {
-  // Room for a text cut at 4000 characters, but not for 6000.
   const { client } = await serve(routes(fields), { auth }, { maxResultBytes: 5_000 });
   return JSON.stringify(await callOk(client, "issue_context", { issue_id: 7, ...args }));
 }
@@ -97,7 +89,6 @@ describe("the server's own key across a cut", () => {
   it.each(across(57))(
     "is hidden whole in a journal's diff stopped at 1000 characters, key at %i of the line it cuts",
     async (at) => {
-      // Forty removed lines of 100 characters: the diff stops after 57 characters of line 09.
       const lines = Array.from(
         { length: 40 },
         (_, n) => `${String(n).padStart(2, "0")}${"z".repeat(98)}`,
@@ -140,7 +131,6 @@ describe("the server's own key across a cut", () => {
   it.each(across(300))(
     "is hidden whole in the excerpt of a long line, cut 40 characters before its change, key at %i",
     async (at) => {
-      // The change is at 340, so the excerpt starts at 300.
       const old = keyAt(at, 700, "y");
       const edited = `${old.slice(0, 340)}CHANGED${old.slice(340)}`;
       const sent = await issueContext(
@@ -184,8 +174,6 @@ describe("the server's own key across a cut", () => {
     },
   );
 
-  // At a budget of 1000 bytes, response_text holds the first 562 characters of the JSON, which are
-  // {"text": and the first 553 of the text.
   it.each(across(553))(
     "is hidden whole in the start of a raw_request response over the budget, key at %i",
     async (at) => {

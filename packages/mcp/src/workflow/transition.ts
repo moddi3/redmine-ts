@@ -1,6 +1,3 @@
-// issues_transition: rm.issues.transition with the status given by id or by name, and a refusal that
-// names the statuses the workflow allows, so the agent can pick one without another call.
-
 import { RedmineError } from "@redmine-ts/sdk";
 import type { Access, IssueStatusSummary, RedmineErrorData } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
@@ -11,7 +8,6 @@ import { AddedJournal, RETURNS_JOURNAL, writeAndReadBack } from "./added-journal
 import { bestEffort, defineTool, ToolError } from "./define.ts";
 import type { Lookups } from "./lookups.ts";
 
-// The SDK's catalog describes the method this tool wraps.
 const entry = catalog.find((candidate) => candidate.id === "transitionIssue")!;
 
 type Named = { id: number; name: string | null };
@@ -83,8 +79,6 @@ async function statusNamed(
   issue_id: number,
   wanted: string,
 ): Promise<IssueStatusSummary> {
-  // Matching reads the issue first, so refuse what the SDK would refuse before that read goes out.
-  // read-only is the one mode that refuses PUT.
   if (access === "read-only") {
     throw new RedmineError(
       { kind: "access_denied", access, method: entry.method },

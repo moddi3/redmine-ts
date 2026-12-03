@@ -1,6 +1,3 @@
-// Files over MCP: uploads take text, base64 or a path in the files directory; downloads return images
-// and text inline when they are small, and otherwise the metadata, or a saved file in the directory.
-
 import type { Attachment } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
@@ -8,11 +5,9 @@ import { BY_METHOD, toolName } from "../catalog-tools.ts";
 import type { Annotations, LocalFiles, ToolSpec } from "../tools.ts";
 import { defineTool, invalidInput } from "./define.ts";
 
-/** Redmine's default attachment size limit. A larger upload is refused before it is sent. */
+/** Redmine's default attachment size limit. */
 export const MAX_UPLOAD_BYTES: number = 5 * 1024 * 1024;
-/** Images up to this size come back as image content. */
 const MAX_IMAGE_BYTES = 1024 * 1024;
-/** Text files up to this size come back as text. */
 const MAX_TEXT_BYTES = 100 * 1024;
 
 const IMAGE_TYPES: ReadonlyMap<string, string> = new Map([
@@ -96,7 +91,6 @@ export function uploadTool(dir: string | undefined): ToolSpec {
     ...BY_METHOD.POST,
     run: async (rm, input, { files }) => {
       const { filename, content_type, description } = input;
-      // The schema offers path, as a string, only with a files directory.
       const bytes = await content(input as Sources, files);
       const ref = await rm.attachments.upload({
         file: bytes,
@@ -128,7 +122,6 @@ async function content(input: Sources, files: LocalFiles | undefined): Promise<U
     if (base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) {
       throw invalidInput("content_base64 is not valid base64");
     }
-    // Uint8Array.from with a callback holds about 30 bytes per byte of the file; the loop holds one.
     const binary = atob(base64);
     bytes = new Uint8Array(binary.length);
     for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
@@ -234,7 +227,6 @@ export function downloadTool(files: boolean): ToolSpec {
 
 const SAVE: Annotations = {
   ...BY_METHOD.GET.annotations,
-  // It reads Redmine only, but writes a new local file on every call.
   readOnlyHint: false,
   idempotentHint: false,
 };
@@ -255,7 +247,6 @@ export const saveTool: ToolSpec = defineTool({
   run: async (rm, { attachment_id }, { files }) => {
     const attachment = await rm.attachments.get({ attachment_id });
     const download = await rm.attachments.download(attachment);
-    // Listed only with a files directory.
     const { path, bytes } = await files!.save(
       attachment.filename,
       `attachment-${attachment_id}`,
@@ -284,7 +275,6 @@ function kindOf(attachment: Attachment): "image" | "text" | "other" {
   return TEXT_EXTENSIONS.has(extension(attachment.filename)) ? "text" : "other";
 }
 
-/** The image type to send, from the content type or, when Redmine has none, the extension. */
 function imageType(attachment: Attachment): string | undefined {
   const type = mediaType(attachment.content_type);
   if (type !== undefined) return [...IMAGE_TYPES.values()].find((known) => known === type);

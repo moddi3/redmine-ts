@@ -1,7 +1,3 @@
-// people_find: the people a name means in a project or on an issue, with the login an @mention takes.
-// users_list would search every user, but Redmine answers it to admins only. Any key that sees a
-// project may read its members, and users_get returns a login to any key that may see the user.
-
 import { RedmineError } from "@redmine-ts/sdk";
 import type { IdName, Membership, User } from "@redmine-ts/sdk";
 import { z } from "zod";
@@ -10,10 +6,8 @@ import type { Client, ToolSpec } from "../tools.ts";
 import { defineTool, invalidInput } from "./define.ts";
 import { MAX_MEMBERS, projectMembers } from "./lookups.ts";
 
-/** Matches returned with their login. */
 export const MAX_MATCHES = 10;
 
-/** The SDK reads members 100 to a page. */
 const MEMBER_PAGES = MAX_MEMBERS / 100;
 
 const LOOKUP_CALLS = 2 * MAX_MATCHES;
@@ -26,7 +20,6 @@ const LOCKED = 3;
 const FOUND_AS = ["member", "author", "assignee", "watcher", "journal"] as const;
 type FoundAs = (typeof FOUND_AS)[number];
 
-/** nameMatch's ranks, by the kind each one returns as. */
 const KINDS = ["exact", "exact", "prefix", "partial"] as const;
 const PARTIAL = KINDS.indexOf("partial");
 
@@ -154,7 +147,6 @@ async function findPeople(
         );
       }
     } catch (error) {
-      // With project_id alone, no member read leaves nothing to search.
       if (!(error instanceof RedmineError) || (read.length === 0 && issue_id === undefined)) {
         throw error;
       }
@@ -183,7 +175,6 @@ async function findPeople(
     }
     if (issue.project !== undefined) await readMembers(issue.project.id);
   }
-  // An issue may be assigned to a group or watched by one, and a mention names a user.
   for (const id of groups) people.delete(id);
 
   const memberOnly = (person: Person): number =>
@@ -219,7 +210,6 @@ async function findPeople(
       unavailable.push(`login of ${person.id}: ${user.message}`);
       return match;
     }
-    // Redmine's Anonymous user, which takes the place of a deleted one, has an empty login.
     if (user.login === "") {
       unavailable.push(
         `login of ${person.id}: none, because this is the Anonymous user, which Redmine shows in place of a deleted user. No mention reaches it.`,
@@ -254,11 +244,6 @@ interface Candidate {
   rank: number;
 }
 
-/**
- * Looks candidates up best first, in waves within LOOKUP_CALLS, and returns at most MAX_MATCHES users
- * among them, with how many of the rest could still match. A partial candidate counts only when no
- * user ranked better, as it may well be someone else.
- */
 async function lookUpBest(
   rm: Client,
   ranked: readonly Candidate[],
@@ -335,11 +320,6 @@ const FOLDS: Readonly<Record<string, string>> = {
   þ: "th",
 };
 
-/**
- * A name's words for matching: lower case, without accents or other marks, with letters such as ł and
- * ß spelled in Latin, split at anything but a letter or digit. An apostrophe joins, so "O'Neil" is
- * one word, and ', ’, ´, ` and the Ukrainian ʼ are the same.
- */
 export function nameWords(text: string): string[] {
   return (
     text
@@ -355,15 +335,6 @@ export function nameWords(text: string): string[] {
   );
 }
 
-/**
- * How well a query's words name a person, 0 best, or undefined when they do not. Each word pairs with
- * a different word on the other side, in any order:
- * 0, the same words; 1, every query word is a whole word of a longer name; 2, every query word starts
- * a word of the name; 3, a partial match: each word of the name is a word of the query or, with one
- * letter, the initial of one, as "Ivan Petrov" names someone Redmine shows as "Ivan P." or "Ivan".
- * With as many words as the query, a word of the name may also start with one of the query's, as
- * "Iv Petrov" names "Ivan P.". A name of initials alone matches no longer query.
- */
 export function nameMatch(query: readonly string[], name: readonly string[]): number | undefined {
   if (query.length === 0 || name.length === 0) return undefined;
   const same = (a: string, b: string): boolean => a === b;
@@ -373,13 +344,11 @@ export function nameMatch(query: readonly string[], name: readonly string[]): nu
   if (!name.some((word) => word.length > 1)) return undefined;
   const initial = (b: string, a: string): boolean => b === a || (b.length === 1 && a.startsWith(b));
   if (pairs(name, query, initial)) return 3;
-  // Only a query word that pairs too may be short, or "Ivan Petrov" would name "Ivanov".
   const either = (b: string, a: string): boolean => initial(b, a) || b.startsWith(a);
   if (name.length === query.length && pairs(name, query, either)) return 3;
   return undefined;
 }
 
-/** Whether each of `from` can take a different one of `to` that `fits` it: a bipartite matching. */
 function pairs(
   from: readonly string[],
   to: readonly string[],

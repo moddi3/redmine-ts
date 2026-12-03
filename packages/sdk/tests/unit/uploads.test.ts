@@ -14,7 +14,6 @@ import {
 } from "./fixtures/fake-fetch.ts";
 import type { Recorded, Responder } from "./fixtures/fake-fetch.ts";
 
-// Assembly is tested against the hand-made registry: a regenerate cannot change what is asserted here.
 vi.mock("../../src/generated/ops.ts", async () => ({
   ops: (await import("./fixtures/registry.ts")).ops,
 }));
@@ -28,7 +27,6 @@ const bytes = new Uint8Array([1, 2, 3, 4]);
 
 function client(respond: Responder, config: Record<string, unknown> = {}) {
   const fake = fakeFetch(respond);
-  // oxlint-disable-next-line no-explicit-any -- the registry is hand-made, so methods are reached through `any`
   const rm: any = createRedmine({
     baseUrl: BASE_URL,
     auth: { apiKey: "secret-key" },
@@ -39,7 +37,6 @@ function client(respond: Responder, config: Record<string, unknown> = {}) {
   return { rm, requests: fake.requests };
 }
 
-/** Uploads answer with tokens 1.t, 2.t, ... in order; everything else with `record`. */
 function server(record: () => Response = () => json({ issue }, 201)): Responder {
   let tokens = 0;
   return (request) =>

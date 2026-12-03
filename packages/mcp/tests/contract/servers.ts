@@ -7,12 +7,10 @@ import { connect } from "../connect.ts";
 import { adminToolCount } from "../tool-counts.ts";
 
 export interface ContractServer {
-  /** Key in .redmine/env.json: "7.0", "6.1", "7.0-subpath". */
   name: string;
   version: "6.1" | "7.0";
   baseUrl: string;
   adminKey: string;
-  /** jsmith, a Developer in the project and not an admin. */
   userKey: string;
   projectIdentifier: string;
   customFields: Record<string, number>;
@@ -20,7 +18,6 @@ export interface ContractServer {
 
 const envFile = fileURLToPath(new URL("../../../../.redmine/env.json", import.meta.url));
 
-/** Servers written by `node scripts/redmine-env.ts up`. Plain `vp test` skips without them. */
 function contractServers(): ContractServer[] {
   if (!existsSync(envFile)) {
     if (process.env.REDMINE_CONTRACT === "1") {
@@ -49,7 +46,6 @@ export function describeServers(title: string, body: (server: ContractServer) =>
   describe.each(servers)(`[$name] ${title}`, body);
 }
 
-/** An MCP client on a server, for the admin key unless another is given, declared with the server's real version. */
 export function connectTo(
   server: ContractServer,
   access: Access = "full",

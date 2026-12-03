@@ -1,8 +1,3 @@
-// issue_context: what an agent needs to work on one issue, from one issues.get with every include,
-// one list call for the subtasks' statuses, and only the lookups its journals reference. The issue
-// resource renders the same data as Markdown, with user-written text quoted so it cannot pass for
-// the document's own structure.
-
 import type { Issue } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
@@ -21,11 +16,6 @@ import type { Lookups } from "./lookups.ts";
 export const DEFAULT_JOURNALS = 20;
 const MAX_JOURNALS = 100;
 
-/**
- * The share of the result budget that the attachment list may take on a first page that does not fit
- * whole. The rest is for the issue and the journals asked for, which an agent reads first. Each
- * journal that adds a file names it too, so the newest files are the ones a recent journal points at.
- */
 const ATTACHMENTS_SHARE = 1 / 4;
 
 const INCLUDES = [
@@ -37,7 +27,6 @@ const INCLUDES = [
   "allowed_statuses",
 ] as const;
 
-/** The same relation as it reads from its other issue. */
 const REVERSE: Readonly<Record<string, string>> = {
   relates: "relates",
   duplicates: "duplicated",
@@ -318,7 +307,6 @@ async function firstPage(
     Object.entries(issue).filter(([key]) => !(INCLUDES as readonly string[]).includes(key)),
   );
   const { description } = issue;
-  // The journal that attached a file names who attached it and when.
   const files = (issue.attachments ?? []).toSorted(newestFirst).map(attachmentEntry);
   const listed =
     budget === undefined
@@ -327,7 +315,6 @@ async function firstPage(
           {
             ...budget,
             bytes: Math.floor(budget.bytes * ATTACHMENTS_SHARE),
-            // The result carries the warning once, at its top, so the list is measured without it.
             size: (value) => new TextEncoder().encode(JSON.stringify(value)).length,
           },
           files.length,
@@ -365,19 +352,10 @@ async function firstPage(
 
 interface JournalPage {
   readonly available: number;
-  /** Ids of the journals of the page of `count` whose notes `clip` cuts, newest first. */
   clippable(count: number): number[];
-  /** The page of `count`, with notes cut at TEXT_CAP but those in `wholeNotes`. */
   page(count: number, wholeNotes: ReadonlySet<number>): Journals;
 }
 
-/**
- * The page of `count` is the newest `count` journals after journals_after and before journals_before,
- * and the journals in full just before them, which the result carries anyway. So the journal before a
- * page is never in full, and each larger page adds a journal's bytes. Journals in full come on top of
- * the page, never cut. journals_omitted counts the rest of that range, which the next pages return, so
- * a journal in full that the page does not reach comes again on its own page.
- */
 async function journalPage(
   rm: Client,
   lookups: Lookups,
@@ -442,15 +420,6 @@ async function journalPage(
   };
 }
 
-/**
- * `whole` and the page's journals with their notes whole, when that fits the budget. `whole` is `head`
- * with nothing left out, such as every attachment of a first page. Otherwise `head`
- * takes as many journals of the page as fit with their notes clipped. Then their notes come whole one
- * at a time from the newest, each one that still fits. When `head` does not fit with one journal,
- * `clippedHead` takes its place the same way, if that fits. A page keeps one journal at least, so
- * paging moves on even when the issue alone is over the budget. Without a budget, as for the issue
- * resource, the text is clipped and the count alone decides.
- */
 function fit<H extends object>(
   head: H,
   clippedHead: H,
@@ -483,10 +452,6 @@ function fit<H extends object>(
   return fits(cut) ? cut : described;
 }
 
-/**
- * The journals before journals_before, oldest first: those before it in Redmine's order, or, for an id
- * the key cannot see now, such as a journal deleted since, those with a lower id.
- */
 function before(all: readonly Journal[], id: number | undefined): readonly Journal[] {
   if (id === undefined) return all;
   const at = all.findIndex((journal) => journal.id === id);
@@ -503,7 +468,6 @@ type Journal = NonNullable<Issue["journals"]>[number];
 
 type Attachment = NonNullable<Issue["attachments"]>[number];
 
-/** By the instant of created_on, then id, newest first. */
 function newestFirst(a: Attachment, b: Attachment): number {
   return Date.parse(b.created_on) - Date.parse(a.created_on) || b.id - a.id;
 }
@@ -551,7 +515,6 @@ async function childrenOf(rm: Client, issue: Issue): Promise<z.output<typeof Chi
   });
 }
 
-/** The issue resource's text: issue_context with the default journals, as Markdown. */
 export async function issueMarkdown(
   rm: Client,
   lookups: Lookups,
@@ -563,7 +526,6 @@ export async function issueMarkdown(
   return markdown(await firstPage(rm, lookups, issue, input, undefined), files);
 }
 
-/** `files` are the issue's attachments as Redmine sends them, newest first, with author and date. */
 function markdown(context: FirstPage, files: readonly Attachment[]): string {
   const { issue, journals } = context;
   const facts: [string, string | number | null | undefined][] = [
@@ -657,7 +619,6 @@ function section(title: string, body: readonly string[]): string[] {
   return body.length === 0 ? [] : ["", `## ${title}`, "", ...body];
 }
 
-/** A fence longer than any run of backticks in the diff, so no line of the user's text can close it. */
 function diffBlock(diff: string): string[] {
   const fence = "`".repeat(Math.max(2, ...(diff.match(/`+/g) ?? []).map((run) => run.length)) + 1);
   return [`${fence}diff`, ...diff.split("\n"), fence];

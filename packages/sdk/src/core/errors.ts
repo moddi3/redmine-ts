@@ -1,7 +1,3 @@
-// One error class carrying a discriminated, JSON-serializable union. Callers branch on `kind`;
-// tool layers serialize `data` as is. Nothing here holds credentials: the SDK never puts the key
-// in a URL, and headers are never captured.
-
 import type { RedmineVersion } from "../generated/versions.ts";
 import type { Access } from "./config.ts";
 import type { UploadEntry } from "./files.ts";
@@ -65,12 +61,10 @@ export type RedmineErrorData =
 export type ErrorKind = RedmineErrorData["kind"];
 
 export interface ErrorContext {
-  /** Operation id in flight, when there was one. */
   op?: string;
   /** X-Request-Id from Rails, for server log lookups. */
   request_id?: string;
   cause?: unknown;
-  /** See RedmineError.uploads. */
   uploads?: UploadEntry[];
 }
 

@@ -1,6 +1,3 @@
-// `@redmine-ts/sdk/catalog`: every method a tool layer can expose, with JSON Schemas for its input and
-// result. A separate entrypoint, so clients that never build tools do not load the schemas.
-
 import type { CatalogEntry, JsonSchema } from "./core/catalog.ts";
 import { CATALOG } from "./generated/catalog.ts";
 import { ops } from "./generated/ops.ts";
@@ -37,7 +34,6 @@ const uploadTargets =
     ? takingUploads.join("")
     : `${takingUploads.slice(0, -1).join(", ")} or ${takingUploads.at(-1)}`;
 
-/** The hand-written Extras in `redmine.ts` and `core/files.ts`, whose inputs the spec does not describe. */
 const extras: readonly CatalogEntry[] = [
   {
     id: "transitionIssue",

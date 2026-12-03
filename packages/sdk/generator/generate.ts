@@ -33,14 +33,12 @@ export interface Report {
   ops: number;
   hidden: { id: string; reason: string }[];
   schemas: number;
-  /** namespace -> [verb, operationId] */
   namespaces: Record<string, [string, string][]>;
   includeMisses: string[];
   inlineUploads: string[];
 }
 
 export interface Generated {
-  /** Paths relative to packages/sdk, formatted. */
   files: Record<string, string>;
   report: Report;
 }
@@ -111,10 +109,6 @@ interface SchemaType {
   text: string;
 }
 
-/**
- * One type per component schema. Error bodies stay internal. A response wrapper (`my_account`) is
- * emitted as its inner object, which is what callers receive after unwrapping.
- */
 function schemaTypes(merged: Merged, ops: OpModel[]): SchemaType[] {
   const doc = merged.latest;
   const errors = new Set<string>();
@@ -165,7 +159,6 @@ function schemaTypes(merged: Merged, ops: OpModel[]): SchemaType[] {
   });
 }
 
-/** Component schemas reachable from `s`. */
 function refsIn(s: Schema | undefined, components: Record<string, Schema>, acc: Set<string>): void {
   if (!s) return;
   if (s.$ref) {
@@ -182,7 +175,6 @@ function refsIn(s: Schema | undefined, components: Record<string, Schema>, acc: 
   if (typeof s.additionalProperties === "object") refsIn(s.additionalProperties, components, acc);
 }
 
-/** For each component schema reachable from `s`, the earliest version whose payloads can hold it. */
 function sinceIn(
   s: Schema | undefined,
   at: string,
@@ -214,7 +206,6 @@ function schemasFile(schemas: SchemaType[]): string {
   return imports(body, [["BinarySource", "../core/files.ts"]]) + body;
 }
 
-/** Type-only imports for the names `body` uses. */
 function imports(body: string, candidates: [name: string, from: string][]): string {
   const code = body.replace(/\/\*\*[\s\S]*?\*\//g, "");
   const byModule = new Map<string, string[]>();
@@ -313,10 +304,6 @@ function literal(v: unknown): string {
   return JSON.stringify(v);
 }
 
-/**
- * Input, where and include types of the callable operations: the part of the operation data callers
- * import. Hidden operations keep theirs in ops.ts, next to the descriptors that stay internal.
- */
 function inputsFile(ops: OpModel[], schemas: SchemaType[]): string {
   const body = ops
     .filter((o) => o.verb)

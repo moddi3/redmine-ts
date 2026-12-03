@@ -10,17 +10,12 @@ export interface ServerEnv {
 }
 
 export interface ContractServer extends ServerEnv {
-  /** Key in .redmine/env.json: "7.0", "6.1", "7.0-subpath". */
   name: string;
   version: "6.1" | "7.0";
 }
 
 const envFile = fileURLToPath(new URL("../../../../.redmine/env.json", import.meta.url));
 
-/**
- * Servers written by `node scripts/redmine-env.ts up`. Empty when the harness is not running, so plain
- * `vp test` passes without Docker; `test:contract` sets REDMINE_CONTRACT=1 to make that a failure.
- */
 export function contractServers(): ContractServer[] {
   if (!existsSync(envFile)) {
     if (process.env.REDMINE_CONTRACT === "1") {

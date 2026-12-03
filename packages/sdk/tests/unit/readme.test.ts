@@ -15,7 +15,6 @@ const guides = readdirSync(resolve(repo, "docs/sdk"))
   .filter((name) => name.endsWith(".md"))
   .map((name) => `docs/sdk/${name}`);
 
-/** Pages with SDK code, relative to the repository root. Each must hold at least one ts block. */
 const pages = ["packages/sdk/README.md", "README.md", "docs/architecture.md", ...guides];
 const namespaceTable = "docs/sdk/reference.md";
 

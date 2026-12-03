@@ -1,7 +1,6 @@
 import { VERSIONS, type Ladder, type RedmineVersion } from "../generated/versions.ts";
 import { RedmineError } from "./errors.ts";
 
-/** True when a server declared as D has everything introduced in S. A lookup, not type arithmetic. */
 export type AtLeast<D extends RedmineVersion, S extends RedmineVersion> = S extends Ladder[D]
   ? true
   : false;
@@ -22,7 +21,6 @@ export function parseRedmineVersion(raw: string): RedmineVersion {
   return found;
 }
 
-/** Runtime twin of AtLeast. No declared version means no guard. */
 export function isAvailable(
   declared: RedmineVersion | undefined,
   since: RedmineVersion,

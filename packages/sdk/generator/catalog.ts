@@ -1,6 +1,3 @@
-// The operation catalog: JSON Schema 2020-12 for each namespace method's flat input and returned item.
-// Component schemas become shared constants, so the file stays small while each schema is self-contained.
-
 import { CUSTOM_FIELD } from "../src/core/listing.ts";
 import { uploadKey, type FilterSpec } from "../src/core/op.ts";
 import {
@@ -15,7 +12,6 @@ import type { OpModel } from "./operations.ts";
 import { refName, type Schema } from "./spec.ts";
 import { pascal, propertyKey } from "./typescript.ts";
 
-/** A constant declared earlier in the generated file. */
 class Ref {
   readonly name: string;
   constructor(name: string) {
@@ -23,7 +19,6 @@ class Ref {
   }
 }
 
-/** `{ ...base, ...extra }`: a shared constant with its own description or `$schema`. */
 class Spread {
   readonly base: Ref;
   readonly extra: Readonly<Record<string, Js>>;
@@ -54,7 +49,6 @@ export function catalogFile(ops: OpModel[], merged: Merged): string {
     return new Ref(name);
   };
 
-  /** A recursive schema is inlined one level deep; the nested level is an object whose shape repeats. */
   const component = (name: string, mode: Mode): Ref | JsObject => {
     const id = `${mode === "input" ? "in" : "out"}${pascal(name)}`;
     if (declared.has(id)) return new Ref(id);
@@ -129,7 +123,6 @@ export function catalogFile(ops: OpModel[], merged: Merged): string {
     additionalProperties: false,
   });
 
-  /** The `Cond` forms compileWhere accepts for a filter: equality always, `raw` always, operators as documented. */
   const condition = (spec: FilterSpec, prose: FilterProse): Js => ({
     description: prose.description,
     anyOf: [

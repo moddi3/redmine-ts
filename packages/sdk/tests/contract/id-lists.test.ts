@@ -2,7 +2,7 @@ import { beforeAll, expect, it } from "vite-plus/test";
 import { cleanups, clientFor, describeServers, freshProject, ids } from "./helpers.ts";
 
 // Redmine splits `a|b` for most filters, but issue_id, parent_id, child_id, done_ratio and the relation
-// filters read only the first value and split that on commas. The SDK joins those with ",".
+// filters read only the first value and split that on commas.
 describeServers("issue filters that read a comma list", (server) => {
   const admin = clientFor(server);
   const cleanup = cleanups();

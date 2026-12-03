@@ -1,5 +1,3 @@
-// Typechecked by `vp check`, never executed.
-
 import {
   createRedmine,
   RedmineError,

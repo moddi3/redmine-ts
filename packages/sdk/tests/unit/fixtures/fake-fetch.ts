@@ -21,7 +21,6 @@ export interface Fake {
   readonly requests: Recorded[];
 }
 
-/** A fetch that records every Request it receives and answers through `respond`. */
 export function fakeFetch(respond: Responder): Fake {
   const requests: Recorded[] = [];
   const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -42,7 +41,6 @@ export function fakeFetch(respond: Responder): Fake {
   return { fetch: fetchImpl, requests };
 }
 
-/** Answers with each response in turn, repeating the last one. */
 export function sequence(...responses: Array<Response | (() => Response)>): Responder {
   return (_request, call) => {
     const next = responses[Math.min(call, responses.length) - 1];
@@ -63,22 +61,16 @@ export const empty = (status = 204, headers: Record<string, string> = {}): Respo
 export const html = (body: string, status = 200): Response =>
   new Response(body, { status, headers: { "content-type": "text/html" } });
 
-/** Never answers; rejects with the abort reason once the request's signal fires, like a real fetch. */
 export function hang(request: Recorded): Promise<Response> {
   return new Promise((_resolve, reject) => {
     request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true });
   });
 }
 
-/** The impersonation guard's own check: users/current without the switch header. */
 export const isGuardCheck = (request: Recorded): boolean =>
   request.url.pathname.endsWith("/users/current.json") &&
   !request.headers.has("x-redmine-switch-user");
 
-/**
- * Answers the guard's check for a key that belongs to an admin or to a plain member, and hands every
- * other request to `respond` with a call count that does not include the check.
- */
 export function keyOf(role: "admin" | "member", respond: Responder): Responder {
   let forwarded = 0;
   return (request) =>
@@ -94,7 +86,6 @@ export const BASE_URL = "https://tracker.example.com/redmine";
 
 export interface TestEngine extends Fake {
   readonly engine: Engine;
-  /** `engine.call` for operations that resolve to a value. AnyOp erases the return type to never. */
   readonly call: (
     op: AnyOp,
     input: Record<string, unknown>,
@@ -107,7 +98,6 @@ export interface TestEngine extends Fake {
   ) => Listing<unknown>;
 }
 
-/** An engine over a fake fetch with fast retries, behind a `/redmine` subpath. */
 export function testEngine(respond: Responder, config: Partial<RedmineConfig> = {}): TestEngine {
   const fake = fakeFetch(respond);
   const engine = createEngine(
@@ -130,7 +120,6 @@ export function testEngine(respond: Responder, config: Partial<RedmineConfig> = 
 export const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The RedmineError a promise rejects with. Fails the test when it resolves or rejects with anything else. */
 export async function failure(promise: Promise<unknown>): Promise<RedmineError> {
   try {
     await promise;

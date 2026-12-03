@@ -1,7 +1,3 @@
-// Superset merge across vendored versions. Shapes come from the latest spec; older specs only decide
-// `since`, `until` and whether a property may be required. Anything that is not an addition is a
-// conflict, and an unresolved conflict fails generation.
-
 import {
   deref,
   escapePointer,
@@ -20,9 +16,7 @@ export interface Drift {
   addedOps: { id: string; since: string }[];
   removedOps: { id: string; until: string }[];
   addedSchemas: { name: string; since: string }[];
-  /** JSON pointers into the latest spec. */
   addedProperties: { pointer: string; since: string }[];
-  /** Enum values a later spec lists. The schema's description names the version each needs. */
   addedValues: { pointer: string; value: string | number | boolean; since: string }[];
   conflicts: string[];
   resolved: { pointer: string; reason: string }[];
@@ -31,7 +25,6 @@ export interface Drift {
 export interface MergedOp {
   path: string;
   method: string;
-  /** The newest version's operation with parameters dereferenced and `x-since` annotations. */
   op: Operation;
   since: string;
   until: string | null;
@@ -39,7 +32,6 @@ export interface MergedOp {
 
 export interface Merged {
   versions: string[];
-  /** The latest document. Component schemas carry `x-since` and requiredness valid for every version. */
   latest: OpenApi;
   ops: MergedOp[];
   drift: Drift;
@@ -156,7 +148,6 @@ interface Ctx {
   doc(version: string): OpenApi;
 }
 
-/** Enum values are compared on their own, because a later spec may add one. */
 function shape(s: Schema): string {
   const additional =
     typeof s.additionalProperties === "object" ? "schema" : (s.additionalProperties ?? null);
@@ -171,7 +162,6 @@ function shape(s: Schema): string {
   ]);
 }
 
-/** What a payload can hold, with references followed and descriptions left out. */
 function structure(s: Schema, doc: OpenApi, seen: readonly string[] = []): unknown {
   if (s.$ref) {
     const name = refName(s.$ref);
@@ -199,10 +189,6 @@ function structure(s: Schema, doc: OpenApi, seen: readonly string[] = []): unkno
   ];
 }
 
-/**
- * Values each version's enum adds, oldest first. A removed value, or one that leaves and comes back, is a
- * conflict. Returns the sentences that name the version each added value needs.
- */
 function mergeEnum(pointer: string, nodes: At<Schema>[], ctx: Ctx): string[] {
   const latest = nodes.at(-1)!.node.enum;
   if (!latest) return [];
@@ -227,17 +213,10 @@ function mergeEnum(pointer: string, nodes: At<Schema>[], ctx: Ctx): string[] {
   return notes;
 }
 
-/**
- * `nodes` holds the same logical schema in every version that has it, oldest first. The sentences that name
- * the version an added enum value needs join the description of the schema a caller reads: the array, not its
- * items.
- */
 function mergeSchema(pointer: string, nodes: At<Schema>[], ctx: Ctx, describe = true): Schema {
   const at = nodes.at(-1)!;
   const latest = at.node;
   if (nodes.some(({ node }) => node.$ref !== latest.$ref)) {
-    // A shape moved into or out of a component, or to another one: the same payload unless the structure
-    // behind the references differs.
     const want = JSON.stringify(structure(latest, ctx.doc(at.version)));
     for (const { version, node } of nodes.slice(0, -1)) {
       if (JSON.stringify(structure(node, ctx.doc(version))) !== want) {
@@ -252,7 +231,6 @@ function mergeSchema(pointer: string, nodes: At<Schema>[], ctx: Ctx, describe = 
       ctx.conflict(pointer, `${version} ${shape(node)} became ${shape(latest)}`);
   }
   const out: Schema = { ...latest };
-  // An array's items leave their enum to the array, which describes it.
   const notes = [
     ...(describe ? mergeEnum(pointer, nodes, ctx) : []),
     ...(latest.items

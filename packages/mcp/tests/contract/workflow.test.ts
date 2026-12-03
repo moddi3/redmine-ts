@@ -30,7 +30,6 @@ describeServers("workflow tools", (server) => {
   const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true });
   addFormats(ajv);
 
-  /** Calls a tool, expects success, and checks the result against the outputSchema tools/list declared. */
   async function ok(name: string, args: Record<string, unknown>, on = client) {
     const result = await on.callTool({ name, arguments: args });
     expect(result.isError, `${name}: ${texts(result).join("\n")}`).toBeFalsy();
@@ -154,8 +153,6 @@ describeServers("workflow tools", (server) => {
     expect(all.project).not.toHaveProperty("versions_not_open");
   });
 
-  // Fails if a cut version list keeps the oldest versions. Also shows that Redmine lists a project's
-  // versions by id, oldest first, a version shared from the parent project among them.
   it("keeps the newest versions by id when the result budget cuts them", async () => {
     const parent = await sdk.projects.create({
       name: `${marker}-parent`,
@@ -220,8 +217,6 @@ describeServers("workflow tools", (server) => {
     const high = reference.priorities.find(
       (priority: { name: string }) => priority.name === "High",
     );
-    // Assigned and then unassigned, so naming jsmith needs the project's memberships. Redmine ignores
-    // assigned_to_id: null, and issues_update describes null as a clear because the SDK sends "" for it.
     await value("issues_update", { issue_id, assigned_to_id: jsmith.id, priority_id: high.id });
     await value("issues_update", {
       issue_id,
@@ -353,7 +348,6 @@ describeServers("workflow tools", (server) => {
       }
       pages.push(page);
       before = page.journals_before;
-      // Each page holds a journal, so 30 pages reach the oldest.
     } while (before !== null && pages.length < 30);
     expect(before).toBeNull();
     expect(pages.length).toBeGreaterThan(1);
@@ -604,12 +598,10 @@ describeServers("workflow tools", (server) => {
         { ...blank, filename: " ".repeat(300) },
       ],
     });
-    // Sent again without filename, each dropped upload attaches under the name it was uploaded with.
     const resent = await value("issues_update", {
       issue_id: issue.id,
       uploads: [{ token: long.token }, { token: path.token }],
     });
-    // Redmine drops a file whose description is over 255 characters, so the tool refuses it.
     const tooLong = await client.callTool({
       name: "issues_update",
       arguments: {
@@ -756,7 +748,6 @@ describeServers("workflow tools", (server) => {
       content_type: "text/plain",
       description: "Uploaded over MCP",
     });
-    // A file uploaded without a description lists none.
     expect(
       context.attachments.find((attachment: { filename: string }) =>
         attachment.filename.endsWith(".txt"),
@@ -788,7 +779,6 @@ describeServers("workflow tools", (server) => {
     expect(saved.path.startsWith(realpathSync(dir))).toBe(true);
     expect(readFileSync(saved.path, "utf8")).toBe("build ok\nline two\n");
 
-    // Once the file is deleted, the journal that added it no longer names its id.
     await sdk.attachments.delete({ attachment_id: file.id });
     const after = await value("issue_context", { issue_id });
     const added = after.journals

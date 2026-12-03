@@ -1,6 +1,3 @@
-// The shape of `@redmine-ts/sdk/catalog`: one entry per callable operation, as data a tool layer (an MCP
-// server, an agent toolkit) turns into tools without reading the spec. The generated catalog imports these.
-
 import type { RedmineVersion } from "../generated/versions.ts";
 import type { HttpMethod, Safety, Stability } from "./op.ts";
 

@@ -1,5 +1,3 @@
-// Turns merged spec operations into Op descriptors, canonical flat inputs and namespace slots.
-
 import {
   uploadKey,
   type FilterSpec,
@@ -22,7 +20,6 @@ const UPLOAD_LIST_DOC = [
   "After a failure, `RedmineError.uploads` holds the entries to retry with.",
 ].join("\n");
 
-/** The TypeScript side of an upload list. Its schema stays the spec's, so the catalog keeps the JSON form. */
 function uploadList(field: Member): Member {
   const text = [field.description?.trim(), UPLOAD_LIST_DOC].filter(Boolean).join("\n\n");
   return { ...field, type: "UploadEntry[]", doc: jsDoc(text, sinceTag(field.schema["x-since"])) };
@@ -34,24 +31,15 @@ function uploadList(field: Member): Member {
  */
 const TRANSPORT_QUERY = new Set(["offset", "limit", "nometa", "format", "page", "f[]", "op", "v"]);
 
-/** Keys ListInput contributes to every list input. The spec's own `sort` param is ListInput.sort. */
 const LIST_KEYS = ["where", "sort", "pageSize", "paging"];
 
-/** How the spec opens an include's description. The input is an array, which the client joins with commas. */
 const CSV_INCLUDE = "Comma-separated list of ";
 
-/** A description that names a filter operator, such as "Supports `=` (default), `!`, `*` and `!*`". */
 const NAMES_OPERATORS = /`(?:=|!|\*|!\*|~|!~|>=|<=|><|\^|\$)`|\boperators?\b/i;
 
-/** How the specs say that Redmine ignores other filters beside `query_id`. queryIdNote takes its place. */
 const QUERY_ID_IGNORED =
   /Other filter parameters(?:, including `f\[\]`,| in the same request) are ignored/;
 
-/**
- * What a caller may send beside `query_id`, from the facts listing.ts#checkScope enforces: `where` holds at most
- * a `project_id` of one project, and a project in the path scopes the saved query. `ignored` names the top-level
- * inputs Redmine drops beside it.
- */
 function queryIdNote(
   projectFilter: boolean,
   pathProject: boolean,
@@ -121,22 +109,15 @@ export interface OpModel {
   descriptor: Descriptor;
   tag: string;
   namespace: string;
-  /** Null when hidden from namespaces; the operation stays in the registry. */
   verb: string | null;
   hidden: string | null;
-  /** Path params, non-filter query keys and body fields. An `include` field is typed `readonly I[]`. */
   fields: Member[];
   where: Filter[];
   list: boolean;
-  /** The spec's `sort` param of a list, which ListInput.sort replaces in `fields`. */
   sort: Member | null;
-  /** The returned item, or null for empty and binary responses. */
   item: string | null;
-  /** The returned item's schema as the spec writes it (a $ref or inline), or null for empty and binary responses. */
   itemSpec: Schema | null;
-  /** Include values that become required on the item when requested. */
   narrows: string[];
-  /** A 204 can answer instead of the body. */
   maybeEmpty: boolean;
   summary: string | undefined;
   description: string | undefined;
@@ -145,7 +126,6 @@ export interface OpModel {
 
 export interface Operations {
   ops: OpModel[];
-  /** Include values that name no property of the returned item, so they cannot narrow. */
   includeMisses: string[];
 }
 
@@ -190,10 +170,6 @@ export function analyzeOperations(merged: Merged, overlay: Overlay): Operations 
   return { ops, includeMisses };
 }
 
-/**
- * A filter's description in the spec's format. Where the spec gives no `Operators:` line, overlay.filterSyntax
- * supplies the description, and a referenced schema's description (`relation_filter`) follows it.
- */
 function filterDescription(
   id: string,
   p: Param,
@@ -366,8 +342,6 @@ function analyze(
     );
     const shadowed = overlay.shadowedSiblings[id] ?? [];
     const top = Object.entries(schema.properties ?? {}).filter(([k]) => !shadowed.includes(k));
-    // An inline object is the envelope. A referenced object is a typed sibling (`pref` beside `user`), unless the
-    // body has no inline object and requires it (`membership: create_membership`).
     const isObject = (s: Schema) => s.type === "object" && s.properties !== undefined;
     const inline = top.filter(([, s]) => isObject(s));
     const envelopes =
@@ -478,10 +452,6 @@ function analyze(
   };
 }
 
-/**
- * A field of overlay.clearAsEmpty, where the client sends `""` for `null`. The spec describes what Redmine does
- * with `null`, which is not what this client does, so its sentences about `null` give way to this one.
- */
 const CLEARED_BY_NULL = '`null` also clears it, because the client sends `""` in its place.';
 
 function clearedByNull(field: Member): Member {
@@ -492,11 +462,6 @@ function clearedByNull(field: Member): Member {
   return { ...field, description, doc: jsDoc(description, sinceTag(field.schema["x-since"])) };
 }
 
-/**
- * The top-level body field typed by the `component` schema. Redmine reads attachments from `uploads`, so a field
- * of that name typed otherwise fails, and so does the component below the top of the body: either reshape would
- * drop inline uploads from the operation without a word.
- */
 function uploadListKey(
   body: Schema,
   fields: readonly Member[],
@@ -516,7 +481,6 @@ function uploadListKey(
   return lists[0]?.key;
 }
 
-/** Whether `s` references the `component` schema outside the `allowed` nodes, following other components once. */
 function refersTo(
   s: Schema | undefined,
   component: string,
@@ -593,7 +557,6 @@ function analyzeResponse(
   return fail(`unrecognized response shape with ${props.map(([k]) => k).join(", ")}`);
 }
 
-/** CRUD verbs for get/create/update/delete operations, otherwise the operationId without its resource noun. */
 function deriveVerb(id: string, method: HttpMethod, list: boolean, tag: string): string {
   if (/^(get|create|update|delete)[A-Z]/.test(id)) {
     if (method === "GET") return list ? "list" : "get";
@@ -607,7 +570,6 @@ function deriveVerb(id: string, method: HttpMethod, list: boolean, tag: string):
 
 type Observable = ReturnType<typeof observable>;
 
-/** What a caller of an operation can tell apart: what it takes, what it returns and where it works. */
 function observable(op: OpModel) {
   const d = op.descriptor;
   return {

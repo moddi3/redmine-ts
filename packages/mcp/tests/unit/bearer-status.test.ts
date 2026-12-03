@@ -41,12 +41,8 @@ const scopeChallenge = (scopes: string, needed: string) =>
   `Bearer error="insufficient_scope", error_description="This request needs ${needed}, which the sign-in did not grant. Sign in again and allow it.", scope="${scopes}", resource_metadata="${publicUrl}/.well-known/oauth-protected-resource"`;
 
 /**
- * A Redmine that answers a few milliseconds late, as a real one does, so a 2025-era tool call ends
- * after the SDK has returned its event stream. It names a status after the bearer token, creates any
- * issue and answers 403 for time entries. It refuses the revoked and resetkey credentials, and every
- * request of a write-* credential except its issue creation, which Redmine applies, fails with 503,
- * or never answers. Like Redmine 6.1 and 7.0, it answers 401 to my/page.js and my/page.JSON for any
- * credential, because neither is a path of its API.
+ * Like Redmine 6.1 and 7.0, it answers 401 to my/page.js and my/page.JSON for any credential,
+ * because neither is a path of its API.
  */
 function fakeRedmine() {
   const seen: (string | null)[] = [];
@@ -114,7 +110,6 @@ const tool = (id: number, name: string, args: Record<string, unknown> = {}) => (
   params: { name, arguments: args },
 });
 
-/** A 2026-07-28 request: the envelope in `_meta`, and the headers that name its method and tool. */
 const modern = (method: string, params: Record<string, unknown>) => ({
   headers: {
     "MCP-Protocol-Version": "2026-07-28",
@@ -136,7 +131,6 @@ const modern = (method: string, params: Record<string, unknown>) => ({
   },
 });
 
-/** The official client on `era`, signed in through `authProvider`, and every response it got. */
 async function bearerClient(
   handle: Handler,
   era: "legacy" | "modern",

@@ -1,6 +1,3 @@
-// reference_data: the names an agent maps to ids before it writes, in one call instead of six list
-// tools. The global lists come from the server's lookups; a project's lists are read fresh.
-
 import { RedmineError } from "@redmine-ts/sdk";
 import type { CustomField } from "@redmine-ts/sdk";
 import { z } from "zod";
@@ -233,7 +230,6 @@ async function projectData(
     include: ["trackers", "issue_categories", "enabled_modules", "issue_custom_fields"],
   });
   const unavailable: string[] = [];
-  // Reading members or versions can need permissions viewing the project does not.
   const optional = async <T>(what: string, load: () => Promise<T>): Promise<T | null> => {
     try {
       return await load();
@@ -269,7 +265,6 @@ async function projectData(
 const MEMBER_CALLS =
   "memberships_list returns every member and group with roles; people_find finds a person by name";
 
-/** The member fields: every member, or none with the total when Redmine would not return them whole. */
 function memberFields(
   read: Awaited<ReturnType<typeof projectMembers>> | null,
 ): Pick<Project, "members" | "members_total" | "members_note"> {
@@ -293,13 +288,6 @@ function memberFields(
 
 type Project = NonNullable<Output["project"]>;
 
-/**
- * A list that can be cut over the budget. `emptied` is the result with no entries in the list, which
- * measures the bytes they add. `least` is the list at its least: the members as their count and note,
- * any other list as none with a count of the rest. `takeBack` gives a list at its least the entries of
- * `whole` that fit the budget beside the rest of `data`: all of them without a count when they fit,
- * otherwise as many as fit, or none, which returns `data`. The members come back whole or not at all.
- */
 interface List {
   emptied(data: Output): Output;
   least(data: Output): Output;
@@ -311,7 +299,6 @@ const fits = (data: Output, budget: ResultBudget) => budget.size(data) <= budget
 const inProject = (data: Output, change: (project: Project) => Partial<Project>): Output =>
   data.project ? { ...data, project: { ...data.project, ...change(data.project) } } : data;
 
-/** `data` with `change` in its project and the counts in `drop` left out. */
 const restore = (data: Output, change: Partial<Project>, drop: readonly string[]): Output => {
   const project: Record<string, unknown> = { ...data.project, ...change };
   for (const key of drop) delete project[key];
@@ -326,7 +313,6 @@ const ordered = <T extends object>(value: T, keys: readonly string[]): T =>
     keys.filter((key) => key in value).map((key) => [key, value[key as keyof T]]),
   ) as T;
 
-/** `data` with its keys and its project's keys in the output schema's order, each count beside its list. */
 const inSchemaOrder = (data: Output): Output => {
   const result = ordered(data, TOP_KEYS);
   return result.project ? { ...result, project: ordered(result.project, PROJECT_KEYS) } : result;
@@ -334,7 +320,6 @@ const inSchemaOrder = (data: Output): Output => {
 
 type Entries = readonly { id: number; name: string }[];
 
-/** A project list that keeps the entries `pick` chooses, with a count of the rest in `<key>_omitted`. */
 function projectList(
   key: "versions" | "issue_categories" | "issue_custom_fields",
   pick: (entries: Entries, count: number) => Entries,
@@ -367,10 +352,8 @@ const withFields = (data: Output, kept: Fields, all: number): Output => ({
   custom_fields_omitted: all - kept.length,
 });
 
-/** The lists that can be cut. A tie in size goes to the earlier one, so members come back first. */
 const LISTS: readonly List[] = [
   {
-    // Part of a member list cannot answer a name, so the members come back whole or not at all.
     emptied: (data) =>
       data.project?.members?.length ? inProject(data, () => ({ members: [] })) : data,
     least: (data) =>
@@ -391,14 +374,11 @@ const LISTS: readonly List[] = [
   },
   projectList("issue_custom_fields", (fields, count) => fields.slice(0, count)),
   projectList("issue_categories", (categories, count) => categories.slice(0, count)),
-  // The last versions, the newest, as Redmine lists them by id, oldest first.
   projectList("versions", (versions, count) => (count === 0 ? [] : versions.slice(-count))),
   {
     emptied: (data) => (data.custom_fields?.length ? { ...data, custom_fields: [] } : data),
     least: (data) =>
       data.custom_fields?.length ? withFields(data, [], data.custom_fields.length) : data,
-    // A field's possible_values can make it far larger than the rest, so a field that does not fit
-    // is skipped and the fields after it still have their turn.
     takeBack: (data, whole, budget) => {
       const all = whole.custom_fields!;
       const { custom_fields_omitted: _, ...restored } = { ...data, custom_fields: all };
@@ -413,10 +393,6 @@ const LISTS: readonly List[] = [
   },
 ];
 
-/**
- * `data` whole when it fits the budget. Otherwise every list whose least form makes the result smaller
- * is set to it, and then each takes back what fits, the list whose entries add the fewest bytes first.
- */
 function fit(data: Output, budget: ResultBudget): Output {
   if (fits(data, budget)) return data;
   const size = budget.size(data);

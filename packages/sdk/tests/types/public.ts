@@ -1,5 +1,3 @@
-// Typechecked by `vp check`, never executed.
-
 import * as sdk from "../../src/index.ts";
 import type {
   CreateIssueInput,

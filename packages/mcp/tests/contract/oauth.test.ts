@@ -18,13 +18,11 @@ import type { ClientKey } from "../unit/oauth-fakes.ts";
 import { describeServers, expectAdminToolsHidden } from "./servers.ts";
 import type { ContractServer } from "./servers.ts";
 
-/** What `node scripts/redmine-env.ts up` seeds: the OAuth application and jsmith's password. */
 const REDMINE_APP = {
   clientId: "redmine-mcp-contract",
   clientSecret: "redmine-mcp-contract-secret",
 };
 const JSMITH: Account = { username: "jsmith", password: "sdk-user-pass-1" };
-/** The MCP client's loopback callback, which nothing listens on: the browser below stops there. */
 const CLIENT_REDIRECT = "http://127.0.0.1:43210/callback";
 
 const cli = fileURLToPath(new URL("../../dist/cli.mjs", import.meta.url));
@@ -32,14 +30,8 @@ const cli = fileURLToPath(new URL("../../dist/cli.mjs", import.meta.url));
 type Serve = (request: Request) => Promise<Response>;
 type Account = { username: string; password: string } | { username: string; apiKey: string };
 
-/** Browsers reach Redmine at 127.0.0.1 while the server keeps the configured localhost URL. */
 const browserUrl = (server: ContractServer) => server.baseUrl.replace("localhost", "127.0.0.1");
 
-/**
- * A browser with a cookie jar per origin. Requests for the MCP server's public origin go to `serve`,
- * the rest to the network; it answers our consent page, Redmine's login and Redmine's consent, and
- * stops at the client's redirect URI.
- */
 function browser(publicOrigin: string, serve: Serve, account: Account) {
   const jar = new Map<string, Map<string, string>>();
   const visited: string[] = [];
@@ -101,16 +93,11 @@ function browser(publicOrigin: string, serve: Serve, account: Account) {
       }
       throw new Error("too many steps");
     },
-    /** Ends the account's Redmine session, as Redmine's own sign-out form does. */
     async signOut(redmine: string): Promise<void> {
       const page = await (await send(new URL("logout", `${redmine}/`))).text();
       const logout = form(page, (action) => action.endsWith("/logout"));
       if (logout !== undefined) await submit(new URL(logout.action, redmine), logout.fields);
     },
-    /**
-     * Signs the account in to Redmine and revokes every application on its authorized applications page,
-     * as each row's Revoke link does: a DELETE that Rails reads from `_method`.
-     */
     async revokeAll(redmine: string): Promise<number> {
       const login = form(await (await send(new URL("login", `${redmine}/`))).text(), (action) =>
         action.endsWith("/login"),
@@ -134,7 +121,6 @@ function browser(publicOrigin: string, serve: Serve, account: Account) {
   };
 }
 
-/** The first form whose action and hidden fields match, with its hidden fields. */
 function form(
   page: string,
   matches: (action: string, fields: Record<string, string>) => boolean,
@@ -160,11 +146,6 @@ function decode(text: string): string {
     .replaceAll("&amp;", "&");
 }
 
-/**
- * The whole sign-in with the official MCP client: it registers itself, the browser signs the account
- * in, the client redeems the code, and a tool runs as the account. Then a refresh, and the old refresh token
- * dies once the new access token has been used, as Doorkeeper rotates it.
- */
 async function signInAndUse(
   server: ContractServer,
   publicUrl: string,
@@ -271,10 +252,8 @@ async function signInAndUse(
 }
 
 describeServers("OAuth through Redmine", (server) => {
-  // The subpath server's MCP endpoint sits under Redmine's own path, as a same-origin proxy mounts it.
   const mount = server.name === "7.0-subpath" ? "/redmine/mcp" : "/mcp";
   const admin = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });
-  // Nothing listens on this URL: the browser and the client hand its requests to the handler.
   const publicUrl = `http://127.0.0.1:3737${mount}`;
   const handler = (fetchClientMetadata: typeof fetch = publicFetch) =>
     createRedmineMcpHandler({
@@ -357,7 +336,6 @@ describeServers("OAuth through Redmine", (server) => {
   });
 
   it("refreshes a private_key_jwt client from the key set it kept while every key set fetch is taken", async () => {
-    // Redmine is real; the clients' documents and key sets are served here, as no public host serves them.
     const clients = Array.from({ length: 5 }, (_, at) => ({
       id: `https://keyed-${at}.example/client.json`,
       jwks: `https://keyed-${at}.example/jwks.json`,

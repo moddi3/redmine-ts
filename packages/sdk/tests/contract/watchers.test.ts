@@ -25,7 +25,6 @@ describeServers("watchers", (server) => {
     return user;
   }
 
-  /** A project with two members who may watch its issues, and two issues in it. */
   async function setup() {
     const project = await freshProject(admin, cleanup, "watch");
     const users = [(await newUser()).id, (await newUser()).id];

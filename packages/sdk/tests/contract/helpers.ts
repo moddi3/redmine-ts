@@ -5,8 +5,8 @@ import { contractServers } from "./env.ts";
 import type { ContractServer } from "./env.ts";
 
 /**
- * `describe.each` over the running servers. With no .redmine/env.json (and REDMINE_CONTRACT unset) the
- * file still registers one skipped suite, because Vitest fails a file with no tests.
+ * With no .redmine/env.json (and REDMINE_CONTRACT unset) the file still registers one skipped suite,
+ * because Vitest fails a file with no tests.
  */
 export function describeServers(
   title: string,
@@ -40,15 +40,10 @@ export function clientFor(
 
 export type Client = ReturnType<typeof clientFor>;
 
-/** Unique across reruns, valid as a Redmine project identifier and as a login. */
 export function unique(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
 
-/**
- * LIFO cleanups that run after the suite. Something the test already deleted counts as cleaned, so a
- * rerun and a test that deletes its own subject both converge. Any other failure is reported after the rest ran.
- */
 export function cleanups() {
   const stack: Array<() => Promise<unknown>> = [];
   afterAll(async () => {
@@ -69,7 +64,6 @@ export function cleanups() {
   };
 }
 
-/** A project private to the calling test, deleted with everything in it afterwards. */
 export async function freshProject(
   admin: Client,
   cleanup: ReturnType<typeof cleanups>,
@@ -81,7 +75,6 @@ export async function freshProject(
   return project;
 }
 
-/** Records every SDK event, so a test can assert what did or did not go over the wire. */
 export function recorder() {
   const events: SdkEvent[] = [];
   return {

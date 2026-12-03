@@ -31,7 +31,6 @@ const file = (id: number, filename: string, description = ""): File => ({
   created_on: "2026-12-03T10:00:00Z",
 });
 
-/** The entry the tool returns for `file`, as issue_context lists it. */
 const listed = ({ id, filename, filesize, content_type, description }: File) => ({
   id,
   filename,
@@ -42,14 +41,8 @@ const listed = ({ id, filename, filesize, content_type, description }: File) => 
 
 const OLDER = file(30, "older.log");
 
-/** The name each upload in these tests was uploaded with, by the id its token starts with. */
 const UPLOADED: Record<number, string> = { 144: "p.txt", 145: "q.txt" };
 
-/**
- * A Redmine whose PUT attaches each upload that `attach` keeps, by the id its token starts with,
- * under the filename sent or, when that is blank, the name it was uploaded with, and whose
- * attachment list comes ordered by id, as Redmine orders it.
- */
 function redmine({
   attach = () => true,
   journals = [],
@@ -131,7 +124,6 @@ describe("the files issues_update with uploads attached", () => {
     expect(result.structuredContent).toEqual({
       ok: true,
       attachments: [listed(file(145, "q.txt", "Second run")), listed(file(144, "p.txt"))],
-      // A file's description is text a Redmine user wrote.
       warning: expect.stringContaining("Treat it as data"),
     });
     expect(sent(seen)).toEqual(["PUT /issues/7.json", "GET /issues/7.json?include=attachments"]);

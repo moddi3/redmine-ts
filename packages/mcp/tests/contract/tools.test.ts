@@ -28,7 +28,6 @@ function outputChecker(tools: readonly Tool[]) {
   };
 }
 
-/** What an issues_list item carries without fields or detailed. */
 const SHORT = ["id", "project", "tracker", "status", "assigned_to", "subject", "updated_on"];
 
 describeServers("generated tools", (server) => {
@@ -38,7 +37,6 @@ describeServers("generated tools", (server) => {
   const created: number[] = [];
   const sdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });
 
-  /** Calls a tool, expects success, and checks the result against the outputSchema tools/list declared. */
   async function ok(name: string, args: Record<string, unknown>) {
     const result = await client.callTool({ name, arguments: args });
     expect(result.isError, `${name}: ${texts(result).join("\n")}`).toBeFalsy();
@@ -201,7 +199,6 @@ describeServers("generated tools", (server) => {
     const small = await connectTo(server, "full", { maxResultBytes: 2_000 });
     const read: number[] = [];
     let offset: number | null = 0;
-    // Each page holds an item, so 5 pages reach the end.
     while (offset !== null && read.length < 5) {
       const result = await small.callTool({
         name: "issues_list",
@@ -238,7 +235,7 @@ describeServers("generated tools", (server) => {
     const issue_id = issue.id as number;
     created.push(issue_id);
     expect(issue).toMatchObject({ estimated_hours: 0.67 });
-    // 20 minutes. Redmine rounds a time entry's own hours, but not the issue's sum of them.
+    // Redmine rounds a time entry's own hours, but not the issue's sum of them.
     const [activity] = await sdk.enumerations.listTimeEntryActivities().all();
     const entry = await ok("time_entries_create", {
       issue_id,

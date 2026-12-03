@@ -5,17 +5,12 @@ import type { JsonSchema } from "../src/catalog.ts";
 // ajv-formats is CommonJS with its plugin on `default`.
 const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
 
-/** Ajv's strict draft 2020-12 build with the `date` and `date-time` formats the catalog uses. */
 export function createAjv(): Ajv2020 {
   const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true });
   addFormats(ajv);
   return ajv;
 }
 
-/**
- * Validates a value against a catalog schema with Ajv's draft 2020-12 build, formats included, and
- * returns one line per violation. Compiled validators are cached per schema object.
- */
 export function schemaChecker(): (schema: JsonSchema, value: unknown) => string[] {
   const ajv = createAjv();
   const compiled = new WeakMap<JsonSchema, ValidateFunction>();
