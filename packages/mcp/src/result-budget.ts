@@ -62,9 +62,10 @@ export function inlineChars(bytes: number): number | undefined {
 }
 
 /**
- * The most of `count` entries, 1 at least, that fit in the budget as `build` makes them. Each entry that
- * a larger count adds takes more bytes than any count or cursor beside the entries can take away, and
- * a larger count that adds no entry builds the same result, so a larger count is never smaller.
+ * The most of `count` entries, 1 at least, that fit in the budget as `build` makes them. The search
+ * needs a larger count never to build a smaller result: each entry that a larger count adds must take
+ * more bytes than any count or cursor beside the entries can take away, and a larger count that adds
+ * no entry must build the same result.
  */
 export function fittingCount(
   budget: ResultBudget,
