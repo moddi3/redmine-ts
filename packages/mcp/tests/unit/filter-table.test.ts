@@ -264,13 +264,14 @@ describe("calls with where", () => {
 });
 
 describe("calls with query_id", () => {
-  it.each(["from", "to"])(
+  it.each([["from"], ["to"], ["from", "to"]])(
     "refuse %s on time_entries_list, which Redmine ignores beside a saved query, before sending",
-    async (input) => {
+    async (...names) => {
       const { client, sent } = await listed();
+      const input = names.join(" and ");
       const result = await client.callTool({
         name: "time_entries_list",
-        arguments: { query_id: 3, [input]: "2026-01-01" },
+        arguments: { query_id: 3, ...Object.fromEntries(names.map((n) => [n, "2026-01-01"])) },
       });
       expect(result.isError).toBe(true);
       expect(texts(result)[0]).toBe(

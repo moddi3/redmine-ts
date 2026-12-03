@@ -318,6 +318,7 @@ describe("project_id beyond one id or identifier", () => {
   test.each([
     ["from", { from: "2026-01-01" }],
     ["to", { to: "2026-01-31" }],
+    ["from and to", { from: "2026-01-01", to: "2026-01-31" }],
   ])(
     "refuses %s beside a saved query, since Redmine runs the query's own period",
     async (name, input) => {
@@ -344,8 +345,19 @@ describe("project_id beyond one id or identifier", () => {
     const error = await failure(list(ops.getIssues, { query_id: 3, paging: "keyset" }).all());
 
     expect(error.kind).toBe("invalid_input");
-    expect(error.message).toMatch(/keyset.*issue_id.*query_id/);
+    expect(error.message).toBe(
+      "Invalid input on getIssues: keyset paging bounds each page with a filter on `issue_id`, and Redmine ignores filters beside query_id; drop paging or drop query_id",
+    );
     expect(requests).toHaveLength(0);
+  });
+
+  test("keyset paging beside a null query_id sends no query_id", async () => {
+    const { list, requests } = testEngine(issueServer(0, 100, [1, 2]));
+    const all = await list(ops.getIssues, { query_id: null, paging: "keyset" }).all();
+
+    expect(all).toHaveLength(2);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.url.searchParams.has("query_id")).toBe(false);
   });
 
   test("sends a saved query next to one project as before", async () => {

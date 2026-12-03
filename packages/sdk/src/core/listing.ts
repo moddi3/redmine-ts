@@ -140,8 +140,8 @@ export function checkScope(
         op.id,
       );
     }
-    const ignored = op.queryIdIgnores?.find((name) => params.has(name));
-    if (ignored !== undefined) {
+    const ignored = (op.queryIdIgnores ?? []).filter((name) => params.has(name)).join(" and ");
+    if (ignored !== "") {
       throw invalidInput(
         `query_id on ${op.id} runs the saved query's own filters, and Redmine ignores ${ignored}; drop ${ignored} or drop query_id`,
         op.id,
@@ -380,9 +380,9 @@ export function createListing<T>(
     if (input.sort !== undefined) {
       return invalidInput("keyset paging orders by id itself and conflicts with `sort`", op.id);
     }
-    if (input.query_id !== undefined) {
+    if (input.query_id !== undefined && input.query_id !== null) {
       return invalidInput(
-        `keyset paging bounds each page with a \`${keysetParam}\` filter, and Redmine ignores filters beside query_id; drop paging or drop query_id`,
+        `keyset paging bounds each page with a filter on \`${keysetParam}\`, and Redmine ignores filters beside query_id; drop paging or drop query_id`,
         op.id,
       );
     }
