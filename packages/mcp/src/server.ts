@@ -9,7 +9,7 @@ import {
 } from "@modelcontextprotocol/server";
 import type { CallToolResult, JsonSchemaType, Tool } from "@modelcontextprotocol/server";
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
-import type { Access, RedmineConfig, RedmineVersion } from "@redmine-ts/sdk";
+import type { Access, RedmineConfig, RedmineErrorData, RedmineVersion } from "@redmine-ts/sdk";
 import pkg from "../package.json" with { type: "json" };
 import { hidingKeys, redactor, revealKeys } from "./api-keys.ts";
 import type { Redact } from "./api-keys.ts";
@@ -316,8 +316,12 @@ function failure(redact: Redact, message: string, data?: unknown): CallToolResul
   };
 }
 
-function redmineFailure(tool: ToolSpec, error: RedmineError, redact: Redact): CallToolResult {
-  const { data } = error;
+function redmineFailure<D extends RedmineErrorData>(
+  tool: ToolSpec,
+  error: RedmineError<D>,
+  redact: Redact,
+): CallToolResult {
+  const data: RedmineErrorData = error.data;
   const message = ((): string => {
     switch (data.kind) {
       case "validation":

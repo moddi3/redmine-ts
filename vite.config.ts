@@ -33,7 +33,6 @@ export default defineConfig({
       "typescript/no-unsafe-member-access": "off",
       "quality/no-object-parameters": "off",
       "no-empty": ["error", { allowEmptyCatch: true }],
-      "typescript/no-unsafe-argument": "off",
       "no-undef": "off",
       "@typescript-eslint/no-misused-promises": "off",
       "typescript/switch-exhaustiveness-check": "off",

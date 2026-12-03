@@ -42,7 +42,7 @@ export async function readText(
   if (message.body === null) {
     return "";
   }
-  const reader = message.body.getReader();
+  const reader: ReadableStreamDefaultReader<Uint8Array> = message.body.getReader();
   const decoder = new TextDecoder();
   let received = 0;
   let text = "";
