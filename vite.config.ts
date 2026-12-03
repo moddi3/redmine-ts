@@ -15,7 +15,6 @@ export default defineConfig({
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",
-      "import-x/no-namespace": "off",
       "typescript/no-unsafe-type-assertion": "off",
       "typescript/no-unsafe-call": "off",
       "typescript/no-non-null-assertion": "off",
@@ -43,6 +42,12 @@ export default defineConfig({
       "@typescript-eslint/no-misused-promises": "off",
       "typescript/switch-exhaustiveness-check": "off",
     },
+    overrides: [
+      {
+        files: ["packages/*/tests/**"],
+        rules: { "import-x/no-namespace": "off" },
+      },
+    ],
     options: { typeAware: true, typeCheck: true },
   },
   test: {
