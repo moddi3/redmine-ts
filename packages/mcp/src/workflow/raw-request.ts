@@ -105,7 +105,7 @@ export function rawRequestTool(access: Access): ToolSpec {
       // rm.request resolves to parsed JSON, or undefined when Redmine sends no body.
       const whole = { response: (response ?? null) as z.output<typeof Json> };
       if (budget.size(whole) <= budget.bytes) return { structured: whole };
-      const text = budget.redactedJson(whole.response);
+      const text = JSON.stringify(whole.response);
       const bytes = new TextEncoder().encode(text).length;
       const warned = hasUserText(whole.response) ? { warning: UNTRUSTED } : {};
       // JSON escapes a lone surrogate in 6 bytes, more than the 4 of its whole pair, so the longest

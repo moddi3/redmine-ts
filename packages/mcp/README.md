@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/@redmine-ts/mcp)](https://www.npmjs.com/package/@redmine-ts/mcp)
 
-This MCP server lets Claude, ChatGPT, and coding agents work in your Redmine as you. It has a tool for each of the 86 SDK operations and workflow tools for the common jobs, served over stdio or Streamable HTTP. Each call runs with your Redmine permissions, and Redmine records each change under your name.
+This MCP server lets Claude, ChatGPT, and coding agents work in your Redmine as you. It has a tool for each of the 91 SDK operations and workflow tools for the common jobs, served over stdio or Streamable HTTP. Each call runs with your Redmine permissions, and Redmine records each change under your name.
 
 ## Quick start
 
@@ -26,7 +26,7 @@ Then ask Claude what is assigned to you in Redmine. `--no-delete` hides every to
 ## What you get
 
 - **Workflow tools for the common jobs.** `issue_context` returns an issue with the statuses it can move to, its relations, and its journals as readable changes, in one call. `issues_transition` changes a status by name, and lists the allowed statuses when the workflow refuses the change. `people_find` returns a colleague's login by name, and works with any key.
-- **A typed tool for every SDK operation.** 86 tools come from [`@redmine-ts/sdk`](https://www.npmjs.com/package/@redmine-ts/sdk). Each has a JSON Schema for its input and its output, and hints that tell the client whether the tool reads, writes, or deletes.
+- **A typed tool for every SDK operation.** 91 tools come from [`@redmine-ts/sdk`](https://www.npmjs.com/package/@redmine-ts/sdk). Each has a JSON Schema for its input and its output, and hints that tell the client whether the tool reads, writes, or deletes.
 - **Access modes the SDK enforces.** `--read-only` lists only the tools that read and sends only `GET`. `--no-delete` hides the delete tools, never sends `DELETE`, and refuses an update that deletes, such as blank journal notes. If a client calls a hidden tool anyway, the server returns an error and sends nothing to Redmine. [Access modes](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/tools.md#access-modes) lists the tools of each mode.
 - **One server for a team.** With `--http`, each request brings its own API key or OAuth token. The server needs no database, because it seals codes and tokens with one secret. The [grant store](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/authentication.md#grant-store) makes codes and refresh tokens single-use. The CLI keeps it in memory, so after a restart a used refresh token works once more.
 - **Sign-in through Redmine's OAuth.** Against Redmine 6.1 and 7.0, CI signs in both through a Redmine OAuth application and with an API key. In a check by hand on 2026-10-26, claude.ai and ChatGPT signed in through this server, ran tool calls, and refreshed their tokens.

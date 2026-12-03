@@ -112,13 +112,17 @@ const outIssueStatusSummary: JsonSchema = {
   required: ["id", "name", "is_closed"],
 };
 
+const outCustomFieldResponseValueType: JsonSchema = {
+  anyOf: [{ type: ["string", "null"] }, { type: "array", items: { type: "string" } }],
+};
+
 const outCustomFieldValue: JsonSchema = {
   type: "object",
   properties: {
     id: { type: "integer" },
     name: { type: "string" },
     multiple: { type: "boolean" },
-    value: { anyOf: [{ type: ["string", "null"] }, { type: "array", items: { type: "string" } }] },
+    value: outCustomFieldResponseValueType,
   },
   required: ["id", "name", "value"],
 };
@@ -194,14 +198,28 @@ const outIssueSummary: JsonSchema = {
     is_private: { type: "boolean" },
     estimated_hours: { type: ["number", "null"] },
     total_estimated_hours: { type: ["number", "null"] },
-    spent_hours: { type: "number" },
-    total_spent_hours: { type: "number" },
-    custom_fields: { type: "array", items: outCustomFieldValue },
+    spent_hours: {
+      description: "Returned when the current user can view spent time in the project.",
+      type: "number",
+    },
+    total_spent_hours: {
+      description: "Returned when the current user can view spent time in the project.",
+      type: "number",
+    },
+    custom_fields: {
+      description: "Visible custom-field values. Omitted when no custom fields are visible.",
+      type: "array",
+      items: outCustomFieldValue,
+    },
     created_on: { type: "string", format: "date-time" },
     updated_on: { type: "string", format: "date-time" },
     closed_on: { type: ["string", "null"], format: "date-time" },
     attachments: { type: "array", items: outAttachment },
-    relations: { type: "array", items: outIssueRelation },
+    relations: {
+      description: "Included with `include=relations`.",
+      type: "array",
+      items: outIssueRelation,
+    },
   },
   required: [
     "id",
@@ -224,16 +242,15 @@ const outIssueSummary: JsonSchema = {
   ],
 };
 
+const inCustomFieldRequestValueType: JsonSchema = {
+  anyOf: [{ type: ["string", "null"] }, { type: "array", items: { type: "string" } }],
+};
+
 const inCustomFields: JsonSchema = {
   type: "array",
   items: {
     type: "object",
-    properties: {
-      id: { type: "integer" },
-      value: {
-        anyOf: [{ type: ["string", "null"] }, { type: "array", items: { type: "string" } }],
-      },
-    },
+    properties: { id: { type: "integer" }, value: inCustomFieldRequestValueType },
     required: ["id"],
     additionalProperties: false,
   },
@@ -241,12 +258,12 @@ const inCustomFields: JsonSchema = {
 
 const inCustomFieldValues: JsonSchema = {
   type: "object",
-  additionalProperties: {
-    anyOf: [{ type: ["string", "null"] }, { type: "array", items: { type: "string" } }],
-  },
+  additionalProperties: inCustomFieldRequestValueType,
 };
 
 const inUploads: JsonSchema = {
+  description:
+    "To display an attached image inline, reference its filename using the server's [configured text format](https://www.redmine.org/projects/redmine/wiki/RedmineTextFormatting).",
   type: "array",
   items: {
     type: "object",
@@ -295,13 +312,25 @@ const outIssue: JsonSchema = {
     is_private: { type: "boolean" },
     estimated_hours: { type: ["number", "null"] },
     total_estimated_hours: { type: ["number", "null"] },
-    spent_hours: { type: "number" },
-    total_spent_hours: { type: "number" },
-    custom_fields: { type: "array", items: outCustomFieldValue },
+    spent_hours: {
+      description: "Returned when the current user can view spent time in the project.",
+      type: "number",
+    },
+    total_spent_hours: {
+      description: "Returned when the current user can view spent time in the project.",
+      type: "number",
+    },
+    custom_fields: {
+      description: "Visible custom-field values. Omitted when no custom fields are visible.",
+      type: "array",
+      items: outCustomFieldValue,
+    },
     created_on: { type: "string", format: "date-time" },
     updated_on: { type: "string", format: "date-time" },
     closed_on: { type: ["string", "null"], format: "date-time" },
     changesets: {
+      description:
+        "Ordered by commit time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
       type: "array",
       items: {
         type: "object",
@@ -314,22 +343,40 @@ const outIssue: JsonSchema = {
         required: ["revision", "comments", "committed_on"],
       },
     },
-    children: { type: "array", items: outIssueChild },
+    children: {
+      description:
+        "Included with `include=children` when descendants exist. Contains only visible descendants; an empty array is possible when all descendants are hidden.",
+      type: "array",
+      items: outIssueChild,
+    },
     attachments: { type: "array", items: outAttachment },
-    relations: { type: "array", items: outIssueRelation },
+    relations: {
+      description:
+        "Included with `include=relations` when at least one relation to a visible issue exists.",
+      type: "array",
+      items: outIssueRelation,
+    },
     journals: {
+      description:
+        "Included with `include=journals`. Private journals are visible to their author and users with the View private notes permission.\nRedmine omits journals with no notes and no changes visible to the current user.\nOrdered by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
       type: "array",
       items: {
         type: "object",
         properties: {
-          id: { type: "integer" },
+          id: {
+            description:
+              "Use this ID when updating a journal. Redmine counts hidden journals when numbering `#note-N` anchors on the issue page, so the displayed number can differ from the journal's position in this array.",
+            type: "integer",
+          },
           user: outIdName,
-          notes: { type: "string" },
+          notes: { type: ["string", "null"] },
           created_on: { type: "string", format: "date-time" },
           updated_on: { type: "string", format: "date-time" },
           updated_by: outIdName,
           private_notes: { type: "boolean" },
           details: {
+            description:
+              "For attachment changes, `property` is `attachment` and `name` is the attachment ID as a string.\nThe filename appears in `new_value` for additions and in `old_value` for removals.\n\nOn the parent issue, a subtask change has `property` set to `attr` and `name` set to `child_id`.\nThe subtask ID appears as a string in `new_value` for additions and in `old_value` for removals.",
             type: "array",
             items: {
               type: "object",
@@ -343,10 +390,15 @@ const outIssue: JsonSchema = {
             },
           },
         },
-        required: ["id", "notes", "created_on", "updated_on", "private_notes", "details"],
+        required: ["id", "user", "notes", "created_on", "updated_on", "private_notes", "details"],
       },
     },
-    watchers: { type: "array", items: outIdName },
+    watchers: {
+      description:
+        "Users and regular groups watching the issue. Included with `include=watchers` when the current user can view issue watchers.",
+      type: "array",
+      items: outIdName,
+    },
     allowed_statuses: { type: "array", items: outIssueStatusSummary },
   },
   required: [
@@ -382,10 +434,22 @@ const outProjectSummary: JsonSchema = {
     status: { type: "integer" },
     is_public: { type: "boolean" },
     inherit_members: { type: "boolean" },
-    custom_fields: { type: "array", items: outCustomFieldValue },
+    custom_fields: {
+      description: "Visible custom-field values. Omitted when no custom fields are visible.",
+      type: "array",
+      items: outCustomFieldValue,
+    },
     trackers: { type: "array", items: outIdName },
-    issue_categories: { type: "array", items: outIdName },
-    time_entry_activities: { type: "array", items: outIdName },
+    issue_categories: {
+      description: "Included when requested and the current user can view issues.",
+      type: "array",
+      items: outIdName,
+    },
+    time_entry_activities: {
+      description: "Included when requested and the current user can view time entries.",
+      type: "array",
+      items: outIdName,
+    },
     enabled_modules: { type: "array", items: outIdName },
     issue_custom_fields: { type: "array", items: outIdName },
     created_on: { type: "string", format: "date-time" },
@@ -419,10 +483,22 @@ const outProject: JsonSchema = {
     inherit_members: { type: "boolean" },
     default_version: outIdName,
     default_assignee: outIdName,
-    custom_fields: { type: "array", items: outCustomFieldValue },
+    custom_fields: {
+      description: "Visible custom-field values. Omitted when no custom fields are visible.",
+      type: "array",
+      items: outCustomFieldValue,
+    },
     trackers: { type: "array", items: outIdName },
-    issue_categories: { type: "array", items: outIdName },
-    time_entry_activities: { type: "array", items: outIdName },
+    issue_categories: {
+      description: "Included when requested and the current user can view issues.",
+      type: "array",
+      items: outIdName,
+    },
+    time_entry_activities: {
+      description: "Included when requested and the current user can view time entries.",
+      type: "array",
+      items: outIdName,
+    },
     enabled_modules: { type: "array", items: outIdName },
     issue_custom_fields: { type: "array", items: outIdName },
     created_on: { type: "string", format: "date-time" },
@@ -456,6 +532,8 @@ const outMembership: JsonSchema = {
     user: outIdName,
     group: outIdName,
     roles: { type: "array", items: outMembershipRole },
+    group_anonymous: outIdName,
+    group_non_member: outIdName,
   },
   required: ["id", "project", "roles"],
 };
@@ -473,11 +551,15 @@ const outUserSummary: JsonSchema = {
     updated_on: { type: "string", format: "date-time" },
     last_login_on: { type: ["string", "null"], format: "date-time" },
     passwd_changed_on: { type: ["string", "null"], format: "date-time" },
-    avatar_url: { type: "string" },
+    avatar_url: { description: "Returned when Gravatar icons are enabled.", type: "string" },
     twofa_scheme: { type: ["string", "null"] },
     status: { type: "integer" },
     auth_source: outIdName,
-    custom_fields: { type: "array", items: outCustomFieldValue },
+    custom_fields: {
+      description: "Visible custom-field values. Omitted when no custom fields are visible.",
+      type: "array",
+      items: outCustomFieldValue,
+    },
   },
   required: [
     "id",
@@ -501,7 +583,12 @@ const inPref: JsonSchema = {
     hide_mail: { type: "boolean" },
     time_zone: { type: ["string", "null"] },
     comments_sorting: { type: "string", enum: ["asc", "desc"] },
-    warn_on_leaving_unsaved: { type: "boolean" },
+    warn_on_leaving_unsaved: {
+      description:
+        "Show a warning when leaving unsaved changes. Only the string `0` disables the warning; the string `1` enables it.",
+      type: "string",
+      enum: ["0", "1"],
+    },
     no_self_notified: { type: "boolean" },
     notify_about_high_priority_issues: { type: "boolean" },
     textarea_font: { type: ["string", "null"], enum: ["monospace", "proportional", null] },
@@ -514,8 +601,12 @@ const inPref: JsonSchema = {
     default_issue_query: { type: ["integer", "null"] },
     default_project_query: { type: ["integer", "null"] },
     auto_watch_on: {
+      description: "`issue_assigned_to_me` needs Redmine 7.0 or newer.",
       type: "array",
-      items: { type: "string", enum: ["issue_created", "issue_contributed_to"] },
+      items: {
+        type: "string",
+        enum: ["issue_created", "issue_contributed_to", "issue_assigned_to_me"],
+      },
     },
   },
   additionalProperties: false,
@@ -526,21 +617,45 @@ const outUser: JsonSchema = {
   properties: {
     id: { type: "integer" },
     login: { type: "string" },
-    admin: { type: "boolean" },
+    admin: {
+      description:
+        "Returned when the current user is an administrator or is viewing their own record.",
+      type: "boolean",
+    },
     firstname: { type: "string" },
     lastname: { type: "string" },
-    mail: { type: "string" },
+    mail: {
+      description:
+        "Returned when the current user is an administrator or the user represented by this record has not hidden their email address.",
+      type: "string",
+    },
     created_on: { type: "string", format: "date-time" },
     updated_on: { type: "string", format: "date-time" },
     last_login_on: { type: ["string", "null"], format: "date-time" },
     passwd_changed_on: { type: ["string", "null"], format: "date-time" },
-    avatar_url: { type: "string" },
-    twofa_scheme: { type: ["string", "null"] },
-    api_key: { type: "string" },
-    status: { type: "integer" },
-    custom_fields: { type: "array", items: outCustomFieldValue },
+    avatar_url: { description: "Returned when Gravatar icons are enabled.", type: "string" },
+    twofa_scheme: {
+      description:
+        "Returned when the current user is an administrator or is viewing their own record.",
+      type: ["string", "null"],
+    },
+    api_key: {
+      description:
+        "Returned when the current user is an administrator, or is viewing their own record without OAuth authentication.",
+      type: "string",
+    },
+    status: { description: "Returned to administrators.", type: "integer" },
+    custom_fields: {
+      description: "Visible custom-field values. Omitted when no custom fields are visible.",
+      type: "array",
+      items: outCustomFieldValue,
+    },
     auth_source: outIdName,
-    groups: { type: "array", items: outIdName },
+    groups: {
+      description: "Included for administrators when requested.",
+      type: "array",
+      items: outIdName,
+    },
     memberships: {
       description:
         "Project memberships visible to the current user. Memberships in archived projects are excluded.",
@@ -592,7 +707,11 @@ const outTimeEntry: JsonSchema = {
     spent_on: { type: "string", format: "date" },
     created_on: { type: "string", format: "date-time" },
     updated_on: { type: "string", format: "date-time" },
-    custom_fields: { type: "array", items: outCustomFieldValue },
+    custom_fields: {
+      description: "Visible custom-field values. Omitted when no custom fields are visible.",
+      type: "array",
+      items: outCustomFieldValue,
+    },
   },
   required: [
     "id",
@@ -605,6 +724,20 @@ const outTimeEntry: JsonSchema = {
     "created_on",
     "updated_on",
   ],
+};
+
+const outNewsSummary: JsonSchema = {
+  type: "object",
+  properties: {
+    id: { type: "integer" },
+    project: outIdName,
+    author: outIdName,
+    title: { type: "string" },
+    summary: { type: ["string", "null"] },
+    description: { type: "string" },
+    created_on: { type: "string", format: "date-time" },
+  },
+  required: ["id", "project", "author", "title", "summary", "description", "created_on"],
 };
 
 const outNewsComment: JsonSchema = {
@@ -624,9 +757,14 @@ const outNews: JsonSchema = {
     description: { type: "string" },
     created_on: { type: "string", format: "date-time" },
     attachments: { type: "array", items: outAttachment },
-    comments: { type: "array", items: outNewsComment },
+    comments: {
+      description:
+        "Ordered by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
+      type: "array",
+      items: outNewsComment,
+    },
   },
-  required: ["id", "project", "title", "description", "created_on"],
+  required: ["id", "project", "author", "title", "description", "created_on"],
 };
 
 const outVersionSummary: JsonSchema = {
@@ -640,7 +778,11 @@ const outVersionSummary: JsonSchema = {
     due_date: { type: ["string", "null"], format: "date" },
     sharing: { type: "string", enum: ["none", "descendants", "hierarchy", "tree", "system"] },
     wiki_page_title: { type: ["string", "null"] },
-    custom_fields: { type: "array", items: outCustomFieldValue },
+    custom_fields: {
+      description: "Visible custom-field values. Omitted when no custom fields are visible.",
+      type: "array",
+      items: outCustomFieldValue,
+    },
     created_on: { type: "string", format: "date-time" },
     updated_on: { type: "string", format: "date-time" },
   },
@@ -669,9 +811,19 @@ const outVersion: JsonSchema = {
     due_date: { type: ["string", "null"], format: "date" },
     sharing: { type: "string", enum: ["none", "descendants", "hierarchy", "tree", "system"] },
     wiki_page_title: { type: ["string", "null"] },
-    estimated_hours: { type: "number" },
-    spent_hours: { type: "number" },
-    custom_fields: { type: "array", items: outCustomFieldValue },
+    estimated_hours: {
+      description: "Returned when the current user can view spent time in the version's project.",
+      type: "number",
+    },
+    spent_hours: {
+      description: "Returned when the current user can view spent time in the version's project.",
+      type: "number",
+    },
+    custom_fields: {
+      description: "Visible custom-field values. Omitted when no custom fields are visible.",
+      type: "array",
+      items: outCustomFieldValue,
+    },
     created_on: { type: "string", format: "date-time" },
     updated_on: { type: "string", format: "date-time" },
   },
@@ -716,7 +868,7 @@ const outWikiPage: JsonSchema = {
     updated_on: { type: "string", format: "date-time" },
     attachments: { type: "array", items: outAttachment },
   },
-  required: ["title", "text", "version", "comments", "created_on", "updated_on"],
+  required: ["title", "text", "version", "author", "comments", "created_on", "updated_on"],
 };
 
 const outQuery: JsonSchema = {
@@ -771,7 +923,11 @@ const outIssuePriority: JsonSchema = {
     name: { type: "string" },
     is_default: { type: "boolean" },
     active: { type: "boolean" },
-    custom_fields: { type: "array", items: outCustomFieldValue },
+    custom_fields: {
+      description: "Visible custom-field values. Omitted when no custom fields are visible.",
+      type: "array",
+      items: outCustomFieldValue,
+    },
   },
   required: ["id", "name", "is_default", "active"],
 };
@@ -783,7 +939,11 @@ const outTimeEntryActivity: JsonSchema = {
     name: { type: "string" },
     is_default: { type: "boolean" },
     active: { type: "boolean" },
-    custom_fields: { type: "array", items: outCustomFieldValue },
+    custom_fields: {
+      description: "Visible custom-field values. Omitted when no custom fields are visible.",
+      type: "array",
+      items: outCustomFieldValue,
+    },
   },
   required: ["id", "name", "is_default", "active"],
 };
@@ -795,7 +955,11 @@ const outDocumentCategory: JsonSchema = {
     name: { type: "string" },
     is_default: { type: "boolean" },
     active: { type: "boolean" },
-    custom_fields: { type: "array", items: outCustomFieldValue },
+    custom_fields: {
+      description: "Visible custom-field values. Omitted when no custom fields are visible.",
+      type: "array",
+      items: outCustomFieldValue,
+    },
   },
   required: ["id", "name", "is_default", "active"],
 };
@@ -828,7 +992,11 @@ const outGroupSummary: JsonSchema = {
     id: { type: "integer" },
     name: { type: "string" },
     builtin: { type: "string" },
-    custom_fields: { type: "array", items: outCustomFieldValue },
+    custom_fields: {
+      description: "Visible custom-field values. Omitted when no custom fields are visible.",
+      type: "array",
+      items: outCustomFieldValue,
+    },
   },
   required: ["id", "name"],
 };
@@ -839,8 +1007,17 @@ const outGroup: JsonSchema = {
     id: { type: "integer" },
     name: { type: "string" },
     builtin: { type: "string" },
-    custom_fields: { type: "array", items: outCustomFieldValue },
-    users: { type: "array", items: outIdName },
+    custom_fields: {
+      description: "Visible custom-field values. Omitted when no custom fields are visible.",
+      type: "array",
+      items: outCustomFieldValue,
+    },
+    users: {
+      description:
+        "Included when requested, except for the built-in Anonymous and Non member groups.",
+      type: "array",
+      items: outIdName,
+    },
     memberships: {
       description:
         "Project memberships visible to the current user. Memberships in archived projects are excluded.",
@@ -915,10 +1092,15 @@ const outCustomField: JsonSchema = {
     },
     visible: { type: "boolean" },
     editable: { type: "boolean" },
-    projects: { type: "array", items: outIdName },
-    trackers: { type: "array", items: outIdName },
-    roles: { type: "array", items: outIdName },
+    projects: { description: "Returned for issue custom fields.", type: "array", items: outIdName },
+    trackers: { description: "Returned for issue custom fields.", type: "array", items: outIdName },
+    roles: {
+      description: "Returned for issue, time-entry, project and version custom fields.",
+      type: "array",
+      items: outIdName,
+    },
     possible_values: {
+      description: "Returned when the field format exposes a nonempty list of possible values.",
       type: "array",
       items: {
         type: "object",
@@ -931,6 +1113,7 @@ const outCustomField: JsonSchema = {
     "id",
     "name",
     "description",
+    "customized_type",
     "field_format",
     "regexp",
     "min_length",
@@ -995,7 +1178,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "issues",
     verb: "list",
     title: "List issues",
-    description: "",
+    description:
+      "Lists visible issues. Without a saved query or explicit status filter, only open issues are returned. Available filters depend on the project modules, enabled core fields, custom fields and the current user's permissions.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Issues#Listing-issues",
     method: "GET",
     safety: "read",
@@ -1010,12 +1194,12 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["attachments", "relations"] },
           description:
-            "Comma-separated list of associated data to include for each issue.\nValues: `attachments` (file attachments), `relations` (issue relations)",
+            "List of associated data to include for each issue.\nValues: `attachments` (file attachments), `relations` (issue relations)",
         },
         query_id: {
           type: "integer",
           description:
-            "ID of a saved query to apply. When specified, the saved query's filter criteria are used.\nOther filter parameters in the same request are ignored.\nUse GET /queries.json to retrieve available saved queries.",
+            "ID of a saved query to apply. When specified, the saved query's filter criteria are used.\nNext to it, `where` may hold only a `project_id` of one project.\nUse GET /queries.json to retrieve available saved queries.",
         },
         where: {
           description:
@@ -1031,7 +1215,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)\nFor equality, separate multiple IDs with commas. A pipe separates range bounds, not IDs in an equality list.\nExamples: `1`, `1,2`, `>=100`, `><1|100`",
+                    "Format: `[operator]value`\nOperators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)\nFor equality, separate multiple IDs with commas.\nExamples: `1`, `1,2`, `>=100`, `><1|100`",
                 },
                 opGte,
                 opLte,
@@ -1063,7 +1247,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (none)\nExamples: `1|2`, `*`, `!*`",
+                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (none)\nExamples: `1|2`, `*`, `!*`\nAvailable only for a project with subprojects.",
                 },
                 opNot,
                 opAny,
@@ -1115,14 +1299,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             assigned_to_id: {
               description:
-                'Filter by assignee.\nValue: id, `me` for current user.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by assignee.\nValue: id, `me` for current user and their groups.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (none), `ev` (has ever been), `!ev` (has never been), `cf` (changed from)\nSpecial values: `me` (current user)\nExamples: `1`, `me`, `!*`, `!me`",
+                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (none), `ev` (has ever been), `!ev` (has never been), `cf` (changed from)\nSpecial values: `me` (current user and their groups)\nExamples: `1`, `me`, `!*`, `!me`",
                 },
                 opNot,
                 opAny,
@@ -1228,7 +1412,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `<operator>[value]`\nOperators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `nd` (tomorrow), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `nw` (next week), `m` (this month), `lm` (last month), `nm` (next month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `t+` (in n days), `>t+` (in more than n days), `<t+` (in less than n days), `><t+` (between n1 and n2 days from now), `*` (any), `!*` (none)\nExamples: `>=2024-01-01`, `t`, `>t-7`",
+                    "Format: `<operator>[value]`\nOperators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `nd` (tomorrow), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `nw` (next week), `m` (this month), `lm` (last month), `nm` (next month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `t+` (in n days), `>t+` (on or after n days from now), `<t+` (on or before n days from now), `><t+` (from today through n days from now), `*` (any), `!*` (none)\nExamples: `>=2024-01-01`, `t`, `>t-7`",
                 },
                 opGte,
                 opLte,
@@ -1260,7 +1444,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (none), `ev` (has ever been), `!ev` (has never been), `cf` (changed from)\nExamples: `1|2`, `!*`",
+                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (none), `ev` (has ever been), `!ev` (has never been), `cf` (changed from)\nExamples: `1|2`, `!*`\nAvailable only in a project context.",
                 },
                 opNot,
                 opAny,
@@ -1276,7 +1460,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `=` (exact parent ID), `~` (descendant of, subtree search), `*` (any, i.e. is a subtask), `!*` (none, i.e. is a root issue)\nExamples: `123`, `~123`, `*`, `!*`",
+                    "Format: `[operator]value`\nOperators: `=` (has the specified parent, default), `~` (is a descendant of the specified issue), `*` (any parent), `!*` (no parent)\nFor `=` and `~`, separate multiple IDs with commas.\nExamples: `123`, `123,456`, `~123,456`, `*`, `!*`",
                 },
                 opContainsId,
                 opAny,
@@ -1292,7 +1476,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `=` (exact child ID), `~` (ancestor of, subtree search), `*` (any, i.e. has subtasks), `!*` (none, i.e. is a leaf issue)\nExamples: `123`, `~123`, `*`, `!*`",
+                    "Format: `[operator]value`\nOperators: `=` (has the specified child, default), `~` (is an ancestor of the specified issue), `*` (any child), `!*` (no children)\nFor `=`, separate multiple IDs with commas. For `~`, use one ID.\nExamples: `123`, `123,456`, `~123`, `*`, `!*`",
                 },
                 opContainsId,
                 opAny,
@@ -1365,7 +1549,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `<operator>[value]`\nOperators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `*` (any), `!*` (none)\nTimestamp filters with a lower bound may also return issues from the preceding second.\nExamples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `t`, `>t-7`, `lm`",
+                    "Format: `<operator>[value]`\nOperators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `*` (any), `!*` (none)\nTimestamp filters with a lower bound may also return issues from the preceding second.\nExamples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `t`, `>t-7`, `lm`",
                 },
                 opGte,
                 opLte,
@@ -1383,7 +1567,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `<operator>[value]`\nOperators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `*` (any), `!*` (none)\nTimestamp filters with a lower bound may also return issues from the preceding second.\nExamples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `t`, `>t-7`, `lm`",
+                    "Format: `<operator>[value]`\nOperators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `*` (any), `!*` (none)\nTimestamp filters with a lower bound may also return issues from the preceding second.\nExamples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `t`, `>t-7`, `lm`\nFor this field, `*` means updated after creation and `!*` means never updated after creation.",
                 },
                 opGte,
                 opLte,
@@ -1401,7 +1585,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `<operator>[value]`\nOperators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `*` (any), `!*` (none)\nTimestamp filters with a lower bound may also return issues from the preceding second.\nExamples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `t`, `>t-7`, `lm`",
+                    "Format: `<operator>[value]`\nOperators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `*` (any), `!*` (none)\nTimestamp filters with a lower bound may also return issues from the preceding second.\nExamples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `t`, `>t-7`, `lm`",
                 },
                 opGte,
                 opLte,
@@ -1419,7 +1603,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `<operator>[value]`\nOperators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `nd` (tomorrow), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `nw` (next week), `m` (this month), `lm` (last month), `nm` (next month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `t+` (in n days), `>t+` (in more than n days), `<t+` (in less than n days), `><t+` (between n1 and n2 days from now), `*` (any), `!*` (none)\nExamples: `>=2024-01-01`, `t`, `>t-7`",
+                    "Format: `<operator>[value]`\nOperators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `nd` (tomorrow), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `nw` (next week), `m` (this month), `lm` (last month), `nm` (next month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `t+` (in n days), `>t+` (on or after n days from now), `<t+` (on or before n days from now), `><t+` (from today through n days from now), `*` (any), `!*` (none)\nExamples: `>=2024-01-01`, `t`, `>t-7`",
                 },
                 opGte,
                 opLte,
@@ -1437,7 +1621,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `<operator>[value]`\nOperators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `nd` (tomorrow), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `nw` (next week), `m` (this month), `lm` (last month), `nm` (next month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `t+` (in n days), `>t+` (in more than n days), `<t+` (in less than n days), `><t+` (between n1 and n2 days from now), `*` (any), `!*` (none)\nExamples: `>=2024-01-01`, `t`, `>t-7`",
+                    "Format: `<operator>[value]`\nOperators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `nd` (tomorrow), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `nw` (next week), `m` (this month), `lm` (last month), `nm` (next month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `t+` (in n days), `>t+` (on or after n days from now), `<t+` (on or before n days from now), `><t+` (from today through n days from now), `*` (any), `!*` (none)\nExamples: `>=2024-01-01`, `t`, `>t-7`",
                 },
                 opGte,
                 opLte,
@@ -1455,7 +1639,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)\nExamples: `>=5`, `><1|10`, `!*`",
+                    "Format: `[operator]value`\nOperators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)\nValues can be decimal hours (`1.5`), hours and minutes (`1:30` or `1h30`), or minutes (`90m`).\nExamples: `>=5`, `><1:30|2:30`, `!*`",
                 },
                 opGte,
                 opLte,
@@ -1473,7 +1657,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)\nExamples: `>=5`, `><1|10`, `!*`",
+                    "Format: `[operator]value`\nOperators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)\nValues can be decimal hours (`1.5`), hours and minutes (`1:30` or `1h30`), or minutes (`90m`).\nExamples: `>=5`, `><1:30|2:30`, `!*`\nRequires permission to view spent time.",
                 },
                 opGte,
                 opLte,
@@ -1509,7 +1693,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `=` (default), `!` (not equal)\nValues: `1` (private), `0` (not private)\nExamples: `1`, `0`",
+                    "Format: `[operator]value`\nOperators: `=` (default), `!` (not equal)\nValues: `1` (private), `0` (not private)\nExamples: `1`, `0`\nAvailable only when the current user can view private issues.",
                 },
                 opNot,
               ],
@@ -1523,7 +1707,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `<operator>value`\nOperators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~report`, `*.pdf`",
+                    "Format: `<operator>value`\nOperators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~report`, `$.pdf`",
                 },
                 opContains,
                 opNotContains,
@@ -1554,14 +1738,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             watcher_id: {
               description:
-                'Filter by watcher.\nValue: id, `me` for current user.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by watcher.\nValue: id, `me` for current user and their groups.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal)\nSpecial values: `me` (current user)\nExamples: `1`, `me`, `!me`",
+                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal)\nSpecial values: `me` (current user and their groups)\nExamples: `1`, `me`, `!me`\nAvailable only to logged-in users.",
                 },
                 opNot,
               ],
@@ -1610,14 +1794,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             relates: {
               description:
-                'Filter by "relates to" relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `relates to` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `=p` (same project), `=!p` (different project), `!p` (not in project), `*o` (related to open issue), `!o` (related to closed issue), `*` (any), `!*` (none)\nExamples: `123`, `=p`, `*o`, `*`",
+                    "Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nRelation filter expression.\nFor `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.\nUse `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.\nUse `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.",
                 },
                 opNot,
                 opAny,
@@ -1626,14 +1810,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             duplicates: {
               description:
-                'Filter by "duplicates" relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `duplicates` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nExamples: `123`, `*`",
+                    "Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nRelation filter expression.\nFor `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.\nUse `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.\nUse `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.",
                 },
                 opNot,
                 opAny,
@@ -1642,14 +1826,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             duplicated: {
               description:
-                'Filter by "duplicated by" relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `duplicated by` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nExamples: `123`, `*`",
+                    "Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nRelation filter expression.\nFor `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.\nUse `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.\nUse `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.",
                 },
                 opNot,
                 opAny,
@@ -1658,14 +1842,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             blocks: {
               description:
-                'Filter by "blocks" relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `blocks` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nExamples: `123`, `*o`",
+                    "Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nRelation filter expression.\nFor `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.\nUse `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.\nUse `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.",
                 },
                 opNot,
                 opAny,
@@ -1674,14 +1858,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             blocked: {
               description:
-                'Filter by "blocked by" relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `blocked by` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nExamples: `123`, `*o`",
+                    "Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nRelation filter expression.\nFor `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.\nUse `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.\nUse `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.",
                 },
                 opNot,
                 opAny,
@@ -1690,14 +1874,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             precedes: {
               description:
-                'Filter by "precedes" relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `precedes` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nExamples: `123`, `*`",
+                    "Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nRelation filter expression.\nFor `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.\nUse `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.\nUse `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.",
                 },
                 opNot,
                 opAny,
@@ -1706,14 +1890,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             follows: {
               description:
-                'Filter by "follows" relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `follows` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nExamples: `123`, `*`",
+                    "Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nRelation filter expression.\nFor `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.\nUse `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.\nUse `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.",
                 },
                 opNot,
                 opAny,
@@ -1722,14 +1906,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             copied_to: {
               description:
-                'Filter by "copied to" relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `copied to` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nExamples: `123`, `*`",
+                    "Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nRelation filter expression.\nFor `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.\nUse `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.\nUse `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.",
                 },
                 opNot,
                 opAny,
@@ -1738,14 +1922,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             copied_from: {
               description:
-                'Filter by "copied from" relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `copied from` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nExamples: `123`, `*`",
+                    "Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`\nRelation filter expression.\nFor `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.\nUse `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.\nUse `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.",
                 },
                 opNot,
                 opAny,
@@ -1794,7 +1978,7 @@ export const CATALOG: readonly CatalogEntry[] = [
         sort: {
           type: "string",
           description:
-            "Sort order. Comma-separated list of `field` or `field:desc`. Default direction is ascending.\nExamples: `id:desc`, `status:desc,id`",
+            "Sort order: up to three comma-separated criteria of `field`, `field:asc` or `field:desc`. The default direction is ascending. Examples: `id:desc`, `status:desc,id`.",
         },
         pageSize: {
           description: "Items per request. Default 100, the server maximum.",
@@ -1828,11 +2012,36 @@ export const CATALOG: readonly CatalogEntry[] = [
       $schema: DRAFT,
       type: "object",
       properties: {
+        copy_from: {
+          type: "integer",
+          description:
+            "ID of a visible issue to copy. The current user needs permission to copy issues.",
+        },
+        link_copy: {
+          type: "integer",
+          enum: [1],
+          description:
+            "Link the new issue to its source with a copied relation. Used with `copy_from`.",
+        },
+        copy_attachments: {
+          type: "integer",
+          enum: [1],
+          description: "Copy attachments from the source issue. Used with `copy_from`.",
+        },
+        copy_subtasks: {
+          type: "integer",
+          enum: [1],
+          description: "Copy visible subtasks from the source issue. Used with `copy_from`.",
+        },
         project_id: { anyOf: [{ type: "integer" }, { type: "string" }] },
         tracker_id: { type: "integer" },
         status_id: { type: "integer" },
         priority_id: { type: "integer" },
-        subject: { type: "string" },
+        subject: {
+          description:
+            "Required when `copy_from` is omitted. During a copy, Redmine uses the source issue's subject if this field is omitted.",
+          type: "string",
+        },
         description: { type: ["string", "null"] },
         start_date: { type: ["string", "null"], format: "date" },
         due_date: { type: ["string", "null"], format: "date" },
@@ -1841,22 +2050,78 @@ export const CATALOG: readonly CatalogEntry[] = [
         fixed_version_id: { type: ["integer", "null"] },
         assigned_to_id: {
           description:
-            "ID of the assignee. If omitted or null, Redmine uses the first assignable default assignee, checking the category before the project.\nDefault assignees that cannot be assigned (e.g. locked users) are skipped.",
+            "ID of the assignee. If omitted or null, Redmine uses the first assignable default assignee, checking the category before the project.\nDefault assignees that cannot be assigned (e.g. locked users) are skipped. The value `me` selects the current user.",
+          anyOf: [{ type: ["integer", "null"] }, { type: "string", enum: ["me"] }],
+        },
+        parent_issue_id: {
+          description: "Parent issue ID. Requires the Manage subtasks permission.",
           type: ["integer", "null"],
         },
-        parent_issue_id: { type: ["integer", "null"] },
         custom_fields: inCustomFields,
         custom_field_values: inCustomFieldValues,
-        watcher_user_ids: { type: "array", items: { type: "integer" } },
-        is_private: { type: "boolean" },
-        estimated_hours: { type: ["number", "null"] },
+        watcher_user_ids: {
+          description:
+            "IDs of users or regular groups to add as watchers. Requires the Add watchers permission.",
+          type: "array",
+          items: { type: "integer" },
+        },
+        is_private: {
+          description:
+            "Requires the Set issues public or private permission, or Set own issues public or private when the current user is the author.",
+          type: "boolean",
+        },
+        estimated_hours: {
+          description:
+            "Duration as decimal hours or a string such as `1:30`, `1h30` or `90m`. Responses return numeric hours.",
+          anyOf: [{ type: ["number", "null"] }, { type: "string" }],
+        },
         uploads: inUploads,
       },
-      required: ["project_id", "subject"],
+      required: ["project_id"],
       additionalProperties: false,
     },
     inlineUploads: "uploads",
     output: { kind: "item", schema: { ...outIssueSummary, $schema: DRAFT }, optional: false },
+  },
+  {
+    id: "deleteIssues",
+    namespace: "issues",
+    verb: "deleteMany",
+    title: "Delete issues",
+    description:
+      "Deletes the selected issues and their subtasks. Unknown IDs are ignored if at least one issue is found. The current user must be allowed to delete every found issue.",
+    docsUrl: null,
+    method: "DELETE",
+    safety: "idempotent",
+    since: "6.1",
+    until: null,
+    stability: "stable",
+    inputSchema: {
+      $schema: DRAFT,
+      type: "object",
+      properties: {
+        ids: {
+          type: "array",
+          items: { type: "integer" },
+          description: "IDs of the records to delete.",
+        },
+        todo: {
+          type: "string",
+          enum: ["destroy", "nullify", "reassign"],
+          description:
+            "How to handle time entries on the deleted issues: `destroy` (default) deletes them, `nullify` keeps them without an issue when the time-tracking settings allow it, and `reassign` moves them to `reassign_to_id`. Redmine uses this option when the selected issues have positive total spent time.",
+        },
+        reassign_to_id: {
+          type: "integer",
+          description:
+            "Destination issue ID for `todo=reassign`. The destination must not be one of the issues being deleted and must belong to the same project as the time entries being moved.",
+        },
+      },
+      required: ["ids"],
+      additionalProperties: false,
+    },
+    inlineUploads: null,
+    output: { kind: "empty" },
   },
   {
     id: "getIssue",
@@ -1890,7 +2155,7 @@ export const CATALOG: readonly CatalogEntry[] = [
             ],
           },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `children` (child issues and their descendants, limited to issues visible to the current user), `attachments` (file attachments), `relations` (issue relations), `changesets` (associated VCS changesets), `journals` (change history and notes), `watchers` (users watching the issue), `allowed_statuses` (status transitions available for the current user)\nThe `children` field is omitted for leaf issues. For non-leaf issues, it may be empty when none of their children are visible.",
+            "List of associated data to include in the response.\nValues: `children` (child issues and their descendants, limited to issues visible to the current user), `attachments` (file attachments), `relations` (issue relations), `changesets` (associated VCS changesets), `journals` (change history and notes), `watchers` (users watching the issue), `allowed_statuses` (status transitions available for the current user)\nThe `children` field is omitted for leaf issues. For non-leaf issues, it may be empty when none of their children are visible.",
         },
       },
       required: ["issue_id"],
@@ -1927,16 +2192,31 @@ export const CATALOG: readonly CatalogEntry[] = [
         done_ratio: { type: "integer", minimum: 0, maximum: 100 },
         category_id: { type: ["integer", "null"] },
         fixed_version_id: { type: ["integer", "null"] },
-        assigned_to_id: { type: ["integer", "null"] },
-        parent_issue_id: { type: ["integer", "null"] },
+        assigned_to_id: {
+          description:
+            'Assignee ID. Use `me` to assign the issue to the current user or `""` to clear the assignee. `null` also clears it, because the client sends `""` in its place.',
+          anyOf: [{ type: ["integer", "null"] }, { type: "string", enum: ["me", ""] }],
+        },
+        parent_issue_id: {
+          description: "Parent issue ID. Requires the Manage subtasks permission.",
+          type: ["integer", "null"],
+        },
         custom_fields: inCustomFields,
         custom_field_values: inCustomFieldValues,
-        is_private: { type: "boolean" },
-        estimated_hours: { type: ["number", "null"] },
+        is_private: {
+          description:
+            "Requires the Set issues public or private permission, or Set own issues public or private when the current user is the author.",
+          type: "boolean",
+        },
+        estimated_hours: {
+          description:
+            "Duration as decimal hours or a string such as `1:30`, `1h30` or `90m`. Responses return numeric hours.",
+          anyOf: [{ type: ["number", "null"] }, { type: "string" }],
+        },
         notes: { type: "string" },
         private_notes: {
           description:
-            'Mark the notes as private. Only visible to users with the "View private notes" permission.',
+            "Mark the notes as private. Requires the Set notes as private permission. Private notes are visible to their author and users with the View private notes permission.",
           type: "boolean",
         },
         deleted_attachment_ids: {
@@ -1967,7 +2247,20 @@ export const CATALOG: readonly CatalogEntry[] = [
     inputSchema: {
       $schema: DRAFT,
       type: "object",
-      properties: { issue_id: { type: "integer" } },
+      properties: {
+        issue_id: { type: "integer" },
+        todo: {
+          type: "string",
+          enum: ["destroy", "nullify", "reassign"],
+          description:
+            "How to handle time entries on the deleted issues: `destroy` (default) deletes them, `nullify` keeps them without an issue when the time-tracking settings allow it, and `reassign` moves them to `reassign_to_id`. Redmine uses this option when the selected issues have positive total spent time.",
+        },
+        reassign_to_id: {
+          type: "integer",
+          description:
+            "Destination issue ID for `todo=reassign`. The destination must not be one of the issues being deleted and must belong to the same project as the time entries being moved.",
+        },
+      },
       required: ["issue_id"],
       additionalProperties: false,
     },
@@ -1980,7 +2273,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     verb: "addWatcher",
     title: "Add watcher",
     description:
-      "Returns 204 even when the user_id does not exist (the watcher is silently not added). A nonexistent issue yields 403, not 404.",
+      "Adds a user or regular group as a watcher. Unknown IDs are ignored and still return 204. A nonexistent issue returns 403.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Issues#Adding-a-watcher",
     method: "POST",
     safety: "write",
@@ -1990,8 +2283,12 @@ export const CATALOG: readonly CatalogEntry[] = [
     inputSchema: {
       $schema: DRAFT,
       type: "object",
-      properties: { issue_id: { type: "integer" }, user_id: { type: "integer" } },
-      required: ["issue_id", "user_id"],
+      properties: {
+        issue_id: { type: "integer" },
+        user_id: { type: "integer" },
+        user_ids: { type: "array", items: { type: "integer" } },
+      },
+      required: ["issue_id"],
       additionalProperties: false,
     },
     inlineUploads: null,
@@ -2002,7 +2299,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "issues",
     verb: "removeWatcher",
     title: "Remove watcher",
-    description: "",
+    description:
+      "Removes the user or regular group identified by `user_id` as a watcher of the issue.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Issues#Removing-a-watcher",
     method: "DELETE",
     safety: "idempotent",
@@ -2024,7 +2322,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "projects",
     verb: "list",
     title: "List projects",
-    description: "",
+    description:
+      "Lists visible projects. The default status filter selects active projects. A saved query or explicit filters can select other statuses.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Projects#Listing-projects",
     method: "GET",
     safety: "read",
@@ -2048,11 +2347,16 @@ export const CATALOG: readonly CatalogEntry[] = [
             ],
           },
           description:
-            "Comma-separated list of associated data to include for each project.\nValues: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)",
+            "List of associated data to include for each project.\nValues: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)",
+        },
+        query_id: {
+          type: "integer",
+          description:
+            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` must be empty; `sort` can override the saved sort order.",
         },
         where: {
           description:
-            'Filters keyed by Redmine filter name. A value or an array means equals any of them. An object with one operator picks another comparison: {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value. Every filter also takes {raw: "..."} in Redmine\'s own syntax, such as a relative date. Dates are YYYY-MM-DD. A UTC time to the second, such as 2026-10-31T08:00:00Z, also works for created_on and updated_on. A lower bound on a time also matches the second before it.',
+            'Filters keyed by Redmine filter name. A value or an array means equals any of them. An object with one operator picks another comparison: {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value. Every filter also takes {raw: "..."} in Redmine\'s own syntax, such as a relative date. Dates are YYYY-MM-DD. Timestamps are UTC to the second, such as 2026-10-31T08:00:00Z. A lower bound on a time also matches the second before it.',
           type: "object",
           properties: {
             status: {
@@ -2153,14 +2457,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             created_on: {
               description:
-                'Filter by creation date.\nValue: date.\nAccepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by creation date or timestamp.\nValue: date.\nAccepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `<operator>[value]`\nOperators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `*` (any), `!*` (none)\nExamples: `>=2024-01-01`, `><2024-01-01|2024-12-31`, `t`, `>t-7`, `lm`",
+                    "Format: `[operator]value` or a standalone operator such as `t`\nOperators: `=` (on a date or timestamp, default), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `*` (any), `!*` (none)\nA timestamp lower bound can also match values less than one second before the specified time.\nExamples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `><2024-01-01|2024-12-31`, `t`, `>t-7`, `lm`",
                 },
                 opGte,
                 opLte,
@@ -2171,14 +2475,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             updated_on: {
               description:
-                'Filter by last updated date.\nValue: date.\nAccepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by last update date or timestamp.\nValue: date.\nAccepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `<operator>[value]`\nOperators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `*` (any), `!*` (none)\nExamples: `>=2024-01-01`, `><2024-01-01|2024-12-31`, `t`, `>t-7`, `lm`",
+                    "Format: `[operator]value` or a standalone operator such as `t`\nOperators: `=` (on a date or timestamp, default), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `*` (any), `!*` (none)\nA timestamp lower bound can also match values less than one second before the specified time.\nExamples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `><2024-01-01|2024-12-31`, `t`, `>t-7`, `lm`",
                 },
                 opGte,
                 opLte,
@@ -2188,7 +2492,33 @@ export const CATALOG: readonly CatalogEntry[] = [
               ],
             },
           },
+          patternProperties: {
+            "^cf_\\d+$": {
+              description:
+                'Custom field by id, such as `cf_12`. Its format decides the operators.\nValue: per the field\'s format.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+              anyOf: [
+                scalar,
+                scalars,
+                opRaw,
+                opNot,
+                opGte,
+                opLte,
+                opBetween,
+                opContains,
+                opNotContains,
+                opStartsWith,
+                opEndsWith,
+                opAny,
+                opNone,
+              ],
+            },
+          },
           additionalProperties: false,
+        },
+        sort: {
+          type: "string",
+          description:
+            "Sort order: up to three comma-separated criteria of `field`, `field:asc`, or `field:desc`. The default direction is ascending.\nAvailable fields: `name`, `status`, `short_description`, `homepage`, `identifier`, `parent_id`, `is_public`, `created_on`, `updated_on`. Sortable custom-field columns use `cf_<id>`.\nExample: `name:desc`.",
         },
         pageSize: {
           description: "Items per request. Default 100, the server maximum.",
@@ -2218,14 +2548,22 @@ export const CATALOG: readonly CatalogEntry[] = [
       type: "object",
       properties: {
         name: { type: "string" },
-        identifier: { type: "string" },
+        identifier: {
+          description:
+            "Project identifier. If sequential project identifiers are enabled, Redmine generates an identifier when this field is omitted; otherwise this field is required.",
+          type: "string",
+        },
         description: { type: ["string", "null"] },
         homepage: { type: ["string", "null"] },
-        is_public: { type: "boolean" },
+        is_public: {
+          description:
+            "Non-administrators can set this field only when the default role for new projects grants the Set project public or private permission.",
+          type: "boolean",
+        },
         parent_id: { type: ["integer", "null"] },
         inherit_members: {
           description:
-            "Inherit members from the parent project. Only effective for subprojects (parent_id is set).",
+            "Inherit members from the parent project. Applies only to subprojects (`parent_id` is set). Non-administrators can set this field only when the default role for new projects grants the Manage members permission.",
           type: "boolean",
         },
         default_assigned_to_id: {
@@ -2249,7 +2587,7 @@ export const CATALOG: readonly CatalogEntry[] = [
         },
         enabled_module_names: {
           description:
-            "Enabled module names for this project.\nValues: `issue_tracking`, `time_tracking`, `news`, `documents`, `files`, `wiki`, `repository`, `boards`, `calendar`, `gantt`",
+            "Enabled module names for this project.\nNon-administrators can set this field only when the default role for new projects grants the Select project modules permission.\nValues: `issue_tracking`, `time_tracking`, `news`, `documents`, `files`, `wiki`, `repository`, `boards`, `calendar`, `gantt`",
           type: "array",
           items: { type: "string" },
         },
@@ -2262,7 +2600,7 @@ export const CATALOG: readonly CatalogEntry[] = [
         custom_fields: inCustomFields,
         custom_field_values: inCustomFieldValues,
       },
-      required: ["name", "identifier"],
+      required: ["name"],
       additionalProperties: false,
     },
     inlineUploads: null,
@@ -2273,7 +2611,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "projects",
     verb: "get",
     title: "Show project",
-    description: "",
+    description:
+      "Authenticated users, including administrators, receive 403 for archived projects.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Projects#Showing-a-project",
     method: "GET",
     safety: "read",
@@ -2298,7 +2637,7 @@ export const CATALOG: readonly CatalogEntry[] = [
             ],
           },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)",
+            "List of associated data to include in the response.\nValues: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)",
         },
       },
       required: ["project_id"],
@@ -2326,17 +2665,20 @@ export const CATALOG: readonly CatalogEntry[] = [
         project_id: { anyOf: [{ type: "integer" }, { type: "string" }] },
         identifier: {
           description:
-            "Accepted but ignored: a project's identifier cannot be changed\nonce the project exists, and the request still succeeds.",
+            "Redmine accepts this field but ignores changes to an existing project's identifier.",
           type: "string",
         },
         name: { type: "string" },
         description: { type: ["string", "null"] },
         homepage: { type: ["string", "null"] },
-        is_public: { type: "boolean" },
+        is_public: {
+          description: "Requires the Set project public or private permission.",
+          type: "boolean",
+        },
         parent_id: { type: ["integer", "null"] },
         inherit_members: {
           description:
-            "Inherit members from the parent project. Only effective for subprojects (parent_id is set).",
+            "Inherit members from the parent project. Applies to subprojects. The current user needs the Manage members permission for this project and must be able to view its existing parent.",
           type: "boolean",
         },
         default_assigned_to_id: {
@@ -2360,7 +2702,7 @@ export const CATALOG: readonly CatalogEntry[] = [
         },
         enabled_module_names: {
           description:
-            "Enabled module names for this project.\nValues: `issue_tracking`, `time_tracking`, `news`, `documents`, `files`, `wiki`, `repository`, `boards`, `calendar`, `gantt`",
+            "Enabled module names for this project.\nRequires the Select project modules permission.\nValues: `issue_tracking`, `time_tracking`, `news`, `documents`, `files`, `wiki`, `repository`, `boards`, `calendar`, `gantt`",
           type: "array",
           items: { type: "string" },
         },
@@ -2406,7 +2748,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "projects",
     verb: "archive",
     title: "Archive project",
-    description: "",
+    description: "Requires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Projects#Archiving-a-project",
     method: "PUT",
     safety: "write",
@@ -2428,7 +2770,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "projects",
     verb: "unarchive",
     title: "Unarchive project",
-    description: "",
+    description: "Requires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Projects#Unarchiving-a-project",
     method: "PUT",
     safety: "write",
@@ -2493,8 +2835,9 @@ export const CATALOG: readonly CatalogEntry[] = [
         project_id: { anyOf: [{ type: "integer" }, { type: "string" }] },
         user_id: { type: "integer" },
         role_ids: { type: "array", items: { type: "integer" } },
+        user_ids: { type: "array", items: { type: "integer" } },
       },
-      required: ["project_id", "user_id", "role_ids"],
+      required: ["project_id", "role_ids"],
       additionalProperties: false,
     },
     inlineUploads: null,
@@ -2528,7 +2871,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     verb: "update",
     title: "Update membership",
     description:
-      "Warning: sending an empty role_ids returns 422 but still destroys the membership — role assignments are saved immediately and a member left without roles is removed.",
+      "Warning: an empty `role_ids` answers 422 but still deletes the membership. Redmine saves the role assignments at once and removes a member left without roles.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Memberships#PUT",
     method: "PUT",
     safety: "write",
@@ -2540,7 +2883,12 @@ export const CATALOG: readonly CatalogEntry[] = [
       type: "object",
       properties: {
         membership_id: { type: "integer" },
-        role_ids: { type: "array", items: { type: "integer" } },
+        role_ids: {
+          description:
+            "Replaces the roles that the current user can manage. Inherited roles are preserved. If the update leaves no roles, the membership is removed and the response is 422.",
+          type: "array",
+          items: { type: "integer" },
+        },
       },
       required: ["membership_id", "role_ids"],
       additionalProperties: false,
@@ -2575,7 +2923,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "projects",
     verb: "close",
     title: "Close project",
-    description: "Undocumented: This operation is not listed in the official documentation.",
+    description: "",
     docsUrl: null,
     method: "PUT",
     safety: "write",
@@ -2597,7 +2945,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "projects",
     verb: "reopen",
     title: "Reopen project",
-    description: "Undocumented: This operation is not listed in the official documentation.",
+    description: "",
     docsUrl: null,
     method: "PUT",
     safety: "write",
@@ -2619,7 +2967,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "users",
     verb: "list",
     title: "List users",
-    description: "",
+    description:
+      "Lists visible users. The default status filter selects active users. A saved query or explicit filters can select other statuses.\nRequires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Users#GET",
     method: "GET",
     safety: "read",
@@ -2634,7 +2983,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["auth_source"] },
           description:
-            "Comma-separated list of associated data to include for each user.\nValues: `auth_source` (authentication source information)",
+            "List of associated data to include for each user.\nValues: `auth_source` (authentication source information)",
         },
         name: {
           type: "string",
@@ -2646,9 +2995,14 @@ export const CATALOG: readonly CatalogEntry[] = [
           description:
             "Filter by group membership (legacy parameter).\nInternally converted to `is_member_of_group` filter with `=` operator.\nValue is the group ID.",
         },
+        query_id: {
+          type: "integer",
+          description:
+            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` must be empty; `sort` can override the saved sort order.",
+        },
         where: {
           description:
-            'Filters keyed by Redmine filter name. A value or an array means equals any of them. An object with one operator picks another comparison: {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value. Every filter also takes {raw: "..."} in Redmine\'s own syntax, such as a relative date. Dates are YYYY-MM-DD. A UTC time to the second, such as 2026-10-31T08:00:00Z, also works for created_on and last_login_on. A lower bound on a time also matches the second before it.',
+            'Filters keyed by Redmine filter name. A value or an array means equals any of them. An object with one operator picks another comparison: {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value. Every filter also takes {raw: "..."} in Redmine\'s own syntax, such as a relative date. Dates are YYYY-MM-DD. Timestamps are UTC to the second, such as 2026-10-31T08:00:00Z. A lower bound on a time also matches the second before it.',
           type: "object",
           properties: {
             status: {
@@ -2669,7 +3023,7 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             auth_source_id: {
               description:
-                'Filter by authentication source. Undocumented\nValue: id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by authentication source.\nValue: id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
@@ -2685,7 +3039,7 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             twofa_scheme: {
               description:
-                'Filter by two-factor authentication scheme. Undocumented\nValue: scheme name, such as `totp`.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by two-factor authentication scheme.\nValue: scheme name, such as `totp`.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
@@ -2701,14 +3055,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             login: {
               description:
-                'Filter by login. Undocumented\nValue: text.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by login.\nValue: text.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `~` (contains, default), `*~` (contains any word), `=` (exact match), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~admin`, `^john`",
+                    "Format: `[operator]value`\nOperators: `=` (equality, default), `~` (contains), `*~` (contains any word), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~admin`, `^john`",
                 },
                 opNot,
                 opContains,
@@ -2721,14 +3075,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             firstname: {
               description:
-                'Filter by first name. Undocumented\nValue: text.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by first name.\nValue: text.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `~` (contains, default), `*~` (contains any word), `=` (exact match), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~John`, `=John`",
+                    "Format: `[operator]value`\nOperators: `=` (equality, default), `~` (contains), `*~` (contains any word), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~John`, `=John`",
                 },
                 opNot,
                 opContains,
@@ -2741,14 +3095,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             lastname: {
               description:
-                'Filter by last name. Undocumented\nValue: text.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by last name.\nValue: text.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `~` (contains, default), `*~` (contains any word), `=` (exact match), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~Doe`, `=Doe`",
+                    "Format: `[operator]value`\nOperators: `=` (equality, default), `~` (contains), `*~` (contains any word), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~Doe`, `=Doe`",
                 },
                 opNot,
                 opContains,
@@ -2761,14 +3115,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             mail: {
               description:
-                'Filter by email address. Undocumented\nValue: text.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by email address.\nValue: text.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `~` (contains, default), `*~` (contains any word), `=` (exact match), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~example.com`, `$@example.com`",
+                    "Format: `[operator]value`\nOperators: `=` (equality, default), `~` (contains), `*~` (contains any word), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~example.com`, `$@example.com`",
                 },
                 opNot,
                 opContains,
@@ -2781,14 +3135,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             created_on: {
               description:
-                'Filter by creation date. Undocumented\nValue: date.\nAccepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by creation date or timestamp.\nValue: date.\nAccepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `=` (on date), `>=`, `<=`, `><` (between, pipe-separated), `>t-` (more than N days ago), `<t-` (less than N days ago), `><t-` (between N and M days ago), `t-` (N days ago), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `*` (any), `!*` (none)\nExamples: `>=2024-01-01`, `>t-30`, `lm`",
+                    "Format: `[operator]value` or a standalone operator such as `t`\nOperators: `=` (on a date or timestamp, default), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `t-` (n days ago), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `*` (any), `!*` (none)\nA timestamp lower bound can also match values less than one second before the specified time.\nExamples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `>t-30`, `lm`",
                 },
                 opGte,
                 opLte,
@@ -2799,14 +3153,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             last_login_on: {
               description:
-                'Filter by last login date. Undocumented\nValue: date.\nAccepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by last login date or timestamp.\nValue: date.\nAccepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `=` (on date), `>=`, `<=`, `><` (between, pipe-separated), `>t-` (more than N days ago), `<t-` (less than N days ago), `><t-` (between N and M days ago), `t-` (N days ago), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `*` (any), `!*` (none)\nExamples: `>=2024-01-01`, `>t-30`, `!*`",
+                    "Format: `[operator]value` or a standalone operator such as `t`\nOperators: `=` (on a date or timestamp, default), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `t-` (n days ago), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `*` (any), `!*` (none)\nA timestamp lower bound can also match values less than one second before the specified time.\nExamples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `>t-30`, `!*`",
                 },
                 opGte,
                 opLte,
@@ -2817,7 +3171,7 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             admin: {
               description:
-                'Filter by admin privilege. Undocumented\nValue: `1` for admin, `0` for non-admin.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by whether the user is an administrator.\nValue: `1` for admin, `0` for non-admin.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
@@ -2829,8 +3183,50 @@ export const CATALOG: readonly CatalogEntry[] = [
                 opNot,
               ],
             },
+            is_member_of_group: {
+              description:
+                'Filter by group membership.\nValue: group id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+              anyOf: [
+                scalar,
+                scalars,
+                {
+                  ...opRaw,
+                  description:
+                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (none)\nExamples: `1|2`, `!3`, `*`",
+                },
+                opNot,
+                opAny,
+                opNone,
+              ],
+            },
+          },
+          patternProperties: {
+            "^cf_\\d+$": {
+              description:
+                'Custom field by id, such as `cf_12`. Its format decides the operators.\nValue: per the field\'s format.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+              anyOf: [
+                scalar,
+                scalars,
+                opRaw,
+                opNot,
+                opGte,
+                opLte,
+                opBetween,
+                opContains,
+                opNotContains,
+                opStartsWith,
+                opEndsWith,
+                opAny,
+                opNone,
+              ],
+            },
           },
           additionalProperties: false,
+        },
+        sort: {
+          type: "string",
+          description:
+            "Sort order: up to three comma-separated criteria of `field`, `field:asc`, or `field:desc`. The default direction is ascending.\nAvailable fields: `login`, `firstname`, `lastname`, `mail`, `admin`, `created_on`, `updated_on`, `last_login_on`, `passwd_changed_on`, `status`, `auth_source.name`. Sortable custom-field columns use `cf_<id>`. The `twofa_scheme` field is available when two-factor authentication is enabled.\nExample: `login:desc`.",
         },
         pageSize: {
           description: "Items per request. Default 100, the server maximum.",
@@ -2848,7 +3244,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "users",
     verb: "create",
     title: "Create user",
-    description: "",
+    description: "Requires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Users#POST",
     method: "POST",
     safety: "write",
@@ -2873,9 +3269,17 @@ export const CATALOG: readonly CatalogEntry[] = [
         },
         mail_notification: {
           description:
-            "Email notification preference.\nValues: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things I watch or am involved in), `only_assigned` (only for things I am assigned to), `only_owner` (only for things I am the owner of), `none` (no events)",
+            "Email notification preference.\nValues: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things the user watches or is involved in), `only_assigned` (only for things assigned to the user), `only_owner` (only for things owned by the user), `only_my_watches` (only for issues the user watches), `none` (no events)\n`only_my_watches` needs Redmine 7.0 or newer.",
           type: "string",
-          enum: ["all", "selected", "only_my_events", "only_assigned", "only_owner", "none"],
+          enum: [
+            "all",
+            "selected",
+            "only_my_events",
+            "only_assigned",
+            "only_owner",
+            "only_my_watches",
+            "none",
+          ],
         },
         notified_project_ids: {
           description:
@@ -2932,7 +3336,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["memberships", "groups", "auth_source"] },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `memberships` (project memberships with roles, limited to projects visible to the current user), `groups` (groups the user belongs to), `auth_source` (authentication source information)",
+            "List of associated data to include in the response.\nValues: `memberships` (project memberships with roles, limited to projects visible to the current user), `groups` (groups the user belongs to), `auth_source` (authentication source information)",
         },
       },
       required: ["user_id"],
@@ -2946,7 +3350,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "users",
     verb: "update",
     title: "Update user",
-    description: "",
+    description: "Requires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Users#PUT",
     method: "PUT",
     safety: "write",
@@ -2972,9 +3376,17 @@ export const CATALOG: readonly CatalogEntry[] = [
         },
         mail_notification: {
           description:
-            "Email notification preference.\nValues: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things I watch or am involved in), `only_assigned` (only for things I am assigned to), `only_owner` (only for things I am the owner of), `none` (no events)",
+            "Email notification preference.\nValues: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things the user watches or is involved in), `only_assigned` (only for things assigned to the user), `only_owner` (only for things owned by the user), `only_my_watches` (only for issues the user watches), `none` (no events)\n`only_my_watches` needs Redmine 7.0 or newer.",
           type: "string",
-          enum: ["all", "selected", "only_my_events", "only_assigned", "only_owner", "none"],
+          enum: [
+            "all",
+            "selected",
+            "only_my_events",
+            "only_assigned",
+            "only_owner",
+            "only_my_watches",
+            "none",
+          ],
         },
         notified_project_ids: {
           description:
@@ -2999,13 +3411,13 @@ export const CATALOG: readonly CatalogEntry[] = [
         custom_field_values: inCustomFieldValues,
         group_ids: {
           description:
-            "Group IDs to assign the user to. Admin-only. Replaces all current group memberships (not append).",
+            "IDs of the groups the user should belong to. Requires an administrator. Replaces the user's current group memberships.",
           type: "array",
           items: { type: "integer" },
         },
         send_information: {
           description:
-            "Set to true to send an account information email to the user. Not stored; only triggers email delivery.",
+            "Request an account-information email for an active user other than the current user. Account activation can separately trigger a notification. This option is not stored.",
           type: "boolean",
         },
         pref: inPref,
@@ -3021,7 +3433,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "users",
     verb: "delete",
     title: "Delete user",
-    description: "",
+    description: "Requires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Users#DELETE",
     method: "DELETE",
     safety: "idempotent",
@@ -3058,7 +3470,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["memberships", "groups", "auth_source"] },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `memberships` (project memberships with roles, limited to projects visible to the current user), `groups` (groups the user belongs to), `auth_source` (authentication source information)",
+            "List of associated data to include in the response.\nValues: `memberships` (project memberships with roles, limited to projects visible to the current user), `groups` (groups the user belongs to), `auth_source` (authentication source information)",
         },
       },
       additionalProperties: false,
@@ -3093,6 +3505,11 @@ export const CATALOG: readonly CatalogEntry[] = [
           format: "date",
           description:
             "Shortcut for `spent_on` filter. When used with `from`, filters as between (`>=from` and `<=to`). When used alone, filters as `<=to`.\nFormat: `YYYY-MM-DD`",
+        },
+        query_id: {
+          type: "integer",
+          description:
+            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only a `project_id` of one project, and Redmine ignores `from` and `to`; `sort` can override the saved sort order.",
         },
         where: {
           description:
@@ -3138,7 +3555,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `=` (on date), `>=`, `<=`, `><` (between, pipe-separated), `>t-` (more than N days ago), `<t-` (less than N days ago), `><t-` (between N and M days ago), `t-` (N days ago), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `*` (any), `!*` (none)\nExamples: `=2024-01-01`, `>=2024-01-01`, `><2024-01-01|2024-12-31`, `>t-7`, `t`, `lw`",
+                    "Format: `[operator]value`\nOperators: `=` (on date), `>=`, `<=`, `><` (between, pipe-separated), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `t-` (n days ago), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `*` (any), `!*` (none)\nExamples: `=2024-01-01`, `>=2024-01-01`, `><2024-01-01|2024-12-31`, `>t-7`, `t`, `lw`",
                 },
                 opGte,
                 opLte,
@@ -3156,7 +3573,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (none)\nExamples: `1|2`, `*`, `!*`",
+                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (selected project only)\nExamples: `1|2`, `*`, `!*`\nAvailable only when `project_id` selects a project with subprojects.",
                 },
                 opNot,
                 opAny,
@@ -3172,7 +3589,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `=` (exact match), `~` (issue and its subtasks), `*` (any), `!*` (none)\nExamples: `=1`, `~1`, `*`, `!*`",
+                    "Format: `[operator]ID`\nOperators: `=` (default, one exact issue ID), `~` (the issue and all its descendants), `*` (any issue), `!*` (no issue).\nExamples: `1`, `~1`, `*`, `!*`.",
                 },
                 opContainsId,
                 opAny,
@@ -3230,7 +3647,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `=` (exact match), `~` (issue and its subtasks), `*` (any), `!*` (none)\nExamples: `=1`, `~1`, `*`, `!*`",
+                    "Format: `[operator]value[,value2,...]`\nOperators: `=` (immediate parent), `~` (ancestor at any depth, not the issue itself), `*` (any), `!*` (none)\nExamples: `1`, `1,2`, `~1`, `*`, `!*`",
                 },
                 opContainsId,
                 opAny,
@@ -3239,14 +3656,14 @@ export const CATALOG: readonly CatalogEntry[] = [
             },
             "issue.category_id": {
               description:
-                "Filter by issue's category. Needs one project_id.\nValue: id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: \"...\"} in Redmine's own syntax, such as a relative date.",
+                "Filter by the issue's category. Needs one project_id.\nValue: id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: \"...\"} in Redmine's own syntax, such as a relative date.",
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (none)\nExamples: `1|2`, `!*`",
+                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (none)\nExamples: `1|2`, `!*`\nAvailable only when `project_id` selects a project.",
                 },
                 opNot,
                 opAny,
@@ -3262,7 +3679,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `~` (contains, default), `*~` (contains any word), `!~` (does not contain), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `^prefix`, `$suffix`",
+                    "Format: `[operator]value`\nA value without an operator uses exact matching. A leading `=` is part of the literal value.\nOperators: `~` (contains), `*~` (contains any word), `!~` (does not contain), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `^prefix`, `$suffix`",
                 },
                 opContains,
                 opNotContains,
@@ -3357,7 +3774,7 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `~` (contains, default), `*~` (contains any word), `!~` (does not contain), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `^prefix`",
+                    "Format: `[operator]value`\nA value without an operator uses exact matching. A leading `=` is part of the literal value.\nOperators: `~` (contains), `*~` (contains any word), `!~` (does not contain), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `^prefix`",
                 },
                 opContains,
                 opNotContains,
@@ -3376,11 +3793,32 @@ export const CATALOG: readonly CatalogEntry[] = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)\nExamples: `=8`, `>=4`, `><1|8`",
+                    "Format: `[operator]value`\nOperators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)\nValues can be decimal hours (`1.5`), hours and minutes (`1:30` or `1h30`), or minutes (`90m`).\nExamples: `=1:30`, `>=4`, `><1|8`",
                 },
                 opGte,
                 opLte,
                 opBetween,
+                opAny,
+                opNone,
+              ],
+            },
+          },
+          patternProperties: {
+            "^cf_\\d+$": {
+              description:
+                'Custom field by id, such as `cf_12`. Its format decides the operators.\nValue: per the field\'s format.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+              anyOf: [
+                scalar,
+                scalars,
+                opRaw,
+                opNot,
+                opGte,
+                opLte,
+                opBetween,
+                opContains,
+                opNotContains,
+                opStartsWith,
+                opEndsWith,
                 opAny,
                 opNone,
               ],
@@ -3391,7 +3829,7 @@ export const CATALOG: readonly CatalogEntry[] = [
         sort: {
           type: "string",
           description:
-            "Sort order. Comma-separated list of `field` or `field:desc`. Default direction is ascending.\nExamples: `spent_on:desc`, `hours:desc,spent_on`",
+            "Sort order: up to three comma-separated criteria of `field`, `field:asc`, or `field:desc`. The default direction is ascending.\nExamples: `spent_on:desc`, `hours:desc,spent_on`",
         },
         pageSize: {
           description: "Items per request. Default 100, the server maximum.",
@@ -3423,9 +3861,13 @@ export const CATALOG: readonly CatalogEntry[] = [
         issue_id: { type: "integer" },
         project_id: { type: "integer" },
         spent_on: { type: "string", format: "date" },
-        hours: { type: "number" },
+        hours: {
+          description:
+            "Duration as decimal hours or a string such as `1:30`, `1h30` or `90m`. Responses return numeric hours.",
+          anyOf: [{ type: "number" }, { type: "string" }],
+        },
         activity_id: { type: "integer" },
-        comments: { type: "string" },
+        comments: { type: ["string", "null"] },
         user_id: { type: "integer" },
         custom_fields: inCustomFields,
         custom_field_values: inCustomFieldValues,
@@ -3475,12 +3917,20 @@ export const CATALOG: readonly CatalogEntry[] = [
       type: "object",
       properties: {
         time_entry_id: { type: "integer" },
-        issue_id: { type: "integer" },
+        issue_id: {
+          description:
+            "Set to null to detach the entry from its issue, if the installation does not require an issue for time entries.",
+          type: ["integer", "null"],
+        },
         project_id: { type: "integer" },
         spent_on: { type: "string", format: "date" },
-        hours: { type: "number" },
+        hours: {
+          description:
+            "Duration as decimal hours or a string such as `1:30`, `1h30` or `90m`. Responses return numeric hours.",
+          anyOf: [{ type: "number" }, { type: "string" }],
+        },
         activity_id: { type: "integer" },
-        comments: { type: "string" },
+        comments: { type: ["string", "null"] },
         user_id: { type: "integer" },
         custom_fields: inCustomFields,
         custom_field_values: inCustomFieldValues,
@@ -3529,6 +3979,10 @@ export const CATALOG: readonly CatalogEntry[] = [
       $schema: DRAFT,
       type: "object",
       properties: {
+        project_id: {
+          anyOf: [{ type: "integer" }, { type: "string" }],
+          description: "Project ID or identifier limiting news to that project.",
+        },
         pageSize: {
           description: "Items per request. Default 100, the server maximum.",
           type: "integer",
@@ -3538,7 +3992,7 @@ export const CATALOG: readonly CatalogEntry[] = [
       additionalProperties: false,
     },
     inlineUploads: null,
-    output: { kind: "list", schema: { ...outNews, $schema: DRAFT } },
+    output: { kind: "list", schema: { ...outNewsSummary, $schema: DRAFT } },
   },
   {
     id: "getNews",
@@ -3561,7 +4015,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["attachments", "comments"] },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `attachments` (file attachments), `comments` (comments/replies on the news item)",
+            "List of associated data to include in the response.\nValues: `attachments` (file attachments), `comments` (comments/replies on the news item)",
         },
       },
       required: ["news_id"],
@@ -3588,7 +4042,7 @@ export const CATALOG: readonly CatalogEntry[] = [
       properties: {
         news_id: { type: "integer" },
         title: { type: "string" },
-        summary: { type: "string" },
+        summary: { type: ["string", "null"] },
         description: { type: "string" },
         uploads: inUploads,
       },
@@ -3647,14 +4101,15 @@ export const CATALOG: readonly CatalogEntry[] = [
       additionalProperties: false,
     },
     inlineUploads: null,
-    output: { kind: "list", schema: { ...outNews, $schema: DRAFT } },
+    output: { kind: "list", schema: { ...outNewsSummary, $schema: DRAFT } },
   },
   {
     id: "createNews",
     namespace: "news",
     verb: "create",
     title: "Create news",
-    description: "",
+    description:
+      "The same operation is available at `POST /news.json` with `project_id` in the query string.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_News#Creating-a-news-item",
     method: "POST",
     safety: "write",
@@ -3667,7 +4122,7 @@ export const CATALOG: readonly CatalogEntry[] = [
       properties: {
         project_id: { anyOf: [{ type: "integer" }, { type: "string" }] },
         title: { type: "string" },
-        summary: { type: "string" },
+        summary: { type: ["string", "null"] },
         description: { type: "string" },
         uploads: inUploads,
       },
@@ -3716,7 +4171,15 @@ export const CATALOG: readonly CatalogEntry[] = [
       type: "object",
       properties: {
         issue_id: { type: "integer" },
-        issue_to_id: { type: "integer" },
+        issue_to_id: {
+          description:
+            "One target issue ID, comma-separated IDs, or an array of IDs. Redmine creates relations in the supplied order. On success, the response contains the last relation created. If creating a later relation fails, previously created relations can remain.",
+          anyOf: [
+            { type: "integer" },
+            { type: "string" },
+            { type: "array", items: { anyOf: [{ type: "integer" }, { type: "string" }] } },
+          ],
+        },
         relation_type: {
           description:
             "Type of relation from this issue to the target issue.\nValues: `relates` (related to), `duplicates` (this duplicates target), `duplicated` (this is duplicated by target), `blocks` (this blocks target), `blocked` (this is blocked by target), `precedes` (this must finish before target starts), `follows` (this must start after target finishes), `copied_to` (this was copied to target), `copied_from` (this was copied from target)",
@@ -3739,7 +4202,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: ["integer", "null"],
         },
       },
-      required: ["issue_id", "issue_to_id", "relation_type"],
+      required: ["issue_id", "issue_to_id"],
       additionalProperties: false,
     },
     inlineUploads: null,
@@ -3794,7 +4257,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "versions",
     verb: "list",
     title: "List versions by project",
-    description: "",
+    description:
+      "The same collection is available at `/projects/{project_id}/roadmap?format=json`. The roadmap route does not accept a `.json` suffix.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Versions#GET",
     method: "GET",
     safety: "read",
@@ -3832,12 +4296,12 @@ export const CATALOG: readonly CatalogEntry[] = [
         status: { type: "string", enum: ["open", "locked", "closed"] },
         sharing: {
           description:
-            "Version sharing scope.\nValues: `none` (not shared), `descendants` (with subprojects), `hierarchy` (with ancestors and descendants), `tree` (with entire project tree), `system` (with all projects)",
+            "Version sharing scope.\nValues: `none` (not shared), `descendants` (with subprojects), `hierarchy` (with ancestors and descendants), `tree` (with entire project tree), `system` (with all projects)\n`system` requires an administrator. `hierarchy` and `tree` require permission to manage versions in the root project.",
           type: "string",
           enum: ["none", "descendants", "hierarchy", "tree", "system"],
         },
         due_date: { type: ["string", "null"], format: "date" },
-        description: { type: "string" },
+        description: { type: ["string", "null"] },
         wiki_page_title: {
           description: "Title of a wiki page to associate with this version. Set to null to clear.",
           type: ["string", "null"],
@@ -3899,12 +4363,12 @@ export const CATALOG: readonly CatalogEntry[] = [
         status: { type: "string", enum: ["open", "locked", "closed"] },
         sharing: {
           description:
-            "Version sharing scope.\nValues: `none` (not shared), `descendants` (with subprojects), `hierarchy` (with ancestors and descendants), `tree` (with entire project tree), `system` (with all projects)",
+            "Version sharing scope.\nValues: `none` (not shared), `descendants` (with subprojects), `hierarchy` (with ancestors and descendants), `tree` (with entire project tree), `system` (with all projects)\n`system` requires an administrator. `hierarchy` and `tree` require permission to manage versions in the root project.",
           type: "string",
           enum: ["none", "descendants", "hierarchy", "tree", "system"],
         },
         due_date: { type: ["string", "null"], format: "date" },
-        description: { type: "string" },
+        description: { type: ["string", "null"] },
         wiki_page_title: {
           description: "Title of a wiki page to associate with this version. Set to null to clear.",
           type: ["string", "null"],
@@ -3973,7 +4437,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "wiki",
     verb: "get",
     title: "Show wiki page",
-    description: "",
+    description:
+      "For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-a-wiki-page",
     method: "GET",
     safety: "read",
@@ -3990,7 +4455,11 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["attachments"] },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `attachments` (file attachments)",
+            "List of associated data to include in the response.\nValues: `attachments` (file attachments)",
+        },
+        version: {
+          type: "integer",
+          description: "Historical content version; an alternative to the versioned page path.",
         },
       },
       required: ["project_id", "wiki_page_title"],
@@ -4022,7 +4491,7 @@ export const CATALOG: readonly CatalogEntry[] = [
         comments: { type: "string" },
         version: {
           description:
-            "Content version for optimistic locking. If specified and it does not match the current version, the server returns 409 Conflict to prevent overwriting concurrent changes.",
+            "Content version for optimistic locking. When `text` changes, a supplied version that differs from the current content version causes a 409 Conflict response. Unchanged text does not cause a version conflict.",
           type: "integer",
         },
         parent_title: {
@@ -4037,16 +4506,21 @@ export const CATALOG: readonly CatalogEntry[] = [
         },
         redirect_existing_links: {
           description:
-            'When renaming with title, controls whether the old title keeps redirecting to the new one. Only the string "0" disables the redirect; any other value (including boolean false) leaves it enabled.',
+            'When a page is renamed using `title`, this parameter controls whether the old title redirects to the new one. Only the string `"0"` disables the redirect; all other values, including the boolean `false`, leave it enabled.',
           type: "string",
           enum: ["0", "1"],
         },
         is_start_page: {
           description:
-            "Make this page the start page of the wiki. Requires the manage_wiki permission.",
+            "Set to `true` to make this page the wiki start page. When renaming the current start page, Redmine updates the configured start-page title if this parameter is omitted. Setting it to `false` preserves the previous title. Requires the `manage_wiki` permission.",
           type: "boolean",
         },
-        deleted_attachment_ids: { type: "array", items: { type: "integer" } },
+        deleted_attachment_ids: {
+          description:
+            "IDs of existing attachments to remove from this wiki page. Redmine ignores this field if the current user lacks the Delete attachments permission for the wiki.",
+          type: "array",
+          items: { type: "integer" },
+        },
         uploads: inUploads,
       },
       required: ["project_id", "wiki_page_title", "text"],
@@ -4060,7 +4534,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "wiki",
     verb: "delete",
     title: "Delete wiki page",
-    description: "",
+    description:
+      "For a title renamed with a redirect, Redmine answers 302 and deletes nothing. This client follows the redirect, so the call fails with an `http` error, status 422, and the page stays. Delete the page by its current title.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Deleting-a-wiki-page",
     method: "DELETE",
     safety: "idempotent",
@@ -4085,7 +4560,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "wiki",
     verb: "getVersion",
     title: "Show wiki page by specific version",
-    description: "",
+    description:
+      "Returns the requested content version. For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.",
     docsUrl:
       "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-an-old-version-of-a-wiki-page",
     method: "GET",
@@ -4104,7 +4580,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["attachments"] },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `attachments` (file attachments)",
+            "List of associated data to include in the response.\nValues: `attachments` (file attachments)",
         },
       },
       required: ["project_id", "wiki_page_title", "version_id"],
@@ -4129,6 +4605,12 @@ export const CATALOG: readonly CatalogEntry[] = [
       $schema: DRAFT,
       type: "object",
       properties: {
+        type: {
+          type: "string",
+          enum: ["IssueQuery", "TimeEntryQuery", "ProjectQuery", "UserQuery", "ProjectAdminQuery"],
+          description:
+            "Saved-query type to list. Defaults to `IssueQuery`. Results are limited by query visibility and administrator permissions.",
+        },
         pageSize: {
           description: "Items per request. Default 100, the server maximum.",
           type: "integer",
@@ -4296,7 +4778,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "enumerations",
     verb: "listIssuePriorities",
     title: "List issue priorities",
-    description: "",
+    description: "The same collection is available at `GET /enumerations.json?type=IssuePriority`.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Enumerations#GET",
     method: "GET",
     safety: "read",
@@ -4312,7 +4794,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "enumerations",
     verb: "listTimeEntryActivities",
     title: "List time entry activities",
-    description: "",
+    description:
+      "The same collection is available at `GET /enumerations.json?type=TimeEntryActivity`.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Enumerations#GET-2",
     method: "GET",
     safety: "read",
@@ -4328,7 +4811,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "enumerations",
     verb: "listDocumentCategories",
     title: "List document categories",
-    description: "",
+    description:
+      "The same collection is available at `GET /enumerations.json?type=DocumentCategory`.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Enumerations#GET-3",
     method: "GET",
     safety: "read",
@@ -4459,7 +4943,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "groups",
     verb: "list",
     title: "List groups",
-    description: "",
+    description: "Requires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Groups#GET",
     method: "GET",
     safety: "read",
@@ -4487,7 +4971,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "groups",
     verb: "create",
     title: "Create group",
-    description: "",
+    description: "Requires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Groups#POST",
     method: "POST",
     safety: "write",
@@ -4538,7 +5022,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "array",
           items: { type: "string", enum: ["users", "memberships"] },
           description:
-            "Comma-separated list of associated data to include in the response.\nValues: `users` (list of users in the group), `memberships` (project memberships with roles, limited to projects visible to the current user)",
+            "List of associated data to include in the response.\nValues: `users` (list of users in the group), `memberships` (project memberships with roles, limited to projects visible to the current user)",
         },
       },
       required: ["group_id"],
@@ -4552,7 +5036,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "groups",
     verb: "update",
     title: "Update group",
-    description: "",
+    description: "Requires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Groups#PUT",
     method: "PUT",
     safety: "write",
@@ -4581,7 +5065,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "groups",
     verb: "delete",
     title: "Delete group",
-    description: "",
+    description: "Requires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Groups#DELETE",
     method: "DELETE",
     safety: "idempotent",
@@ -4603,7 +5087,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "groups",
     verb: "addUser",
     title: "Add user to group",
-    description: "",
+    description: "Requires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Groups#POST-2",
     method: "POST",
     safety: "write",
@@ -4613,8 +5097,12 @@ export const CATALOG: readonly CatalogEntry[] = [
     inputSchema: {
       $schema: DRAFT,
       type: "object",
-      properties: { group_id: { type: "integer" }, user_id: { type: "integer" } },
-      required: ["group_id", "user_id"],
+      properties: {
+        group_id: { type: "integer" },
+        user_id: { type: "integer" },
+        user_ids: { type: "array", items: { type: "integer" } },
+      },
+      required: ["group_id"],
       additionalProperties: false,
     },
     inlineUploads: null,
@@ -4625,7 +5113,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "groups",
     verb: "removeUsers",
     title: "Remove users from group",
-    description: "",
+    description: "Requires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Groups",
     method: "DELETE",
     safety: "idempotent",
@@ -4650,7 +5138,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "groups",
     verb: "removeUser",
     title: "Remove user from group",
-    description: "",
+    description: "Requires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Groups#DELETE-2",
     method: "DELETE",
     safety: "idempotent",
@@ -4672,7 +5160,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "customFields",
     verb: "list",
     title: "List custom fields",
-    description: "",
+    description: "Requires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_CustomFields#GET",
     method: "GET",
     safety: "read",
@@ -4702,7 +5190,7 @@ export const CATALOG: readonly CatalogEntry[] = [
         q: {
           type: "string",
           description:
-            "Search query string. Tokenized into words for matching.\nWhen `all_words` is enabled (default), all tokens must match. Otherwise, any token can match.",
+            "Search query split into at most five unique tokens; quoted phrases form one token. Non-Han tokens need at least two characters, while a Han character can be a token. If the query is omitted or has no usable tokens, the result is empty and `total_count` is 0, where Redmine sends `null`. By default, all tokens must match; use `all_words` to allow any token to match.",
         },
         scope: {
           type: "string",
@@ -4742,7 +5230,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "integer",
           enum: [1],
           description:
-            "Include projects in search results. Any non-empty value enables this search type.\nIf no search type parameters are specified, all types are searched.\nNot available when searching within a specific project.",
+            "Include matching projects when the effective scope covers multiple projects or is global. Any non-empty value enables project results. If no search types are specified, all available types are searched.",
         },
         documents: {
           type: "integer",
@@ -4771,7 +5259,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "string",
           enum: ["0", "1", "only"],
           description:
-            "Search attachments. Default is `0` (do not search attachments).\nValues: `0` (disabled), `1` (search attachments and content), `only` (search attachments only)",
+            "Search attachment metadata (filenames and descriptions) associated with searchable records; file contents are not searched. `0` (default) searches record fields only, `1` searches record fields and attachment metadata, and `only` searches attachment metadata only. If `titles_only` is enabled, attachment metadata is searched only when this parameter is `only`.",
         },
         pageSize: {
           description: "Items per request. Default 100, the server maximum.",
@@ -4779,7 +5267,6 @@ export const CATALOG: readonly CatalogEntry[] = [
           minimum: 1,
         },
       },
-      required: ["q"],
       additionalProperties: false,
     },
     inlineUploads: null,
@@ -4805,13 +5292,13 @@ export const CATALOG: readonly CatalogEntry[] = [
         q: {
           type: "string",
           description:
-            "Search query string. Tokenized into words for matching.\nWhen `all_words` is enabled (default), all tokens must match. Otherwise, any token can match.",
+            "Search query split into at most five unique tokens; quoted phrases form one token. Non-Han tokens need at least two characters, while a Han character can be a token. If the query is omitted or has no usable tokens, the result is empty and `total_count` is 0, where Redmine sends `null`. By default, all tokens must match; use `all_words` to allow any token to match.",
         },
         scope: {
           type: "string",
-          enum: ["subprojects"],
+          enum: ["all", "my_projects", "bookmarks", "subprojects"],
           description:
-            "Search scope.\nValues: `subprojects` (include subprojects of the specified project)\nWhen not specified, only the specified project is searched.",
+            "Defaults to the project in the path. `subprojects` includes that project and its descendants. `all`, `my_projects`, and `bookmarks` replace this context with all visible projects, projects the current user belongs to, or the current user's bookmarked projects, respectively.",
         },
         all_words: {
           type: "string",
@@ -4868,7 +5355,13 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: "string",
           enum: ["0", "1", "only"],
           description:
-            "Search attachments. Default is `0` (do not search attachments).\nValues: `0` (disabled), `1` (search attachments and content), `only` (search attachments only)",
+            "Search attachment metadata (filenames and descriptions) associated with searchable records; file contents are not searched. `0` (default) searches record fields only, `1` searches record fields and attachment metadata, and `only` searches attachment metadata only. If `titles_only` is enabled, attachment metadata is searched only when this parameter is `only`.",
+        },
+        projects: {
+          type: "integer",
+          enum: [1],
+          description:
+            "Include matching projects when the effective scope covers multiple projects or is global. Any non-empty value enables project results.",
         },
         pageSize: {
           description: "Items per request. Default 100, the server maximum.",
@@ -4876,7 +5369,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           minimum: 1,
         },
       },
-      required: ["project_id", "q"],
+      required: ["project_id"],
       additionalProperties: false,
     },
     inlineUploads: null,
@@ -4897,7 +5390,14 @@ export const CATALOG: readonly CatalogEntry[] = [
     inputSchema: {
       $schema: DRAFT,
       type: "object",
-      properties: { project_id: { anyOf: [{ type: "integer" }, { type: "string" }] } },
+      properties: {
+        project_id: { anyOf: [{ type: "integer" }, { type: "string" }] },
+        sort: {
+          type: "string",
+          description:
+            "Sort field and optional direction: `filename`, `created_on`, `size`, or `downloads`, followed by `:asc` or `:desc`. Defaults to `filename:asc`.",
+        },
+      },
       required: ["project_id"],
       additionalProperties: false,
     },
@@ -4999,24 +5499,55 @@ export const CATALOG: readonly CatalogEntry[] = [
       $schema: DRAFT,
       type: "object",
       properties: {
-        login: { type: "string" },
-        admin: { type: "boolean" },
+        login: {
+          description: "Administrator-only. Ignored for non-administrator users.",
+          type: "string",
+        },
+        admin: {
+          description: "Administrator-only. Ignored for non-administrator users.",
+          type: "boolean",
+        },
         firstname: { type: "string" },
         lastname: { type: "string" },
         mail: { type: "string" },
         language: { type: "string" },
-        auth_source_id: { type: ["integer", "null"] },
+        auth_source_id: {
+          description: "Administrator-only. Ignored for non-administrator users.",
+          type: ["integer", "null"],
+        },
         mail_notification: {
+          description: "`only_my_watches` needs Redmine 7.0 or newer.",
           type: "string",
-          enum: ["all", "selected", "only_my_events", "only_assigned", "only_owner", "none"],
+          enum: [
+            "all",
+            "selected",
+            "only_my_events",
+            "only_assigned",
+            "only_owner",
+            "only_my_watches",
+            "none",
+          ],
         },
         notified_project_ids: { type: "array", items: { type: "integer" } },
-        must_change_passwd: { type: "boolean" },
-        generate_password: { type: "boolean" },
-        status: { type: "integer" },
+        must_change_passwd: {
+          description: "Administrator-only. Ignored for non-administrator users.",
+          type: "boolean",
+        },
+        generate_password: {
+          description: "Administrator-only. Ignored for non-administrator users.",
+          type: "boolean",
+        },
+        status: {
+          description: "Administrator-only. Ignored for non-administrator users.",
+          type: "integer",
+        },
         custom_fields: inCustomFields,
         custom_field_values: inCustomFieldValues,
-        group_ids: { type: "array", items: { type: "integer" } },
+        group_ids: {
+          description: "Administrator-only. Ignored for non-administrator users.",
+          type: "array",
+          items: { type: "integer" },
+        },
         pref: inPref,
       },
       additionalProperties: false,
@@ -5042,10 +5573,14 @@ export const CATALOG: readonly CatalogEntry[] = [
       type: "object",
       properties: {
         journal_id: { type: "integer" },
-        notes: { type: ["string", "null"] },
+        notes: {
+          description:
+            "On Redmine 6.1.0 to 6.1.3 and on 7.0.0, a journal left with empty `notes` and no property changes (`details`) is deleted. On 6.1.4, 7.0.1 and later it remains editable but is omitted from the issue's `include=journals` response until notes are added.",
+          type: ["string", "null"],
+        },
         private_notes: {
           description:
-            'Mark the journal notes as private. Only visible to users with the "View private notes" permission.',
+            "Mark the notes as private. Requires the Set notes as private permission. Private notes are visible to their author and users with the View private notes permission.",
           type: "boolean",
         },
       },
@@ -5060,7 +5595,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "repositories",
     verb: "addRelatedIssue",
     title: "Add related issue",
-    description: "Undocumented: This operation is not listed in the official documentation.",
+    description: "",
     docsUrl: null,
     method: "POST",
     safety: "write",
@@ -5087,7 +5622,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "repositories",
     verb: "removeRelatedIssue",
     title: "Remove related issue",
-    description: "Undocumented: This operation is not listed in the official documentation.",
+    description: "",
     docsUrl: null,
     method: "DELETE",
     safety: "idempotent",
@@ -5104,6 +5639,141 @@ export const CATALOG: readonly CatalogEntry[] = [
         issue_id: { type: "integer" },
       },
       required: ["project_id", "repository_id", "revision", "issue_id"],
+      additionalProperties: false,
+    },
+    inlineUploads: null,
+    output: { kind: "empty" },
+  },
+  {
+    id: "getWikiStartPage",
+    namespace: "wiki",
+    verb: "getStartPage",
+    title: "Show wiki start page",
+    description: "Returns the configured start page of the project wiki.",
+    docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-a-wiki-page",
+    method: "GET",
+    safety: "read",
+    since: "6.1",
+    until: null,
+    stability: "alpha",
+    inputSchema: {
+      $schema: DRAFT,
+      type: "object",
+      properties: {
+        project_id: { anyOf: [{ type: "integer" }, { type: "string" }] },
+        include: {
+          type: "array",
+          items: { type: "string", enum: ["attachments"] },
+          description:
+            "List of associated data to include in the response.\nValues: `attachments` (file attachments)",
+        },
+        version: {
+          type: "integer",
+          description: "Historical content version; an alternative to the versioned page path.",
+        },
+      },
+      required: ["project_id"],
+      additionalProperties: false,
+    },
+    inlineUploads: null,
+    output: { kind: "item", schema: { ...outWikiPage, $schema: DRAFT }, optional: false },
+  },
+  {
+    id: "addWatchers",
+    namespace: "watchers",
+    verb: "add",
+    title: "Add watchers to resources",
+    description:
+      "Adds users or regular groups as watchers of one or more resources. Requires permission to add watchers for each resource type and access to the selected projects. Unknown IDs are ignored.",
+    docsUrl: null,
+    method: "POST",
+    safety: "write",
+    since: "6.1",
+    until: null,
+    stability: "alpha",
+    inputSchema: {
+      $schema: DRAFT,
+      type: "object",
+      properties: {
+        user_id: { type: "integer" },
+        user_ids: { type: "array", items: { type: "integer" } },
+        object_type: {
+          description:
+            "Watchable resource type. For `wiki_page` and `message`, obtain resource IDs from search results.",
+          type: "string",
+          enum: ["issue", "wiki_page", "message"],
+        },
+        object_id: { anyOf: [{ type: "integer" }, { type: "array", items: { type: "integer" } }] },
+      },
+      required: ["object_type", "object_id"],
+      additionalProperties: false,
+    },
+    inlineUploads: null,
+    output: { kind: "empty" },
+  },
+  {
+    id: "removeWatcherFromResources",
+    namespace: "watchers",
+    verb: "remove",
+    title: "Remove a watcher from resources",
+    description:
+      "Removes a user or regular group as a watcher of the selected resources. Requires permission to delete watchers for each resource type and access to the selected projects.",
+    docsUrl: null,
+    method: "DELETE",
+    safety: "idempotent",
+    since: "6.1",
+    until: null,
+    stability: "alpha",
+    inputSchema: {
+      $schema: DRAFT,
+      type: "object",
+      properties: {
+        object_type: {
+          type: "string",
+          enum: ["issue", "wiki_page", "message"],
+          description:
+            "Watchable resource type. For `wiki_page` and `message`, obtain resource IDs from search results.",
+        },
+        object_id: {
+          type: "array",
+          items: { type: "integer" },
+          description: "Resource IDs from which to remove the watcher.",
+        },
+        user_id: {
+          type: "integer",
+          description: "ID of the user or regular group to remove as a watcher.",
+        },
+      },
+      required: ["object_type", "object_id", "user_id"],
+      additionalProperties: false,
+    },
+    inlineUploads: null,
+    output: { kind: "empty" },
+  },
+  {
+    id: "deleteTimeEntries",
+    namespace: "timeEntries",
+    verb: "deleteMany",
+    title: "Delete time entries",
+    description:
+      "Deletes the selected time entries. Unknown IDs are ignored if at least one entry is found. The current user must be allowed to delete every found entry.",
+    docsUrl: null,
+    method: "DELETE",
+    safety: "idempotent",
+    since: "6.1",
+    until: null,
+    stability: "stable",
+    inputSchema: {
+      $schema: DRAFT,
+      type: "object",
+      properties: {
+        ids: {
+          type: "array",
+          items: { type: "integer" },
+          description: "IDs of the records to delete.",
+        },
+      },
+      required: ["ids"],
       additionalProperties: false,
     },
     inlineUploads: null,
