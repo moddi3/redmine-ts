@@ -110,7 +110,11 @@ function rows(random: () => number): Case {
     Array.from({ length: 3 + int(6) }, () => String.fromCharCode(97 + int(26))).join("");
   const run = (length: number) => {
     const words: string[] = [];
-    while (words.join(" ").length < length) words.push(token());
+    for (let joined = 0; joined < length;) {
+      const word = token();
+      joined += (words.length > 0 ? 1 : 0) + word.length;
+      words.push(word);
+    }
     return words;
   };
   const few = random() < 0.4;
@@ -236,16 +240,27 @@ function cuts(shown: string, text: string): Set<number> {
         if (text[at] === "…" && text.startsWith(piece, at + 1)) {
           reach(next, at + 1 + piece.length, count);
         }
-        if (piece === "" && last) {
-          if (text.length - at >= MIN_CUT) reach(next, text.length, count + 1);
-          continue;
+        if (piece === "" && last && text.length - at >= MIN_CUT) {
+          reach(next, text.length, count + 1);
         }
-        // An empty piece between a cut and a … of the text ends where that … starts.
-        const sought = piece === "" ? "…" : piece;
-        for (let found = text.indexOf(sought, at + MIN_CUT); found >= 0;) {
-          reach(next, found + piece.length, count + 1);
-          found = text.indexOf(sought, found + 1);
+      }
+    }
+    if (ends.size > 0 && !(piece === "" && last)) {
+      // An empty piece between a cut and a … of the text ends where that … starts.
+      const sought = piece === "" ? "…" : piece;
+      // A cut reaches every match at least MIN_CUT past its start, so one pass over the matches serves every end.
+      const starts = [...ends.keys()].sort((a, b) => a - b);
+      const before = new Set<number>();
+      let passed = 0;
+      for (
+        let found = text.indexOf(sought, starts[0]! + MIN_CUT);
+        found >= 0;
+        found = text.indexOf(sought, found + 1)
+      ) {
+        for (; passed < starts.length && starts[passed]! + MIN_CUT <= found; passed++) {
+          for (const count of ends.get(starts[passed]!)!) before.add(count + 1);
         }
+        for (const count of before) reach(next, found + piece.length, count);
       }
     }
     ends = next;
