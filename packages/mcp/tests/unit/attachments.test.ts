@@ -124,6 +124,19 @@ describe("attachments_upload", () => {
     expect(tool?.description).not.toContain("discarded");
   });
 
+  it("says how to show an uploaded image in notes in either text format", async () => {
+    const { client } = await serve(ROUTES);
+    const tool = (await client.listTools()).tools.find((t) => t.name === "attachments_upload");
+    expect(tool?.description).toContain(
+      "write ![](shot.png) where Redmine renders CommonMark, its default, or !shot.png! where it renders Textile.",
+    );
+    expect(tool?.description).toContain(
+      "Copy the syntax that the issue's notes or description use",
+    );
+    expect(tool?.description).toContain("write a space in a filename as %20");
+    expect(tool?.description?.length).toBeLessThan(1000);
+  });
+
   it.each([
     [{}, "got none"],
     [{ content_text: "a", content_base64: "YQ==" }, "got content_text and content_base64"],
