@@ -348,14 +348,7 @@ function analyze(
     );
     const shadowed = overlay.shadowedSiblings[id] ?? [];
     const top = Object.entries(schema.properties ?? {}).filter(([k]) => !shadowed.includes(k));
-    const isObject = (s: Schema) => s.type === "object" && s.properties !== undefined;
-    const inline = top.filter(([, s]) => isObject(s));
-    const envelopes =
-      inline.length > 0
-        ? inline
-        : top
-            .filter(([k, s]) => s.$ref && schema.required?.includes(k) && isObject(resolve(s)))
-            .map(([k, s]) => [k, resolve(s)] as const);
+    const envelopes = envelopeCandidates(top, schema.required ?? [], resolve);
     if (envelopes.length > 1)
       fail(`ambiguous body envelope ${envelopes.map(([k]) => k).join(", ")}`);
     const envelope = envelopes[0];
@@ -459,6 +452,20 @@ function analyze(
     description: description(),
     docsUrl: op.externalDocs?.url,
   };
+}
+
+function envelopeCandidates(
+  top: [string, Schema][],
+  required: readonly string[],
+  resolve: (s: Schema) => Schema,
+): (readonly [string, Schema])[] {
+  const isObject = (s: Schema) => s.type === "object" && s.properties !== undefined;
+  const inline = top.filter(([, s]) => isObject(s));
+  if (inline.length > 0) return inline;
+  const requiredReferenced = top.filter(
+    ([k, s]) => s.$ref && required.includes(k) && isObject(resolve(s)),
+  );
+  return requiredReferenced.map(([k, s]) => [k, resolve(s)] as const);
 }
 
 const CLEARED_BY_NULL = '`null` also clears it, because the client sends `""` in its place.';
