@@ -520,7 +520,7 @@ async function childrenOf(rm: Client, issue: Issue): Promise<z.output<typeof Chi
     const listing = rm.issues.list({ where: { parent_id: issue.id, status_id: "any" } });
     const { items } = await listing.page({ limit: 100 });
     return new Map(items.map((child) => [child.id, child.status]));
-  }, new Map());
+  }, new Map<number, Issue["status"]>());
   return direct.flatMap(({ id, subject, tracker }) => {
     if (id === undefined) {
       return [];

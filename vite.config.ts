@@ -27,7 +27,6 @@ export default defineConfig({
       "@nkzw/no-instanceof": "off",
       "quality/no-array-filter-map": "off",
       "typescript/no-unsafe-assignment": "off",
-      "typescript/no-unsafe-member-access": "off",
       "no-empty": ["error", { allowEmptyCatch: true }],
     },
     overrides: [
@@ -53,8 +52,11 @@ export default defineConfig({
         rules: { "typescript/no-unsafe-call": "off" },
       },
       {
-        files: ["scripts/redmine-env.ts"],
-        rules: { "typescript/no-unsafe-call": "off" },
+        files: ["scripts/catalog-diff.ts", "scripts/redmine-env.ts"],
+        rules: {
+          "typescript/no-unsafe-call": "off",
+          "typescript/no-unsafe-member-access": "off",
+        },
       },
     ],
     options: { typeAware: true, typeCheck: true },

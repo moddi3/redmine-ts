@@ -100,7 +100,7 @@ export class RedmineError<D extends RedmineErrorData = RedmineErrorData> extends
     e: unknown,
     kind: K,
   ): e is RedmineError<Extract<RedmineErrorData, { kind: K }>> {
-    return e instanceof RedmineError && e.data.kind === kind;
+    return isRedmineError(e) && e.data.kind === kind;
   }
 
   /** `cause` is dropped: exotic fetch implementations may attach request details to it. `uploads` is dropped too. */
@@ -164,4 +164,8 @@ function describe(data: RedmineErrorData, op: string | undefined): string {
       return String(exhaustive);
     }
   }
+}
+
+export function isRedmineError(e: unknown): e is RedmineError {
+  return e instanceof RedmineError;
 }
