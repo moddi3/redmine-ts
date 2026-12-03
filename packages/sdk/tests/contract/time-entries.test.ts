@@ -1,5 +1,5 @@
 import { beforeAll, expect, it } from "vite-plus/test";
-import { RedmineError } from "../../src/index.ts";
+import { createRedmine, RedmineError } from "../../src/index.ts";
 import {
   clientFor,
   cleanups,
@@ -9,6 +9,7 @@ import {
   isoDay,
   unique,
   sorted,
+  webSession,
 } from "./helpers.ts";
 
 describeServers("time entries", (server) => {
@@ -117,6 +118,60 @@ describeServers("time entries", (server) => {
     for (const { id } of entries) {
       const error = await admin.timeEntries.get({ time_entry_id: id }).catch((e: unknown) => e);
       expect(RedmineError.is(error, "not_found")).toBe(true);
+    }
+  });
+
+  it("a saved query ignores from and to but applies sort, and the client refuses from and to beside it", async () => {
+    const { project, issue } = await projectWithIssue();
+    for (const spent_on of ["2026-01-15", "2026-01-16"]) {
+      await admin.timeEntries.create({ issue_id: issue.id, activity_id, hours: 1, spent_on });
+    }
+    // Redmine creates a saved query only from its HTML form, as a user who can sign in.
+    const login = unique("qid");
+    const password = "contract-pass-1";
+    const owner = await admin.users.create({
+      login,
+      firstname: "Saved",
+      lastname: login,
+      mail: `${login}@example.net`,
+      password,
+      admin: true,
+    });
+    cleanup.add(() => admin.users.delete({ user_id: owner.id }));
+    const { api_key: apiKey } = await admin.users.get({ user_id: owner.id });
+    const rm = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: apiKey! } });
+    const session = await webSession(server.baseUrl, login, password);
+    const page = `projects/${project.identifier}/time_entries`;
+    const created = await session.post(page, `projects/${project.identifier}/queries`, {
+      type: "TimeEntryQuery",
+      "query[name]": login,
+      "query[visibility]": "0",
+    });
+    const queryId = Number(/query_id=(\d+)/.exec(created.headers.get("location") ?? "")?.[1]);
+    expect(queryId, "the saved query's id in the redirect").toBeGreaterThan(0);
+    cleanup.add(() => session.post(page, `queries/${queryId}`, { _method: "delete" }));
+
+    const days = async (query: Record<string, string | number>) => {
+      const sent = (await rm.request({
+        method: "GET",
+        path: "time_entries.json",
+        query: { project_id: project.id, ...query },
+      })) as { time_entries: { spent_on: string }[] };
+      return sent.time_entries.map((entry) => entry.spent_on);
+    };
+    expect(await days({ from: "2099-01-01" })).toEqual([]);
+    expect(await days({ to: "2000-01-01" })).toEqual([]);
+    const both = ["2026-01-15", "2026-01-16"];
+    expect(await days({ query_id: queryId, from: "2099-01-01", sort: "spent_on" })).toEqual(both);
+    expect(await days({ query_id: queryId, to: "2000-01-01", sort: "spent_on" })).toEqual(both);
+    expect(await days({ query_id: queryId, sort: "spent_on:desc" })).toEqual(both.toReversed());
+
+    const listed = (input: object) =>
+      rm.timeEntries.list({ query_id: queryId, where: { project_id: project.id }, ...input }).all();
+    expect((await listed({ sort: "spent_on" })).map((entry) => entry.spent_on)).toEqual(both);
+    for (const input of [{ from: "2099-01-01" }, { to: "2000-01-01" }]) {
+      const error = await listed(input).catch((e: unknown) => e);
+      expect(RedmineError.is(error, "invalid_input")).toBe(true);
     }
   });
 

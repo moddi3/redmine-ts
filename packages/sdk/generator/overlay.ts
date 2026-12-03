@@ -64,8 +64,8 @@ export interface Overlay {
    */
   plainParams: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /**
-   * Top-level query inputs Redmine ignores beside `query_id`, grouped like commaLists. The generator names them in
-   * the `query_id` description of each operation, after what listing.ts#checkScope allows in `where` there.
+   * Top-level query inputs Redmine ignores beside `query_id`, grouped like commaLists. The generator puts them on
+   * the operation, where listing.ts#checkScope refuses them beside `query_id`, and names them in its description.
    */
   queryIdIgnores: readonly { ops: readonly string[]; params: readonly string[]; reason: string }[];
   /** Filter name -> words compiled to operator codes. Words whose code a filter lacks are dropped. */

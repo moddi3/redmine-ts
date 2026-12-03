@@ -171,7 +171,7 @@ export function catalogFile(ops: OpModel[], merged: Merged): string {
       if (response.keyset) {
         properties.paging = {
           description:
-            '"keyset" walks by ascending id, immune to inserts and deletes during the walk. It conflicts with `sort`.',
+            '"keyset" walks by ascending id, immune to inserts and deletes during the walk. It conflicts with `sort` and `query_id`.',
           enum: ["offset", "keyset"],
         };
       }

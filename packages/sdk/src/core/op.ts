@@ -85,6 +85,8 @@ export interface Op<Id extends string = string, In = unknown, Ret = unknown> {
   readonly filters: Readonly<Record<string, FilterSpec>>;
   /** Accepts `cf_<id>` keys in `where`. */
   readonly customFieldFilters: boolean;
+  /** Top-level query inputs Redmine ignores beside `query_id`, which the client refuses there. */
+  readonly queryIdIgnores?: readonly string[];
   readonly body: RequestBody;
   readonly response: ResponseShape;
   /** Allowed `include` values. Each names a property of the returned item. */

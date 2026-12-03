@@ -1,4 +1,4 @@
-import { afterAll, describe, it } from "vite-plus/test";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 import { createRedmine, RedmineError } from "../../src/index.ts";
 import type { CallOptions, RedmineConfig, SdkEvent } from "../../src/index.ts";
 import { contractServers } from "./env.ts";
@@ -101,6 +101,39 @@ export const sorted = (values: readonly number[]): number[] => [...values].sort(
 
 export function ids(items: readonly { id: number }[]): number[] {
   return items.map((i) => i.id);
+}
+
+/** A signed-in browser session, for what Redmine takes only from its HTML forms, which accept no API key. */
+export async function webSession(baseUrl: string, username: string, password: string) {
+  const cookies = new Map<string, string>();
+  async function send(path: string, form?: Record<string, string>): Promise<Response> {
+    const response = await fetch(new URL(path, `${baseUrl}/`), {
+      method: form === undefined ? "GET" : "POST",
+      headers: {
+        cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join("; "),
+        ...(form === undefined ? {} : { "content-type": "application/x-www-form-urlencoded" }),
+      },
+      ...(form === undefined ? {} : { body: new URLSearchParams(form) }),
+      redirect: "manual",
+    });
+    for (const line of response.headers.getSetCookie()) {
+      const [pair = ""] = line.split(";");
+      const at = pair.indexOf("=");
+      cookies.set(pair.slice(0, at), pair.slice(at + 1));
+    }
+    return response;
+  }
+  /** Posts a form with the CSRF token of `page`, and expects Redmine's redirect after success. */
+  async function post(page: string, path: string, form: Record<string, string>): Promise<Response> {
+    const html = await (await send(page)).text();
+    const token = /<meta name="csrf-token" content="([^"]+)"/.exec(html)?.[1];
+    expect(token, `csrf-token on ${page}`).toBeDefined();
+    const response = await send(path, { ...form, authenticity_token: token! });
+    expect(response.status, `POST ${path}`).toBe(302);
+    return response;
+  }
+  await post("login", "login", { username, password });
+  return { send, post };
 }
 
 export type { CallOptions, ContractServer };

@@ -267,7 +267,7 @@ export function createEngine(config: ResolvedConfig): Engine {
 
   /** The caller's input minus the list controls, which the Listing owns. */
   function listControls(input: Readonly<Record<string, unknown>>): {
-    controls: ListInput<unknown>;
+    controls: ListInput<unknown> & { query_id?: unknown };
     request: Readonly<Record<string, unknown>>;
   } {
     const { sort, pageSize, paging, ...request } = input;
@@ -277,7 +277,10 @@ export function createEngine(config: ResolvedConfig): Engine {
     if (paging !== undefined && paging !== "offset" && paging !== "keyset") {
       throw invalidInput('paging must be "offset" or "keyset"');
     }
-    return { controls: { where: request.where, sort, pageSize, paging }, request };
+    return {
+      controls: { where: request.where, query_id: request.query_id, sort, pageSize, paging },
+      request,
+    };
   }
 
   function dispatch(op: AnyOp, input: unknown, options: CallOptions): unknown {
@@ -289,7 +292,7 @@ export function createEngine(config: ResolvedConfig): Engine {
     };
     const response = op.response;
     if (response.kind === "list") {
-      let controls: ListInput<unknown> = {};
+      let controls: ListInput<unknown> & { query_id?: unknown } = {};
       let request: Readonly<Record<string, unknown>> = {};
       let problem = refused;
       try {

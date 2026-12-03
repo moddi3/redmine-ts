@@ -49,8 +49,8 @@ const QUERY_ID_IGNORED =
 
 /**
  * What a caller may send beside `query_id`, from the facts listing.ts#checkScope enforces: `where` holds at most
- * a `project_id` of one project, and a project in the path scopes the saved query. `ignored` names the top-level
- * inputs Redmine drops beside it.
+ * a `project_id` of one project, a project in the path scopes the saved query, and the top-level inputs in
+ * `ignored`, which Redmine drops beside it, are refused.
  */
 function queryIdNote(
   projectFilter: boolean,
@@ -61,7 +61,9 @@ function queryIdNote(
     projectFilter ? "`where` may hold only a `project_id` of one project" : "`where` must be empty",
     ...(pathProject ? ["the saved query runs inside `project_id`"] : []),
     ...(ignored.length > 0
-      ? [`Redmine ignores ${ignored.map((name) => `\`${name}\``).join(" and ")}`]
+      ? [
+          `the client refuses ${ignored.map((name) => `\`${name}\``).join(" and ")}, which Redmine ignores`,
+        ]
       : []),
   ];
   const last = clauses.pop()!;
@@ -108,6 +110,7 @@ export interface Descriptor {
   query: Record<string, QueryStyle>;
   filters: Record<string, FilterSpec>;
   customFieldFilters: boolean;
+  queryIdIgnores?: string[];
   body: RequestBody;
   response: ResponseShape;
   includes: string[];
@@ -327,6 +330,7 @@ function analyze(
     }
   }
 
+  const ignored = overlay.queryIdIgnores.find((g) => g.ops.includes(id))?.params ?? [];
   const queryId = fields.findIndex((f) => f.key === "query_id");
   if (queryId !== -1) {
     const p = params.find((q) => q.name === "query_id")!;
@@ -334,7 +338,6 @@ function analyze(
     if (spec.split(QUERY_ID_IGNORED).length !== 2) {
       fail("query_id no longer says once that Redmine ignores other filters; re-read it");
     }
-    const ignored = overlay.queryIdIgnores.find((g) => g.ops.includes(id))?.params ?? [];
     const note = queryIdNote(
       where.some((f) => f.name === "project_id"),
       pathParams.some((q) => q.name === "project_id"),
@@ -448,6 +451,7 @@ function analyze(
       query,
       filters: Object.fromEntries(where.map((f) => [f.name, f.spec])),
       customFieldFilters,
+      ...(ignored.length > 0 ? { queryIdIgnores: [...ignored] } : {}),
       body,
       response,
       includes,

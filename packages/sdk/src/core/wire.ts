@@ -43,7 +43,7 @@ export function planRequest(
     if (!isRecord(input.where)) throw invalidInput("`where` must be an object", op.id);
     filters = compileWhere(op, input.where);
   }
-  checkScope(op, filters, params.has("query_id"));
+  checkScope(op, filters, params);
   const query = extra.query ?? {};
   const long = longForm(op, filters, query);
   if (long === undefined) {
