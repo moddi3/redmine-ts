@@ -512,22 +512,150 @@ describe("reference_data", () => {
     },
   );
 
-  // Fails if members stay out once the lists cut before them make room.
-  it("puts the members back when they fit beside the lists that remain", async () => {
+  // Fails if the members give way when another list is the largest, or if a small list is cut
+  // beside a version that cannot fit, as a fixed order once emptied the custom fields first.
+  it("keeps the members and the custom fields whole when one version is the largest list", async () => {
     const { client } = await serve({
       ...GLOBAL,
-      "GET /users/current.json": user(false),
+      "GET /users/current.json": user(true),
       ...largeProject({
-        members: 3,
+        members: 30,
         versions: [{ id: 1, status: "open", name: "v".repeat(40_000) }],
       }),
     });
-    const scoped = await project(client, {});
-    expect(scoped.versions).toEqual([]);
-    expect(scoped.versions_omitted).toBe(1);
-    expect(scoped.members).toHaveLength(3);
-    expect(scoped).not.toHaveProperty("members_total");
-    expect(scoped).not.toHaveProperty("members_note");
+    const result = await callOk(client, "reference_data", { project_id: "big" });
+    const data = result.structuredContent as Record<string, any>;
+    expect(data.custom_fields.map(({ id }: { id: number }) => id)).toEqual([3, 4]);
+    expect(data).not.toHaveProperty("custom_fields_omitted");
+    expect(data.project.versions).toEqual([]);
+    expect(data.project.versions_omitted).toBe(1);
+    expect(data.project.members).toHaveLength(30);
+    expect(data.project).not.toHaveProperty("members_total");
+    expect(data.project).not.toHaveProperty("members_note");
+  });
+
+  // Fails if a fixed order cuts the custom fields before the versions that take the budget, or if
+  // the members give way while they are smaller than the versions.
+  it("cuts the largest list, the versions, and keeps the custom fields and members beside them whole", async () => {
+    const { client } = await serve({
+      ...GLOBAL,
+      "GET /users/current.json": user(true),
+      ...largeProject({ members: 30, versions: Array(1_000).fill("open") }),
+    });
+    const result = await callOk(client, "reference_data", { project_id: "big" });
+    const data = result.structuredContent as Record<string, any>;
+    expect(size(data)).toBeLessThanOrEqual(32_000);
+    expect(data.custom_fields).toHaveLength(2);
+    expect(data).not.toHaveProperty("custom_fields_omitted");
+    expect(data.project.members).toHaveLength(30);
+    const kept: { id: number }[] = data.project.versions;
+    expect(kept.length).toBeGreaterThan(300);
+    expect(kept.map(({ id }) => id)).toEqual(
+      Array.from({ length: kept.length }, (_, at) => 1_000 - kept.length + 1 + at),
+    );
+    expect(data.project.versions_omitted).toBe(1_000 - kept.length);
+  });
+
+  // Fails if the members stay while they are the largest list, or if the custom fields are cut
+  // in place of the versions, the larger list, once the members give way.
+  it("replaces the members with their count when they are the largest list", async () => {
+    const { client } = await serve({
+      ...GLOBAL,
+      "GET /users/current.json": user(true),
+      ...largeProject({ members: 500, versions: Array(700).fill("open") }),
+    });
+    const result = await callOk(client, "reference_data", { project_id: "big" });
+    const data = result.structuredContent as Record<string, any>;
+    expect(size(data)).toBeLessThanOrEqual(32_000);
+    expect(data.project.members).toBeNull();
+    expect(data.project.members_total).toBe(500);
+    expect(data.custom_fields).toHaveLength(2);
+    expect(data).not.toHaveProperty("custom_fields_omitted");
+    expect(data.project.versions.length).toBeGreaterThan(500);
+    expect(data.project.versions_omitted).toBe(700 - data.project.versions.length);
+  });
+
+  // Fails if a list emptied because the members alone pass the budget stays empty once the members
+  // give way, as 1,000 versions beside 500 members once came back as none and a count.
+  it("gives the versions back what fits once the smaller members give way", async () => {
+    const { client } = await serve({
+      ...GLOBAL,
+      "GET /users/current.json": user(true),
+      ...largeProject({ members: 500, versions: Array(1_000).fill("open") }),
+    });
+    const result = await callOk(client, "reference_data", { project_id: "big" });
+    const data = result.structuredContent as Record<string, any>;
+    expect(size(data)).toBeLessThanOrEqual(32_000);
+    expect(data.project.members).toBeNull();
+    expect(data.project.members_total).toBe(500);
+    expect(data.custom_fields).toHaveLength(2);
+    const kept: { id: number }[] = data.project.versions;
+    expect(kept.length).toBeGreaterThan(500);
+    expect(kept.at(-1)!.id).toBe(1_000);
+    expect(data.project.versions_omitted).toBe(1_000 - kept.length);
+  });
+
+  // Fails if a tie between two lists of the same size is broken any way but the documented order,
+  // in which members come last, or if the same input gives two results.
+  it("breaks a tie between lists of the same size by a fixed order, members last, the same way every time", async () => {
+    const members = Array.from({ length: 10 }, (_, at) => ({
+      type: "user",
+      id: 100 + at,
+      name: `Member Number ${100 + at}`,
+      roles: ["Developer"],
+    }));
+    const pad = JSON.stringify(members).length - JSON.stringify([{ id: 1, name: "" }]).length;
+    const routes = {
+      ...GLOBAL,
+      "GET /users/current.json": user(false),
+      ...largeProject({ members: 10, categories: ["c".repeat(pad)] }),
+    };
+    const { client: whole } = await serve(routes, {}, { maxResultBytes: 400_000 });
+    const full = size(
+      (await callOk(whole, "reference_data", { project_id: "big" })).structuredContent,
+    );
+    const { client } = await serve(routes, {}, { maxResultBytes: full - 100 });
+    const first = await callOk(client, "reference_data", { project_id: "big" });
+    const second = await callOk(client, "reference_data", { project_id: "big" });
+    expect(second.structuredContent).toEqual(first.structuredContent);
+    const scoped = (first.structuredContent as { project: Record<string, any> }).project;
+    expect(scoped.members).toEqual(members);
+    expect(scoped.issue_categories).toEqual([]);
+    expect(scoped.issue_categories_omitted).toBe(1);
+  });
+
+  // Fails if a cut custom field list stops at the first field that does not fit and leaves out
+  // the fields after it, or if the count is not the number left out.
+  it("skips a custom field too large to fit and keeps the fields after it", async () => {
+    const field = (id: number, values: number) => ({
+      id,
+      name: `Field ${id}`,
+      customized_type: "issue",
+      field_format: "list",
+      is_required: false,
+      multiple: false,
+      possible_values: Array.from({ length: values }, (_, at) => ({ value: `Value ${at}` })),
+    });
+    const { client } = await serve({
+      ...GLOBAL,
+      "GET /custom_fields.json": () =>
+        json({
+          custom_fields: [
+            field(1, 3_000),
+            ...Array.from({ length: 10 }, (_, at) => field(at + 2, 3)),
+          ],
+        }),
+      "GET /users/current.json": user(true),
+    });
+    const data = (await callOk(client, "reference_data", {})).structuredContent as Record<
+      string,
+      any
+    >;
+    expect(size(data)).toBeLessThanOrEqual(32_000);
+    expect(data.custom_fields.map(({ id }: { id: number }) => id)).toEqual([
+      2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+    ]);
+    expect(data.custom_fields_omitted).toBe(1);
   });
 
   // Fails if a replacement or a cut that adds bytes is taken: a short member list replaced by its
@@ -583,14 +711,13 @@ describe("reference_data", () => {
     expect(scoped).not.toHaveProperty("members_note");
   });
 
-  // Fails if a cut version list keeps the oldest versions instead of the newest by id, if it drops
-  // the count of versions that are not open, if it empties the list or keeps fewer than fit, or if
-  // it keeps the last entries in the order Redmine gives instead of the highest ids.
-  it("keeps the newest open versions that fit and counts both kinds of versions left out", async () => {
+  // Fails if a cut version list keeps the oldest versions, if it returns them in another order than
+  // Redmine's, if it drops the count of versions that are not open, or if it empties the list or
+  // keeps fewer than fit. Redmine lists versions by id, oldest first.
+  it("keeps the newest open versions that fit, in Redmine's order, and counts both kinds left out", async () => {
     const versions = [
-      { id: 900, status: "open" },
       ...Array.from({ length: 50 }, (_, at) => ({ id: at + 1, status: "closed" })),
-      ...Array.from({ length: 300 }, (_, at) => ({ id: at + 51, status: "open" })),
+      ...Array.from({ length: 301 }, (_, at) => ({ id: at + 51, status: "open" })),
     ];
     const budget = 8_000;
     const { client } = await serve(
@@ -604,16 +731,16 @@ describe("reference_data", () => {
     expect(kept.length).toBeGreaterThan(1);
     expect(data.project.versions_not_open).toBe(50);
     expect(data.project.versions_omitted).toBe(301 - kept.length);
-    const newest = [900, ...Array.from({ length: kept.length - 1 }, (_, at) => 350 - at)];
-    expect(kept.map(({ id }) => id).sort((a, b) => b - a)).toEqual(newest);
-    expect(kept[0]!.id).toBe(900);
+    expect(kept.map(({ id }) => id)).toEqual(
+      Array.from({ length: kept.length }, (_, at) => 351 - kept.length + 1 + at),
+    );
     expect(size(data)).toBeLessThanOrEqual(budget);
-    const next = 350 - (kept.length - 1);
+    const next = 351 - kept.length;
     const oneMore = {
       ...data,
       project: {
         ...data.project,
-        versions: [...kept, { id: next, name: `Release ${next}`, status: "open" }],
+        versions: [{ id: next, name: `Release ${next}`, status: "open" }, ...kept],
         versions_omitted: data.project.versions_omitted - 1,
       },
     };
@@ -653,18 +780,19 @@ describe("reference_data", () => {
     expect(size(oneMore)).toBeGreaterThan(budget);
   });
 
-  // Fails if any list is left unbounded, if a cut list has no count of the rest, if a later list is
-  // cut while an earlier one in the order still has entries, or if a cut adds bytes. A key that is
-  // not an admin's gets custom_fields_note, and the lists that are never cut pass 1,000 bytes with
-  // it, so that case checks that every list whose cut shrinks the result is empty instead.
+  // Fails if any list is left unbounded, if a cut list has no count of the rest, if a list is cut
+  // while a larger one still has entries, or if a cut adds bytes. By size the lists are the 500
+  // members, the 300 versions, the 60 categories, the 2 custom fields, and the 1 issue custom field.
+  // At 1,000 bytes nothing fits, so every list whose cut shrinks the result is empty. The one issue
+  // custom field stays, as "issue_custom_fields_omitted":1 would take more bytes than the entry.
   it.each([
-    [32_000, true, true],
-    [8_000, true, true],
-    [1_000, true, true],
-    [1_000, false, false],
-  ])(
+    [32_000, true, true, [2, 300, 60, 1]],
+    [8_000, true, true, [2, "cut", 60, 1]],
+    [1_000, true, true, [0, 0, 0, 1]],
+    [1_000, false, false, [0, 0, 0, 1]],
+  ] as const)(
     "keeps a project with 500 members and 300 open versions within a budget of %i bytes, admin key %s",
-    async (maxResultBytes, admin, fits) => {
+    async (maxResultBytes, admin, fits, lengths) => {
       const { client } = await serve(
         {
           ...GLOBAL,
@@ -688,13 +816,12 @@ describe("reference_data", () => {
       ] as const;
       lists.forEach(([list, omitted, total], at) => {
         expect(list.length + omitted).toBe(total);
-        if (omitted > 0) {
-          for (const [earlier] of lists.slice(0, at)) expect(earlier).toEqual([]);
-        }
+        const length = lengths[at];
+        if (length === "cut") {
+          expect(list.length).toBeGreaterThan(0);
+          expect(omitted).toBeGreaterThan(0);
+        } else expect(list.length).toBe(length);
       });
-      // Leaving out the one issue custom field would add "issue_custom_fields_omitted":1, more
-      // bytes than the entry takes.
-      if (!fits) expect(lists.map(([list]) => list.length)).toEqual([0, 0, 0, 1]);
     },
   );
 });
@@ -714,7 +841,7 @@ type VersionFixture = string | { id: number; status: string; name?: string };
 
 /**
  * Project "big" with id 7, `members` users, the versions in `versions` in that order, given by status
- * alone or with an id and name, and `categories` categories. Memberships report `total` as their count.
+ * alone or with an id and name, and `categories` categories, a count or their names. Memberships report `total` as their count.
  */
 function largeProject({
   members = 0,
@@ -725,8 +852,12 @@ function largeProject({
   members?: number;
   total?: number;
   versions?: readonly VersionFixture[];
-  categories?: number;
+  categories?: number | readonly string[];
 }): Record<string, Route> {
+  const categoryNames =
+    typeof categories === "number"
+      ? Array.from({ length: categories }, (_, at) => `Category ${at + 1}`)
+      : categories;
   return {
     "GET /projects/big.json": () =>
       json({
@@ -736,10 +867,7 @@ function largeProject({
           identifier: "big",
           status: 1,
           trackers: [{ id: 1, name: "Bug" }],
-          issue_categories: Array.from({ length: categories }, (_, at) => ({
-            id: at + 1,
-            name: `Category ${at + 1}`,
-          })),
+          issue_categories: categoryNames.map((name, at) => ({ id: at + 1, name })),
           enabled_modules: [{ id: 1, name: "issue_tracking" }],
           issue_custom_fields: [{ id: 3, name: "Severity" }],
         },
