@@ -117,6 +117,43 @@ describeServers("workflow tools", (server) => {
     expect(JSON.stringify(plain)).not.toContain(server.userKey);
   });
 
+  it("lists only the open versions that Redmine takes as a target version, and every one with all_versions", async () => {
+    const identifier = `${marker}-versions`;
+    const project = await sdk.projects.create({
+      name: identifier,
+      identifier,
+      tracker_ids: [1],
+      enabled_module_names: ["issue_tracking"],
+    });
+    cleanup.push(() => sdk.projects.delete({ project_id: project.id }));
+    const ids: Record<string, number> = {};
+    for (const status of ["open", "locked", "closed"] as const) {
+      ids[status] = (
+        await sdk.versions.create({ project_id: project.id, name: status, status })
+      ).id;
+    }
+    const target = async (status: string) =>
+      client.callTool({
+        name: "issues_create",
+        arguments: { project_id: project.id, subject: status, fixed_version_id: ids[status] },
+      });
+    expect((await target("open")).isError).toBeFalsy();
+    for (const status of ["locked", "closed"]) {
+      const refused = await target(status);
+      expect(refused.isError).toBe(true);
+      expect(texts(refused).join("\n")).toContain("Target version");
+    }
+
+    const open = await value("reference_data", { project_id: project.id });
+    expect(open.project.versions).toEqual([{ id: ids.open, name: "open", status: "open" }]);
+    expect(open.project.versions_omitted).toBe(2);
+    const all = await value("reference_data", { project_id: project.id, all_versions: true });
+    expect(
+      all.project.versions.map((version: { status: string }) => version.status).sort(),
+    ).toEqual(["closed", "locked", "open"]);
+    expect(all.project.versions_omitted).toBe(0);
+  });
+
   it("transitions by name, refuses an unknown name, and shows the history with names in issue_context", async () => {
     const moved = await value("issues_transition", {
       issue_id,
