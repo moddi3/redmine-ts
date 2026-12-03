@@ -25,7 +25,6 @@ export function jsDoc(text: string | undefined, tags: readonly string[] = []): s
   return `/**\n${lines.map((l) => (l ? ` * ${l}` : " *")).join("\n")}\n */\n`;
 }
 
-/** The `@since` tag for a property, parameter or operation newer than the oldest vendored version. */
 export function sinceTag(since: string | undefined): string[] {
   return since ? [`@since ${since}`] : [];
 }
@@ -67,7 +66,6 @@ export interface Member {
   type: string;
   required: boolean;
   doc: string;
-  /** The spec schema behind `type`, for the catalog's JSON Schemas. */
   schema: Schema;
   description: string | undefined;
 }

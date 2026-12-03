@@ -7,7 +7,6 @@ import { toNodeListener } from "../../src/node-http.ts";
 let close: (() => Promise<void>) | undefined;
 afterEach(() => close?.());
 
-/** A node:http server on a free loopback port, around the web-standard handler. */
 async function listen(handler: (request: Request) => Promise<Response>) {
   const errors: Error[] = [];
   const server = createServer(toNodeListener(handler, (error) => errors.push(error)));

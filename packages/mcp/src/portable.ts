@@ -1,19 +1,13 @@
 // Some clients map tool schemas onto a dialect with one `type` per schema, such as Gemini's function
-// declarations, and reject or misread `"type": ["string", "null"]`. portable() spells every schema the
-// way those dialects read it. The result is still draft 2020-12 and accepts exactly the same instances.
+// declarations, and reject or misread `"type": ["string", "null"]`.
 
 import type { JsonType } from "@redmine-ts/sdk/catalog";
 import type { Schema } from "./tools.ts";
 
 type Node = Record<string, unknown>;
 
-/** Keywords that describe a schema rather than constrain it, so they stay beside the anyOf. */
 const ANNOTATIONS = new Set(["$schema", "title", "description", "default"]);
 
-/**
- * Keywords that constrain only instances of one type, so only that type's branch takes them. Number
- * keywords apply to integers too. A keyword missing here is copied to every branch, which is still exact.
- */
 const ONLY_FOR: Readonly<Record<string, JsonType>> = {
   minLength: "string",
   maxLength: "string",
@@ -38,20 +32,12 @@ const ONLY_FOR: Readonly<Record<string, JsonType>> = {
   maxProperties: "object",
 };
 
-/** Where subschemas sit: as the value, as an array of them, or as a map of names to them. */
 const ONE = new Set(["items", "additionalProperties", "propertyNames", "not"]);
 const MANY = new Set(["anyOf", "allOf", "oneOf", "prefixItems"]);
 const NAMED = new Set(["properties", "patternProperties", "$defs"]);
 
-/** Where an empty schema is what an absent keyword means already: any item, any other property. */
 const ANY_BY_DEFAULT = new Set(["items", "additionalProperties"]);
 
-/**
- * `type: [a, b]` becomes `anyOf: [{type: a}, {type: b}]`, each branch with the keywords of its type and
- * the enum values of its type, and an anyOf nested alone in an anyOf is merged into it. An empty
- * `items` or `additionalProperties` schema is dropped, because it constrains nothing and clients that
- * require a type cannot read it.
- */
 export function portable(schema: Schema): Schema {
   return rewrite(schema as Node) as Schema;
 }
@@ -100,14 +86,12 @@ function split(node: Node, types: readonly JsonType[]): Node {
     const type = branch.type as JsonType;
     const values = branch.enum.filter((value: unknown) => is(value, type));
     if (values.length === 0) return [];
-    // null is the only value of its type, so the enum adds nothing there.
     if (type === "null") return [{ type }];
     return [{ ...branch, enum: values }];
   });
   return parent;
 }
 
-/** Boolean schemas pass through unchanged. */
 function subschema(value: unknown): unknown {
   return isRecord(value) ? rewrite(value) : value;
 }

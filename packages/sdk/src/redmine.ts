@@ -1,6 +1,3 @@
-// Assembly: engine + generated namespaces + the few hand-written additions = the public client.
-// The only module that imports both the engine and generated slot data.
-
 import { resolveConfig } from "./core/config.ts";
 import type { Access, AllowedMethods, CallOptions, RedmineConfig } from "./core/config.ts";
 import { createEngine } from "./core/engine.ts";
@@ -16,10 +13,6 @@ import { SLOTS } from "./generated/slots.ts";
 import { VERSIONS } from "./generated/versions.ts";
 import type { LatestVersion, RedmineVersion } from "./generated/versions.ts";
 
-/**
- * Domain verbs that need more than one request or binary handling. The only home of hand-written
- * resource logic. They add new names; they never replace a generated method.
- */
 export interface Extras {
   issues: {
     /**
@@ -35,10 +28,6 @@ export interface Extras {
   attachments: AttachmentFiles;
 }
 
-/**
- * The HTTP method each extra sends, beside the generated HttpMethods. For one that reads before it
- * writes, the write, as in the catalog. An extra missing here fails the build.
- */
 type ExtraHttpMethods = Classified<
   Extras,
   {
@@ -47,14 +36,8 @@ type ExtraHttpMethods = Classified<
   }
 >;
 
-/** `M`, checked to give every method of every namespace in `T` an HTTP method. */
 type Classified<T, M extends { [N in keyof T]: { [K in keyof T[N]]: HttpMethod } }> = M;
 
-/**
- * The modes in table `T` that allow PUT or PATCH but not POST. A create or update with files in `uploads` also
- * sends POST uploads.json, while HttpMethods and the catalog name only the record's method, so the client type
- * is exact only while this is empty.
- */
 export type WritesWithoutPost<T> = {
   [A in keyof T]: [Extract<T[A], "PUT" | "PATCH">] extends [never]
     ? never
@@ -66,7 +49,6 @@ export const inlineUploadsFitAccess: [WritesWithoutPost<AllowedMethods>] extends
   ? true
   : never = true;
 
-/** A hand-written method named like a generated one would be a second way to do one task. Fails the build. */
 type Shadowed<G, E> = {
   [R in keyof E & keyof G]: keyof E[R] & keyof G[R];
 }[keyof E & keyof G];
@@ -120,7 +102,6 @@ export type Redmine<
 > &
   Core<V, A>;
 
-/** Namespaces T without the methods whose HTTP method in M is not allowed. Allowing every method keeps T as is. */
 type Permitted<T, M, Allowed extends HttpMethod> = HttpMethod extends Allowed
   ? T
   : {
@@ -164,14 +145,12 @@ export function createRedmine<
       request: async (raw, options) => engine.call(rawOp(raw), rawInput(raw), merge(options)),
       version: config.version,
     };
-    // The namespaces are assembled from data, so `Redmine<V, A>` is vouched for by the generator, not provable here.
     return Object.freeze({ ...namespaces, ...core }) as unknown as Redmine<V, A>;
   };
 
   return build({});
 }
 
-/** The hand-written verbs, merged into the generated namespaces of the same name. */
 function extraMethods(
   engine: Engine,
   merge: (options?: CallOptions) => CallOptions,
@@ -196,19 +175,16 @@ function extraMethods(
   };
 }
 
-/** `issues.transition`, built from the descriptors of the two operations it composes. */
 export function createIssueTransition(
   engine: Engine,
   { get, update }: { get: AnyOp; update: AnyOp },
 ): Extras["issues"]["transition"] {
-  // AnyOp erases the return type, so state what these operations resolve to.
   const call = (
     op: AnyOp,
     input: Record<string, unknown>,
     options?: CallOptions,
   ): Promise<unknown> => engine.call(op, input, options);
   return async ({ issue_id, status_id, notes }, options) => {
-    // The read would go out before the update is refused, so refuse the whole transition up front.
     const refused = engine.refusal(update);
     if (refused) throw refused;
     const issue = await call(get, { issue_id, include: ["allowed_statuses"] }, options);
@@ -244,7 +220,6 @@ function readStatuses(
   };
 }
 
-/** An Op for `rm.request`: the whole pipeline runs on data, so an untyped request is just an unregistered Op. */
 function rawOp(raw: RawRequest): AnyOp {
   if (raw.body !== undefined && raw.method === "GET") {
     throw invalidInput("a GET request cannot carry a body");
@@ -281,7 +256,6 @@ function rawInput(raw: RawRequest): Record<string, unknown> {
   return raw.body === undefined ? { ...query } : { ...query, [bodyKey(query)]: raw.body };
 }
 
-/** The input key that carries the body: "body", moved aside when a query parameter has that name. */
 function bodyKey(query: Readonly<Record<string, unknown>>): string {
   let key = "body";
   while (Object.hasOwn(query, key)) key = `_${key}`;

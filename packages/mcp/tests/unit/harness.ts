@@ -14,17 +14,14 @@ export interface Seen {
   url: URL;
   contentType: string | null;
   bytes: Uint8Array;
-  /** The parsed JSON body, when there is one. */
   body: unknown;
 }
 
-/** Answers one `METHOD /path` of the fake Redmine. */
 export type Route = (request: Seen) => Response;
 
 export const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-/** A Redmine at http://redmine.test that answers `routes` and 404s anything else, recording every request. */
 export async function serve(
   routes: Readonly<Record<string, Route>>,
   config: Partial<RedmineConfig> = {},
@@ -55,15 +52,10 @@ export async function serve(
   return { client, seen };
 }
 
-/** `METHOD /path?query` of each request, for asserting what was sent. */
 export function sent(seen: readonly Seen[]): string[] {
   return seen.map(({ method, url }) => `${method} ${url.pathname}${url.search}`);
 }
 
-/**
- * Calls a tool, expects success, and checks structuredContent against the outputSchema tools/list
- * published, compiled under strict draft 2020-12.
- */
 export async function callOk(client: Client, name: string, args: Record<string, unknown>) {
   const result = await client.callTool({ name, arguments: args });
   expect(result.isError, `${name}: ${texts(result).join("\n")}`).toBeFalsy();
@@ -75,7 +67,6 @@ export async function callOk(client: Client, name: string, args: Record<string, 
   return result;
 }
 
-/** Calls a tool and expects an error result. */
 export async function callError(client: Client, name: string, args: Record<string, unknown>) {
   const result = await client.callTool({ name, arguments: args });
   expect(result.isError, `${name} should fail`).toBe(true);

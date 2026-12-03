@@ -1,6 +1,3 @@
-// The impure shell: fetch, timeouts, the concurrency limit and the retry loop. It asks wire.ts for every
-// decision and reads everything about an operation off the Op, so it works with any registry.
-
 import { VERSIONS } from "../generated/versions.ts";
 import { ACCESS_METHODS, DEFAULT_RETRY, resolveRetry, timerMs } from "./config.ts";
 import type { CallOptions, ResolvedConfig, RetryPolicy, SdkEvent } from "./config.ts";
@@ -15,29 +12,20 @@ import { isAvailable } from "./version.ts";
 import { decode, decodePage, deletedBy, interpret, planRequest, retryDecision } from "./wire.ts";
 import type { Plan } from "./wire.ts";
 
-/** One engine per createRedmine(). Owns two pieces of mutable state its requests share: the concurrency limiter and the cached admin check. */
 export interface Engine {
   readonly config: ResolvedConfig;
-  /** The single dispatch path. Namespaces, extras, files and the future toolkit all go through it. */
   call<O extends AnyOp>(op: O, input: InputOf<O>, options?: CallOptions): ReturnOf<O>;
-  /**
-   * Same pipeline without decoding, for binary responses and `rm.request`. The timeout and the
-   * concurrency slot cover the request until response headers arrive; the body stream then belongs to
-   * the caller, who cancels it through their own signal.
-   */
   send(
     op: AnyOp,
     input: Readonly<Record<string, unknown>>,
     options?: CallOptions,
   ): Promise<Response>;
-  /** Why the client refuses `op` without sending anything (its `access` or declared `version`), if it does. */
   refusal(op: AnyOp): RedmineError | undefined;
   checkDeletion(op: AnyOp, plan: Plan, options: CallOptions): Promise<RedmineError | undefined>;
 }
 
 interface Delivered {
   response: Response;
-  /** Decoded JSON for text mode, undefined in stream mode. */
   value: unknown;
 }
 
@@ -94,7 +82,6 @@ export function createEngine(config: ResolvedConfig): Engine {
     throw error;
   }
 
-  /** One request under a slot. Never throws for a failed request, returns it as data. */
   async function attempt(
     op: AnyOp,
     plan: Plan,
@@ -233,7 +220,6 @@ export function createEngine(config: ResolvedConfig): Engine {
     }
   }
 
-  /** Per-call retry settings layer over the client's, and may re-enable a client that disabled retries. */
   function callPolicy(options: CallOptions): RetryPolicy | null {
     if (options.retry === undefined) return config.retry;
     if (options.retry === false) return null;
@@ -265,7 +251,6 @@ export function createEngine(config: ResolvedConfig): Engine {
     return value;
   }
 
-  /** The caller's input minus the list controls, which the Listing owns. */
   function listControls(input: Readonly<Record<string, unknown>>): {
     controls: ListInput<unknown>;
     request: Readonly<Record<string, unknown>>;
@@ -330,7 +315,6 @@ export function createEngine(config: ResolvedConfig): Engine {
 
   return {
     config,
-    // Op's phantom return type cannot be proven from data, the registry's generated types vouch for it.
     call: <O extends AnyOp>(op: O, input: InputOf<O>, options: CallOptions = {}): ReturnOf<O> =>
       dispatch(op, input, options) as ReturnOf<O>,
     send,
@@ -360,7 +344,6 @@ function classify(
   return new RedmineError({ kind: "network", message }, { op: op.id, cause });
 }
 
-/** Seconds or an HTTP date, as milliseconds from now. */
 function retryAfter(response: Response): number | undefined {
   const raw = response.headers.get("retry-after")?.trim();
   if (!raw) return undefined;
@@ -368,7 +351,6 @@ function retryAfter(response: Response): number | undefined {
   return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
 }
 
-/** Other callers may share `promise`, so a fired signal ends only this wait and never cancels the work. */
 function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     const aborted = (): void => reject(signal.reason);
@@ -408,7 +390,6 @@ function sleep(ms: number, signal: AbortSignal | undefined, op: string): Promise
 }
 
 interface Limiter {
-  /** Resolves with an idempotent release. Rejects with `aborted` if the signal fires while queued. */
   acquire(signal: AbortSignal | undefined, op: string): Promise<() => void>;
 }
 

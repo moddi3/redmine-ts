@@ -14,7 +14,6 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { localFiles } from "../../src/node.ts";
 
-/** Run right after files-dir opens a file or resolves a path, to change the directory in between. */
 const afterOpen: { run?: () => void } = {};
 const afterRealpath: { run?: () => void } = {};
 

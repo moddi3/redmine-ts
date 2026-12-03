@@ -117,7 +117,6 @@ describeServers("API keys", (server) => {
 
   describe("the key's own text across a cut", () => {
     let issue_id: number | undefined;
-    /** 3,990 characters, the user's key across character 4000, and more after it. */
     const text = () => `${"z".repeat(3_990)}${server.userKey}${"z".repeat(4_000)}`;
     const keyParts = (value: string) =>
       Array.from({ length: server.userKey.length - 3 }, (_, n) =>

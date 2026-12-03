@@ -291,7 +291,6 @@ describe("hidingKeys", () => {
     expect(response.headers.get("content-type")).toBe("application/json");
   });
 
-  // Bytes that are not UTF-8, around the key: decoding them as text would change them.
   const file = new Uint8Array([
     0xff,
     0xfe,

@@ -25,7 +25,6 @@ const verifier: BearerVerifier = {
       : undefined,
 };
 
-/** A Redmine that accepts good-key and alice's token, and lists issue statuses after `slowMs`. */
 function handler(options: Partial<RedmineMcpHandlerOptions> = {}, slowMs = 0) {
   const errors: Error[] = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
@@ -54,7 +53,6 @@ const credentials = {
   bearer: { authorization: "Bearer alice" },
 };
 
-/** A POST whose body is sent as `parts`, a number being a pause in milliseconds. */
 function post(
   headers: Record<string, string>,
   parts: (string | number)[],

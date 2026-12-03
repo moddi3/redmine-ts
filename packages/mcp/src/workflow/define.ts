@@ -1,6 +1,3 @@
-// Hand-written tools declare input and output with zod. This turns them into the ToolSpec every tool
-// shares, so they are listed, validated, called and error-mapped exactly like the generated ones.
-
 import type { ContentBlock } from "@modelcontextprotocol/server";
 import { RedmineError, VERSIONS } from "@redmine-ts/sdk";
 import { z } from "zod";
@@ -16,7 +13,6 @@ export interface WorkflowTool<I extends z.ZodObject, O extends z.ZodObject> {
   readonly output: O;
   readonly annotations: Annotations;
   readonly tier: Tier;
-  /** Set when the tool stops filling its result at the result budget. */
   readonly budgeted?: boolean;
   readonly reusedAsInput?: boolean;
   readonly run: (
@@ -37,7 +33,6 @@ export function defineTool<I extends z.ZodObject, O extends z.ZodObject>(
     outputSchema: tool.reusedAsInput ? outputSchema : allowWarning(outputSchema),
     since: VERSIONS[0],
     until: null,
-    // The server validated the arguments against inputSchema; parsing adds the defaults.
     run: (rm, args, context) => run(rm, input.parse(args), context),
   };
 }
@@ -55,7 +50,6 @@ export function jsonSchema(schema: z.ZodObject, io: "input" | "output"): Schema 
   );
 }
 
-/** A failure the tool explains itself, such as a status name that matches nothing. */
 export class ToolError extends Error {
   override readonly name = "ToolError";
   readonly data: Record<string, unknown>;
@@ -66,12 +60,10 @@ export class ToolError extends Error {
   }
 }
 
-/** Refused before anything is sent, reported like the SDK's own refusals. */
 export function invalidInput(detail: string): RedmineError {
   return new RedmineError({ kind: "invalid_input", detail });
 }
 
-/** A lookup that fails, for lack of permission or anything else Redmine answers, yields `fallback`. */
 export async function bestEffort<T>(load: () => Promise<T>, fallback: T): Promise<T> {
   try {
     return await load();

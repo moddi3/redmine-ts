@@ -26,7 +26,6 @@ import { createSealer } from "../../src/oauth/seal.ts";
 
 type Handler = (request: Request) => Promise<Response>;
 
-/** The MCP endpoint shares an origin with something else and lives under a path prefix. */
 const ORIGIN = "https://mcp.example.com";
 const PUBLIC_URL = `${ORIGIN}/redmine/mcp`;
 const AUTHORIZE = `${PUBLIC_URL}/oauth/authorize`;
@@ -37,7 +36,6 @@ const CLAUDE_REDIRECT = "https://claude.ai/api/mcp/auth_callback";
 
 const secret = () => randomBytes(32).toString("base64");
 
-/** For handlers whose test never meets a client with a metadata document. */
 const noMetadataFetch: typeof fetch = () => Promise.reject(new Error("no metadata fetch expected"));
 
 interface Setup {
@@ -82,7 +80,6 @@ function setup(
   return { handle, redmine, errors, documents, fetched };
 }
 
-/** Sends requests for the public origin to the handler, as a proxy that keeps the path does. */
 function direct(handle: Handler): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init);
@@ -108,7 +105,6 @@ function authorizeUrl(params: Record<string, string>): URL {
   return url;
 }
 
-/** Runs the browser part of a sign-in and returns where it lands: the client's redirect URI. */
 async function signIn(
   { handle, redmine }: Setup,
   { clientId = CLAUDE, redirectUri = CLAUDE_REDIRECT, ...extra }: Record<string, string> = {},
@@ -229,7 +225,6 @@ describe("built-in authorization server", () => {
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true,
     });
-    // The handler never claims the origin's root, where Redmine or anything else may live.
     for (const path of [
       "/.well-known/oauth-protected-resource",
       "/.well-known/oauth-authorization-server",
@@ -290,7 +285,6 @@ describe("built-in authorization server", () => {
     const first = new Client({ name: "oauth-test", version: "0.0.0" });
     const pending = transport();
     await expect(first.connect(pending)).rejects.toBeInstanceOf(UnauthorizedError);
-    // A registered client's redirect URI matches on any loopback port.
     expect(store.url!.searchParams.get("redirect_uri")).toBe("http://127.0.0.1:43210/callback");
 
     const person = browser(handle, ORIGIN, redmine);
@@ -313,9 +307,7 @@ describe("built-in authorization server", () => {
     await client.connect(transport());
     const result = await client.callTool({ name: "issue_statuses_list", arguments: {} });
     expect(result.structuredContent).toMatchObject({ items: [{ name: "New for jsmith" }] });
-    // A registered client is public: nothing is fetched to check it.
     expect(setupped.fetched).toEqual([]);
-    // Redmine sees its own token, never ours.
     const call = redmine.apiCalls.at(-1)!;
     expect(redmine.tokens.has(call.authorization!.slice("Bearer ".length))).toBe(true);
     expect(JSON.stringify(store.tokens)).not.toContain(call.authorization!.slice("Bearer ".length));
@@ -329,7 +321,6 @@ describe("built-in authorization server", () => {
     expect(landed.origin + landed.pathname).toBe(CLAUDE_REDIRECT);
     expect(landed.searchParams.get("state")).toBe("client-state");
     expect(landed.searchParams.get("iss")).toBe(PUBLIC_URL);
-    // Redmine was asked at its public URL, with our own PKCE and every permission the scopes need.
     const upstream = redmine.authorizeRequests[0]!;
     expect(upstream.get("redirect_uri")).toBe(`${PUBLIC_URL}/oauth/redmine/callback`);
     expect(upstream.get("code_challenge_method")).toBe("S256");
@@ -354,7 +345,6 @@ describe("built-in authorization server", () => {
       expires_in: 3600,
       scope: "redmine:read redmine:write redmine:delete",
     });
-    // The code is single-use.
     expect(await (await exchange(landed.searchParams.get("code")!)).json()).toMatchObject({
       error: "invalid_grant",
     });
@@ -372,7 +362,6 @@ describe("built-in authorization server", () => {
     expect(
       await (await callTool(handle, { Authorization: `Bearer ${renewed.access_token}` })).text(),
     ).toContain("New for jsmith");
-    // Redmine rotated its refresh token, so ours that sealed the old one is spent.
     const replayed = await form(handle, TOKEN, {
       grant_type: "refresh_token",
       refresh_token: issued.refresh_token,
@@ -382,7 +371,6 @@ describe("built-in authorization server", () => {
     expect([...redmine.agents]).toEqual([
       `redmine-ts-mcp/${pkg.version} (+https://github.com/moddi3/redmine-ts)`,
     ]);
-    // A public client's tokens never send the server back to its document.
     expect(fetched).toEqual([CLAUDE]);
   });
 
@@ -453,7 +441,6 @@ describe("built-in authorization server", () => {
     expect(deleted.status).toBe(200);
     expect(await deleted.text()).toContain('"isError":true');
     expect(setupped.redmine.apiCalls).toEqual([]);
-    // Asking for more than the server offers gets what it offers.
     const capped = await tokens(setupped, { scope: "redmine:delete" });
     expect(capped.scope).toBe("redmine:read redmine:write");
   });
@@ -502,7 +489,6 @@ describe("built-in authorization server", () => {
       client_id: CLAUDE,
     });
     expect(await asRefresh.json()).toMatchObject({ error: "invalid_grant" });
-    // Another deployment's secret, or another public URL, opens nothing of this one's.
     const other = setup();
     expect(
       (await callTool(other.handle, { Authorization: `Bearer ${issued.access_token}` })).status,
@@ -548,14 +534,12 @@ describe("built-in authorization server", () => {
       error: "invalid_grant",
       error_description: "The code is invalid or has expired",
     });
-    // None of the refused attempts spent Redmine's code.
     expect(setupped.redmine.tokenRequests).toEqual([]);
   });
 
   it("answers a request it refuses before consent with a page, never a redirect", async () => {
     const setupped = setup();
     const person = browser(setupped.handle, ORIGIN, setupped.redmine);
-    // Anyone may register a client whose redirect URI is a phishing page.
     const registered = await direct(setupped.handle)(REGISTER, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -584,7 +568,6 @@ describe("built-in authorization server", () => {
       expect(response.headers.get("location")).toBeNull();
       expect(await response.text()).toContain(reason);
     }
-    // An unknown redirect URI never gets a redirect either.
     const stray = await person.send(
       authorizeUrl({ ...base, client_id: CLAUDE, redirect_uri: "https://evil.example/cb" }),
     );
@@ -691,7 +674,6 @@ describe("built-in authorization server", () => {
           body: new URLSearchParams({ consent: value, decision: "allow" }),
         }),
       );
-    // A cross-site form post carries no cookie, and another browser's cookie does not match.
     expect((await post(undefined)).status).toBe(403);
     const crossSite = await setupped.handle(
       new Request("http://127.0.0.1:3737/redmine/mcp/oauth/authorize", {
@@ -743,7 +725,6 @@ describe("built-in authorization server", () => {
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ consent: consentValue(await page.text()), decision: "allow" }),
     });
-    // The attacker hands the Redmine link to a victim, whose browser comes back without the cookie.
     const atRedmine = setupped.redmine.authorize(new URL(decision.headers.get("location")!));
     const victim = browser(setupped.handle, ORIGIN, setupped.redmine);
     const callback = await victim.send(new URL(atRedmine.headers.get("location")!));
@@ -851,7 +832,6 @@ describe("built-in authorization server", () => {
       return { status: response.status, body: (await response.json()) as Record<string, string> };
     };
     const uri = (length: number) => `https://app.example.com/${"c".repeat(length - 24)}`;
-    // A client asking for a secret gets none, which it must then use, as RFC 7591 lets the server say.
     for (const method of [undefined, "none", "client_secret_basic", "client_secret_post"]) {
       const registered = await register({
         redirect_uris: [uri(40)],
@@ -864,7 +844,6 @@ describe("built-in authorization server", () => {
       ]);
       expect(registered.body).not.toHaveProperty("client_secret");
     }
-    // A name that is empty or too long is dropped, and the client registers anyway.
     for (const client_name of ["", "   ", "n".repeat(101)]) {
       const registered = await register({ redirect_uris: [uri(40)], client_name });
       expect(registered.status).toBe(201);
@@ -882,7 +861,6 @@ describe("built-in authorization server", () => {
         body: { error: "invalid_client_metadata" },
       });
     }
-    // A client with keys has a way in: its own metadata document.
     expect(
       (await register({ redirect_uris: [uri(40)], token_endpoint_auth_method: "private_key_jwt" }))
         .body.error_description,
@@ -1156,7 +1134,6 @@ describe("built-in authorization server", () => {
     expect(create({}, { secret: randomBytes(32).toString("hex") })).not.toThrow();
     expect(create({}, { redmineApp: { clientId: "", clientSecret: "" } })).toThrow("clientId");
     expect(create({ publicUrl: undefined })).toThrow("publicUrl");
-    // Clients choose the metadata URLs, so the handler has no unguarded default fetch for them.
     expect(create({}, { fetchClientMetadata: undefined })).toThrow(
       "oauth.fetchClientMetadata is required: pass publicFetch from @redmine-ts/mcp/node",
     );
@@ -1168,7 +1145,6 @@ describe("built-in authorization server", () => {
   });
 });
 
-/** A metadata server that answers only when the test releases it, and counts fetches in flight. */
 function heldDocuments() {
   const fetched: string[] = [];
   const waiting: (() => void)[] = [];
@@ -1234,7 +1210,6 @@ describe("metadata document fetches", () => {
     expect([...answers.values()].filter((page) => page.status === 200)).toHaveLength(8);
     expect(held.peak()).toBe(8);
 
-    // A refusal for capacity says nothing about the client, so nothing about it is remembered.
     const retried = authorizePage(setupped, refused[0]!);
     await vi.waitFor(() => expect(held.open()).toBe(1));
     held.release();
@@ -1400,12 +1375,10 @@ describe("metadata document fetches", () => {
     await vi.waitFor(() => expect(fetched).toHaveLength(8));
     const next = ids("next", 1)[0]!;
     expect((await authorizePage(setupped, next)).status).toBe(503);
-    // A live fetch gives up at 5 seconds, so a stuck one holds its slot for a second past that.
     await vi.advanceTimersByTimeAsync(Math.min(...starts) + 5999 - Date.now());
     expect(answered).toEqual([]);
     expect((await authorizePage(setupped, next)).status).toBe(503);
     await vi.advanceTimersByTimeAsync(Math.max(...starts) + 6000 - Date.now());
-    // The stuck fetches say nothing about their clients, so their sign-ins may retry.
     for (const page of await Promise.all(stuck)) {
       expect(page.status).toBe(503);
       expect(page.headers.get("retry-after")).toBe("5");
@@ -1437,7 +1410,6 @@ describe("metadata document fetches", () => {
     await vi.waitFor(() => expect(starts).toHaveLength(1));
     await vi.advanceTimersByTimeAsync(starts[0]! + 3000 - Date.now());
     void page();
-    // The second sign-in joined 3 seconds in, and waits only as long as the fetch has left.
     await vi.advanceTimersByTimeAsync(starts[0]! + 6000 - Date.now());
     expect(answered.map(({ status }) => status)).toEqual([503, 503]);
     expect(answered[1]!.headers.get("retry-after")).toBe("5");
@@ -1596,7 +1568,6 @@ describe("metadata document fetches", () => {
     vi.setSystemTime(Date.now() + 6 * 60_000);
     for (const id of others.slice(0, 254)) await admitted(id);
     await admitted(CLAUDE);
-    // 255 documents are held. Two more fill the map and push out its oldest, no longer claude.ai.
     for (const id of others.slice(254)) await admitted(id);
     await admitted(CLAUDE);
     await admitted(others[0]!);
@@ -1648,7 +1619,6 @@ const CHATGPT_DOCUMENT = {
 /** ChatGPT's key set publishes one RSA key under this kid. */
 const CHATGPT_KID = "cimd-20260428030119";
 
-/** A handler that serves ChatGPT's document, or `document`, with `keys` at its jwks_uri. */
 function keyed(keys: object[], document: object = CHATGPT_DOCUMENT, oauth = {}): Setup {
   const setupped = setup({}, oauth);
   setupped.documents.set(CHATGPT, document);
@@ -1656,7 +1626,6 @@ function keyed(keys: object[], document: object = CHATGPT_DOCUMENT, oauth = {}):
   return setupped;
 }
 
-/** A client assertion as ChatGPT signs one: kid in the header, iss and sub its client_id, aud the issuer. */
 function assertion(
   key: ClientKey,
   claims: Record<string, unknown> = {},
@@ -1716,10 +1685,6 @@ function renew(setupped: Setup, refreshToken: string, params: Record<string, str
 const fetchesOf = (setupped: Setup, url: string) =>
   setupped.fetched.filter((fetched) => fetched === url).length;
 
-/**
- * `count` clients that declare private_key_jwt, each with its own key set URL. A key set fetch waits
- * in `pending` until the test answers it.
- */
 function heldKeySets(count: number) {
   const clients = ids("keyed", count).map((id) => ({
     id,
@@ -1786,13 +1751,11 @@ describe("private_key_jwt clients", () => {
       const renewed = await renew(setupped, issued.body.refresh_token, proof(assertion(key)));
       expect(renewed.status, JSON.stringify(renewed.body)).toBe(200);
       expect((await bearer(renewed.body.access_token)).status).toBe(200);
-      // The rotated refresh token is bound to the key as well.
       const again = await renew(setupped, renewed.body.refresh_token, { client_id: CHATGPT });
       expect([again.status, again.body.error]).toEqual([401, "invalid_client"]);
       expect(
         (await renew(setupped, renewed.body.refresh_token, proof(assertion(key)))).status,
       ).toBe(200);
-      // A key set is fetched once for the whole sign-in; inline keys are never fetched.
       expect(fetchesOf(setupped, CHATGPT_JWKS)).toBe(source === "jwks_uri" ? 1 : 0);
       expect(fetchesOf(setupped, CHATGPT)).toBe(1);
     },
@@ -1822,10 +1785,8 @@ describe("private_key_jwt clients", () => {
       ...proof(assertion(key)),
     });
     expect(issued.status, JSON.stringify(issued.body)).toBe(200);
-    // The assertion names the client, so client_id may be left out.
     const renewed = await renew(setupped, issued.body.refresh_token, proof(assertion(key)));
     expect(renewed.status, JSON.stringify(renewed.body)).toBe(200);
-    // The token endpoint URL also names this server as an audience.
     expect(
       (await renew(setupped, renewed.body.refresh_token, proof(assertion(key, { aud: TOKEN }))))
         .status,
@@ -1834,7 +1795,6 @@ describe("private_key_jwt clients", () => {
 
   it("refuses an assertion that fails any check with 401 invalid_client, and spends nothing", async () => {
     const key = clientKey("RS256", { kid: CHATGPT_KID });
-    // Without alg on the key, only the document's token_endpoint_auth_signing_alg stops PS256.
     const setupped = keyed([{ ...key.jwk, alg: undefined }]);
     const signed = await chatGptSignIn(setupped);
     const at = Math.floor(Date.now() / 1000);
@@ -1918,7 +1878,6 @@ describe("private_key_jwt clients", () => {
       ...proof(assertion(key, claims)),
     });
     expect([refused.status, refused.body.error]).toEqual([401, "invalid_client"]);
-    // Without client_id, the assertion's sub names the client.
     const named = await redeem(setupped, signed, proof(assertion(key, claims)));
     expect([named.status, named.body.error]).toEqual([401, "invalid_client"]);
     const issued = await redeem(setupped, signed, { client_id: CLAUDE });
@@ -1954,7 +1913,6 @@ describe("private_key_jwt clients", () => {
       return [answer.status, answer.body.error];
     };
     const random = () => assertion(second, {}, { kid: randomBytes(8).toString("hex") });
-    // The set was fetched under a minute ago, so neither random kids nor the new key refetch it.
     for (let at = 0; at < 5; at++) expect(await attempt(random())).toEqual([401, "invalid_client"]);
     expect(await attempt(assertion(second))).toEqual([401, "invalid_client"]);
     expect(fetchesOf(setupped, CHATGPT_JWKS)).toBe(1);
@@ -1967,7 +1925,6 @@ describe("private_key_jwt clients", () => {
     expect(await attempt(assertion(first))).toEqual([401, "invalid_client"]);
     expect(fetchesOf(setupped, CHATGPT_JWKS)).toBe(2);
 
-    // A key set is kept for five minutes, then fetched again.
     vi.setSystemTime(Date.now() + 5 * 60_000);
     expect(await attempt(assertion(second))).toEqual([200, undefined]);
     expect(fetchesOf(setupped, CHATGPT_JWKS)).toBe(3);
@@ -2218,7 +2175,6 @@ describe("API key sign-in, the opt-in fallback", () => {
     expect(wrong.status).toBe(400);
     const retry = await wrong.text();
     expect(retry).toContain("Redmine does not accept this key.");
-    // The page that was answered is spent; the retry uses the page that came back.
     expect(await (await submit("jsmith-api-key")).text()).toContain("already sent");
     const right = await submit("jsmith-api-key", consentValue(retry));
     expect(right.status).toBe(303);
@@ -2238,7 +2194,6 @@ describe("API key sign-in, the opt-in fallback", () => {
     const { handle, redmine } = keySetup();
     const { html, submit } = await consent(handle, redmine);
     let page = html;
-    // An empty field asks Redmine nothing, so it does not count.
     let answer = await submit("", consentValue(page));
     page = await answer.text();
     expect(page).toContain("Paste your API key.");
@@ -2250,7 +2205,6 @@ describe("API key sign-in, the opt-in fallback", () => {
     answer = await submit("wrong-5", consentValue(page));
     expect(answer.status).toBe(400);
     expect(await answer.text()).toContain("Too many keys were tried on this sign-in.");
-    // Going back to an earlier page does not reset the count: that page was already answered.
     expect(await (await submit("jsmith-api-key", consentValue(html))).text()).toContain(
       "already sent",
     );
@@ -2282,7 +2236,6 @@ describe("API key sign-in, the opt-in fallback", () => {
     expect(busy).toContain("Many keys are being checked right now. Try again in a moment.");
     release();
     expect((await Promise.all(running)).map(({ status }) => status)).toEqual([400, 400, 400, 400]);
-    // The busy page is a fresh page, so the person retries from it once Redmine is free.
     const retried = await pages[4]!.submit("jsmith-api-key", consentValue(busy));
     expect(retried.status).toBe(303);
   });
@@ -2304,7 +2257,6 @@ describe("API key sign-in, the opt-in fallback", () => {
       fetchClientMetadata,
     } as never);
     const { submit } = await consent(setupped.handle, setupped.redmine);
-    // A failed refetch drops the kept copy, so the retry's own resolve needs a fetch.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 6 * 60_000);
     claudeStatus = 404;
@@ -2343,7 +2295,6 @@ describe("API key sign-in, the opt-in fallback", () => {
     const last = pages[4]!;
     let answer = await last.submit("jsmith-api-key");
     expect(answer.status).toBe(503);
-    // At 8 seconds a live check has given up, so the stuck ones still count until the margin passes.
     vi.setSystemTime(start + 8000);
     answer = await last.submit("jsmith-api-key", consentValue(await answer.text()));
     expect(answer.status).toBe(503);
@@ -2382,7 +2333,6 @@ describe("API key sign-in, the opt-in fallback", () => {
           decision: "allow",
         }),
       });
-    // Two sign-ins of five wrong keys each, the most one sign-in may try.
     for (let round = 0; round < 2; round++) {
       let page = await signIn();
       for (let tried = 1; tried <= 5; tried++) {
@@ -2397,7 +2347,6 @@ describe("API key sign-in, the opt-in fallback", () => {
       "Too many keys were tried from this browser in the last hour.",
     );
     expect(redmine.apiCalls.filter((call) => call.path === "/users/current.json")).toHaveLength(10);
-    // Another browser is not affected: the count is per browser, not a lockout of the account.
     const other = await consent(handle, redmine);
     expect((await other.submit("jsmith-api-key")).status).toBe(303);
   });
@@ -2526,7 +2475,6 @@ describe("the grant store", () => {
       callTool(setupped.handle, { Authorization: `Bearer ${token}` });
     expect((await bearer(second.body.access_token)).status).toBe(200);
 
-    // Within 30 seconds a second use is the client racing itself: refused, and the sign-in stays.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 5_000);
     expect((await refresh(setupped.handle, first.refresh_token)).body).toMatchObject({
@@ -2535,7 +2483,6 @@ describe("the grant store", () => {
     });
     expect((await bearer(second.body.access_token)).status).toBe(200);
 
-    // Later, someone replays it: refused, and every token of the sign-in ends.
     vi.setSystemTime(Date.now() + 26_000);
     expect((await refresh(setupped.handle, first.refresh_token)).body).toMatchObject({
       error: "invalid_grant",
@@ -2550,7 +2497,6 @@ describe("the grant store", () => {
     });
   });
 
-  /** An API-key sign-in up to the code. */
   async function keyCode(setupped: Setup) {
     const { verifier, challenge } = pkce();
     const person = browser(setupped.handle, ORIGIN, setupped.redmine);
@@ -2588,7 +2534,6 @@ describe("the grant store", () => {
     };
   }
 
-  /** The two sign-in methods with a store; Redmine keeps a used refresh token, as Doorkeeper does. */
   const methods = [
     ["API key", { redmineApp: undefined, apiKeyLogin: true }],
     ["Redmine", {}],
@@ -2614,7 +2559,6 @@ describe("the grant store", () => {
     async (_, method) => {
       const setupped = racing(method);
       const issued = await signedIn(setupped, method);
-      // Two processes of one client saw the access token expire and refresh at once.
       const both = await Promise.all([
         refresh(setupped.handle, issued.refresh_token),
         refresh(setupped.handle, issued.refresh_token),
@@ -2686,7 +2630,6 @@ describe("the grant store", () => {
       const shared = secret();
       const working = setup({}, { secret: shared, store: memoryGrantStore() });
       const person = browser(working.handle, ORIGIN, working.redmine);
-      // A sign-in on the working instance, up to Redmine's answer, and a full one for tokens.
       const page = await person.send(
         authorizeUrl({
           response_type: "code",
@@ -2842,7 +2785,6 @@ describe("the grant store", () => {
       });
     expect((await exchange(first.handle)).status).toBe(200);
     expect((await exchange(instance(true))).status).toBe(400);
-    // Without the shared store, another process has not seen the code: documented, and PKCE-bound.
     expect((await exchange(instance(false))).status).toBe(200);
   });
 
@@ -2865,7 +2807,6 @@ describe("the grant store", () => {
         body: new URLSearchParams({ consent: consentValue(await page.text()), decision: "allow" }),
       });
       const atRedmine = new URL(decision.headers.get("location")!);
-      // Redmine approves a returning user again without asking, with a fresh code each time.
       const first = await person.follow(setupped.redmine.authorize(atRedmine));
       expect(first).toBeInstanceOf(URL);
       const again = await person.follow(setupped.redmine.authorize(atRedmine));

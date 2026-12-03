@@ -1,6 +1,3 @@
-// Everything a caller configures, validated once at createRedmine. Data is snake_case (the wire is the
-// domain); SDK options are camelCase (they are SDK concepts, not Redmine's).
-
 import { VERSIONS, type RedmineVersion } from "../generated/versions.ts";
 import type { RedmineError } from "./errors.ts";
 import type { HttpMethod } from "./op.ts";
@@ -28,13 +25,8 @@ export interface BearerSource {
   refresh?(): string | Promise<string>;
 }
 
-/** What the engine uses. The Auth union never travels past config. */
 export interface Authenticator {
   headers(): Promise<Record<string, string>>;
-  /**
-   * Resolves true when credentials changed and a replay is worthwhile. `sent` are the headers of the
-   * request that got the 401, so a late 401 from before a refresh does not trigger a second refresh.
-   */
   onUnauthorized(sent: Readonly<Record<string, string>>): Promise<boolean>;
 }
 
@@ -100,16 +92,11 @@ function toBase64(bytes: Uint8Array): string {
  */
 export type Access = "full" | "no-delete" | "read-only";
 
-/** The methods each restricted mode allows. "full" allows every method. */
 export const ACCESS_METHODS: Readonly<Record<Exclude<Access, "full">, readonly HttpMethod[]>> = {
   "read-only": ["GET"],
   "no-delete": ["GET", "POST", "PUT", "PATCH"],
 };
 
-/**
- * Type twin of ACCESS_METHODS: the client type keeps the methods that send only these. A lookup, so a wide
- * `Access` allows every method and keeps the full client type.
- */
 export interface AllowedMethods {
   full: HttpMethod;
   "no-delete": "GET" | "POST" | "PUT" | "PATCH";
@@ -181,9 +168,7 @@ export interface CallOptions {
   onResponse?: (response: { readonly status: number }) => void;
 }
 
-/** Validated config. Everything downstream trusts it. */
 export interface ResolvedConfig {
-  /** Always ends with "/", http or https only. */
   readonly base: URL;
   readonly version: RedmineVersion | undefined;
   readonly access: Access;
@@ -223,7 +208,6 @@ export function resolveConfig(config: RedmineConfig): ResolvedConfig {
   };
 }
 
-/** Defaults filled in and validated. `false` disables retries. */
 export function resolveRetry(retry: Partial<RetryPolicy> | false): RetryPolicy | null {
   if (retry === false) return null;
   const { attempts, baseMs, maxMs } = { ...DEFAULT_RETRY, ...retry };

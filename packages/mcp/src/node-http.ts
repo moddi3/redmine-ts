@@ -1,14 +1,7 @@
-// node:http in front of the web-standard handler. The MCP SDK's own adapter, @modelcontextprotocol/node,
-// brings Hono for it; the CLI needs only the translation, both ways.
-
 import type { RequestListener } from "node:http";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-/**
- * Streams both bodies, so an SSE response reaches the client event by event, and a connection that
- * closes before the response ends aborts the request's signal.
- */
 export function toNodeListener(
   handler: (request: Request) => Promise<Response>,
   onError: (error: Error) => void,
@@ -20,7 +13,6 @@ export function toNodeListener(
     });
     const method = req.method ?? "GET";
     const serve = async (): Promise<void> => {
-      // The URL's origin is never read; Host and Origin travel as headers, and checks read them there.
       const request = new Request(new URL(req.url ?? "/", "http://localhost"), {
         method,
         headers: Object.entries(req.headersDistinct).flatMap(([name, values = []]) =>

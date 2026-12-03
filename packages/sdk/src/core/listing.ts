@@ -1,7 +1,3 @@
-// Filter DSL and pagination, both generic over Op metadata with no per-resource code. Filter keys are
-// wire param names (status_id, assigned_to_id, cf_12), and the legal operators per field come from
-// the spec, so a new Redmine filter is a regenerate, not an edit here.
-
 import { RedmineError } from "./errors.ts";
 import type { AnyOp, FilterSpec } from "./op.ts";
 import { nonNegativeInteger, positiveInteger } from "./config.ts";
@@ -56,10 +52,7 @@ export interface Compiled {
   readonly wire: string;
 }
 
-/**
- * Pure: where -> wire query. Throws invalid_input before the network on an unknown key or an operator
- * the server does not document for that field, because Redmine silently ignores both and returns everything.
- */
+/** Redmine silently ignores an unknown filter key or an undocumented operator and returns everything. */
 export function compileWhere(
   op: AnyOp,
   where: Readonly<Record<string, unknown>>,
@@ -106,7 +99,6 @@ export function longForm(
     filters.status_id = { code: "o", wire: "o" };
   }
   const entries: [string, string][] = [];
-  // A filter the client adds itself, such as the keyset bound `issue_id>=N`, moves into the long form with the rest.
   for (const [key, value] of Object.entries(query)) {
     if (own(op.filters, key)) filters[key] = { code: null, wire: value };
     else entries.push([key, value]);
@@ -166,11 +158,6 @@ function checkProjects(op: AnyOp, values: readonly string[]): void {
   }
 }
 
-/**
- * The short form sends a condition as `key=value`, which Redmine reads back with its operator table for the
- * field's type. The spec's operators match that table for every standard filter, so the long form reads the
- * value the same way.
- */
 function longCondition(
   op: AnyOp,
   key: string,
@@ -335,7 +322,6 @@ export interface ListInput<W> {
   paging?: "offset" | "keyset";
 }
 
-/** One page request, already compiled by the engine. */
 export type FetchPage<T> = (query: {
   offset: number;
   limit: number;
@@ -483,7 +469,6 @@ function idOf(item: unknown): unknown {
   return isRecord(item) ? item.id : undefined;
 }
 
-/** Undefined when any item lacks an id, which disables repeat detection. */
 function idsOf(items: readonly unknown[]): string | undefined {
   const ids = items.map(idOf);
   return ids.every((id) => id !== undefined) ? JSON.stringify(ids) : undefined;

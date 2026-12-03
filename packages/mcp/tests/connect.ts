@@ -3,7 +3,6 @@ import type { RedmineConfig } from "@redmine-ts/sdk";
 import { createRedmineMcpServer } from "../src/index.ts";
 import { localFiles } from "../src/node.ts";
 
-/** Server settings beyond the client config: `filesDir` becomes the server's files directory. */
 export interface ServerSettings {
   filesDir?: string;
   dangerouslyRevealApiKeys?: boolean;
@@ -11,7 +10,6 @@ export interface ServerSettings {
   admin?: boolean;
 }
 
-/** A real MCP client talking to the server over the SDK's in-memory transport pair. */
 export async function connect(
   config: RedmineConfig,
   { filesDir, dangerouslyRevealApiKeys, maxResultBytes, admin }: ServerSettings = {},
@@ -30,7 +28,6 @@ export async function connect(
   return client;
 }
 
-/** The text of the last content block, which carries the result or the error as JSON. */
 export function lastJson(result: { content?: unknown }): unknown {
   const blocks = (result.content ?? []) as { type: string; text?: string }[];
   const last = blocks.at(-1);

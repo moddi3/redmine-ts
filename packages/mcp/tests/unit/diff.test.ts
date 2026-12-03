@@ -46,7 +46,6 @@ interface Case {
   next: string[];
   from: string;
   to: string;
-  /** Lines the generator edited, by their index in the old and new text, and where each edit sits in them. */
   edited: { old: number; next: number; at: [number[], number[]] }[];
 }
 
@@ -100,10 +99,6 @@ function texts(random: () => number): Case {
   return joined(random, old, next);
 }
 
-/**
- * Two to four lines in one block that share all but two words each, with up to four words between those
- * two edited, or, as in rows of a table, those two redrawn from three.
- */
 function rows(random: () => number): Case {
   const int = (n: number) => Math.floor(random() * n);
   const token = () =>
@@ -171,13 +166,11 @@ function rows(random: () => number): Case {
 interface Row {
   sign: string;
   shown: string;
-  /** Its index in the old text, or in the new text for an added line. */
   line: number;
   text: string;
   budget: number;
 }
 
-/** Each line the diff shows by hunk, with the line of the old or new text it stands for. */
 function read(
   body: string,
   old: readonly string[],
@@ -217,11 +210,6 @@ function read(
 
 const MIN_CUT = 2;
 
-/**
- * Each number of … in `shown` that can stand for parts of `text` left out, reading `shown` as `text`
- * with … in place of each part. A … that `text` has can also stay as it is, so a line can read more
- * than one way. Empty when `shown` is not `text` cut so.
- */
 function cuts(shown: string, text: string): Set<number> {
   const pieces = shown.split("…");
   const reach = (ends: Map<number, Set<number>>, end: number, count: number) =>
@@ -240,7 +228,6 @@ function cuts(shown: string, text: string): Set<number> {
           if (text.length - at >= MIN_CUT) reach(next, text.length, count + 1);
           continue;
         }
-        // An empty piece between a cut and a … of the text ends where that … starts.
         const sought = piece === "" ? "…" : piece;
         for (let found = text.indexOf(sought, at + MIN_CUT); found >= 0;) {
           reach(next, found + piece.length, count + 1);
@@ -253,7 +240,6 @@ function cuts(shown: string, text: string): Set<number> {
   return ends.get(text.length) ?? new Set();
 }
 
-/** The pairs that docs/mcp/workflow-tools.md describes, in a block. */
 function pairs(block: readonly Row[]): [Row, Row][] {
   const candidates: [number, Row, Row][] = [];
   for (const removed of block.filter((row) => row.sign === "-")) {

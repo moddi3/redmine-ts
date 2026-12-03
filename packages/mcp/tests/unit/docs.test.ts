@@ -11,7 +11,6 @@ const examples = readdirSync(resolve(mcp, "examples"), { recursive: true, encodi
   .filter((name) => name.endsWith(".ts"))
   .map((name) => readFileSync(resolve(mcp, "examples", name), "utf8"));
 
-/** Pages for MCP users, relative to the repository root. */
 const pages = [
   "packages/mcp/README.md",
   ...readdirSync(resolve(repo, "docs/mcp"))

@@ -1,6 +1,3 @@
-// The lists every instance has and rarely changes, read once per server and kept for a few minutes,
-// so reference_data, issue_context and issues_transition share one fetch of each.
-
 import type {
   CustomField,
   IssuePriority,
@@ -19,7 +16,6 @@ export interface Lookups {
   trackers(): Promise<readonly Tracker[]>;
   priorities(): Promise<readonly IssuePriority[]>;
   activities(): Promise<readonly TimeEntryActivity[]>;
-  /** The user the API key acts as. */
   currentUser(): Promise<User>;
   /** Redmine answers 403 unless the key is an admin's. */
   customFields(): Promise<readonly CustomField[]>;
@@ -32,7 +28,6 @@ export function createLookups(rm: Client): Lookups {
     if (hit !== undefined && Date.now() - hit.at < LOOKUP_TTL_MS) return hit.value as Promise<T>;
     const value = load();
     entries.set(key, { at: Date.now(), value });
-    // A failure is not kept, so the next call asks again.
     value.catch(() => {
       if (entries.get(key)?.value === value) entries.delete(key);
     });
@@ -48,13 +43,8 @@ export function createLookups(rm: Client): Lookups {
   };
 }
 
-/** Memberships read for one project, 5 pages. A larger project is cut there, and `more` says so. */
 export const MAX_MEMBERS = 500;
 
-/**
- * Each page goes into `members` as it comes, so a caller that passes its own array keeps the pages
- * read before one that fails. `total` counts every membership, those past the cut too.
- */
 export async function projectMembers(
   rm: Client,
   project_id: number | string,
@@ -62,7 +52,6 @@ export async function projectMembers(
 ): Promise<{ members: Membership[]; more: boolean; total: number }> {
   for await (const page of rm.memberships.list({ project_id }).pages()) {
     members.push(...page.items);
-    // total_count tells whether more follow, so a larger project costs no sixth page.
     if (members.length >= MAX_MEMBERS) {
       const total = Math.max(members.length, page.total_count ?? 0);
       return { members: members.slice(0, MAX_MEMBERS), more: total > MAX_MEMBERS, total };

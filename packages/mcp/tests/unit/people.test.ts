@@ -101,7 +101,6 @@ describe("name matching", () => {
   });
 
   it("pairs each word with a different one where taking the first fit would fail", () => {
-    // "a" fits "ab" first, which "ab" needs; "a" has to move to "ac".
     expect(match("A Ab", "Ab Ac")).toBe(2);
   });
 
@@ -123,7 +122,6 @@ const member = (id: number, principal: Ref, kind: "user" | "group" = "user") => 
   roles: [{ id: 4, name: "Developer" }],
 });
 
-/** The project's memberships, paged as Redmine pages them. */
 const memberships =
   (list: readonly unknown[]): Route =>
   ({ url }) => {
@@ -137,7 +135,6 @@ const memberships =
     });
   };
 
-/** users_get for each person: their login, and status for an admin key. */
 function users(
   people: readonly (Ref & { login: string; status?: number })[],
 ): Record<string, Route> {
@@ -160,14 +157,12 @@ function users(
   );
 }
 
-/** groups_get for each group, which any key that may see the group may call. */
 function groups(list: readonly Ref[]): Record<string, Route> {
   return Object.fromEntries(
     list.map((group) => [`GET /groups/${group.id}.json`, () => json({ group })]),
   );
 }
 
-/** An issue of the project with these people on it. */
 const issueWith =
   (people: Record<string, unknown>): Route =>
   () =>
@@ -246,7 +241,6 @@ describe("people_find", () => {
         member(3, ivan),
         member(4, ivanFans, "group"),
         member(5, jane),
-        // Ahead of everyone by name, but only a member.
         member(6, abramov),
       ]),
       ...users([ivan, sidorov, zaitsev, abramov]),
@@ -281,7 +275,6 @@ describe("people_find", () => {
       "GET /issues/7.json?include=watchers%2Cjournals",
       "GET /projects/1/memberships.json?offset=0&limit=100",
     ]);
-    // An author and a journal user are users, so a 404 asks no groups_get.
     expect(sent(seen).slice(2).toSorted()).toEqual(
       [1, 10, 11, 12, 7, 9].map((id) => `GET /users/${id}.json`),
     );
@@ -301,7 +294,6 @@ describe("people_find", () => {
       ...groups([petrovTeam, zorkTeam]),
     });
     const result = await callOk(client, "people_find", { name: "ivan", issue_id: 7 });
-    // The key may not see the third group, so nothing tells it from a user the key may not see.
     expect(result.structuredContent).toEqual({
       matches: [
         { id: 23, name: "Ivan hidden team", login: null, match: "exact", found_as: ["watcher"] },
@@ -357,7 +349,6 @@ describe("people_find", () => {
       match: "exact",
       found_as: ["author", "journal"],
     };
-    // An admin key reads its empty login.
     const admin = await serve({
       ...routes,
       "GET /users/4.json": () =>
@@ -383,7 +374,6 @@ describe("people_find", () => {
         "login of 4: none, because this is the Anonymous user, which Redmine shows in place of a deleted user. No mention reaches it.",
       ],
     });
-    // Any other key gets a 404, which says that it may be the Anonymous user.
     const user = await serve(routes);
     const asUser = await callOk(user.client, "people_find", { name: "anonymous", issue_id: 7 });
     expect(asUser.structuredContent).toEqual({
@@ -427,7 +417,6 @@ describe("people_find", () => {
   });
 
   it("returns partial matches only when nothing matched better, and says they are partial", async () => {
-    // Redmine shows the first one by an initial, the second by a first name alone.
     const ivanP = { id: 40, name: "Ivan P.", login: "ip" };
     const firstOnly = { id: 41, name: "Ivan", login: "ivan" };
     const ivanova = { id: 42, name: "Anna Ivanova", login: "aivanova" };
@@ -585,8 +574,6 @@ describe("people_find", () => {
     const many = Array.from({ length: 600 }, (_, n) =>
       member(n + 1, { id: 1000 + n, name: `Member ${n}` }),
     );
-    // Every call answers 503 twice, then as it would. users_get finds none of the watchers, and
-    // groups_get finds the even ones.
     const tries = new Map<string, number>();
     const busy =
       (route: Route): Route =>

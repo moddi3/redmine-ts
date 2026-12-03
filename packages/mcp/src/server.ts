@@ -91,7 +91,6 @@ export interface RedmineMcpOptions {
   admin?: boolean;
 }
 
-/** Compiled once per schema for the process, because HTTP serving builds a server per request. */
 const validators = new WeakMap<Schema, (value: unknown) => Promise<string | undefined>>();
 
 function check(schema: Schema, value: unknown): Promise<string | undefined> {
@@ -133,7 +132,6 @@ export function createRedmineMcpServer(
       : observed(withUserAgent(config.fetch), observe);
   const rm = createRedmine({
     ...config,
-    // The tools' output, such as journals oldest first, relies on the SDK's response fixes.
     normalize: true,
     fetch: reveal ? send : hidingKeys(send, redact),
   });
@@ -224,8 +222,6 @@ async function call(
     throw error;
   }
   const { extra = [] } = result;
-  // Responses arrive with keys hidden. This covers the text of a downloaded file, which arrives as
-  // stored, and messages that no response carried.
   const redacted = redact(result.structured) as ToolResult["structured"];
   const structured = tool.reusedAsInput ? redacted : withWarning(redacted);
   // Clients validate structuredContent against outputSchema, so a mismatch is reported here, by name.
@@ -283,7 +279,6 @@ async function explainFilters(schema: Schema, where: unknown): Promise<string | 
   return undefined;
 }
 
-/** `chars` lets Claude Code keep a budgeted tool's results inline up to that many characters. */
 function definition(tool: ToolSpec, chars: number | undefined): Tool {
   return {
     name: tool.name,
@@ -341,7 +336,6 @@ function redmineFailure(tool: ToolSpec, error: RedmineError, redact: Redact): Ca
   return failure(redact, message, error);
 }
 
-/** The first 512 characters stand alone, because some clients cut instructions there. */
 function instructions(
   access: Access,
   version: RedmineVersion | undefined,

@@ -15,10 +15,6 @@ const redSquarePng = Buffer.from(
 const isListing = (value: unknown): value is Listing<unknown> =>
   typeof value === "object" && value !== null && "page" in value;
 
-/**
- * Checks `input` against the method's inputSchema, sends it, and checks every decoded item that comes
- * back against the output schema. A list is read one page of up to 100 items.
- */
 async function probe<I, R>(
   method: string,
   input: I,

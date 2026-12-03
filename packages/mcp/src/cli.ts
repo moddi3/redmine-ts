@@ -23,7 +23,6 @@ switch (command.kind) {
     const { publicUrl, oauth } = command.options;
     const paths = publicUrl === undefined ? undefined : publicPaths(new URL(publicUrl));
     const mcp = createRedmineMcpHandler({ ...command.options, onError: report });
-    // With a public URL, the handler routes its own paths and answers 404 for the rest.
     const server = createServer(
       toNodeListener(
         async (request) =>
@@ -49,7 +48,6 @@ switch (command.kind) {
         );
       }
     });
-    // close() lets in-flight requests finish and drops idle connections. A second signal stops at once.
     const signals = ["SIGINT", "SIGTERM"] as const;
     const stop = () => {
       for (const signal of signals) process.off(signal, stop);

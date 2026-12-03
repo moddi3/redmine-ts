@@ -32,7 +32,6 @@ describeServers("people_find", (server) => {
   const cleanup: (() => Promise<unknown>)[] = [];
   const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true });
   addFormats(ajv);
-  /** jsmith, a Developer in the project and not an admin. */
   let user: Client;
   let admin: Client;
   let tools: Tool[];
@@ -89,7 +88,6 @@ describeServers("people_find", (server) => {
     await join(lena.id, "Developer");
     await sdk.users.update({ user_id: lena.id, status: 3 });
 
-    // The admin who writes it is no member of the project.
     const issue = await sdk.issues.create({
       project_id: server.projectIdentifier,
       subject: `People ${marker}`,
@@ -99,7 +97,6 @@ describeServers("people_find", (server) => {
     await sdk.issues.addWatcher({ issue_id: issue.id, user_id: semyon.id });
     await asJsmith.issues.update({ issue_id: issue.id, notes: "Seen by John." });
 
-    // A group that watches the issue and is no member of its project, which users_get answers 404.
     watchingGroupName = `PF watchers ${marker}`;
     const watching = await sdk.groups.create({ name: watchingGroupName });
     cleanup.unshift(() => sdk.groups.delete({ group_id: watching.id }));
@@ -121,7 +118,6 @@ describeServers("people_find", (server) => {
   afterAll(async () => {
     const failed: unknown[] = [];
     for (const undo of cleanup) {
-      // A record a test already deleted is gone, which is what cleanup wants.
       await undo().catch((error: unknown) => {
         if (!RedmineError.is(error, "not_found")) failed.push(error);
       });
@@ -201,7 +197,6 @@ describeServers("people_find", (server) => {
 
   it("finds an issue's author who is no member, and its watcher and journal user", async () => {
     const author = await find(user, { name: "Redmine Admin", issue_id: issueId });
-    // jsmith's role shows only users who share a project with him, and no watchers.
     expect(author).toEqual({
       matches: [
         { id: adminId, name: "Redmine Admin", login: null, match: "exact", found_as: ["author"] },
@@ -247,7 +242,6 @@ describeServers("people_find", (server) => {
   it("never returns a group, even one that watches the issue without being a member", async () => {
     const watchers = await sdk.issues.get({ issue_id: issueId, include: ["watchers"] });
     expect(watchers.watchers?.map((watcher) => watcher.name)).toContain(watchingGroupName);
-    // Both the member group and the group that only watches match.
     expect(await find(admin, { name: `PF ${marker}`, issue_id: issueId })).toEqual({
       matches: [],
       more: 0,

@@ -1,7 +1,3 @@
-// What a write through issues_update or issues_transition added, read back from the issue: the journal
-// its notes went into, which an agent cites as #note-N or edits with journals_update, and the files its
-// uploads attached. The agent learns both without reading the issue again.
-
 import type { Issue } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { allows } from "../tools.ts";
@@ -25,7 +21,6 @@ export type AddedJournal = z.output<typeof AddedJournal>;
 const UNREAD =
   "The update was saved, but reading the issue's attachments back failed, so it is not known which uploads were attached. issue_context lists the files the issue has.";
 
-/** What issues_update added, as its result carries it beside ok. */
 export const Added: z.ZodObject<{
   journal: z.ZodOptional<typeof AddedJournal>;
   attachments: z.ZodOptional<z.ZodArray<typeof AttachmentEntry>>;
@@ -102,7 +97,6 @@ export async function writeAndReadBack(
   await write();
   const journals = before !== undefined;
   if (!journals && uploads.length === 0) return {};
-  // The update is saved, so no failure from here on may fail the call: a retry would write it twice.
   const [issue, me] = await Promise.all([
     rm.issues
       .get({
@@ -127,12 +121,6 @@ export async function writeAndReadBack(
   };
 }
 
-/**
- * The attachment id each upload's token carries, in the order of uploads. An entry that cannot attach
- * a file is refused before anything is sent: Redmine skips one without a token in silence, refuses a
- * token it cannot read with 422, attaches a token sent twice once, and answers success but drops a file
- * whose description is too long.
- */
 function uploadIds(uploads: readonly Upload[]): number[] {
   const seen = new Map<string, number>();
   return uploads.map(({ token, description }, index) => {
@@ -169,7 +157,6 @@ function stripped(text: string): string {
   return text.replace(/^[\0\t\n\v\f\r ]+|[\0\t\n\v\f\r ]+$/g, "");
 }
 
-/** Only the key's user's journal that is newer than every journal read before and holds the notes as sent. */
 function journalAdded(
   journals: readonly Journal[],
   before: readonly Journal[],

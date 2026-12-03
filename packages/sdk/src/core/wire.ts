@@ -1,6 +1,3 @@
-// The pure half of a request: plan it, interpret the response, decide retries, decode.
-// No fetch, no clocks, no state, so each Redmine quirk here is a table-driven unit test.
-
 import { VERSIONS } from "../generated/versions.ts";
 import type { RetryPolicy } from "./config.ts";
 import { RedmineError, type RedmineErrorData } from "./errors.ts";
@@ -9,17 +6,12 @@ import type { AnyOp, QueryStyle } from "./op.ts";
 import { normalizeResponse } from "./quirks.ts";
 import { invalidInput, isRecord, unsendable } from "./util.ts";
 
-/** A request with everything decided except credentials, signal and the concurrency slot. */
 export interface Plan {
   readonly method: string;
   readonly url: URL;
-  /** Accept, Content-Type (only with a body), X-Redmine-Switch-User. */
   readonly headers: Readonly<Record<string, string>>;
-  /** Bodyless PUT/DELETE/POST send nothing: no Content-Type, no "null". */
   readonly body: RequestInit["body"];
-  /** False for ReadableStream bodies: no retry and no 401 replay. */
   readonly replayable: boolean;
-  /** The JSON body carried `lock_version`, which decides what an empty-errors 422 means. */
   readonly lockVersion: boolean;
 }
 
@@ -38,7 +30,6 @@ export function planRequest(
   for (const [key, style] of Object.entries(op.query))
     appendQuery(params, op, key, style, input[key]);
   let filters: Record<string, Compiled> = {};
-  // A raw request may have a real query parameter named `where`; only an op without one has filters there.
   if (input.where !== undefined && !Object.hasOwn(op.query, "where")) {
     if (!isRecord(input.where)) throw invalidInput("`where` must be an object", op.id);
     filters = compileWhere(op, input.where);
@@ -126,7 +117,6 @@ export function planRequest(
   };
 }
 
-/** `lock_version` at the top of the payload or inside its envelope (`{ issue: { lock_version } }`). */
 function carriesLockVersion(payload: unknown): boolean {
   const has = (value: unknown): boolean => isRecord(value) && value.lock_version !== undefined;
   return has(payload) || (isRecord(payload) && Object.values(payload).some(has));
@@ -342,7 +332,6 @@ export type Outcome = { type: "ok"; value: unknown } | { type: "fail"; error: Re
 
 const BODY_LIMIT = 2048;
 
-/** Status plus raw text to a value or a typed error. The only owner of "what does this status mean". */
 export function interpret(
   op: AnyOp,
   response: {
@@ -350,7 +339,6 @@ export function interpret(
     contentType: string | null;
     text: string;
     requestId: string | null;
-    /** What the request carried, which some statuses need to be read correctly. */
     switchUser: string | undefined;
     lockVersion: boolean;
   },
@@ -433,12 +421,6 @@ function truncate(text: string): string {
     : new TextDecoder().decode(bytes.subarray(0, BODY_LIMIT));
 }
 
-/**
- * Pure retry decision. 429 retries any method (the request was not executed). 502, 503, 504, network
- * errors and timeouts retry only read and idempotent operations. Writes never retry: a replayed PUT with
- * notes appends a second journal. Non-replayable bodies never retry.
- * `attempt` counts the retries already made, so it is 0 after the first failure.
- */
 export function retryDecision(
   op: AnyOp,
   error: RedmineError,
@@ -462,7 +444,6 @@ function isRetryable(op: AnyOp, error: RedmineError): boolean {
   return transient && op.safety !== "write";
 }
 
-/** After interpret: unwrap the envelope and apply symptom fixes. Still pure. */
 export function decode(op: AnyOp, value: unknown, normalize: boolean): unknown {
   const { response } = op;
   switch (response.kind) {
@@ -482,7 +463,6 @@ export function decode(op: AnyOp, value: unknown, normalize: boolean): unknown {
   }
 }
 
-/** The list branch of `decode`, typed. */
 export function decodePage(op: AnyOp, value: unknown, normalize: boolean): Page<unknown> {
   const { response } = op;
   if (response.kind !== "list") throw invalidInput(`${op.id} is not a list operation`, op.id);

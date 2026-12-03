@@ -301,7 +301,6 @@ describe("reference_data", () => {
     expect(sent(seen)).not.toContain("GET /custom_fields.json");
   });
 
-  // Fails if a small project's result changes in anything but its versions.
   it("adds the project's lists, and names a list the key cannot read", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -422,8 +421,6 @@ describe("reference_data", () => {
     expect(sent(seen).filter((request) => request === "GET /trackers.json")).toHaveLength(2);
   });
 
-  // Fails if closed and locked versions come back by default, if versions_not_open miscounts them,
-  // if a count of budget cuts appears with nothing cut, or if all_versions does not return them.
   it("leaves closed and locked versions out and counts them, and all_versions returns every one", async () => {
     const routes = {
       ...GLOBAL,
@@ -450,7 +447,6 @@ describe("reference_data", () => {
     expect(all).not.toHaveProperty("versions_omitted");
   });
 
-  // Fails if either count says 0 for versions the key could not read.
   it("gives no version counts when the key may not read the versions", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -465,7 +461,6 @@ describe("reference_data", () => {
     expect(scoped.unavailable).toEqual([expect.stringMatching(/^versions: Redmine answered 403/)]);
   });
 
-  // Fails if a member list that fits is cut or replaced by its count.
   it("returns a member list whole while the whole result fits the budget", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -478,8 +473,6 @@ describe("reference_data", () => {
     expect(scoped).not.toHaveProperty("members_note");
   });
 
-  // Fails if the tool is not budgeted, if it keeps part of a member list that does not fit, or if the
-  // note names only people_find.
   it("replaces a member list that does not fit with members_total and the calls that return members", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -494,8 +487,6 @@ describe("reference_data", () => {
     expect(scoped).not.toHaveProperty("versions_omitted");
   });
 
-  // Fails if more members than the tool reads come back as a partial list, if the total is not the
-  // real one, or if `unavailable` claims a part of them was returned.
   it.each([32_000, 1_000])(
     "returns no members of a project with more than it reads, at a budget of %i bytes",
     async (maxResultBytes) => {
@@ -512,8 +503,6 @@ describe("reference_data", () => {
     },
   );
 
-  // Fails if the members give way when another list is the largest, or if a small list is cut
-  // beside a version that cannot fit, as a fixed order once emptied the custom fields first.
   it("keeps the members and the custom fields whole when one version is the largest list", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -534,8 +523,6 @@ describe("reference_data", () => {
     expect(data.project).not.toHaveProperty("members_note");
   });
 
-  // Fails if a fixed order cuts the custom fields before the versions that take the budget, or if
-  // the members give way while they are smaller than the versions.
   it("cuts the largest list, the versions, and keeps the custom fields and members beside them whole", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -556,8 +543,6 @@ describe("reference_data", () => {
     expect(data.project.versions_omitted).toBe(1_000 - kept.length);
   });
 
-  // Fails if the members stay while they are the largest list, or if the custom fields are cut
-  // in place of the versions, the larger list, once the members give way.
   it("replaces the members with their count when they are the largest list", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -575,8 +560,6 @@ describe("reference_data", () => {
     expect(data.project.versions_omitted).toBe(700 - data.project.versions.length);
   });
 
-  // Fails if a list emptied because the members alone pass the budget stays empty once the members
-  // give way, as 1,000 versions beside 500 members once came back as none and a count.
   it("gives the versions back what fits once the smaller members give way", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -595,11 +578,6 @@ describe("reference_data", () => {
     expect(data.project.versions_omitted).toBe(1_000 - kept.length);
   });
 
-  // Fails if a tie between two lists of the same size is broken any way but the documented order,
-  // in which members come back first, if the same input gives two results, or if a list is measured
-  // by anything but the bytes its entries add: members 50 bytes larger than the categories come back
-  // second, though their count and note are smaller than the categories' entries. A gap of 1 byte
-  // fails if the emptied members are measured as null rather than [], 2 bytes fewer.
   it.each([
     [-1, "smaller members come back first"],
     [0, "a tie gives the members back first"],
@@ -642,8 +620,6 @@ describe("reference_data", () => {
     },
   );
 
-  // Fails if a cut custom field list stops at the first field that does not fit and leaves out
-  // the fields after it, or if the count is not the number left out.
   it("skips a custom field too large to fit and keeps the fields after it", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -667,9 +643,6 @@ describe("reference_data", () => {
     expect(data.custom_fields_omitted).toBe(1);
   });
 
-  // Fails if a replacement or a cut that adds bytes is taken: a short member list replaced by its
-  // count, or a one-entry list emptied beside a count of 1. The smallest result here is 1,032 bytes:
-  // at 1,000 nothing fits, and taking any of those steps passes 1,100.
   it.each([1_000, 1_100])(
     "keeps a short list as it is when leaving it out would make the result larger, at a budget of %i bytes",
     async (maxResultBytes) => {
@@ -702,8 +675,6 @@ describe("reference_data", () => {
     },
   );
 
-  // Fails if `[]` stands for a project with no members over the budget, as an over-budget result
-  // once replaced it with a count of 0 and a pointer to people_find.
   it("keeps an empty member list over the budget", async () => {
     const { client } = await serve(
       {
@@ -720,9 +691,7 @@ describe("reference_data", () => {
     expect(scoped).not.toHaveProperty("members_note");
   });
 
-  // Fails if a cut version list keeps the oldest versions, if it returns them in another order than
-  // Redmine's, if it drops the count of versions that are not open, or if it empties the list or
-  // keeps fewer than fit. Redmine lists versions by id, oldest first.
+  // Redmine lists versions by id, oldest first.
   it("keeps the newest open versions that fit, in Redmine's order, and counts both kinds left out", async () => {
     const versions = [
       ...Array.from({ length: 50 }, (_, at) => ({ id: at + 1, status: "closed" })),
@@ -756,7 +725,6 @@ describe("reference_data", () => {
     expect(size(oneMore)).toBeGreaterThan(budget);
   });
 
-  // Fails if a cut category list keeps its last entries, empties itself, or keeps fewer than fit.
   it("keeps the first categories that fit, in Redmine's order", async () => {
     const budget = 4_000;
     const { client } = await serve(
@@ -789,8 +757,6 @@ describe("reference_data", () => {
     expect(size(oneMore)).toBeGreaterThan(budget);
   });
 
-  // Fails if issue custom fields cut to more than one entry keep their last entries, empty
-  // themselves, or keep fewer than fit.
   it("keeps the first issue custom fields that fit, in Redmine's order", async () => {
     const budget = 4_000;
     const { client } = await serve(
@@ -828,8 +794,6 @@ describe("reference_data", () => {
     expect(size(oneMore)).toBeGreaterThan(budget);
   });
 
-  // Fails if the larger of two cut lists takes back its entries first and leaves the smaller one
-  // out, or if the smaller one does not come back whole when it fits.
   it("gives the smaller of two cut lists its entries back first", async () => {
     const routes = {
       ...GLOBAL,
@@ -852,9 +816,6 @@ describe("reference_data", () => {
     expect(scoped.versions_omitted).toBe(300 - scoped.versions.length);
   });
 
-  // Fails if members that fit whole beside the custom fields at their least stay null, as a rule
-  // that cut the 14 members (1,037 bytes) first, as the largest list, once left them out. The field
-  // (958 bytes) does not fit beside members_note, so it gives way, and the members fit exactly.
   it("returns the members whole when they fit once a custom field is left out", async () => {
     const routes = {
       ...GLOBAL,
@@ -873,8 +834,6 @@ describe("reference_data", () => {
     expect(data).toEqual(expected);
   });
 
-  // Fails if members that fit whole beside the newest version stay null, as they did when the
-  // members were cut whole before the version list took back what fits.
   it("returns the members whole beside the newest version when both fit", async () => {
     const routes = {
       ...GLOBAL,
@@ -906,8 +865,6 @@ describe("reference_data", () => {
     expect(data).toEqual(expected);
   });
 
-  // Fails if the custom fields or the members are cut while the versions alone pass the budget, or
-  // if the versions keep fewer than fit or other than the newest.
   it("cuts 600 open versions and keeps 20 custom fields and 30 members whole", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -939,11 +896,6 @@ describe("reference_data", () => {
     expect(size(oneMore)).toBeGreaterThan(32_000);
   });
 
-  // Fails if any list is left unbounded, if a cut list has no count of the rest, if a list is cut
-  // while a larger one still has entries, or if a cut adds bytes. By size the lists are the 500
-  // members, the 300 versions, the 60 categories, the 2 custom fields, and the 1 issue custom field.
-  // At 1,000 bytes nothing fits, so every list whose cut shrinks the result is empty. The one issue
-  // custom field stays, as "issue_custom_fields_omitted":1 would take more bytes than the entry.
   it.each([
     [32_000, true, true, [2, 300, 60, 1]],
     [8_000, true, true, [2, "cut", 60, 1]],
@@ -984,8 +936,6 @@ describe("reference_data", () => {
     },
   );
 
-  // Fails if the counts land where the cut put them, such as after enabled_modules in the order the
-  // lists took back their entries, rather than beside their lists in the output schema's order.
   it.each([
     [400_000, ["members"]],
     [
@@ -1040,7 +990,6 @@ describe("reference_data", () => {
   );
 });
 
-/** A list custom field with `values` possible values. */
 function field(id: number, values: number) {
   return {
     id,
@@ -1053,12 +1002,10 @@ function field(id: number, values: number) {
   };
 }
 
-/** Bytes of a result's compact JSON, as the result budget counts them. */
 function size(value: unknown): number {
   return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
-/** The project fields of reference_data for project_id "big". */
 async function project(client: Client, args: Record<string, unknown>) {
   const result = await callOk(client, "reference_data", { project_id: "big", ...args });
   return (result.structuredContent as { project: Record<string, any> }).project;
@@ -1066,11 +1013,6 @@ async function project(client: Client, args: Record<string, unknown>) {
 
 type VersionFixture = string | { id: number; status: string; name?: string };
 
-/**
- * Project "big" with id 7, `members` users, the versions in `versions` in that order, given by status
- * alone or with an id and name, `categories` categories, a count or their names, and `issueCustomFields`.
- * Memberships report `total` as their count.
- */
 function largeProject({
   members = 0,
   total = members,

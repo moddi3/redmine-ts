@@ -1,6 +1,3 @@
-// One tool per SDK catalog entry, built from the entry's data at startup: names, annotations,
-// descriptions, the paged input and output shapes, and filter descriptions in the SDK's grammar.
-
 import { VERSIONS } from "@redmine-ts/sdk";
 import type { Listing } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
@@ -20,7 +17,6 @@ import { invalidInput, jsonSchema } from "./workflow/define.ts";
 
 const DRAFT = "https://json-schema.org/draft/2020-12/schema";
 
-/** The SDK's hand-written extras. Their tools are hand-written too, because a file is not JSON. */
 const HAND_WRITTEN = new Set([
   "transitionIssue",
   "uploadAttachment",
@@ -28,7 +24,6 @@ const HAND_WRITTEN = new Set([
   "downloadAttachmentThumbnail",
 ]);
 
-/** Long, user-written fields that concise list items leave out. */
 export const HEAVY_KEYS: readonly string[] = [
   "description",
   "notes",
@@ -38,10 +33,6 @@ export const HEAVY_KEYS: readonly string[] = [
   "changesets",
 ];
 
-/**
- * What an issues_list item carries unless the call names more in fields or passes detailed: enough to
- * pick an issue from a search. A page of 100 full items went past some clients' output limit.
- */
 export const SHORT_ISSUE: readonly string[] = [
   "id",
   "project",
@@ -52,7 +43,6 @@ export const SHORT_ISSUE: readonly string[] = [
   "updated_on",
 ];
 
-/** List entries whose items are short by default, with the fields a short item carries. */
 const SHORT_ITEMS: Readonly<Record<string, readonly string[]>> = { getIssues: SHORT_ISSUE };
 
 export const DEFAULT_LIMIT = 25;
@@ -109,13 +99,12 @@ export const BY_METHOD: Readonly<
   },
 };
 
-/** Every tool description stays shorter than this many characters. */
 const DESCRIPTION_LIMIT = 999;
 
 /**
  * Catalog entries whose Redmine action is behind `before_action :require_admin` in UsersController,
  * GroupsController, CustomFieldsController and ProjectsController on 6.1-stable and 7.0-stable, so
- * Redmine answers 403 to every other key. Each maps to what works without an admin key, or "".
+ * Redmine answers 403 to every other key.
  */
 export const ADMIN_ONLY: Readonly<Record<string, string>> = {
   getUsers:
@@ -135,7 +124,6 @@ export const ADMIN_ONLY: Readonly<Record<string, string>> = {
   unarchiveProject: "",
 };
 
-/** Where an agent finds the id an input field wants. Names are tool names. */
 export const ID_SOURCES: Readonly<Record<string, string>> = {
   project_id: "projects_list",
   tracker_id: "trackers_list",
@@ -149,11 +137,6 @@ export const ID_SOURCES: Readonly<Record<string, string>> = {
   role_ids: "roles_list",
 };
 
-/**
- * Catalog entries whose user_id people_find cannot give, because it searches only a project's
- * members and an issue's people: the tools that need an admin key, and adding a member. Each maps to
- * where the id comes from instead.
- */
 const USER_ID_SOURCES: Readonly<Record<string, string>> = {
   updateUser: "users_list",
   deleteUser: "users_list",
@@ -162,7 +145,6 @@ const USER_ID_SOURCES: Readonly<Record<string, string>> = {
   createMembership: "users_list with an admin key",
 };
 
-/** What issues_get adds beside journals, as issue_context returns them. */
 const JOURNAL_CURSOR: Readonly<Record<string, JsonSchema>> = {
   journals_omitted: {
     type: "integer",
@@ -203,7 +185,6 @@ const PAGING: Readonly<Record<string, Schema>> = {
   },
 };
 
-/** PAGING for a list whose items are short by default. */
 const SHORT_PAGING: Readonly<Record<string, Schema>> = {
   ...PAGING,
   detailed: {
@@ -222,10 +203,6 @@ const SHORT_PAGING: Readonly<Record<string, Schema>> = {
 
 type Method = (input: Record<string, unknown>) => unknown;
 
-/**
- * The one condition tools/list shows for every filter. The strict input schema still checks each call
- * against the forms of each filter.
- */
 const CONDITION: JsonSchema = {
   anyOf: [
     { type: ["string", "number"] },
@@ -252,7 +229,6 @@ export const catalogTools: readonly ToolSpec[] = catalog
 function toolFor(entry: CatalogEntry): ToolSpec {
   const { tier, annotations } = BY_METHOD[entry.method];
   const call = (rm: Client, input: Record<string, unknown>): unknown => {
-    // The client is assembled from the same catalog, so every entry names a method that exists.
     const namespaces = rm as unknown as Record<string, Record<string, Method>>;
     return namespaces[entry.namespace]![entry.verb]!(input);
   };
@@ -278,7 +254,6 @@ function toolFor(entry: CatalogEntry): ToolSpec {
         inputSchema: pagedInput(entry.inputSchema, short),
         outputSchema: pageOutput(output.schema, short),
         budgeted: true,
-        // Measured once the items are shaped, as the page is sent.
         run: async (rm, input, { budget }) => ({
           structured: fitPage(
             await listPage(call, rm, input, short && { carries: short, known, includes }),
@@ -359,10 +334,6 @@ async function listPage(
   call: (rm: Client, input: Record<string, unknown>) => unknown,
   rm: Client,
   input: Record<string, unknown>,
-  /**
-   * Set for a list whose items are short by default: what they carry, every item field, and the
-   * fields that come only with include.
-   */
   short:
     | { carries: readonly string[]; known: readonly string[]; includes: readonly string[] }
     | undefined,
@@ -381,8 +352,6 @@ async function listPage(
       `unknown item ${unknown.length === 1 ? "field" : "fields"} ${unknown.map((name) => `"${name}"`).join(", ")} in fields, item fields: ${known.join(", ")}`,
     );
   }
-  // include names associations, such as relations, for the items to carry. Redmine sends them only
-  // when asked, so naming one in fields asks for it too.
   const asked = (rest as { include?: string[] }).include ?? [];
   const include = [
     ...new Set([...asked, ...fields.filter((name) => short?.includes.includes(name))]),
@@ -427,7 +396,6 @@ function pagedInput(schema: JsonSchema, short: readonly string[] | undefined): J
   };
 }
 
-/** An item must carry what every concise or short item carries, and may carry the rest. */
 function pageOutput(item: JsonSchema, short: readonly string[] | undefined): JsonSchema {
   const count: JsonSchema = { type: "integer", minimum: 0 };
   return {
@@ -458,15 +426,12 @@ function withoutDraft(schema: JsonSchema): JsonSchema {
 }
 
 /**
- * The `where` that tools/list shows: one loose condition for every filter, and a table of the filters
- * in its description, one line per filter under the operators it takes. A schema per filter repeats
- * each form, which made `issues_list` 48K characters, and Codex strips every description from an input
- * schema over 5,000 bytes.
+ * A schema per filter repeats each form, which made `issues_list` 48K characters, and Codex strips
+ * every description from an input schema over 5,000 bytes.
  */
 function withFilterTable(schema: JsonSchema, where: JsonSchema): JsonSchema {
   const filters = [
     ...Object.entries(where.properties ?? {}),
-    // The SDK's one pattern, `^cf_\d+$`, named as explainFilters names it.
     ...Object.entries(where.patternProperties ?? {}).map(
       ([pattern, filter]) => [pattern.slice(1, -1).replace("\\d+", "<id>"), filter] as const,
     ),
@@ -494,7 +459,6 @@ function withFilterTable(schema: JsonSchema, where: JsonSchema): JsonSchema {
   };
 }
 
-/** `name | value | what it filters`, without the last cells when they are empty. */
 function filterLine(name: string, description: string): string {
   const [summary = "", ...lines] = description.split("\n");
   const value = lines.find((line) => line.startsWith("Value: "))?.slice("Value: ".length, -1) ?? "";
@@ -509,7 +473,6 @@ function filterLine(name: string, description: string): string {
   return [name, value, about].join(" | ").replace(/( \| )+$/, "");
 }
 
-/** The operator objects a filter's schema accepts, in the SDK's order. */
 function operatorsOf(filter: JsonSchema): string[] {
   return (filter.anyOf ?? [])
     .flatMap((form) => form.required ?? [])
@@ -564,13 +527,10 @@ export function describeTool(entry: CatalogEntry, adminOnly: string | undefined)
     entry.since !== VERSIONS[0] ? `Needs Redmine ${entry.since} or newer.` : "",
     entry.until !== null ? `Removed after Redmine ${entry.until}.` : "",
   ];
-  // The admin note says what the spec's "Requires an administrator." says.
   const said = adminOnly === undefined ? [entry.title] : [entry.title, "Requires an administrator"];
   const spec = sentences(entry.description).filter(
     (sentence) => !said.some((text) => restates(sentence, text)),
   );
-  // Read in this order, kept in priority order while they fit: the spec's own sentences come before what
-  // the catalog already shows elsewhere (the output fields, where ids come from, the docs link).
   const parts: { text: string; rank: number }[] = [
     { text: `${entry.title}.`, rank: 0 },
     { text: adminOnly === undefined ? "" : `Needs an admin key. ${adminOnly}`.trimEnd(), rank: 0 },
@@ -620,7 +580,6 @@ function sentences(text: string): string[] {
     .filter((sentence) => sentence !== "");
 }
 
-/** A sentence that adds at most one word to `text`, such as "Lists visible issues." to the title "List issues". */
 function restates(sentence: string, text: string): boolean {
   const stem = (word: string) => word.toLowerCase().replace(/s$/, "");
   const said = new Set(text.split(/\W+/).map(stem));

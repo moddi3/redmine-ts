@@ -1,7 +1,3 @@
-// Client authentication with a signed JWT, as RFC 7523 section 2.2 defines it, for clients whose
-// metadata document declares private_key_jwt. jose checks the signature and the registered claims
-// with WebCrypto, the same on Node, Bun and Workers.
-
 import { createLocalJWKSet, decodeJwt, decodeProtectedHeader, errors, jwtVerify } from "jose";
 import type { JSONWebKeySet, JWTPayload } from "jose";
 import { now } from "./seal.ts";
@@ -11,22 +7,18 @@ export const JWT_BEARER = "urn:ietf:params:oauth:client-assertion-type:jwt-beare
 export const SIGNING_ALGS = ["RS256", "PS256", "ES256"] as const;
 export type SigningAlg = (typeof SIGNING_ALGS)[number];
 
-/** Clock skew allowed on exp, nbf and iat, in seconds. */
 const CLOCK_TOLERANCE = 60;
-/** An assertion is made for one request; RFC 7523 lets the server refuse one that lasts long. */
 const MAX_LIFETIME = 3600;
 
 export function isSigningAlg(alg: unknown): alg is SigningAlg {
   return (SIGNING_ALGS as readonly unknown[]).includes(alg);
 }
 
-/** A verified assertion's jti, and how many seconds it must stay used: until exp, plus the tolerance. */
 export interface Verified {
   jti: string;
   ttl: number;
 }
 
-/** What an assertion claims, read without checking it: the client it names, and the kid of its key. */
 export function peek(assertion: string): { sub: unknown; kid: unknown } | undefined {
   try {
     return { sub: decodeJwt(assertion).sub, kid: decodeProtectedHeader(assertion).kid };
@@ -35,11 +27,6 @@ export function peek(assertion: string): { sub: unknown; kid: unknown } | undefi
   }
 }
 
-/**
- * Checks a client_assertion from `clientId`: signed by one of `keys` with an allowed alg, issued by
- * and about the client, meant for this server, and in its time. The answer for one that fails names
- * the check, never the assertion.
- */
 export async function verifyAssertion(
   assertion: string,
   check: {

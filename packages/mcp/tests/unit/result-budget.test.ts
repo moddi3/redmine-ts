@@ -29,7 +29,6 @@ function issue(id: number, subject: string) {
   };
 }
 
-/** GET /issues.json paging `issues` by offset and limit, as Redmine does. */
 function issues(list: readonly ReturnType<typeof issue>[]): Record<string, Route> {
   return {
     "GET /issues.json": ({ url }) => {
@@ -60,18 +59,15 @@ const TWENTY = Array.from({ length: 20 }, (_, n) =>
 describe("a list page under the result budget", () => {
   it("stops before the item that would pass the budget, with next_offset at it, and pages on to the last", async () => {
     const { client } = await serve(issues(TWENTY), {}, { maxResultBytes: 2_000 });
-    // The outputSchema is checked once; compiling it for every page takes seconds.
     await callOk(client, "issues_list", { limit: 20 });
     const pages: Page[] = [];
     let offset: number | null = 0;
-    // Each page holds an item, so 20 pages reach the end.
     while (offset !== null && pages.length < 20) {
       const result = await client.callTool({
         name: "issues_list",
         arguments: { limit: 20, offset },
       });
       const page = result.structuredContent as unknown as Page;
-      // The text block carries the same JSON that is measured.
       expect(lastJson(result)).toEqual(page);
       pages.push(page);
       offset = page.next_offset;
@@ -91,7 +87,6 @@ describe("a list page under the result budget", () => {
         return;
       }
       expect(page.next_offset).toBe(end);
-      // The first item left out would have taken the page over the budget.
       const grown = { ...page, items: [...page.items, next.items[0]], next_offset: end + 1 };
       expect(bytes(grown)).toBeGreaterThan(2_000);
     });
@@ -127,7 +122,6 @@ describe("a list page under the result budget", () => {
       next_offset: page.items.length + 1,
     };
     expect(bytes(page)).toBeLessThanOrEqual(2_000);
-    // One more item would fit in 2,000 characters, but not in 2,000 bytes.
     expect(JSON.stringify(grown).length).toBeLessThanOrEqual(2_000);
     expect(bytes(grown)).toBeGreaterThan(2_000);
   });

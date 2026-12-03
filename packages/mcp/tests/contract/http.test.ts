@@ -18,7 +18,6 @@ interface Running {
   stderr: () => string;
 }
 
-/** The built CLI with --http on a free port, and the URL it prints once it listens. */
 async function start(server: ContractServer, ...flags: string[]): Promise<Running> {
   if (!existsSync(cli)) throw new Error(`${cli} is missing: run \`vp run build\` first`);
   const child = spawn(process.execPath, [cli, "--http", "--port", "0", ...flags], {
@@ -130,7 +129,6 @@ describeServers("Streamable HTTP", (server) => {
   });
 
   it("answers 401 with id null to a wrong key whose body is over 64 KiB", async () => {
-    // Node never reads the rest of a refused body, so a later request on a reused connection hangs.
     const running = await start(server);
     try {
       const response = await fetch(running.url, {

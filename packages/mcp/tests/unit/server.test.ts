@@ -126,7 +126,6 @@ async function server(extra: Partial<RedmineConfig> = {}) {
   return { client, seen: fake.seen };
 }
 
-/** The smallest input a schema accepts: each required key with the first value its type allows. */
 function validInput(schema: JsonSchema): Record<string, unknown> {
   const value = (s: JsonSchema): unknown => {
     if (s.enum) return s.enum[0];

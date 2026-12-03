@@ -16,7 +16,6 @@ import {
 } from "./fixtures/fake-fetch.ts";
 import type { Responder } from "./fixtures/fake-fetch.ts";
 
-// Assembly is tested against the hand-made registry: a regenerate cannot change what is asserted here.
 vi.mock("../../src/generated/ops.ts", async () => ({
   ops: (await import("./fixtures/registry.ts")).ops,
 }));
@@ -30,10 +29,8 @@ const journalsNewestFirst = [
   { id: 1, created_on: "2026-10-27T10:00:00Z" },
 ];
 
-/** createRedmine over a fake fetch. The client type is the placeholder's, so methods are reached through `any`. */
 function client(respond: Responder, config: Record<string, unknown> = {}) {
   const fake = fakeFetch(respond);
-  // oxlint-disable-next-line no-explicit-any -- the generated Resources type is a placeholder until generation lands
   const rm: any = createRedmine({
     baseUrl: BASE_URL,
     auth: { apiKey: "secret-key" },
@@ -98,7 +95,6 @@ describe("access", () => {
     "read-only": ["GET"],
   };
   const tiers = Object.keys(allowed) as Access[];
-  // oxlint-disable-next-line no-explicit-any -- see client()
   const calls: Record<string, (rm: any) => Promise<unknown>> = {
     GET: (rm) => rm.issues.get({ issue_id: 1 }),
     POST: (rm) => rm.users.create({ login: "x" }),
@@ -711,7 +707,6 @@ describe("attachments", () => {
     expect(requests[1]?.url.href).toBe(`${BASE_URL}/attachments/thumbnail/9`);
   });
 
-  /** A response whose body stream errors when the request's signal aborts, like a real fetch body. */
   function slowBody(request: { signal: AbortSignal }, afterMs: number): Response {
     return new Response(
       new ReadableStream<Uint8Array>({

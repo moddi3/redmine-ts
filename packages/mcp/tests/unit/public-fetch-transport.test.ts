@@ -4,11 +4,6 @@ import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { publicFetch } from "../../src/node.ts";
 
-/**
- * What the fake network answers: the addresses a name resolves to, and the response. The fakes stand
- * in for DNS and the socket only; publicFetch's own lookup check and response handling run as they
- * do against a real server, asynchronously, after the request is sent.
- */
 const network = vi.hoisted(() => ({
   addresses: [] as LookupAddress[],
   status: 200,

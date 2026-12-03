@@ -18,7 +18,6 @@ export function unsendable(value: unknown): string | undefined {
     : undefined;
 }
 
-/** Own-property lookup, so keys like "constructor" or "__proto__" never hit the prototype. */
 export function own<T>(
   record: Readonly<Record<string, T>> | undefined,
   key: string,

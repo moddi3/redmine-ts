@@ -12,7 +12,6 @@ import { connect } from "../connect.ts";
 // ajv-formats is CommonJS with its plugin on `default`.
 const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
 
-/** One value of every JSON type, and the strings, arrays and objects the cases below tell apart. */
 const PROBES: readonly unknown[] = [
   null,
   true,
@@ -133,10 +132,8 @@ describe("portable", () => {
   });
 });
 
-/** The keywords that describe a schema; a schema with nothing else accepts any value. */
 const ANNOTATIONS = new Set(["$schema", "title", "description", "default"]);
 
-/** Every schema in `schema`, with its path, the root first. */
 function* schemas(schema: unknown, path: string): Generator<[string, Record<string, unknown>]> {
   if (typeof schema !== "object" || schema === null) return;
   const node = schema as Record<string, unknown>;

@@ -1,12 +1,10 @@
 // Symptom-based response fixes. Never keyed by server version: patch releases regress and fix things
-// (hours "8/1" in 6.0.1, fixed in 6.0.2), and the server does not report its version. Each fix must be a
-// no-op on correct data, so it is safe against every server. Same-second journals and news comments, below, are the two narrow exceptions.
+// (hours "8/1" in 6.0.1, fixed in 6.0.2), and the server does not report its version.
 
 import { isRecord } from "./util.ts";
 
 type Fix = (value: unknown) => unknown;
 
-/** Applied to every decoded JSON response when `normalize` is on. Takes the wire envelope, returns a copy only when it changed. */
 export const normalizeResponse: Fix = fields({
   time_entry: fields({ hours }),
   time_entries: each(fields({ hours })),

@@ -1,9 +1,3 @@
-// Journal details as a readable diff. Redmine sends each change as {property, name, old_value,
-// new_value} with ids in strings, such as status_id from "1" to "2". Each becomes {field, from, to}
-// with a label and names, fetching only the lookups the details reference; an id no lookup resolves
-// stays raw. A description on several lines or longer than FROM_TO_CAP, or a custom field value on
-// several lines, becomes {field, diff} instead.
-
 import type { Issue } from "@redmine-ts/sdk";
 import type { Client } from "../tools.ts";
 import type { Rest } from "./clip.ts";
@@ -21,13 +15,10 @@ export type Change =
   | { field: string; from: string | null; to: string | null; attachment_id?: number }
   | { field: string; diff: string };
 
-/** What an attribute's id points at. */
 export type Kind = "status" | "tracker" | "priority" | "user" | "category" | "version" | "project";
 
-/** Known names by kind, keyed by id as Redmine writes it in a detail. */
 export type Names = ReadonlyMap<Kind, ReadonlyMap<string, string>>;
 
-/** Redmine's own labels for the issue attributes a journal records. */
 const ATTRIBUTES: Readonly<Record<string, { label: string; kind?: Kind }>> = {
   project_id: { label: "Project", kind: "project" },
   tracker_id: { label: "Tracker", kind: "tracker" },
@@ -48,7 +39,6 @@ const ATTRIBUTES: Readonly<Record<string, { label: string; kind?: Kind }>> = {
   is_private: { label: "Private" },
 };
 
-/** A relation type as it reads from the issue it is recorded on: `blocked` is "blocked by". */
 export const RELATION_PHRASES: Readonly<Record<string, string>> = {
   relates: "related to",
   duplicates: "duplicates",
@@ -61,7 +51,6 @@ export const RELATION_PHRASES: Readonly<Record<string, string>> = {
   copied_from: "copied from",
 };
 
-/** The ids each kind must resolve to render these journals. */
 function referencedIds(journals: readonly Journal[]): Map<Kind, Set<string>> {
   const ids = new Map<Kind, Set<string>>();
   for (const { details } of journals) {
@@ -80,7 +69,6 @@ export function noteNumber(journals: readonly Journal[], journal: Journal): numb
   return journals.indexOf(journal) + 1;
 }
 
-/** `customFields` names the issue's custom fields by id, and `files` holds the ids of its attachments. */
 export function changesOf(
   journal: Journal,
   names: Names,
@@ -105,7 +93,6 @@ function change(
   const show = (value: string | null): string | null =>
     value === null || value === "" ? value : render(value);
   const changed = { field, from: show(from), to: show(to) };
-  // Only a file the issue still has can be downloaded, so only a change that adds one carries its id.
   return detail.property === "attachment" && to !== null && files.has(detail.name)
     ? { ...changed, attachment_id: Number(detail.name) }
     : changed;
@@ -152,10 +139,6 @@ function renderer({ property, name }: Detail, names: Names): (value: string) => 
 
 type Named = { id?: number; name?: string } | undefined;
 
-/**
- * Names for the ids the journals reference. The issue already names its own status, tracker, people
- * and so on, so a lookup is fetched only for ids those leave unresolved, and a failed one is skipped.
- */
 export async function resolveNames(
   rm: Client,
   lookups: Lookups,
@@ -221,7 +204,6 @@ async function lookup(
   if (project_id === undefined) return [];
   switch (kind) {
     case "user": {
-      // In a project larger than the members read, the rest stay ids.
       const { members } = await projectMembers(rm, project_id);
       return members.map((member) => member.user ?? member.group);
     }
