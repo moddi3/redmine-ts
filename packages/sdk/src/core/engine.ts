@@ -2,7 +2,7 @@ import { VERSIONS } from "../generated/versions.ts";
 import { allows, DEFAULT_RETRY, resolveRetry, timerMs } from "./config.ts";
 import type { CallOptions, ResolvedConfig, RetryPolicy, SdkEvent } from "./config.ts";
 import { RedmineError } from "./errors.ts";
-import { markSent, toDownload } from "./files.ts";
+import { singleUseStreams, toDownload } from "./files.ts";
 import { createAdminGuard } from "./impersonation.ts";
 import { createListing } from "./listing.ts";
 import type { FetchPage, ListInput } from "./listing.ts";
@@ -124,7 +124,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         ...(plan.body === undefined ? {} : { body: plan.body }),
         ...(plan.body instanceof ReadableStream ? { duplex: "half" } : {}),
       };
-      markSent(plan.body);
+      singleUseStreams.markSent(plan.body);
       const response = await config.fetch(plan.url.href, init);
       emit({
         type: "response",
