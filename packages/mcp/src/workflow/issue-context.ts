@@ -266,7 +266,7 @@ export const issueContextTool: ToolSpec = defineTool({
       .array(z.int().positive())
       .default([])
       .describe(
-        "Ids of journals to return unclipped, even if older than the newest `journals`. An older one still counts in journals_omitted and comes again on its own page. With journals 0, as a clip marker names, returns the issue as {id, updated_on} only.",
+        "Ids of journals to return unclipped, even if older than the newest `journals`. The page takes in those just before its oldest journal. An older one still counts in journals_omitted and comes again on its own page. With journals 0, as a clip marker names, returns the issue as {id, updated_on} only.",
       ),
   }),
   output: IssueContextSchema,
@@ -378,16 +378,18 @@ async function firstPage(
 
 interface JournalPage {
   readonly available: number;
-  /** Ids of the newest `count` journals of the page whose notes `clip` cuts, newest first. */
+  /** Ids of the journals of the page of `count` whose notes `clip` cuts, newest first. */
   clippable(count: number): number[];
-  /** The newest `count` journals of the page, with notes cut at TEXT_CAP but those in `wholeNotes`. */
+  /** The page of `count`, with notes cut at TEXT_CAP but those in `wholeNotes`. */
   page(count: number, wholeNotes: ReadonlySet<number>): Journals;
 }
 
 /**
- * The page is the newest `journals` after journals_after and before journals_before. Journals in full
- * come on top of it, never cut. journals_omitted counts the rest of that range, which the next pages
- * return, so a journal in full comes again on its own page.
+ * The page of `count` is the newest `count` journals after journals_after and before journals_before,
+ * and the journals in full just before them, which the result carries anyway. So the journal before a
+ * page is never in full, and each larger page adds a journal's bytes. Journals in full come on top of
+ * the page, never cut. journals_omitted counts the rest of that range, which the next pages return, so
+ * a journal in full that the page does not reach comes again on its own page.
  */
 async function journalPage(
   rm: Client,
@@ -419,11 +421,16 @@ async function journalPage(
       return [journal, { entry, notes: clip(entry.notes, TEXT_CAP, rest, budget) }];
     }),
   );
-  const newestOf = (count: number) => (count === 0 ? [] : newest.slice(-count));
+  const pageOf = (count: number) => {
+    if (count === 0) return [];
+    let start = range.length - count;
+    while (start > 0 && whole.has(range[start - 1]!.id)) start -= 1;
+    return range.slice(start);
+  };
   return {
     available: newest.length,
     clippable: (count) =>
-      newestOf(count)
+      pageOf(count)
         .filter((journal) => {
           const { entry, notes } = entries.get(journal)!;
           return notes !== entry.notes;
@@ -431,7 +438,7 @@ async function journalPage(
         .map((journal) => journal.id)
         .toReversed(),
     page: (count, wholeNotes) => {
-      const page = newestOf(count);
+      const page = pageOf(count);
       const omitted = range.length - page.length;
       return {
         journals: candidates

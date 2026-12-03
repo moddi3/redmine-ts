@@ -1535,7 +1535,7 @@ describe("journals under the result budget", () => {
 
     const beside = await context(client, { journals: 10, full: [24] });
     expect(beside.journals.map((entry) => entry.id)).toEqual([24, 25]);
-    expect(beside).toMatchObject({ journals_omitted: 24, journals_before: 25 });
+    expect(beside).toMatchObject({ journals_omitted: 23, journals_before: 24 });
   });
 
   it("counts a journal in full among those left out, so the next page returns it and as many as it said", async () => {
@@ -1552,6 +1552,78 @@ describe("journals under the result budget", () => {
       Array.from({ length: 10 }, (_, n) => n + 1),
     );
     expect(next).toMatchObject({ journals_omitted: 0, journals_before: null });
+  });
+
+  describe("a page that reaches a journal in full", () => {
+    // Issue #150: journals 1, 2, 9, 12, 22 and 33, each with a one-letter note, and a subject that
+    // makes the page of the issue's reproduction 1,973 bytes.
+    const SIX = [1, 2, 9, 12, 22, 33].map((id) => journal(id, [], "n"));
+    const six = (description: string) => ({
+      ...ROUTES,
+      "GET /issues/7.json": () =>
+        json({ issue: { id: 7, subject: "s".repeat(165), description, journals: SIX } }),
+    });
+    const ids = (page: Context) => page.journals.map((entry) => entry.id);
+
+    it("takes in the journals in full just before it, and pages on from the oldest of them", async () => {
+      const { client } = await serve(six("d".repeat(900)));
+      const first = await context(client, { journals: 2, full: [9, 12] });
+      expect(ids(first)).toEqual([9, 12, 22, 33]);
+      expect(first).toMatchObject({ journals_omitted: 2, journals_before: 9 });
+      const next = await context(client, { journals: 2, journals_before: 9 });
+      expect(ids(next)).toEqual([1, 2]);
+      expect(next).toMatchObject({ journals_omitted: 0, journals_before: null });
+    });
+
+    it("returns the longest page that fits the budget, to the byte, when it ends at journals in full", async () => {
+      const routes = six("d".repeat(900));
+      const fitting = await context((await serve(routes)).client, {
+        journals: 4,
+        full: [9, 12, 22],
+      });
+      expect(bytes(fitting)).toBe(1_973);
+      const { client } = await serve(routes, {}, { maxResultBytes: 1_973 });
+      const page = await context(client, { journals: 6, full: [9, 12, 22] });
+      expect(page).toEqual(fitting);
+      expect(ids(page)).toEqual([9, 12, 22, 33]);
+      expect(page).toMatchObject({ journals_omitted: 2, journals_before: 9 });
+    });
+
+    it("returns the longest page that fits when a journal it reaches is in full but the one before it is not", async () => {
+      const routes = six("d".repeat(900));
+      const longest = await context((await serve(routes)).client, { journals: 4, full: [9] });
+      expect(ids(longest)).toEqual([9, 12, 22, 33]);
+      expect(longest).toMatchObject({ journals_omitted: 2, journals_before: 9 });
+      const { client } = await serve(routes, {}, { maxResultBytes: bytes(longest) });
+      expect(await context(client, { journals: 6, full: [9] })).toEqual(longest);
+    });
+
+    it("returns each journal once across journals_before pages, but one in full that the first page does not reach", async () => {
+      const thirty = SIXTY.slice(0, 30);
+      const { client } = await serve(withJournals(thirty));
+      const first = await context(client, { journals: 5, full: [10, 24, 25] });
+      expect(ids(first)).toEqual([10, 24, 25, 26, 27, 28, 29, 30]);
+      expect(first).toMatchObject({ journals_omitted: 23, journals_before: 24 });
+      const later: number[] = [];
+      let before = first.journals_before;
+      while (before !== null) {
+        const page = await context(client, { journals: 5, journals_before: before });
+        later.unshift(...ids(page));
+        before = page.journals_before;
+      }
+      expect(later).toEqual(Array.from({ length: 23 }, (_, n) => n + 1));
+    });
+
+    it("keeps a description whole that fits beside the longest page", async () => {
+      const routes = six(LONG);
+      const whole = (await context((await serve(routes)).client, {
+        journals: 4,
+        full: [9, 12, 22],
+      })) as Context & { issue: { description: string } };
+      expect(whole.issue.description).toBe(LONG);
+      const { client } = await serve(routes, {}, { maxResultBytes: bytes(whole) });
+      expect(await context(client, { journals: 6, full: [9, 12, 22] })).toEqual(whole);
+    });
   });
 
   it("returns the issue as {id, updated_on} on a journals_before page, without asking for the subtasks", async () => {
