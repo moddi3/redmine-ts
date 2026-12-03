@@ -23,6 +23,7 @@ import {
 } from "./oauth-fakes.ts";
 import type { ClientKey, FakeRedmine, SigningAlg } from "./oauth-fakes.ts";
 import { createSealer } from "../../src/oauth/seal.ts";
+import { KEY_CHECK_TIMEOUT_MS } from "../../src/redmine-key.ts";
 
 type Handler = (request: Request) => Promise<Response>;
 
@@ -33,6 +34,16 @@ const TOKEN = `${PUBLIC_URL}/oauth/token`;
 const REGISTER = `${PUBLIC_URL}/oauth/register`;
 const CLAUDE = "https://claude.ai/oauth/mcp-oauth-client-metadata";
 const CLAUDE_REDIRECT = "https://claude.ai/api/mcp/auth_callback";
+
+const METADATA_FETCH_TIMEOUT_MS = 5000;
+const METADATA_FETCH_SLOT_MS = METADATA_FETCH_TIMEOUT_MS + 1000;
+const METADATA_CACHE_SIZE = 256;
+const KEY_SET_REFETCH_MS = 60_000;
+const KEY_SET_CACHE_MS = 5 * 60_000;
+const KEY_CHECK_SLOT_MS = KEY_CHECK_TIMEOUT_MS + 1000;
+const KEY_ATTEMPTS = 5;
+const KEY_FAILURES_PER_HOUR = 10;
+const REFRESH_REUSE_WINDOW_MS = 30_000;
 
 const secret = () => randomBytes(32).toString("base64");
 
@@ -1375,10 +1386,12 @@ describe("metadata document fetches", () => {
     await vi.waitFor(() => expect(fetched).toHaveLength(8));
     const next = ids("next", 1)[0]!;
     expect((await authorizePage(setupped, next)).status).toBe(503);
-    await vi.advanceTimersByTimeAsync(Math.min(...starts) + 5999 - Date.now());
+    await vi.advanceTimersByTimeAsync(
+      Math.min(...starts) + METADATA_FETCH_SLOT_MS - 1 - Date.now(),
+    );
     expect(answered).toEqual([]);
     expect((await authorizePage(setupped, next)).status).toBe(503);
-    await vi.advanceTimersByTimeAsync(Math.max(...starts) + 6000 - Date.now());
+    await vi.advanceTimersByTimeAsync(Math.max(...starts) + METADATA_FETCH_SLOT_MS - Date.now());
     for (const page of await Promise.all(stuck)) {
       expect(page.status).toBe(503);
       expect(page.headers.get("retry-after")).toBe("5");
@@ -1408,9 +1421,10 @@ describe("metadata document fetches", () => {
     const page = async () => answered.push(await authorizePage(setupped, CLAUDE));
     void page();
     await vi.waitFor(() => expect(starts).toHaveLength(1));
-    await vi.advanceTimersByTimeAsync(starts[0]! + 3000 - Date.now());
+    const secondJoinsAfterMs = 3000;
+    await vi.advanceTimersByTimeAsync(starts[0]! + secondJoinsAfterMs - Date.now());
     void page();
-    await vi.advanceTimersByTimeAsync(starts[0]! + 6000 - Date.now());
+    await vi.advanceTimersByTimeAsync(starts[0]! + METADATA_FETCH_SLOT_MS - Date.now());
     expect(answered.map(({ status }) => status)).toEqual([503, 503]);
     expect(answered[1]!.headers.get("retry-after")).toBe("5");
     expect(starts).toHaveLength(1);
@@ -1556,7 +1570,7 @@ describe("metadata document fetches", () => {
 
   it("keeps the 256 newest documents, and a refetched one counts as new", async () => {
     const setupped = setup();
-    const others = ids("kept", 256);
+    const others = ids("kept", METADATA_CACHE_SIZE);
     for (const id of others) {
       setupped.documents.set(id, { client_id: id, redirect_uris: [CLAUDE_REDIRECT] });
     }
@@ -1566,9 +1580,10 @@ describe("metadata document fetches", () => {
     await admitted(CLAUDE);
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 6 * 60_000);
-    for (const id of others.slice(0, 254)) await admitted(id);
+    const roomBesideClaude = METADATA_CACHE_SIZE - 2;
+    for (const id of others.slice(0, roomBesideClaude)) await admitted(id);
     await admitted(CLAUDE);
-    for (const id of others.slice(254)) await admitted(id);
+    for (const id of others.slice(roomBesideClaude)) await admitted(id);
     await admitted(CLAUDE);
     await admitted(others[0]!);
     expect([times(CLAUDE), times(others[0]!)]).toEqual([2, 2]);
@@ -1918,14 +1933,14 @@ describe("private_key_jwt clients", () => {
     expect(fetchesOf(setupped, CHATGPT_JWKS)).toBe(1);
 
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.now() + 61_000);
+    vi.setSystemTime(Date.now() + KEY_SET_REFETCH_MS + 1000);
     for (let at = 0; at < 5; at++) expect(await attempt(random())).toEqual([401, "invalid_client"]);
     expect(fetchesOf(setupped, CHATGPT_JWKS)).toBe(2);
     expect(await attempt(assertion(second))).toEqual([200, undefined]);
     expect(await attempt(assertion(first))).toEqual([401, "invalid_client"]);
     expect(fetchesOf(setupped, CHATGPT_JWKS)).toBe(2);
 
-    vi.setSystemTime(Date.now() + 5 * 60_000);
+    vi.setSystemTime(Date.now() + KEY_SET_CACHE_MS);
     expect(await attempt(assertion(second))).toEqual([200, undefined]);
     expect(fetchesOf(setupped, CHATGPT_JWKS)).toBe(3);
   });
@@ -2295,10 +2310,10 @@ describe("API key sign-in, the opt-in fallback", () => {
     const last = pages[4]!;
     let answer = await last.submit("jsmith-api-key");
     expect(answer.status).toBe(503);
-    vi.setSystemTime(start + 8000);
+    vi.setSystemTime(start + KEY_CHECK_TIMEOUT_MS);
     answer = await last.submit("jsmith-api-key", consentValue(await answer.text()));
     expect(answer.status).toBe(503);
-    vi.setSystemTime(start + 9000);
+    vi.setSystemTime(start + KEY_CHECK_SLOT_MS);
     answer = await last.submit("jsmith-api-key", consentValue(await answer.text()));
     expect(answer.status).toBe(303);
     expect(redmine.apiCalls.filter((call) => call.key === "jsmith-api-key")).toHaveLength(1);
@@ -2333,9 +2348,9 @@ describe("API key sign-in, the opt-in fallback", () => {
           decision: "allow",
         }),
       });
-    for (let round = 0; round < 2; round++) {
+    for (let round = 0; round < KEY_FAILURES_PER_HOUR / KEY_ATTEMPTS; round++) {
       let page = await signIn();
-      for (let tried = 1; tried <= 5; tried++) {
+      for (let tried = 1; tried <= KEY_ATTEMPTS; tried++) {
         const answer = await submit(page, `wrong-${round}-${tried}`);
         page = await answer.text();
       }
@@ -2346,7 +2361,9 @@ describe("API key sign-in, the opt-in fallback", () => {
     expect(await third.text()).toContain(
       "Too many keys were tried from this browser in the last hour.",
     );
-    expect(redmine.apiCalls.filter((call) => call.path === "/users/current.json")).toHaveLength(10);
+    expect(redmine.apiCalls.filter((call) => call.path === "/users/current.json")).toHaveLength(
+      KEY_FAILURES_PER_HOUR,
+    );
     const other = await consent(handle, redmine);
     expect((await other.submit("jsmith-api-key")).status).toBe(303);
   });
@@ -2476,14 +2493,15 @@ describe("the grant store", () => {
     expect((await bearer(second.body.access_token)).status).toBe(200);
 
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.now() + 5_000);
+    const firstUse = Date.now();
+    vi.setSystemTime(firstUse + 5_000);
     expect((await refresh(setupped.handle, first.refresh_token)).body).toMatchObject({
       error: "invalid_grant",
       error_description: "The refresh token was already used a moment ago",
     });
     expect((await bearer(second.body.access_token)).status).toBe(200);
 
-    vi.setSystemTime(Date.now() + 26_000);
+    vi.setSystemTime(firstUse + REFRESH_REUSE_WINDOW_MS + 1_000);
     expect((await refresh(setupped.handle, first.refresh_token)).body).toMatchObject({
       error: "invalid_grant",
       error_description:
@@ -2540,7 +2558,7 @@ describe("the grant store", () => {
   ] as const;
 
   function racing(method: (typeof methods)[number][1]): Setup {
-    const doorkeeper = fakeRedmine({ doorkeeper: true });
+    const doorkeeper = fakeRedmine({ previousRefreshToken: true });
     const setupped = setup({ fetch: doorkeeper.fetch }, {
       ...method,
       store: memoryGrantStore(),

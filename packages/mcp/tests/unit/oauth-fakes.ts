@@ -21,7 +21,11 @@ interface Grant {
   previous?: string;
 }
 
-export function fakeRedmine({ user = "jsmith", expiresIn = 7200, doorkeeper = false } = {}) {
+export function fakeRedmine({
+  user = "jsmith",
+  expiresIn = 7200,
+  previousRefreshToken = false,
+} = {}) {
   const codes = new Map<string, Grant>();
   const tokens = new Map<string, Grant>();
   const refreshTokens = new Map<string, Grant>();
@@ -101,10 +105,10 @@ export function fakeRedmine({ user = "jsmith", expiresIn = 7200, doorkeeper = fa
       if (form.get("grant_type") === "refresh_token") {
         const used = form.get("refresh_token") ?? "";
         const grant = refreshTokens.get(used);
-        if (!doorkeeper) refreshTokens.delete(used);
+        if (!previousRefreshToken) refreshTokens.delete(used);
         return grant === undefined
           ? Response.json({ error: "invalid_grant" }, { status: 400 })
-          : issue(grant, doorkeeper ? used : undefined);
+          : issue(grant, previousRefreshToken ? used : undefined);
       }
       return Response.json({ error: "unsupported_grant_type" }, { status: 400 });
     }
@@ -236,13 +240,15 @@ export function signJwt(
 ): string {
   const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const input = `${part(header)}.${part(claims)}`;
+  const algConfusionHmac = () =>
+    createHmac("sha256", key.export({ type: "spki", format: "pem" }))
+      .update(input)
+      .digest();
   const signature =
     header.alg === "none"
       ? Buffer.alloc(0)
       : header.alg === "HS256"
-        ? createHmac("sha256", key.export({ type: "spki", format: "pem" }))
-            .update(input)
-            .digest()
+        ? algConfusionHmac()
         : sign("sha256", Buffer.from(input), {
             key,
             ...(header.alg === "ES256" ? { dsaEncoding: "ieee-p1363" as const } : {}),
