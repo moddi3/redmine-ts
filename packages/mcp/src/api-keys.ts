@@ -1,5 +1,6 @@
 // Redmine sends working API keys as api_key. A user gets their own key, and an admin gets the key of
-// any user.
+// any user. Keys are hidden in each response as it arrives, before any code reads or cuts its text,
+// because a cut through a key leaves a start that no longer matches it.
 
 import { RedmineError } from "@redmine-ts/sdk";
 import type { Auth } from "@redmine-ts/sdk";
@@ -7,8 +8,6 @@ import type { Auth } from "@redmine-ts/sdk";
 const HIDDEN = "[hidden by @redmine-ts/mcp]";
 
 const SHORTEST_CREDENTIAL_TO_HIDE = 20;
-
-const API_KEY_IN_JSON_CUT_ANYWHERE = /("api_key"\s*:\s*)"(?:[^"\\]|\\.)*"?/g;
 
 export interface Redact {
   (text: string): string;
@@ -34,28 +33,48 @@ export function redactor(auth: Auth | undefined, reveal: boolean): Redact {
     if (value instanceof RedmineError) return redact(value.toJSON());
     if (Array.isArray(value)) return value.map(redact);
     if (typeof value !== "object" || value === null) return value;
-    const fields = httpError(value) ? { ...value, body: redactBody(value.body) } : value;
     return Object.fromEntries(
-      Object.entries(fields).map(([key, field]) => [
+      Object.entries(value).map(([key, field]) => [
         key,
         key === "api_key" && !reveal ? HIDDEN : redact(field),
       ]),
     );
   }
-  const redactBody = (body: string): string => {
-    if (reveal) return body;
-    try {
-      return JSON.stringify(redact(JSON.parse(body)));
-    } catch {
-      return body.replace(API_KEY_IN_JSON_CUT_ANYWHERE, `$1"${HIDDEN}"`);
-    }
-  };
   return redact;
 }
 
-/** An HTTP error as its JSON, whatever serialized it, with the body Redmine sent. */
-function httpError(value: object): value is { kind: "http"; body: string } {
-  return (
-    "kind" in value && value.kind === "http" && "body" in value && typeof value.body === "string"
-  );
+/** The Accept the SDK sends for a file download, and for nothing else. */
+const FILE = "*/*";
+
+/** An api_key in JSON text, its value cut anywhere or not, as in a body that does not parse. */
+const API_KEY_IN_TEXT = /("api_key"\s*:\s*)"(?:[^"\\]|\\.)*"?/g;
+
+/**
+ * `send` with the keys hidden in every body Redmine answers but a file's. The SDK calls `fetch(url, init)`,
+ * and a request is a file download only when `init.headers` ask for exactly FILE, so a successful download
+ * writes as stored. Any other request, a `Request` input included, and any failure, is hidden.
+ */
+export function hidingKeys(send: typeof fetch, redact: Redact): typeof fetch {
+  return async (input, init) => {
+    const file = !(input instanceof Request) && new Headers(init?.headers).get("accept") === FILE;
+    const response = await send(input, init);
+    if (file && response.ok) return response;
+    const text = await response.text();
+    const headers = new Headers(response.headers);
+    headers.delete("content-length");
+    headers.delete("content-encoding");
+    return new Response(text === "" ? null : hide(text, redact), {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  };
+}
+
+function hide(text: string, redact: Redact): string {
+  try {
+    return JSON.stringify(redact(JSON.parse(text)));
+  } catch {
+    return redact(text).replace(API_KEY_IN_TEXT, `$1"${HIDDEN}"`);
+  }
 }

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { lastJson, texts } from "../connect.ts";
+import { toolCount } from "../tool-counts.ts";
 import { describeServers, expectAdminToolsHidden } from "./servers.ts";
 import type { ContractServer } from "./servers.ts";
 
@@ -79,7 +80,7 @@ describeServers("Streamable HTTP", (server) => {
         era === "modern" ? "2026-07-28" : "2025-11-25",
       );
       const { tools } = await client.listTools();
-      expect(tools).toHaveLength(server.version === "6.1" ? 92 : 93);
+      expect(tools).toHaveLength(toolCount("full", server.version));
       const upload = tools.find((tool) => tool.name === "attachments_upload");
       expect(upload?.inputSchema.properties).not.toHaveProperty("path");
     },

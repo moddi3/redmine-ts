@@ -12,31 +12,32 @@ A number in `input` must be finite. JSON would send `NaN` or `Infinity` as `null
 
 Methods marked 7.0+ need Redmine 7.0 or later. A client declared with `version: "6.1"` does not offer them.
 
-| Namespace         | Methods                                                                                    |
-| ----------------- | ------------------------------------------------------------------------------------------ |
-| `issues`          | `list`, `create`, `get`, `update`, `delete`, `addWatcher`, `removeWatcher`, `transition`   |
-| `projects`        | `list`, `create`, `get`, `update`, `delete`, `archive`, `unarchive`, `close`, `reopen`     |
-| `memberships`     | `list`, `create`, `get`, `update`, `delete`                                                |
-| `users`           | `list`, `create`, `get`, `update`, `delete`, `current`                                     |
-| `timeEntries`     | `list`, `create`, `get`, `update`, `delete`                                                |
-| `news`            | `list`, `get`, `update`, `delete`, `listByProject`, `create`                               |
-| `relations`       | `list`, `create`, `get`, `delete`                                                          |
-| `versions`        | `list`, `create`, `get`, `update`, `delete`                                                |
-| `wiki`            | `list`, `get`, `update`, `delete`, `getVersion`                                            |
-| `queries`         | `list`                                                                                     |
-| `attachments`     | `get`, `update`, `delete`, `upload`, `download`, `thumbnail`                               |
-| `issueStatuses`   | `list`                                                                                     |
-| `trackers`        | `list`                                                                                     |
-| `issueCategories` | `list`, `create`, `get`, `update`, `delete`                                                |
-| `enumerations`    | `listIssuePriorities`, `listTimeEntryActivities`, `listDocumentCategories`                 |
-| `roles`           | `list`, `get`                                                                              |
-| `groups`          | `list`, `create`, `get`, `update`, `delete`, `addUser`, `removeUsers` (7.0+), `removeUser` |
-| `customFields`    | `list`                                                                                     |
-| `search`          | `list`, `listByProject`                                                                    |
-| `files`           | `list`, `create`                                                                           |
-| `myAccount`       | `get`, `update`                                                                            |
-| `journals`        | `update`                                                                                   |
-| `repositories`    | `addRelatedIssue`, `removeRelatedIssue`                                                    |
+| Namespace         | Methods                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `issues`          | `list`, `create`, `deleteMany`, `get`, `update`, `delete`, `addWatcher`, `removeWatcher`, `transition` |
+| `projects`        | `list`, `create`, `get`, `update`, `delete`, `archive`, `unarchive`, `close`, `reopen`                 |
+| `memberships`     | `list`, `create`, `get`, `update`, `delete`                                                            |
+| `users`           | `list`, `create`, `get`, `update`, `delete`, `current`                                                 |
+| `timeEntries`     | `list`, `create`, `get`, `update`, `delete`, `deleteMany`                                              |
+| `news`            | `list`, `get`, `update`, `delete`, `listByProject`, `create`                                           |
+| `relations`       | `list`, `create`, `get`, `delete`                                                                      |
+| `versions`        | `list`, `create`, `get`, `update`, `delete`                                                            |
+| `wiki`            | `list`, `get`, `update`, `delete`, `getVersion`, `getStartPage`                                        |
+| `queries`         | `list`                                                                                                 |
+| `attachments`     | `get`, `update`, `delete`, `upload`, `download`, `thumbnail`                                           |
+| `issueStatuses`   | `list`                                                                                                 |
+| `trackers`        | `list`                                                                                                 |
+| `issueCategories` | `list`, `create`, `get`, `update`, `delete`                                                            |
+| `enumerations`    | `listIssuePriorities`, `listTimeEntryActivities`, `listDocumentCategories`                             |
+| `roles`           | `list`, `get`                                                                                          |
+| `groups`          | `list`, `create`, `get`, `update`, `delete`, `addUser`, `removeUsers` (7.0+), `removeUser`             |
+| `customFields`    | `list`                                                                                                 |
+| `search`          | `list`, `listByProject`                                                                                |
+| `files`           | `list`, `create`                                                                                       |
+| `myAccount`       | `get`, `update`                                                                                        |
+| `journals`        | `update`                                                                                               |
+| `repositories`    | `addRelatedIssue`, `removeRelatedIssue`                                                                |
+| `watchers`        | `add`, `remove`                                                                                        |
 
 Some Redmine endpoints have no method because another method does the same job. For example, `GET /projects/{id}/issues.json` is `issues.list({ where: { project_id } })`. To call one of those endpoints anyway, use `rm.request`.
 

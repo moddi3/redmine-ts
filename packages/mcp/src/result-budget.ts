@@ -5,7 +5,6 @@
 // Each result carries the JSON twice, as a text block and as structuredContent. Most clients read one
 // of the two, so the budget counts one copy.
 
-import type { Redact } from "./api-keys.ts";
 import { withWarning } from "./user-text.ts";
 
 export const DEFAULT_RESULT_BYTES = 32_000;
@@ -27,18 +26,15 @@ export const MAX_RESULT_BYTES: number = CLAUDE_CODE_MAX_CHARS - WARNING_ROOM;
 
 export interface ResultBudget {
   readonly bytes: number;
-  redactedJson(value: unknown): string;
   size(value: unknown): number;
 }
 
-export function resultBudget(bytes: number, redact: Redact): ResultBudget {
+export function resultBudget(bytes: number): ResultBudget {
   const encoder = new TextEncoder();
-  const redactedJson = (value: unknown) => JSON.stringify(redact(value));
   return {
     bytes,
-    redactedJson,
     size: (value) =>
-      encoder.encode(JSON.stringify(withWarning(redact(value) as Record<string, unknown>))).length,
+      encoder.encode(JSON.stringify(withWarning(value as Record<string, unknown>))).length,
   };
 }
 

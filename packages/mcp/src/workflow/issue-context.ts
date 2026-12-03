@@ -341,7 +341,7 @@ async function firstPage(
             ...budget,
             bytes: Math.floor(budget.bytes * ATTACHMENTS_SHARE),
             // The result carries the warning once, at its top, so the list is measured without it.
-            size: (value) => new TextEncoder().encode(budget.redactedJson(value)).length,
+            size: (value) => new TextEncoder().encode(JSON.stringify(value)).length,
           },
           files.length,
           (count) => ({ attachments: files.slice(0, count) }),

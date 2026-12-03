@@ -6,6 +6,7 @@ import type { Tool } from "@modelcontextprotocol/client";
 import { createRedmine } from "@redmine-ts/sdk";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { lastJson, texts } from "../connect.ts";
+import { toolCount } from "../tool-counts.ts";
 import { connectTo, describeServers } from "./servers.ts";
 
 // ajv-formats is CommonJS with its plugin on `default`.
@@ -58,7 +59,7 @@ describeServers("generated tools", (server) => {
 
   it("lists groups_remove_users only where the declared version has it", () => {
     const names = tools.map((tool) => tool.name);
-    expect(names).toHaveLength(server.version === "6.1" ? 92 : 93);
+    expect(names).toHaveLength(toolCount("full", server.version));
     if (server.version === "6.1") expect(names).not.toContain("groups_remove_users");
     else expect(names).toContain("groups_remove_users");
   });

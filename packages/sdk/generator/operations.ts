@@ -28,11 +28,45 @@ function uploadList(field: Member): Member {
   return { ...field, type: "UploadEntry[]", doc: jsDoc(text, sinceTag(field.schema["x-since"])) };
 }
 
-/** Params the transport and the pager own. They never appear in an input. */
-const TRANSPORT_QUERY = new Set(["offset", "limit", "nometa", "format"]);
+/**
+ * Params the transport, the pager and `where` own. They never appear in an input: the pager sends `offset`, which
+ * Redmine prefers to `page`, and `where` compiles to the long filter form `f[]`, `op[k]`, `v[k][]`.
+ */
+const TRANSPORT_QUERY = new Set(["offset", "limit", "nometa", "format", "page", "f[]", "op", "v"]);
 
 /** Keys ListInput contributes to every list input. The spec's own `sort` param is ListInput.sort. */
 const LIST_KEYS = ["where", "sort", "pageSize", "paging"];
+
+/** How the spec opens an include's description. The input is an array, which the client joins with commas. */
+const CSV_INCLUDE = "Comma-separated list of ";
+
+/** A description that names a filter operator, such as "Supports `=` (default), `!`, `*` and `!*`". */
+const NAMES_OPERATORS = /`(?:=|!|\*|!\*|~|!~|>=|<=|><|\^|\$)`|\boperators?\b/i;
+
+/** How the specs say that Redmine ignores other filters beside `query_id`. queryIdNote takes its place. */
+const QUERY_ID_IGNORED =
+  /Other filter parameters(?:, including `f\[\]`,| in the same request) are ignored/;
+
+/**
+ * What a caller may send beside `query_id`, from the facts listing.ts#checkScope enforces: `where` holds at most
+ * a `project_id` of one project, and a project in the path scopes the saved query. `ignored` names the top-level
+ * inputs Redmine drops beside it.
+ */
+function queryIdNote(
+  projectFilter: boolean,
+  pathProject: boolean,
+  ignored: readonly string[],
+): string {
+  const clauses = [
+    projectFilter ? "`where` may hold only a `project_id` of one project" : "`where` must be empty",
+    ...(pathProject ? ["the saved query runs inside `project_id`"] : []),
+    ...(ignored.length > 0
+      ? [`Redmine ignores ${ignored.map((name) => `\`${name}\``).join(" and ")}`]
+      : []),
+  ];
+  const last = clauses.pop()!;
+  return `Next to it, ${clauses.length > 0 ? `${clauses.join(", ")}, and ${last}` : last}`;
+}
 
 type Cap = "not" | "range" | "text" | "contains" | "presence";
 
@@ -124,8 +158,24 @@ export function analyzeOperations(merged: Merged, overlay: Overlay): Operations 
     );
   }
   const includeMisses: string[] = [];
-  const ops = merged.ops.map((m) => analyze(m, doc, overlay, includeMisses));
+  const syntaxUsed = new Set<string>();
+  const plainUsed = new Set<string>();
+  const ops = merged.ops.map((m) => analyze(m, doc, overlay, includeMisses, syntaxUsed, plainUsed));
   checkOverlay(ops, doc, overlay);
+  for (const [id, params] of Object.entries(overlay.plainParams)) {
+    for (const name of Object.keys(params)) {
+      if (!plainUsed.has(`${id} ${name}`))
+        throw new Error(
+          `overlay.plainParams: ${id} ${name} is no query parameter naming operators`,
+        );
+    }
+  }
+  for (const { ops: ids, filters } of overlay.filterSyntax) {
+    for (const key of ids.flatMap((id) => Object.keys(filters).map((name) => `${id} ${name}`))) {
+      if (!syntaxUsed.has(key))
+        throw new Error(`overlay.filterSyntax: ${key} is no filter without its own Operators line`);
+    }
+  }
   const slots = new Map<string, string>();
   for (const op of ops) {
     if (!op.verb) continue;
@@ -140,7 +190,34 @@ export function analyzeOperations(merged: Merged, overlay: Overlay): Operations 
   return { ops, includeMisses };
 }
 
-function analyze(m: MergedOp, doc: OpenApi, overlay: Overlay, includeMisses: string[]): OpModel {
+/**
+ * A filter's description in the spec's format. Where the spec gives no `Operators:` line, overlay.filterSyntax
+ * supplies the description, and a referenced schema's description (`relation_filter`) follows it.
+ */
+function filterDescription(
+  id: string,
+  p: Param,
+  overlay: Overlay,
+  resolve: (s: Schema) => Schema,
+  used: Set<string>,
+): string {
+  const own = p.description ?? "";
+  const syntax = overlay.filterSyntax.find((g) => g.ops.includes(id) && p.name in g.filters)
+    ?.filters[p.name];
+  if (syntax === undefined || /^Operators: /m.test(own)) return own;
+  used.add(`${id} ${p.name}`);
+  const typed = p.schema.$ref ? resolve(p.schema).description : undefined;
+  return [syntax, typed].filter(Boolean).join("\n");
+}
+
+function analyze(
+  m: MergedOp,
+  doc: OpenApi,
+  overlay: Overlay,
+  includeMisses: string[],
+  syntaxUsed: Set<string>,
+  plainUsed: Set<string>,
+): OpModel {
   const { op } = m;
   const id = op.operationId;
   const fail = (msg: string): never => {
@@ -149,11 +226,12 @@ function analyze(m: MergedOp, doc: OpenApi, overlay: Overlay, includeMisses: str
   const description = (): string | undefined => {
     const replaced = overlay.descriptions[id];
     if (replaced === undefined) return op.description;
-    if (op.description?.trim() !== replaced.replaces) {
+    if ((op.description?.trim() ?? "") !== replaced.replaces) {
       fail("the spec's description is not what overlay.descriptions replaces; re-read it");
     }
     return replaced.text;
   };
+  const resolve = (s: Schema): Schema => deref<Schema>(doc, s);
   const params = op.parameters as Param[];
   const fields: Member[] = [];
   const field = (p: Param, key: string, type: string, schema: Schema = p.schema) =>
@@ -177,10 +255,21 @@ function analyze(m: MergedOp, doc: OpenApi, overlay: Overlay, includeMisses: str
   let customFieldFilters = false;
   let includes: string[] = [];
   for (const p of params.filter((q) => q.in === "query" && !TRANSPORT_QUERY.has(q.name))) {
-    const operators = /^Operators: (.*)$/m.exec(p.description ?? "")?.[1];
+    const description = filterDescription(id, p, overlay, resolve, syntaxUsed);
+    const operators = /^Operators: (.*)$/m.exec(description)?.[1];
     if (p.name === "cf_x" && p.schema.type === "object") {
       customFieldFilters = true;
-    } else if (operators) {
+      continue;
+    }
+    if (!operators && NAMES_OPERATORS.test(description)) {
+      if (overlay.plainParams[id]?.[p.name] === undefined) {
+        fail(
+          `query parameter ${p.name} names operators without an Operators line; describe it in overlay.filterSyntax or name it in overlay.plainParams`,
+        );
+      }
+      plainUsed.add(`${id} ${p.name}`);
+    }
+    if (operators) {
       const codes = [...operators.matchAll(/`([^`]+)`/g)].map((x) => x[1]!);
       const words = Object.fromEntries(
         Object.entries(overlay.filterWords[p.name] ?? {}).filter(([, code]) =>
@@ -201,7 +290,7 @@ function analyze(m: MergedOp, doc: OpenApi, overlay: Overlay, includeMisses: str
         id,
         p.name,
         spec,
-        p.description ?? "",
+        description,
         overlay,
         pathParams.some((q) => q.name === "project_id"),
       );
@@ -219,7 +308,12 @@ function analyze(m: MergedOp, doc: OpenApi, overlay: Overlay, includeMisses: str
     } else if (p.name === "include") {
       includes = (p.schema.items?.enum ?? []).map(String);
       query.include = "csv";
-      field(p, "include", "readonly I[]", {
+      const csv = p.description ?? "";
+      if (!csv.startsWith(CSV_INCLUDE)) {
+        fail(`include no longer starts "${CSV_INCLUDE}"; re-read what it says of the format`);
+      }
+      const listed = { ...p, description: `List of ${csv.slice(CSV_INCLUDE.length)}` };
+      field(listed, "include", "readonly I[]", {
         type: "array",
         items: { type: "string", enum: includes },
       });
@@ -231,6 +325,27 @@ function analyze(m: MergedOp, doc: OpenApi, overlay: Overlay, includeMisses: str
       query[p.name] = "scalar";
       field(p, p.name, tsType(p.schema));
     }
+  }
+
+  const queryId = fields.findIndex((f) => f.key === "query_id");
+  if (queryId !== -1) {
+    const p = params.find((q) => q.name === "query_id")!;
+    const spec = p.description ?? "";
+    if (spec.split(QUERY_ID_IGNORED).length !== 2) {
+      fail("query_id no longer says once that Redmine ignores other filters; re-read it");
+    }
+    const ignored = overlay.queryIdIgnores.find((g) => g.ops.includes(id))?.params ?? [];
+    const note = queryIdNote(
+      where.some((f) => f.name === "project_id"),
+      pathParams.some((q) => q.name === "project_id"),
+      ignored,
+    );
+    const description = spec.replace(QUERY_ID_IGNORED, note);
+    fields[queryId] = {
+      ...fields[queryId]!,
+      doc: jsDoc(description, sinceTag(p["x-since"])),
+      description,
+    };
   }
 
   let body: RequestBody = null;
@@ -246,18 +361,36 @@ function analyze(m: MergedOp, doc: OpenApi, overlay: Overlay, includeMisses: str
       description: undefined,
     });
   } else if (content["application/json"]) {
-    const schema = content["application/json"].schema ?? fail("json body without a schema");
-    const top = Object.entries(schema.properties ?? {});
-    const envelopes = top.filter(([, s]) => s.type === "object" && s.properties);
+    const schema = resolve(
+      content["application/json"].schema ?? fail("json body without a schema"),
+    );
+    const shadowed = overlay.shadowedSiblings[id] ?? [];
+    const top = Object.entries(schema.properties ?? {}).filter(([k]) => !shadowed.includes(k));
+    // An inline object is the envelope. A referenced object is a typed sibling (`pref` beside `user`), unless the
+    // body has no inline object and requires it (`membership: create_membership`).
+    const isObject = (s: Schema) => s.type === "object" && s.properties !== undefined;
+    const inline = top.filter(([, s]) => isObject(s));
+    const envelopes =
+      inline.length > 0
+        ? inline
+        : top
+            .filter(([k, s]) => s.$ref && schema.required?.includes(k) && isObject(resolve(s)))
+            .map(([k, s]) => [k, resolve(s)] as const);
     if (envelopes.length > 1)
       fail(`ambiguous body envelope ${envelopes.map(([k]) => k).join(", ")}`);
     const envelope = envelopes[0];
+    for (const key of shadowed) {
+      if (!schema.properties?.[key])
+        fail(`overlay.shadowedSiblings: the body has no top-level ${key}`);
+      if (!envelope?.[1].properties?.[key])
+        fail(`overlay.shadowedSiblings: the envelope has no ${key}`);
+    }
     const siblings = top.filter(([k]) => k !== envelope?.[0]).map(([k]) => k);
     const clear = overlay.clearAsEmpty[id];
     const bodyFields = [
       ...(envelope ? members(envelope[1]) : []),
       ...members(schema).filter((f) => siblings.includes(f.key)),
-    ];
+    ].map((f) => (clear?.includes(f.key) ? clearedByNull(f) : f));
     const uploads = uploadListKey(schema, bodyFields, doc, overlay.inlineUploads, fail);
     body = {
       kind: "json",
@@ -299,9 +432,11 @@ function analyze(m: MergedOp, doc: OpenApi, overlay: Overlay, includeMisses: str
   const method = m.method.toUpperCase() as HttpMethod;
   const hidden = overlay.scopedDuplicates[id]
     ? `scoped duplicate of ${overlay.scopedDuplicates[id].sibling}`
-    : overlay.extras.includes(id)
-      ? "replaced by a hand-written extra"
-      : null;
+    : overlay.aliases[id]
+      ? `alias of ${overlay.aliases[id]}`
+      : overlay.extras.includes(id)
+        ? "replaced by a hand-written extra"
+        : null;
   const namespace = overlay.namespaces[tag.name] ?? camel(tag.name);
 
   return {
@@ -341,6 +476,20 @@ function analyze(m: MergedOp, doc: OpenApi, overlay: Overlay, includeMisses: str
     description: description(),
     docsUrl: op.externalDocs?.url,
   };
+}
+
+/**
+ * A field of overlay.clearAsEmpty, where the client sends `""` for `null`. The spec describes what Redmine does
+ * with `null`, which is not what this client does, so its sentences about `null` give way to this one.
+ */
+const CLEARED_BY_NULL = '`null` also clears it, because the client sends `""` in its place.';
+
+function clearedByNull(field: Member): Member {
+  const kept = (field.description ?? "")
+    .split(/(?<=\.)\s+/)
+    .filter((sentence) => sentence !== "" && !/\bnull\b/.test(sentence));
+  const description = [...kept, CLEARED_BY_NULL].join(" ");
+  return { ...field, description, doc: jsDoc(description, sinceTag(field.schema["x-since"])) };
 }
 
 /**
@@ -456,6 +605,22 @@ function deriveVerb(id: string, method: HttpMethod, list: boolean, tag: string):
   return id.replace(new RegExp(`(To|From|Of|For)?${noun}s?$`), "") || id;
 }
 
+type Observable = ReturnType<typeof observable>;
+
+/** What a caller of an operation can tell apart: what it takes, what it returns and where it works. */
+function observable(op: OpModel) {
+  const d = op.descriptor;
+  return {
+    input: op.fields
+      .map((f) => `${f.key}${f.required ? "" : "?"}: ${f.type}`)
+      .sort((a, b) => a.localeCompare(b)),
+    filters: [d.filters, d.customFieldFilters],
+    includes: d.includes,
+    versions: [d.since, d.until],
+    response: [d.response, op.item, op.maybeEmpty, op.narrows],
+  };
+}
+
 function checkOverlay(ops: OpModel[], doc: OpenApi, overlay: Overlay): void {
   const byId = new Map(ops.map((o) => [o.descriptor.id, o]));
   const need = (where: string, id: string): OpModel => {
@@ -491,6 +656,21 @@ function checkOverlay(ops: OpModel[], doc: OpenApi, overlay: Overlay): void {
     throw new Error(`overlay.inlineUploads: no request body uses ${overlay.inlineUploads}`);
   }
   for (const id of overlay.extras) need("extras", id);
+  for (const [id, sibling] of Object.entries(overlay.aliases)) {
+    const a = need("aliases", id);
+    const s = need("aliases", sibling);
+    if (!s.verb) throw new Error(`overlay.aliases.${id}: ${sibling} is hidden too (${s.hidden})`);
+    for (const [what, value] of Object.entries(observable(a))) {
+      if (JSON.stringify(value) !== JSON.stringify(observable(s)[what as keyof Observable])) {
+        throw new Error(`overlay.aliases.${id}: its ${what} differs from ${sibling}`);
+      }
+    }
+  }
+  for (const id of Object.keys(overlay.shadowedSiblings)) {
+    if (need("shadowedSiblings", id).descriptor.body?.kind !== "json") {
+      throw new Error(`overlay.shadowedSiblings.${id}: the operation has no JSON request body`);
+    }
+  }
   for (const [id, param] of Object.entries(overlay.keyset)) {
     const op = need("keyset", id);
     if (op.descriptor.response.kind !== "list" || !op.descriptor.response.paged) {
@@ -504,6 +684,18 @@ function checkOverlay(ops: OpModel[], doc: OpenApi, overlay: Overlay): void {
       const field = op.fields.find((f) => f.key === key);
       if (!field?.type.includes("null")) {
         throw new Error(`overlay.clearAsEmpty.${id}: ${key} is not a nullable body field`);
+      }
+    }
+  }
+  for (const { ops: ids, params } of overlay.queryIdIgnores) {
+    for (const id of ids) {
+      const query = need("queryIdIgnores", id).descriptor.query;
+      if (query.query_id === undefined)
+        throw new Error(`overlay.queryIdIgnores.${id}: no query_id`);
+      for (const name of params) {
+        if (name === "query_id" || query[name] === undefined) {
+          throw new Error(`overlay.queryIdIgnores.${id}: no top-level query input ${name}`);
+        }
       }
     }
   }

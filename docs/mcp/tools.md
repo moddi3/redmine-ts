@@ -45,9 +45,9 @@ The access mode decides which tools the server lists and which requests the SDK 
 
 | Mode        | Lists                                                   | Sends                          |
 | ----------- | ------------------------------------------------------- | ------------------------------ |
-| `full`      | All 93 tools.                                           | Every method.                  |
-| `no-delete` | 77 tools. The `DELETE` tools are gone.                  | `GET`, `POST`, `PUT`, `PATCH`. |
-| `read-only` | 44 tools, the reads and `raw_request` limited to `GET`. | `GET` only.                    |
+| `full`      | All 98 tools.                                           | Every method.                  |
+| `no-delete` | 79 tools. The `DELETE` tools are gone.                  | `GET`, `POST`, `PUT`, `PATCH`. |
+| `read-only` | 45 tools, the reads and `raw_request` limited to `GET`. | `GET` only.                    |
 
 With `REDMINE_MCP_FILES_DIR` set, each mode lists one more tool, [`attachments_save`](workflow-tools.md#attach-and-save-files).
 
@@ -65,7 +65,7 @@ The mode limits what the server does, not what the API key can do. [What limits 
 
 ### Version handling
 
-Redmine does not report its version over the API, so you declare it with `REDMINE_VERSION`. With a declared version, the server hides tools the version lacks. On `6.1`, the server hides `groups_remove_users`, which Redmine added in 7.0, so a 6.1 server lists 92 tools in `full` mode. A call to a hidden tool returns an error that names the version the tool needs.
+Redmine does not report its version over the API, so you declare it with `REDMINE_VERSION`. With a declared version, the server hides tools the version lacks. On `6.1`, the server hides `groups_remove_users`, which Redmine added in 7.0, so a 6.1 server lists 97 tools in `full` mode. A call to a hidden tool returns an error that names the version the tool needs.
 
 Without `REDMINE_VERSION`, the server lists every tool. A tool newer than your Redmine then fails with a 404, and the error says that your Redmine may be older than the operation.
 

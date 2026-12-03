@@ -8,6 +8,7 @@ import type {
   AddRelatedIssueInput,
   AddUserToGroupInput,
   AddWatcherInput,
+  AddWatchersInput,
   ArchiveProjectInput,
   CloseProjectInput,
   CreateFileInput,
@@ -26,9 +27,11 @@ import type {
   DeleteIssueCategoryInput,
   DeleteIssueInput,
   DeleteIssueRelationInput,
+  DeleteIssuesInput,
   DeleteMembershipInput,
   DeleteNewsInput,
   DeleteProjectInput,
+  DeleteTimeEntriesInput,
   DeleteTimeEntryInput,
   DeleteUserInput,
   DeleteVersionInput,
@@ -83,9 +86,12 @@ import type {
   GetWikiPageInclude,
   GetWikiPageInput,
   GetWikiPagesInput,
+  GetWikiStartPageInclude,
+  GetWikiStartPageInput,
   RemoveRelatedIssueInput,
   RemoveUserFromGroupInput,
   RemoveUsersFromGroupInput,
+  RemoveWatcherFromResourcesInput,
   RemoveWatcherInput,
   ReopenProjectInput,
   UnarchiveProjectInput,
@@ -120,6 +126,7 @@ import type {
   Membership,
   MyAccount,
   News,
+  NewsSummary,
   Project,
   ProjectSummary,
   Query,
@@ -144,6 +151,8 @@ import type { RedmineVersion } from "./versions.ts";
 export interface IssuesNamespace {
   /**
    * List issues
+   *
+   * Lists visible issues. Without a saved query or explicit status filter, only open issues are returned. Available filters depend on the project modules, enabled core fields, custom fields and the current user's permissions.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Issues#Listing-issues
    */
   list<const I extends GetIssuesInclude = never>(
@@ -158,6 +167,13 @@ export interface IssuesNamespace {
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Issues#Creating-an-issue
    */
   create(input: CreateIssueInput, options?: CallOptions): Promise<IssueSummary>;
+
+  /**
+   * Delete issues
+   *
+   * Deletes the selected issues and their subtasks. Unknown IDs are ignored if at least one issue is found. The current user must be allowed to delete every found issue.
+   */
+  deleteMany(input: DeleteIssuesInput, options?: CallOptions): Promise<void>;
 
   /**
    * Show issue
@@ -190,13 +206,15 @@ export interface IssuesNamespace {
   /**
    * Add watcher
    *
-   * Returns 204 even when the user_id does not exist (the watcher is silently not added). A nonexistent issue yields 403, not 404.
+   * Adds a user or regular group as a watcher. Unknown IDs are ignored and still return 204. A nonexistent issue returns 403.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Issues#Adding-a-watcher
    */
   addWatcher(input: AddWatcherInput, options?: CallOptions): Promise<void>;
 
   /**
    * Remove watcher
+   *
+   * Removes the user or regular group identified by `user_id` as a watcher of the issue.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Issues#Removing-a-watcher
    */
   removeWatcher(input: RemoveWatcherInput, options?: CallOptions): Promise<void>;
@@ -209,6 +227,8 @@ export interface IssuesNamespace {
 export interface ProjectsNamespace {
   /**
    * List projects
+   *
+   * Lists visible projects. The default status filter selects active projects. A saved query or explicit filters can select other statuses.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Projects#Listing-projects
    */
   list<const I extends GetProjectsInclude = never>(
@@ -226,6 +246,8 @@ export interface ProjectsNamespace {
 
   /**
    * Show project
+   *
+   * Authenticated users, including administrators, receive 403 for archived projects.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Projects#Showing-a-project
    */
   get<const I extends GetProjectInclude = never>(
@@ -247,27 +269,27 @@ export interface ProjectsNamespace {
 
   /**
    * Archive project
+   *
+   * Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Projects#Archiving-a-project
    */
   archive(input: ArchiveProjectInput, options?: CallOptions): Promise<void>;
 
   /**
    * Unarchive project
+   *
+   * Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Projects#Unarchiving-a-project
    */
   unarchive(input: UnarchiveProjectInput, options?: CallOptions): Promise<void>;
 
   /**
    * Close project
-   *
-   * Undocumented: This operation is not listed in the official documentation.
    */
   close(input: CloseProjectInput, options?: CallOptions): Promise<void>;
 
   /**
    * Reopen project
-   *
-   * Undocumented: This operation is not listed in the official documentation.
    */
   reopen(input: ReopenProjectInput, options?: CallOptions): Promise<void>;
 }
@@ -301,7 +323,7 @@ export interface MembershipsNamespace {
   /**
    * Update membership
    *
-   * Warning: sending an empty role_ids returns 422 but still destroys the membership — role assignments are saved immediately and a member left without roles is removed.
+   * Warning: an empty `role_ids` answers 422 but still deletes the membership. Redmine saves the role assignments at once and removes a member left without roles.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Memberships#PUT
    * @stability alpha
    */
@@ -322,6 +344,9 @@ export interface MembershipsNamespace {
 export interface UsersNamespace {
   /**
    * List users
+   *
+   * Lists visible users. The default status filter selects active users. A saved query or explicit filters can select other statuses.
+   * Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Users#GET
    */
   list<const I extends GetUsersInclude = never>(
@@ -331,6 +356,8 @@ export interface UsersNamespace {
 
   /**
    * Create user
+   *
+   * Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Users#POST
    */
   create(input: CreateUserInput, options?: CallOptions): Promise<User>;
@@ -346,12 +373,16 @@ export interface UsersNamespace {
 
   /**
    * Update user
+   *
+   * Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Users#PUT
    */
   update(input: UpdateUserInput, options?: CallOptions): Promise<void>;
 
   /**
    * Delete user
+   *
+   * Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Users#DELETE
    */
   delete(input: DeleteUserInput, options?: CallOptions): Promise<void>;
@@ -400,6 +431,13 @@ export interface TimeEntriesNamespace {
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_TimeEntries#Deleting-a-time-entry
    */
   delete(input: DeleteTimeEntryInput, options?: CallOptions): Promise<void>;
+
+  /**
+   * Delete time entries
+   *
+   * Deletes the selected time entries. Unknown IDs are ignored if at least one entry is found. The current user must be allowed to delete every found entry.
+   */
+  deleteMany(input: DeleteTimeEntriesInput, options?: CallOptions): Promise<void>;
 }
 
 /**
@@ -411,7 +449,7 @@ export interface NewsNamespace {
    * List news
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_News#Listing-news
    */
-  list(input?: GetNewsListInput, options?: CallOptions): Listing<News>;
+  list(input?: GetNewsListInput, options?: CallOptions): Listing<NewsSummary>;
 
   /**
    * Show news
@@ -438,10 +476,12 @@ export interface NewsNamespace {
    * List news by project
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_News#Listing-news
    */
-  listByProject(input: GetNewsListByProjectInput, options?: CallOptions): Listing<News>;
+  listByProject(input: GetNewsListByProjectInput, options?: CallOptions): Listing<NewsSummary>;
 
   /**
    * Create news
+   *
+   * The same operation is available at `POST /news.json` with `project_id` in the query string.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_News#Creating-a-news-item
    */
   create(input: CreateNewsInput, options?: CallOptions): Promise<void>;
@@ -488,6 +528,8 @@ export interface RelationsNamespace {
 export interface VersionsNamespace {
   /**
    * List versions by project
+   *
+   * The same collection is available at `/projects/{project_id}/roadmap?format=json`. The roadmap route does not accept a `.json` suffix.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Versions#GET
    * @stability alpha
    */
@@ -536,6 +578,8 @@ export interface WikiNamespace {
 
   /**
    * Show wiki page
+   *
+   * For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-a-wiki-page
    * @stability alpha
    */
@@ -553,6 +597,8 @@ export interface WikiNamespace {
 
   /**
    * Delete wiki page
+   *
+   * For a title renamed with a redirect, Redmine answers 302 and deletes nothing. This client follows the redirect, so the call fails with an `http` error, status 422, and the page stays. Delete the page by its current title.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Deleting-a-wiki-page
    * @stability alpha
    */
@@ -560,11 +606,25 @@ export interface WikiNamespace {
 
   /**
    * Show wiki page by specific version
+   *
+   * Returns the requested content version. For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-an-old-version-of-a-wiki-page
    * @stability alpha
    */
   getVersion<const I extends GetWikiPageByVersionInclude = never>(
     input: GetWikiPageByVersionInput<I>,
+    options?: CallOptions,
+  ): Promise<[I] extends [never] ? WikiPage : Included<WikiPage, Extract<I, "attachments">>>;
+
+  /**
+   * Show wiki start page
+   *
+   * Returns the configured start page of the project wiki.
+   * @see https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-a-wiki-page
+   * @stability alpha
+   */
+  getStartPage<const I extends GetWikiStartPageInclude = never>(
+    input: GetWikiStartPageInput<I>,
     options?: CallOptions,
   ): Promise<[I] extends [never] ? WikiPage : Included<WikiPage, Extract<I, "attachments">>>;
 }
@@ -642,6 +702,8 @@ export interface TrackersNamespace {
 export interface EnumerationsNamespace {
   /**
    * List issue priorities
+   *
+   * The same collection is available at `GET /enumerations.json?type=IssuePriority`.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Enumerations#GET
    * @stability alpha
    */
@@ -652,6 +714,8 @@ export interface EnumerationsNamespace {
 
   /**
    * List time entry activities
+   *
+   * The same collection is available at `GET /enumerations.json?type=TimeEntryActivity`.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Enumerations#GET-2
    * @stability alpha
    */
@@ -662,6 +726,8 @@ export interface EnumerationsNamespace {
 
   /**
    * List document categories
+   *
+   * The same collection is available at `GET /enumerations.json?type=DocumentCategory`.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Enumerations#GET-3
    * @stability alpha
    */
@@ -739,6 +805,8 @@ export interface RolesNamespace {
 export interface GroupsNamespace {
   /**
    * List groups
+   *
+   * Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Groups#GET
    * @stability alpha
    */
@@ -746,6 +814,8 @@ export interface GroupsNamespace {
 
   /**
    * Create group
+   *
+   * Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Groups#POST
    * @stability alpha
    */
@@ -763,6 +833,8 @@ export interface GroupsNamespace {
 
   /**
    * Update group
+   *
+   * Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Groups#PUT
    * @stability alpha
    */
@@ -770,6 +842,8 @@ export interface GroupsNamespace {
 
   /**
    * Delete group
+   *
+   * Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Groups#DELETE
    * @stability alpha
    */
@@ -777,6 +851,8 @@ export interface GroupsNamespace {
 
   /**
    * Add user to group
+   *
+   * Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Groups#POST-2
    * @stability alpha
    */
@@ -784,6 +860,8 @@ export interface GroupsNamespace {
 
   /**
    * Remove user from group
+   *
+   * Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Groups#DELETE-2
    * @stability alpha
    */
@@ -797,6 +875,8 @@ export interface GroupsNamespace {
 export interface CustomFieldsNamespace {
   /**
    * List custom fields
+   *
+   * Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_CustomFields#GET
    * @stability alpha
    */
@@ -813,7 +893,7 @@ export interface SearchNamespace {
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Search#GET
    * @stability alpha
    */
-  list(input: GetSearchInput, options?: CallOptions): Listing<Search>;
+  list(input?: GetSearchInput, options?: CallOptions): Listing<Search>;
 
   /**
    * Search within project
@@ -888,19 +968,36 @@ export interface JournalsNamespace {
 export interface RepositoriesNamespace {
   /**
    * Add related issue
-   *
-   * Undocumented: This operation is not listed in the official documentation.
    * @stability alpha
    */
   addRelatedIssue(input: AddRelatedIssueInput, options?: CallOptions): Promise<void>;
 
   /**
    * Remove related issue
-   *
-   * Undocumented: This operation is not listed in the official documentation.
    * @stability alpha
    */
   removeRelatedIssue(input: RemoveRelatedIssueInput, options?: CallOptions): Promise<void>;
+}
+
+/**
+ * Watchers.
+ */
+export interface WatchersNamespace {
+  /**
+   * Add watchers to resources
+   *
+   * Adds users or regular groups as watchers of one or more resources. Requires permission to add watchers for each resource type and access to the selected projects. Unknown IDs are ignored.
+   * @stability alpha
+   */
+  add(input: AddWatchersInput, options?: CallOptions): Promise<void>;
+
+  /**
+   * Remove a watcher from resources
+   *
+   * Removes a user or regular group as a watcher of the selected resources. Requires permission to delete watchers for each resource type and access to the selected projects.
+   * @stability alpha
+   */
+  remove(input: RemoveWatcherFromResourcesInput, options?: CallOptions): Promise<void>;
 }
 
 /**
@@ -910,6 +1007,8 @@ export interface RepositoriesNamespace {
 export interface GroupsSince70 {
   /**
    * Remove users from group
+   *
+   * Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Groups
    * @since 7.0
    * @stability alpha
@@ -941,6 +1040,7 @@ export interface BaseResources {
   myAccount: MyAccountNamespace;
   journals: JournalsNamespace;
   repositories: RepositoriesNamespace;
+  watchers: WatchersNamespace;
 }
 
 export interface Additions70 {
@@ -956,6 +1056,7 @@ export interface HttpMethods {
   issues: {
     list: "GET";
     create: "POST";
+    deleteMany: "DELETE";
     get: "GET";
     update: "PUT";
     delete: "DELETE";
@@ -982,7 +1083,14 @@ export interface HttpMethods {
     delete: "DELETE";
     current: "GET";
   };
-  timeEntries: { list: "GET"; create: "POST"; get: "GET"; update: "PUT"; delete: "DELETE" };
+  timeEntries: {
+    list: "GET";
+    create: "POST";
+    get: "GET";
+    update: "PUT";
+    delete: "DELETE";
+    deleteMany: "DELETE";
+  };
   news: {
     list: "GET";
     get: "GET";
@@ -993,7 +1101,14 @@ export interface HttpMethods {
   };
   relations: { list: "GET"; create: "POST"; get: "GET"; delete: "DELETE" };
   versions: { list: "GET"; create: "POST"; get: "GET"; update: "PUT"; delete: "DELETE" };
-  wiki: { list: "GET"; get: "GET"; update: "PUT"; delete: "DELETE"; getVersion: "GET" };
+  wiki: {
+    list: "GET";
+    get: "GET";
+    update: "PUT";
+    delete: "DELETE";
+    getVersion: "GET";
+    getStartPage: "GET";
+  };
   queries: { list: "GET" };
   attachments: { get: "GET"; update: "PATCH"; delete: "DELETE" };
   issueStatuses: { list: "GET" };
@@ -1021,4 +1136,5 @@ export interface HttpMethods {
   myAccount: { get: "GET"; update: "PUT" };
   journals: { update: "PUT" };
   repositories: { addRelatedIssue: "POST"; removeRelatedIssue: "DELETE" };
+  watchers: { add: "POST"; remove: "DELETE" };
 }
