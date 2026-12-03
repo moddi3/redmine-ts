@@ -83,7 +83,7 @@ await legacy.groups.removeUsers({ group_id: 3, user_ids: [7, 9] });
 
 ### Why one entrypoint serves every version
 
-There is one entrypoint for all supported versions, not `@redmine-ts/sdk/6.1` and `@redmine-ts/sdk/7.0`. From 6.1 to 7.0, the spec added one operation and four properties. Per-version modules would duplicate every type to express that difference, and every server upgrade would change your imports. A property that only newer servers return is optional and tagged `@since` in its JSDoc. [Architecture](../architecture.md#version-strategy-one-superset-optional-declared-version) has the measurements behind this choice.
+There is one entrypoint for all supported versions, not `@redmine-ts/sdk/6.1` and `@redmine-ts/sdk/7.0`. From 6.1 to 7.0, the spec added one operation, five properties and two enum values. Per-version modules would duplicate every type to express that difference, and every server upgrade would change your imports. A property that only newer servers return is optional and tagged `@since` in its JSDoc, and a value that only newer servers accept says so in its field's description. [Architecture](../architecture.md#version-strategy-one-superset-optional-declared-version) has the measurements behind this choice.
 
 ## Restrict the client to reads
 

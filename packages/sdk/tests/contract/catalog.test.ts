@@ -218,6 +218,11 @@ describeServers("catalog schemas against real responses", (server) => {
       },
       (i) => admin.wiki.update(i),
     );
+    await setup(
+      "wiki.update",
+      { project_id: s.projectId, wiki_page_title: "Wiki", text: `start ${word}` },
+      (i) => admin.wiki.update(i),
+    );
 
     await setup(
       "news.create",
@@ -367,6 +372,12 @@ describeServers("catalog schemas against real responses", (server) => {
         "wiki.getVersion",
         { project_id: s.projectId, wiki_page_title: s.wikiTitle, version_id: 1 },
         (i) => admin.wiki.getVersion(i),
+      ),
+    "wiki.getStartPage": () =>
+      probe(
+        "wiki.getStartPage",
+        { project_id: s.projectId, include: ["attachments"] as const },
+        (i) => admin.wiki.getStartPage(i),
       ),
     "queries.list": () => probe("queries.list", {}, (i) => admin.queries.list(i)),
     "attachments.get": () =>

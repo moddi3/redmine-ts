@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { RedmineError } from "../../src/index.ts";
+import { type GetUsersWhere, RedmineError } from "../../src/index.ts";
 import { clientFor, cleanups, describeServers, ids, unique } from "./helpers.ts";
 
 describeServers("users", (server) => {
@@ -56,6 +56,30 @@ describeServers("users", (server) => {
     expect(ids(found)).toEqual([created.id]);
   });
 
+  it("filters by group membership: equals, a list, not, any and none", async () => {
+    const member = await newUser();
+    const other = await newUser();
+    const loner = await newUser();
+    const group = async (user_id: number) => {
+      const created = await admin.groups.create({ name: unique("group"), user_ids: [user_id] });
+      cleanup.add(() => admin.groups.delete({ group_id: created.id }));
+      return created.id;
+    };
+    const first = await group(member.id);
+    const second = await group(other.id);
+    const mine = [member.id, other.id, loner.id];
+    const listed = async (where: GetUsersWhere) =>
+      ids(await admin.users.list({ where }).all())
+        .filter((id) => mine.includes(id))
+        .toSorted((a, b) => a - b);
+
+    expect(await listed({ is_member_of_group: first })).toEqual([member.id]);
+    expect(await listed({ is_member_of_group: [first, second] })).toEqual([member.id, other.id]);
+    expect(await listed({ is_member_of_group: { not: first } })).toEqual([other.id, loner.id]);
+    expect(await listed({ is_member_of_group: { any: true } })).toEqual([member.id, other.id]);
+    expect(await listed({ is_member_of_group: { none: true } })).toEqual([loner.id]);
+  });
+
   it("deletes a user and a get afterwards is not_found", async () => {
     const login = unique("gone");
     const created = await admin.users.create({
@@ -70,6 +94,20 @@ describeServers("users", (server) => {
 
     const error = await admin.users.get({ user_id: created.id }).catch((e: unknown) => e);
     expect(RedmineError.is(error, "not_found")).toBe(true);
+  });
+
+  it("mail_notification only_my_watches is a 7.0 option that 6.1 refuses", async () => {
+    const created = await newUser();
+
+    const result = await admin.users
+      .update({ user_id: created.id, mail_notification: "only_my_watches" })
+      .catch((e: unknown) => e);
+
+    if (server.version === "6.1") {
+      expect(RedmineError.is(result, "validation")).toBe(true);
+    } else {
+      expect(result).toBeUndefined();
+    }
   });
 
   it("users.current is the key's owner: admin sees admin rights, jsmith does not", async () => {

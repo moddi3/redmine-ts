@@ -18,7 +18,7 @@ export interface GetIssuesWhere {
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
    * Operators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)
-   * For equality, separate multiple IDs with commas. A pipe separates range bounds, not IDs in an equality list.
+   * For equality, separate multiple IDs with commas.
    * Examples: `1`, `1,2`, `>=100`, `><1|100`
    */
   issue_id?: Cond<string | number, "range" | "presence">;
@@ -43,6 +43,7 @@ export interface GetIssuesWhere {
    * Format: `[operator]value[|value2|...]`
    * Operators: `=` (default), `!` (not equal), `*` (any), `!*` (none)
    * Examples: `1|2`, `*`, `!*`
+   * Available only for a project with subprojects.
    */
   subproject_id?: Cond<string | number, "not" | "presence">;
   /**
@@ -80,13 +81,13 @@ export interface GetIssuesWhere {
   priority_id?: Cond<string | number, "not">;
   /**
    * Filter by assignee.
-   * Value: id, `me` for current user.
+   * Value: id, `me` for current user and their groups.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value[|value2|...]`
    * Operators: `=` (default), `!` (not equal), `*` (any), `!*` (none), `ev` (has ever been), `!ev` (has never been), `cf` (changed from)
-   * Special values: `me` (current user)
+   * Special values: `me` (current user and their groups)
    * Examples: `1`, `me`, `!*`, `!me`
    */
   assigned_to_id?: Cond<string | number, "not" | "presence">;
@@ -164,7 +165,7 @@ export interface GetIssuesWhere {
    *
    * `raw` takes Redmine's own syntax:
    * Format: `<operator>[value]`
-   * Operators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `nd` (tomorrow), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `nw` (next week), `m` (this month), `lm` (last month), `nm` (next month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `t+` (in n days), `>t+` (in more than n days), `<t+` (in less than n days), `><t+` (between n1 and n2 days from now), `*` (any), `!*` (none)
+   * Operators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `nd` (tomorrow), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `nw` (next week), `m` (this month), `lm` (last month), `nm` (next month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `t+` (in n days), `>t+` (on or after n days from now), `<t+` (on or before n days from now), `><t+` (from today through n days from now), `*` (any), `!*` (none)
    * Examples: `>=2024-01-01`, `t`, `>t-7`
    */
   "fixed_version.due_date"?: Cond<string | number, "range" | "presence">;
@@ -189,6 +190,7 @@ export interface GetIssuesWhere {
    * Format: `[operator]value[|value2|...]`
    * Operators: `=` (default), `!` (not equal), `*` (any), `!*` (none), `ev` (has ever been), `!ev` (has never been), `cf` (changed from)
    * Examples: `1|2`, `!*`
+   * Available only in a project context.
    */
   category_id?: Cond<string | number, "not" | "presence">;
   /**
@@ -198,8 +200,9 @@ export interface GetIssuesWhere {
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
-   * Operators: `=` (exact parent ID), `~` (descendant of, subtree search), `*` (any, i.e. is a subtask), `!*` (none, i.e. is a root issue)
-   * Examples: `123`, `~123`, `*`, `!*`
+   * Operators: `=` (has the specified parent, default), `~` (is a descendant of the specified issue), `*` (any parent), `!*` (no parent)
+   * For `=` and `~`, separate multiple IDs with commas.
+   * Examples: `123`, `123,456`, `~123,456`, `*`, `!*`
    */
   parent_id?: Cond<string | number, "presence" | "contains">;
   /**
@@ -209,8 +212,9 @@ export interface GetIssuesWhere {
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
-   * Operators: `=` (exact child ID), `~` (ancestor of, subtree search), `*` (any, i.e. has subtasks), `!*` (none, i.e. is a leaf issue)
-   * Examples: `123`, `~123`, `*`, `!*`
+   * Operators: `=` (has the specified child, default), `~` (is an ancestor of the specified issue), `*` (any child), `!*` (no children)
+   * For `=`, separate multiple IDs with commas. For `~`, use one ID.
+   * Examples: `123`, `123,456`, `~123`, `*`, `!*`
    */
   child_id?: Cond<string | number, "presence" | "contains">;
   /**
@@ -253,7 +257,7 @@ export interface GetIssuesWhere {
    *
    * `raw` takes Redmine's own syntax:
    * Format: `<operator>[value]`
-   * Operators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `*` (any), `!*` (none)
+   * Operators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `*` (any), `!*` (none)
    * Timestamp filters with a lower bound may also return issues from the preceding second.
    * Examples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `t`, `>t-7`, `lm`
    */
@@ -265,9 +269,10 @@ export interface GetIssuesWhere {
    *
    * `raw` takes Redmine's own syntax:
    * Format: `<operator>[value]`
-   * Operators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `*` (any), `!*` (none)
+   * Operators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `*` (any), `!*` (none)
    * Timestamp filters with a lower bound may also return issues from the preceding second.
    * Examples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `t`, `>t-7`, `lm`
+   * For this field, `*` means updated after creation and `!*` means never updated after creation.
    */
   updated_on?: Cond<string | number, "range" | "presence">;
   /**
@@ -277,7 +282,7 @@ export interface GetIssuesWhere {
    *
    * `raw` takes Redmine's own syntax:
    * Format: `<operator>[value]`
-   * Operators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `*` (any), `!*` (none)
+   * Operators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `*` (any), `!*` (none)
    * Timestamp filters with a lower bound may also return issues from the preceding second.
    * Examples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `t`, `>t-7`, `lm`
    */
@@ -289,7 +294,7 @@ export interface GetIssuesWhere {
    *
    * `raw` takes Redmine's own syntax:
    * Format: `<operator>[value]`
-   * Operators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `nd` (tomorrow), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `nw` (next week), `m` (this month), `lm` (last month), `nm` (next month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `t+` (in n days), `>t+` (in more than n days), `<t+` (in less than n days), `><t+` (between n1 and n2 days from now), `*` (any), `!*` (none)
+   * Operators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `nd` (tomorrow), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `nw` (next week), `m` (this month), `lm` (last month), `nm` (next month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `t+` (in n days), `>t+` (on or after n days from now), `<t+` (on or before n days from now), `><t+` (from today through n days from now), `*` (any), `!*` (none)
    * Examples: `>=2024-01-01`, `t`, `>t-7`
    */
   start_date?: Cond<string | number, "range" | "presence">;
@@ -300,7 +305,7 @@ export interface GetIssuesWhere {
    *
    * `raw` takes Redmine's own syntax:
    * Format: `<operator>[value]`
-   * Operators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `nd` (tomorrow), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `nw` (next week), `m` (this month), `lm` (last month), `nm` (next month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `t+` (in n days), `>t+` (in more than n days), `<t+` (in less than n days), `><t+` (between n1 and n2 days from now), `*` (any), `!*` (none)
+   * Operators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `nd` (tomorrow), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `nw` (next week), `m` (this month), `lm` (last month), `nm` (next month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `t+` (in n days), `>t+` (on or after n days from now), `<t+` (on or before n days from now), `><t+` (from today through n days from now), `*` (any), `!*` (none)
    * Examples: `>=2024-01-01`, `t`, `>t-7`
    */
   due_date?: Cond<string | number, "range" | "presence">;
@@ -312,7 +317,8 @@ export interface GetIssuesWhere {
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
    * Operators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)
-   * Examples: `>=5`, `><1|10`, `!*`
+   * Values can be decimal hours (`1.5`), hours and minutes (`1:30` or `1h30`), or minutes (`90m`).
+   * Examples: `>=5`, `><1:30|2:30`, `!*`
    */
   estimated_hours?: Cond<string | number, "range" | "presence">;
   /**
@@ -323,7 +329,9 @@ export interface GetIssuesWhere {
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
    * Operators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)
-   * Examples: `>=5`, `><1|10`, `!*`
+   * Values can be decimal hours (`1.5`), hours and minutes (`1:30` or `1h30`), or minutes (`90m`).
+   * Examples: `>=5`, `><1:30|2:30`, `!*`
+   * Requires permission to view spent time.
    */
   spent_time?: Cond<string | number, "range" | "presence">;
   /**
@@ -347,6 +355,7 @@ export interface GetIssuesWhere {
    * Operators: `=` (default), `!` (not equal)
    * Values: `1` (private), `0` (not private)
    * Examples: `1`, `0`
+   * Available only when the current user can view private issues.
    */
   is_private?: Cond<string | number, "not">;
   /**
@@ -357,7 +366,7 @@ export interface GetIssuesWhere {
    * `raw` takes Redmine's own syntax:
    * Format: `<operator>value`
    * Operators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
-   * Examples: `~report`, `*.pdf`
+   * Examples: `~report`, `$.pdf`
    */
   attachment?: Cond<string | number, "text" | "presence">;
   /**
@@ -373,14 +382,15 @@ export interface GetIssuesWhere {
   attachment_description?: Cond<string | number, "text" | "presence">;
   /**
    * Filter by watcher.
-   * Value: id, `me` for current user.
+   * Value: id, `me` for current user and their groups.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value[|value2|...]`
    * Operators: `=` (default), `!` (not equal)
-   * Special values: `me` (current user)
+   * Special values: `me` (current user and their groups)
    * Examples: `1`, `me`, `!me`
+   * Available only to logged-in users.
    */
   watcher_id?: Cond<string | number, "not">;
   /**
@@ -420,102 +430,120 @@ export interface GetIssuesWhere {
    */
   "project.status"?: Cond<string | number, "not">;
   /**
-   * Filter by "relates to" relation.
+   * Filter by `relates to` relation.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `[operator]value[|value2|...]`
-   * Operators: `=` (default), `!` (not equal), `=p` (same project), `=!p` (different project), `!p` (not in project), `*o` (related to open issue), `!o` (related to closed issue), `*` (any), `!*` (none)
-   * Examples: `123`, `=p`, `*o`, `*`
+   * Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
+   * Relation filter expression.
+   * For `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.
+   * Use `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.
+   * Use `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.
    */
   relates?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by "duplicates" relation.
+   * Filter by `duplicates` relation.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `[operator]value[|value2|...]`
-   * Operators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
-   * Examples: `123`, `*`
+   * Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
+   * Relation filter expression.
+   * For `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.
+   * Use `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.
+   * Use `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.
    */
   duplicates?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by "duplicated by" relation.
+   * Filter by `duplicated by` relation.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `[operator]value[|value2|...]`
-   * Operators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
-   * Examples: `123`, `*`
+   * Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
+   * Relation filter expression.
+   * For `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.
+   * Use `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.
+   * Use `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.
    */
   duplicated?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by "blocks" relation.
+   * Filter by `blocks` relation.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `[operator]value[|value2|...]`
-   * Operators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
-   * Examples: `123`, `*o`
+   * Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
+   * Relation filter expression.
+   * For `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.
+   * Use `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.
+   * Use `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.
    */
   blocks?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by "blocked by" relation.
+   * Filter by `blocked by` relation.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `[operator]value[|value2|...]`
-   * Operators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
-   * Examples: `123`, `*o`
+   * Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
+   * Relation filter expression.
+   * For `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.
+   * Use `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.
+   * Use `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.
    */
   blocked?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by "precedes" relation.
+   * Filter by `precedes` relation.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `[operator]value[|value2|...]`
-   * Operators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
-   * Examples: `123`, `*`
+   * Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
+   * Relation filter expression.
+   * For `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.
+   * Use `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.
+   * Use `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.
    */
   precedes?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by "follows" relation.
+   * Filter by `follows` relation.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `[operator]value[|value2|...]`
-   * Operators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
-   * Examples: `123`, `*`
+   * Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
+   * Relation filter expression.
+   * For `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.
+   * Use `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.
+   * Use `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.
    */
   follows?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by "copied to" relation.
+   * Filter by `copied to` relation.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `[operator]value[|value2|...]`
-   * Operators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
-   * Examples: `123`, `*`
+   * Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
+   * Relation filter expression.
+   * For `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.
+   * Use `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.
+   * Use `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.
    */
   copied_to?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by "copied from" relation.
+   * Filter by `copied from` relation.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `[operator]value[|value2|...]`
-   * Operators: `=`, `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
-   * Examples: `123`, `*`
+   * Operators: `=` (default), `!`, `=p`, `=!p`, `!p`, `*o`, `!o`, `*`, `!*`
+   * Relation filter expression.
+   * For `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.
+   * Use `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.
+   * Use `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.
    */
   copied_from?: Cond<string | number, "not" | "presence">;
   /**
@@ -541,24 +569,43 @@ export interface GetIssuesInput<
   I extends GetIssuesInclude = GetIssuesInclude,
 > extends ListInput<GetIssuesWhere> {
   /**
-   * Comma-separated list of associated data to include for each issue.
+   * List of associated data to include for each issue.
    * Values: `attachments` (file attachments), `relations` (issue relations)
    */
   include?: readonly I[];
   /**
    * ID of a saved query to apply. When specified, the saved query's filter criteria are used.
-   * Other filter parameters in the same request are ignored.
+   * Next to it, `where` may hold only a `project_id` of one project.
    * Use GET /queries.json to retrieve available saved queries.
    */
   query_id?: number;
 }
 
 export interface CreateIssueInput {
+  /**
+   * ID of a visible issue to copy. The current user needs permission to copy issues.
+   */
+  copy_from?: number;
+  /**
+   * Link the new issue to its source with a copied relation. Used with `copy_from`.
+   */
+  link_copy?: 1;
+  /**
+   * Copy attachments from the source issue. Used with `copy_from`.
+   */
+  copy_attachments?: 1;
+  /**
+   * Copy visible subtasks from the source issue. Used with `copy_from`.
+   */
+  copy_subtasks?: 1;
   project_id: number | string;
   tracker_id?: number;
   status_id?: number;
   priority_id?: number;
-  subject: string;
+  /**
+   * Required when `copy_from` is omitted. During a copy, Redmine uses the source issue's subject if this field is omitted.
+   */
+  subject?: string;
   description?: string | null;
   start_date?: string | null;
   due_date?: string | null;
@@ -567,21 +614,48 @@ export interface CreateIssueInput {
   fixed_version_id?: number | null;
   /**
    * ID of the assignee. If omitted or null, Redmine uses the first assignable default assignee, checking the category before the project.
-   * Default assignees that cannot be assigned (e.g. locked users) are skipped.
+   * Default assignees that cannot be assigned (e.g. locked users) are skipped. The value `me` selects the current user.
    */
-  assigned_to_id?: number | null;
+  assigned_to_id?: number | null | "me";
+  /**
+   * Parent issue ID. Requires the Manage subtasks permission.
+   */
   parent_issue_id?: number | null;
   custom_fields?: CustomFields;
   custom_field_values?: CustomFieldValues;
+  /**
+   * IDs of users or regular groups to add as watchers. Requires the Add watchers permission.
+   */
   watcher_user_ids?: number[];
+  /**
+   * Requires the Set issues public or private permission, or Set own issues public or private when the current user is the author.
+   */
   is_private?: boolean;
-  estimated_hours?: number | null;
+  /**
+   * Duration as decimal hours or a string such as `1:30`, `1h30` or `90m`. Responses return numeric hours.
+   */
+  estimated_hours?: number | null | string;
   /**
    * Files to attach, in order. An entry is an UploadRef from `attachments.upload`, or
    * `{ file, filename, content_type?, description? }`, which the call uploads first, one file at a time.
    * After a failure, `RedmineError.uploads` holds the entries to retry with.
    */
   uploads?: UploadEntry[];
+}
+
+export interface DeleteIssuesInput {
+  /**
+   * IDs of the records to delete.
+   */
+  ids: readonly number[];
+  /**
+   * How to handle time entries on the deleted issues: `destroy` (default) deletes them, `nullify` keeps them without an issue when the time-tracking settings allow it, and `reassign` moves them to `reassign_to_id`. Redmine uses this option when the selected issues have positive total spent time.
+   */
+  todo?: "destroy" | "nullify" | "reassign";
+  /**
+   * Destination issue ID for `todo=reassign`. The destination must not be one of the issues being deleted and must belong to the same project as the time entries being moved.
+   */
+  reassign_to_id?: number;
 }
 
 export type GetIssueInclude =
@@ -596,7 +670,7 @@ export type GetIssueInclude =
 export interface GetIssueInput<I extends GetIssueInclude = GetIssueInclude> {
   issue_id: number;
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `children` (child issues and their descendants, limited to issues visible to the current user), `attachments` (file attachments), `relations` (issue relations), `changesets` (associated VCS changesets), `journals` (change history and notes), `watchers` (users watching the issue), `allowed_statuses` (status transitions available for the current user)
    * The `children` field is omitted for leaf issues. For non-leaf issues, it may be empty when none of their children are visible.
    */
@@ -616,15 +690,27 @@ export interface UpdateIssueInput {
   done_ratio?: number;
   category_id?: number | null;
   fixed_version_id?: number | null;
-  assigned_to_id?: number | null;
+  /**
+   * Assignee ID. Use `me` to assign the issue to the current user or `""` to clear the assignee. `null` also clears it, because the client sends `""` in its place.
+   */
+  assigned_to_id?: number | null | "me" | "";
+  /**
+   * Parent issue ID. Requires the Manage subtasks permission.
+   */
   parent_issue_id?: number | null;
   custom_fields?: CustomFields;
   custom_field_values?: CustomFieldValues;
+  /**
+   * Requires the Set issues public or private permission, or Set own issues public or private when the current user is the author.
+   */
   is_private?: boolean;
-  estimated_hours?: number | null;
+  /**
+   * Duration as decimal hours or a string such as `1:30`, `1h30` or `90m`. Responses return numeric hours.
+   */
+  estimated_hours?: number | null | string;
   notes?: string;
   /**
-   * Mark the notes as private. Only visible to users with the "View private notes" permission.
+   * Mark the notes as private. Requires the Set notes as private permission. Private notes are visible to their author and users with the View private notes permission.
    */
   private_notes?: boolean;
   /**
@@ -641,11 +727,20 @@ export interface UpdateIssueInput {
 
 export interface DeleteIssueInput {
   issue_id: number;
+  /**
+   * How to handle time entries on the deleted issues: `destroy` (default) deletes them, `nullify` keeps them without an issue when the time-tracking settings allow it, and `reassign` moves them to `reassign_to_id`. Redmine uses this option when the selected issues have positive total spent time.
+   */
+  todo?: "destroy" | "nullify" | "reassign";
+  /**
+   * Destination issue ID for `todo=reassign`. The destination must not be one of the issues being deleted and must belong to the same project as the time entries being moved.
+   */
+  reassign_to_id?: number;
 }
 
 export interface AddWatcherInput {
   issue_id: number;
-  user_id: number;
+  user_id?: number;
+  user_ids?: number[];
 }
 
 export interface RemoveWatcherInput {
@@ -661,7 +756,7 @@ export type GetProjectsInclude =
   | "issue_custom_fields";
 
 /**
- * Filters keyed by Redmine filter name. A value or an array means equals any of them. An object with one operator picks another comparison: {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value. Every filter also takes {raw: "..."} in Redmine's own syntax, such as a relative date. Dates are YYYY-MM-DD. A UTC time to the second, such as 2026-10-31T08:00:00Z, also works for created_on and updated_on. A lower bound on a time also matches the second before it.
+ * Filters keyed by Redmine filter name. A value or an array means equals any of them. An object with one operator picks another comparison: {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value. Every filter also takes {raw: "..."} in Redmine's own syntax, such as a relative date. Dates are YYYY-MM-DD. Timestamps are UTC to the second, such as 2026-10-31T08:00:00Z. A lower bound on a time also matches the second before it.
  */
 export interface GetProjectsWhere {
   /**
@@ -735,48 +830,66 @@ export interface GetProjectsWhere {
    */
   is_public?: Cond<string | number, "not">;
   /**
-   * Filter by creation date.
+   * Filter by creation date or timestamp.
    * Value: date.
    * Accepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `<operator>[value]`
-   * Operators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `*` (any), `!*` (none)
-   * Examples: `>=2024-01-01`, `><2024-01-01|2024-12-31`, `t`, `>t-7`, `lm`
+   * Format: `[operator]value` or a standalone operator such as `t`
+   * Operators: `=` (on a date or timestamp, default), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `*` (any), `!*` (none)
+   * A timestamp lower bound can also match values less than one second before the specified time.
+   * Examples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `><2024-01-01|2024-12-31`, `t`, `>t-7`, `lm`
    */
   created_on?: Cond<string | number, "range" | "presence">;
   /**
-   * Filter by last updated date.
+   * Filter by last update date or timestamp.
    * Value: date.
    * Accepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `<operator>[value]`
-   * Operators: `=` (on date), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (less than n days ago), `<t-` (more than n days ago), `><t-` (between n1 and n2 days ago), `*` (any), `!*` (none)
-   * Examples: `>=2024-01-01`, `><2024-01-01|2024-12-31`, `t`, `>t-7`, `lm`
+   * Format: `[operator]value` or a standalone operator such as `t`
+   * Operators: `=` (on a date or timestamp, default), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `t-` (n days ago), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `*` (any), `!*` (none)
+   * A timestamp lower bound can also match values less than one second before the specified time.
+   * Examples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `><2024-01-01|2024-12-31`, `t`, `>t-7`, `lm`
    */
   updated_on?: Cond<string | number, "range" | "presence">;
+  /**
+   * Custom field by id, such as `cf_12`. Its format decides the operators.
+   * Value: per the field's format.
+   * Accepts a value, an array meaning any of them, or one of {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
+   */
+  [field: `cf_${number}`]: Cond<string | number, "not" | "range" | "text" | "presence">;
 }
 
 export interface GetProjectsInput<
   I extends GetProjectsInclude = GetProjectsInclude,
 > extends ListInput<GetProjectsWhere> {
   /**
-   * Comma-separated list of associated data to include for each project.
+   * List of associated data to include for each project.
    * Values: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)
    */
   include?: readonly I[];
+  /**
+   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` must be empty; `sort` can override the saved sort order.
+   */
+  query_id?: number;
 }
 
 export interface CreateProjectInput {
   name: string;
-  identifier: string;
+  /**
+   * Project identifier. If sequential project identifiers are enabled, Redmine generates an identifier when this field is omitted; otherwise this field is required.
+   */
+  identifier?: string;
   description?: string | null;
   homepage?: string | null;
+  /**
+   * Non-administrators can set this field only when the default role for new projects grants the Set project public or private permission.
+   */
   is_public?: boolean;
   parent_id?: number | null;
   /**
-   * Inherit members from the parent project. Only effective for subprojects (parent_id is set).
+   * Inherit members from the parent project. Applies only to subprojects (`parent_id` is set). Non-administrators can set this field only when the default role for new projects grants the Manage members permission.
    */
   inherit_members?: boolean;
   /**
@@ -797,6 +910,7 @@ export interface CreateProjectInput {
   tracker_ids?: number[];
   /**
    * Enabled module names for this project.
+   * Non-administrators can set this field only when the default role for new projects grants the Select project modules permission.
    * Values: `issue_tracking`, `time_tracking`, `news`, `documents`, `files`, `wiki`, `repository`, `boards`, `calendar`, `gantt`
    */
   enabled_module_names?: string[];
@@ -818,7 +932,7 @@ export type GetProjectInclude =
 export interface GetProjectInput<I extends GetProjectInclude = GetProjectInclude> {
   project_id: number | string;
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)
    */
   include?: readonly I[];
@@ -827,17 +941,19 @@ export interface GetProjectInput<I extends GetProjectInclude = GetProjectInclude
 export interface UpdateProjectInput {
   project_id: number | string;
   /**
-   * Accepted but ignored: a project's identifier cannot be changed
-   * once the project exists, and the request still succeeds.
+   * Redmine accepts this field but ignores changes to an existing project's identifier.
    */
   identifier?: string;
   name?: string;
   description?: string | null;
   homepage?: string | null;
+  /**
+   * Requires the Set project public or private permission.
+   */
   is_public?: boolean;
   parent_id?: number | null;
   /**
-   * Inherit members from the parent project. Only effective for subprojects (parent_id is set).
+   * Inherit members from the parent project. Applies to subprojects. The current user needs the Manage members permission for this project and must be able to view its existing parent.
    */
   inherit_members?: boolean;
   /**
@@ -858,6 +974,7 @@ export interface UpdateProjectInput {
   tracker_ids?: number[];
   /**
    * Enabled module names for this project.
+   * Requires the Select project modules permission.
    * Values: `issue_tracking`, `time_tracking`, `news`, `documents`, `files`, `wiki`, `repository`, `boards`, `calendar`, `gantt`
    */
   enabled_module_names?: string[];
@@ -887,8 +1004,9 @@ export interface GetMembershipsInput extends ListInput<never> {
 
 export interface CreateMembershipInput {
   project_id: number | string;
-  user_id: number;
+  user_id?: number;
   role_ids: number[];
+  user_ids?: number[];
 }
 
 export interface GetMembershipInput {
@@ -897,6 +1015,9 @@ export interface GetMembershipInput {
 
 export interface UpdateMembershipInput {
   membership_id: number;
+  /**
+   * Replaces the roles that the current user can manage. Inherited roles are preserved. If the update leaves no roles, the membership is removed and the response is 422.
+   */
   role_ids: number[];
 }
 
@@ -915,7 +1036,7 @@ export interface ReopenProjectInput {
 export type GetUsersInclude = "auth_source";
 
 /**
- * Filters keyed by Redmine filter name. A value or an array means equals any of them. An object with one operator picks another comparison: {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value. Every filter also takes {raw: "..."} in Redmine's own syntax, such as a relative date. Dates are YYYY-MM-DD. A UTC time to the second, such as 2026-10-31T08:00:00Z, also works for created_on and last_login_on. A lower bound on a time also matches the second before it.
+ * Filters keyed by Redmine filter name. A value or an array means equals any of them. An object with one operator picks another comparison: {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value. Every filter also takes {raw: "..."} in Redmine's own syntax, such as a relative date. Dates are YYYY-MM-DD. Timestamps are UTC to the second, such as 2026-10-31T08:00:00Z. A lower bound on a time also matches the second before it.
  */
 export interface GetUsersWhere {
   /**
@@ -931,7 +1052,7 @@ export interface GetUsersWhere {
    */
   status?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by authentication source. Undocumented
+   * Filter by authentication source.
    * Value: id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -942,7 +1063,7 @@ export interface GetUsersWhere {
    */
   auth_source_id?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by two-factor authentication scheme. Undocumented
+   * Filter by two-factor authentication scheme.
    * Value: scheme name, such as `totp`.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -953,73 +1074,75 @@ export interface GetUsersWhere {
    */
   twofa_scheme?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by login. Undocumented
+   * Filter by login.
    * Value: text.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
-   * Operators: `~` (contains, default), `*~` (contains any word), `=` (exact match), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
+   * Operators: `=` (equality, default), `~` (contains), `*~` (contains any word), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
    * Examples: `~admin`, `^john`
    */
   login?: Cond<string | number, "not" | "text" | "presence">;
   /**
-   * Filter by first name. Undocumented
+   * Filter by first name.
    * Value: text.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
-   * Operators: `~` (contains, default), `*~` (contains any word), `=` (exact match), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
+   * Operators: `=` (equality, default), `~` (contains), `*~` (contains any word), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
    * Examples: `~John`, `=John`
    */
   firstname?: Cond<string | number, "not" | "text" | "presence">;
   /**
-   * Filter by last name. Undocumented
+   * Filter by last name.
    * Value: text.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
-   * Operators: `~` (contains, default), `*~` (contains any word), `=` (exact match), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
+   * Operators: `=` (equality, default), `~` (contains), `*~` (contains any word), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
    * Examples: `~Doe`, `=Doe`
    */
   lastname?: Cond<string | number, "not" | "text" | "presence">;
   /**
-   * Filter by email address. Undocumented
+   * Filter by email address.
    * Value: text.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
-   * Operators: `~` (contains, default), `*~` (contains any word), `=` (exact match), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
+   * Operators: `=` (equality, default), `~` (contains), `*~` (contains any word), `!~` (does not contain), `!` (not equal), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
    * Examples: `~example.com`, `$@example.com`
    */
   mail?: Cond<string | number, "not" | "text" | "presence">;
   /**
-   * Filter by creation date. Undocumented
+   * Filter by creation date or timestamp.
    * Value: date.
    * Accepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `[operator]value`
-   * Operators: `=` (on date), `>=`, `<=`, `><` (between, pipe-separated), `>t-` (more than N days ago), `<t-` (less than N days ago), `><t-` (between N and M days ago), `t-` (N days ago), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `*` (any), `!*` (none)
-   * Examples: `>=2024-01-01`, `>t-30`, `lm`
+   * Format: `[operator]value` or a standalone operator such as `t`
+   * Operators: `=` (on a date or timestamp, default), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `t-` (n days ago), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `*` (any), `!*` (none)
+   * A timestamp lower bound can also match values less than one second before the specified time.
+   * Examples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `>t-30`, `lm`
    */
   created_on?: Cond<string | number, "range" | "presence">;
   /**
-   * Filter by last login date. Undocumented
+   * Filter by last login date or timestamp.
    * Value: date.
    * Accepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `[operator]value`
-   * Operators: `=` (on date), `>=`, `<=`, `><` (between, pipe-separated), `>t-` (more than N days ago), `<t-` (less than N days ago), `><t-` (between N and M days ago), `t-` (N days ago), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `*` (any), `!*` (none)
-   * Examples: `>=2024-01-01`, `>t-30`, `!*`
+   * Format: `[operator]value` or a standalone operator such as `t`
+   * Operators: `=` (on a date or timestamp, default), `>=` (on or after), `<=` (on or before), `><` (between, pipe-separated), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `t-` (n days ago), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `*` (any), `!*` (none)
+   * A timestamp lower bound can also match values less than one second before the specified time.
+   * Examples: `>=2024-01-01`, `>=2024-01-01T08:00:00Z`, `>t-30`, `!*`
    */
   last_login_on?: Cond<string | number, "range" | "presence">;
   /**
-   * Filter by admin privilege. Undocumented
+   * Filter by whether the user is an administrator.
    * Value: `1` for admin, `0` for non-admin.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -1030,13 +1153,30 @@ export interface GetUsersWhere {
    * Examples: `1`, `!1`
    */
   admin?: Cond<string | number, "not">;
+  /**
+   * Filter by group membership.
+   * Value: group id.
+   * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
+   *
+   * `raw` takes Redmine's own syntax:
+   * Format: `[operator]value[|value2|...]`
+   * Operators: `=` (default), `!` (not equal), `*` (any), `!*` (none)
+   * Examples: `1|2`, `!3`, `*`
+   */
+  is_member_of_group?: Cond<string | number, "not" | "presence">;
+  /**
+   * Custom field by id, such as `cf_12`. Its format decides the operators.
+   * Value: per the field's format.
+   * Accepts a value, an array meaning any of them, or one of {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
+   */
+  [field: `cf_${number}`]: Cond<string | number, "not" | "range" | "text" | "presence">;
 }
 
 export interface GetUsersInput<
   I extends GetUsersInclude = GetUsersInclude,
 > extends ListInput<GetUsersWhere> {
   /**
-   * Comma-separated list of associated data to include for each user.
+   * List of associated data to include for each user.
    * Values: `auth_source` (authentication source information)
    */
   include?: readonly I[];
@@ -1052,6 +1192,10 @@ export interface GetUsersInput<
    * Value is the group ID.
    */
   group_id?: string;
+  /**
+   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` must be empty; `sort` can override the saved sort order.
+   */
+  query_id?: number;
 }
 
 export interface CreateUserInput {
@@ -1068,7 +1212,8 @@ export interface CreateUserInput {
   auth_source_id?: number | null;
   /**
    * Email notification preference.
-   * Values: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things I watch or am involved in), `only_assigned` (only for things I am assigned to), `only_owner` (only for things I am the owner of), `none` (no events)
+   * Values: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things the user watches or is involved in), `only_assigned` (only for things assigned to the user), `only_owner` (only for things owned by the user), `only_my_watches` (only for issues the user watches), `none` (no events)
+   * `only_my_watches` needs Redmine 7.0 or newer.
    */
   mail_notification?:
     | "all"
@@ -1076,6 +1221,7 @@ export interface CreateUserInput {
     | "only_my_events"
     | "only_assigned"
     | "only_owner"
+    | "only_my_watches"
     | "none";
   /**
    * Project IDs for which to receive email notifications. Only effective when mail_notification is set to `selected`.
@@ -1107,7 +1253,7 @@ export type GetUserInclude = "memberships" | "groups" | "auth_source";
 export interface GetUserInput<I extends GetUserInclude = GetUserInclude> {
   user_id: number;
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `memberships` (project memberships with roles, limited to projects visible to the current user), `groups` (groups the user belongs to), `auth_source` (authentication source information)
    */
   include?: readonly I[];
@@ -1128,7 +1274,8 @@ export interface UpdateUserInput {
   auth_source_id?: number | null;
   /**
    * Email notification preference.
-   * Values: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things I watch or am involved in), `only_assigned` (only for things I am assigned to), `only_owner` (only for things I am the owner of), `none` (no events)
+   * Values: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things the user watches or is involved in), `only_assigned` (only for things assigned to the user), `only_owner` (only for things owned by the user), `only_my_watches` (only for issues the user watches), `none` (no events)
+   * `only_my_watches` needs Redmine 7.0 or newer.
    */
   mail_notification?:
     | "all"
@@ -1136,6 +1283,7 @@ export interface UpdateUserInput {
     | "only_my_events"
     | "only_assigned"
     | "only_owner"
+    | "only_my_watches"
     | "none";
   /**
    * Project IDs for which to receive email notifications. Only effective when mail_notification is set to `selected`.
@@ -1156,11 +1304,11 @@ export interface UpdateUserInput {
   custom_fields?: CustomFields;
   custom_field_values?: CustomFieldValues;
   /**
-   * Group IDs to assign the user to. Admin-only. Replaces all current group memberships (not append).
+   * IDs of the groups the user should belong to. Requires an administrator. Replaces the user's current group memberships.
    */
   group_ids?: number[];
   /**
-   * Set to true to send an account information email to the user. Not stored; only triggers email delivery.
+   * Request an account-information email for an active user other than the current user. Account activation can separately trigger a notification. This option is not stored.
    */
   send_information?: boolean;
   pref?: Pref;
@@ -1174,7 +1322,7 @@ export type GetCurrentUserInclude = "memberships" | "groups" | "auth_source";
 
 export interface GetCurrentUserInput<I extends GetCurrentUserInclude = GetCurrentUserInclude> {
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `memberships` (project memberships with roles, limited to projects visible to the current user), `groups` (groups the user belongs to), `auth_source` (authentication source information)
    */
   include?: readonly I[];
@@ -1215,7 +1363,7 @@ export interface GetTimeEntriesWhere {
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
-   * Operators: `=` (on date), `>=`, `<=`, `><` (between, pipe-separated), `>t-` (more than N days ago), `<t-` (less than N days ago), `><t-` (between N and M days ago), `t-` (N days ago), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `*` (any), `!*` (none)
+   * Operators: `=` (on date), `>=`, `<=`, `><` (between, pipe-separated), `>t-` (on or after n days ago), `<t-` (on or before n days ago), `><t-` (from n days ago through today), `t-` (n days ago), `t` (today), `ld` (yesterday), `w` (this week), `lw` (last week), `l2w` (last 2 weeks), `m` (this month), `lm` (last month), `y` (this year), `*` (any), `!*` (none)
    * Examples: `=2024-01-01`, `>=2024-01-01`, `><2024-01-01|2024-12-31`, `>t-7`, `t`, `lw`
    */
   spent_on?: Cond<string | number, "range" | "presence">;
@@ -1226,8 +1374,9 @@ export interface GetTimeEntriesWhere {
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value[|value2|...]`
-   * Operators: `=` (default), `!` (not equal), `*` (any), `!*` (none)
+   * Operators: `=` (default), `!` (not equal), `*` (any), `!*` (selected project only)
    * Examples: `1|2`, `*`, `!*`
+   * Available only when `project_id` selects a project with subprojects.
    */
   subproject_id?: Cond<string | number, "not" | "presence">;
   /**
@@ -1236,9 +1385,9 @@ export interface GetTimeEntriesWhere {
    * Accepts a value, an array meaning any of them, or one of {contains: id}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `[operator]value`
-   * Operators: `=` (exact match), `~` (issue and its subtasks), `*` (any), `!*` (none)
-   * Examples: `=1`, `~1`, `*`, `!*`
+   * Format: `[operator]ID`
+   * Operators: `=` (default, one exact issue ID), `~` (the issue and all its descendants), `*` (any issue), `!*` (no issue).
+   * Examples: `1`, `~1`, `*`, `!*`.
    */
   issue_id?: Cond<string | number, "presence" | "contains">;
   /**
@@ -1280,13 +1429,13 @@ export interface GetTimeEntriesWhere {
    * Accepts a value, an array meaning any of them, or one of {contains: id}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `[operator]value`
-   * Operators: `=` (exact match), `~` (issue and its subtasks), `*` (any), `!*` (none)
-   * Examples: `=1`, `~1`, `*`, `!*`
+   * Format: `[operator]value[,value2,...]`
+   * Operators: `=` (immediate parent), `~` (ancestor at any depth, not the issue itself), `*` (any), `!*` (none)
+   * Examples: `1`, `1,2`, `~1`, `*`, `!*`
    */
   "issue.parent_id"?: Cond<string | number, "presence" | "contains">;
   /**
-   * Filter by issue's category. Needs one project_id.
+   * Filter by the issue's category. Needs one project_id.
    * Value: id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -1294,6 +1443,7 @@ export interface GetTimeEntriesWhere {
    * Format: `[operator]value[|value2|...]`
    * Operators: `=` (default), `!` (not equal), `*` (any), `!*` (none)
    * Examples: `1|2`, `!*`
+   * Available only when `project_id` selects a project.
    */
   "issue.category_id"?: Cond<string | number, "not" | "presence">;
   /**
@@ -1303,7 +1453,8 @@ export interface GetTimeEntriesWhere {
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
-   * Operators: `~` (contains, default), `*~` (contains any word), `!~` (does not contain), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
+   * A value without an operator uses exact matching. A leading `=` is part of the literal value.
+   * Operators: `~` (contains), `*~` (contains any word), `!~` (does not contain), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
    * Examples: `~keyword`, `^prefix`, `$suffix`
    */
   "issue.subject"?: Cond<string | number, "text" | "presence">;
@@ -1371,7 +1522,8 @@ export interface GetTimeEntriesWhere {
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
-   * Operators: `~` (contains, default), `*~` (contains any word), `!~` (does not contain), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
+   * A value without an operator uses exact matching. A leading `=` is part of the literal value.
+   * Operators: `~` (contains), `*~` (contains any word), `!~` (does not contain), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
    * Examples: `~keyword`, `^prefix`
    */
   comments?: Cond<string | number, "text" | "presence">;
@@ -1383,9 +1535,16 @@ export interface GetTimeEntriesWhere {
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
    * Operators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)
-   * Examples: `=8`, `>=4`, `><1|8`
+   * Values can be decimal hours (`1.5`), hours and minutes (`1:30` or `1h30`), or minutes (`90m`).
+   * Examples: `=1:30`, `>=4`, `><1|8`
    */
   hours?: Cond<string | number, "range" | "presence">;
+  /**
+   * Custom field by id, such as `cf_12`. Its format decides the operators.
+   * Value: per the field's format.
+   * Accepts a value, an array meaning any of them, or one of {not: value or array}, {gte: value}, {lte: value}, {between: [from, to]}, {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
+   */
+  [field: `cf_${number}`]: Cond<string | number, "not" | "range" | "text" | "presence">;
 }
 
 export interface GetTimeEntriesInput extends ListInput<GetTimeEntriesWhere> {
@@ -1399,15 +1558,22 @@ export interface GetTimeEntriesInput extends ListInput<GetTimeEntriesWhere> {
    * Format: `YYYY-MM-DD`
    */
   to?: string;
+  /**
+   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only a `project_id` of one project, and Redmine ignores `from` and `to`; `sort` can override the saved sort order.
+   */
+  query_id?: number;
 }
 
 export interface CreateTimeEntryInput {
   issue_id?: number;
   project_id?: number;
   spent_on?: string;
-  hours: number;
+  /**
+   * Duration as decimal hours or a string such as `1:30`, `1h30` or `90m`. Responses return numeric hours.
+   */
+  hours: number | string;
   activity_id?: number;
-  comments?: string;
+  comments?: string | null;
   user_id?: number;
   custom_fields?: CustomFields;
   custom_field_values?: CustomFieldValues;
@@ -1419,12 +1585,18 @@ export interface GetTimeEntryInput {
 
 export interface UpdateTimeEntryInput {
   time_entry_id: number;
-  issue_id?: number;
+  /**
+   * Set to null to detach the entry from its issue, if the installation does not require an issue for time entries.
+   */
+  issue_id?: number | null;
   project_id?: number;
   spent_on?: string;
-  hours?: number;
+  /**
+   * Duration as decimal hours or a string such as `1:30`, `1h30` or `90m`. Responses return numeric hours.
+   */
+  hours?: number | string;
   activity_id?: number;
-  comments?: string;
+  comments?: string | null;
   user_id?: number;
   custom_fields?: CustomFields;
   custom_field_values?: CustomFieldValues;
@@ -1434,14 +1606,19 @@ export interface DeleteTimeEntryInput {
   time_entry_id: number;
 }
 
-export type GetNewsListInput = ListInput<never>;
+export interface GetNewsListInput extends ListInput<never> {
+  /**
+   * Project ID or identifier limiting news to that project.
+   */
+  project_id?: number | string;
+}
 
 export type GetNewsInclude = "attachments" | "comments";
 
 export interface GetNewsInput<I extends GetNewsInclude = GetNewsInclude> {
   news_id: number;
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `attachments` (file attachments), `comments` (comments/replies on the news item)
    */
   include?: readonly I[];
@@ -1450,7 +1627,7 @@ export interface GetNewsInput<I extends GetNewsInclude = GetNewsInclude> {
 export interface UpdateNewsInput {
   news_id: number;
   title?: string;
-  summary?: string;
+  summary?: string | null;
   description?: string;
   /**
    * Files to attach, in order. An entry is an UploadRef from `attachments.upload`, or
@@ -1471,7 +1648,7 @@ export interface GetNewsListByProjectInput extends ListInput<never> {
 export interface CreateNewsInput {
   project_id: number | string;
   title: string;
-  summary?: string;
+  summary?: string | null;
   description: string;
   /**
    * Files to attach, in order. An entry is an UploadRef from `attachments.upload`, or
@@ -1487,12 +1664,15 @@ export interface GetIssueRelationsInput extends ListInput<never> {
 
 export interface CreateIssueRelationInput {
   issue_id: number;
-  issue_to_id: number;
+  /**
+   * One target issue ID, comma-separated IDs, or an array of IDs. Redmine creates relations in the supplied order. On success, the response contains the last relation created. If creating a later relation fails, previously created relations can remain.
+   */
+  issue_to_id: number | string | (number | string)[];
   /**
    * Type of relation from this issue to the target issue.
    * Values: `relates` (related to), `duplicates` (this duplicates target), `duplicated` (this is duplicated by target), `blocks` (this blocks target), `blocked` (this is blocked by target), `precedes` (this must finish before target starts), `follows` (this must start after target finishes), `copied_to` (this was copied to target), `copied_from` (this was copied from target)
    */
-  relation_type:
+  relation_type?:
     | "relates"
     | "duplicates"
     | "duplicated"
@@ -1527,10 +1707,11 @@ export interface CreateVersionInput {
   /**
    * Version sharing scope.
    * Values: `none` (not shared), `descendants` (with subprojects), `hierarchy` (with ancestors and descendants), `tree` (with entire project tree), `system` (with all projects)
+   * `system` requires an administrator. `hierarchy` and `tree` require permission to manage versions in the root project.
    */
   sharing?: "none" | "descendants" | "hierarchy" | "tree" | "system";
   due_date?: string | null;
-  description?: string;
+  description?: string | null;
   /**
    * Title of a wiki page to associate with this version. Set to null to clear.
    */
@@ -1554,10 +1735,11 @@ export interface UpdateVersionInput {
   /**
    * Version sharing scope.
    * Values: `none` (not shared), `descendants` (with subprojects), `hierarchy` (with ancestors and descendants), `tree` (with entire project tree), `system` (with all projects)
+   * `system` requires an administrator. `hierarchy` and `tree` require permission to manage versions in the root project.
    */
   sharing?: "none" | "descendants" | "hierarchy" | "tree" | "system";
   due_date?: string | null;
-  description?: string;
+  description?: string | null;
   /**
    * Title of a wiki page to associate with this version. Set to null to clear.
    */
@@ -1584,10 +1766,14 @@ export interface GetWikiPageInput<I extends GetWikiPageInclude = GetWikiPageIncl
   project_id: number | string;
   wiki_page_title: string;
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `attachments` (file attachments)
    */
   include?: readonly I[];
+  /**
+   * Historical content version; an alternative to the versioned page path.
+   */
+  version?: number;
 }
 
 export interface UpdateWikiPageInput {
@@ -1596,7 +1782,7 @@ export interface UpdateWikiPageInput {
   text: string;
   comments?: string;
   /**
-   * Content version for optimistic locking. If specified and it does not match the current version, the server returns 409 Conflict to prevent overwriting concurrent changes.
+   * Content version for optimistic locking. When `text` changes, a supplied version that differs from the current content version causes a 409 Conflict response. Unchanged text does not cause a version conflict.
    */
   version?: number;
   /**
@@ -1608,13 +1794,16 @@ export interface UpdateWikiPageInput {
    */
   title?: string;
   /**
-   * When renaming with title, controls whether the old title keeps redirecting to the new one. Only the string "0" disables the redirect; any other value (including boolean false) leaves it enabled.
+   * When a page is renamed using `title`, this parameter controls whether the old title redirects to the new one. Only the string `"0"` disables the redirect; all other values, including the boolean `false`, leave it enabled.
    */
   redirect_existing_links?: "0" | "1";
   /**
-   * Make this page the start page of the wiki. Requires the manage_wiki permission.
+   * Set to `true` to make this page the wiki start page. When renaming the current start page, Redmine updates the configured start-page title if this parameter is omitted. Setting it to `false` preserves the previous title. Requires the `manage_wiki` permission.
    */
   is_start_page?: boolean;
+  /**
+   * IDs of existing attachments to remove from this wiki page. Redmine ignores this field if the current user lacks the Delete attachments permission for the wiki.
+   */
   deleted_attachment_ids?: number[];
   /**
    * Files to attach, in order. An entry is an UploadRef from `attachments.upload`, or
@@ -1638,13 +1827,18 @@ export interface GetWikiPageByVersionInput<
   wiki_page_title: string;
   version_id: number;
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `attachments` (file attachments)
    */
   include?: readonly I[];
 }
 
-export type GetQueriesInput = ListInput<never>;
+export interface GetQueriesInput extends ListInput<never> {
+  /**
+   * Saved-query type to list. Defaults to `IssueQuery`. Results are limited by query visibility and administrator permissions.
+   */
+  type?: "IssueQuery" | "TimeEntryQuery" | "ProjectQuery" | "UserQuery" | "ProjectAdminQuery";
+}
 
 export interface GetAttachmentInput {
   attachment_id: number;
@@ -1733,7 +1927,7 @@ export type GetGroupInclude = "users" | "memberships";
 export interface GetGroupInput<I extends GetGroupInclude = GetGroupInclude> {
   group_id: number;
   /**
-   * Comma-separated list of associated data to include in the response.
+   * List of associated data to include in the response.
    * Values: `users` (list of users in the group), `memberships` (project memberships with roles, limited to projects visible to the current user)
    */
   include?: readonly I[];
@@ -1754,7 +1948,8 @@ export interface DeleteGroupInput {
 
 export interface AddUserToGroupInput {
   group_id: number;
-  user_id: number;
+  user_id?: number;
+  user_ids?: number[];
 }
 
 export interface RemoveUsersFromGroupInput {
@@ -1771,10 +1966,9 @@ export type GetCustomFieldsInput = ListInput<never>;
 
 export interface GetSearchInput extends ListInput<never> {
   /**
-   * Search query string. Tokenized into words for matching.
-   * When `all_words` is enabled (default), all tokens must match. Otherwise, any token can match.
+   * Search query split into at most five unique tokens; quoted phrases form one token. Non-Han tokens need at least two characters, while a Han character can be a token. If the query is omitted or has no usable tokens, the result is empty and `total_count` is 0, where Redmine sends `null`. By default, all tokens must match; use `all_words` to allow any token to match.
    */
-  q: string;
+  q?: string;
   /**
    * Search scope.
    * Values: `all` (all projects), `my_projects` (projects where current user is a member), `bookmarks` (bookmarked projects), `subprojects` (include subprojects, only effective for project-scoped search)
@@ -1806,9 +2000,7 @@ export interface GetSearchInput extends ListInput<never> {
    */
   wiki_pages?: 1;
   /**
-   * Include projects in search results. Any non-empty value enables this search type.
-   * If no search type parameters are specified, all types are searched.
-   * Not available when searching within a specific project.
+   * Include matching projects when the effective scope covers multiple projects or is global. Any non-empty value enables project results. If no search types are specified, all available types are searched.
    */
   projects?: 1;
   /**
@@ -1832,8 +2024,7 @@ export interface GetSearchInput extends ListInput<never> {
    */
   open_issues?: string;
   /**
-   * Search attachments. Default is `0` (do not search attachments).
-   * Values: `0` (disabled), `1` (search attachments and content), `only` (search attachments only)
+   * Search attachment metadata (filenames and descriptions) associated with searchable records; file contents are not searched. `0` (default) searches record fields only, `1` searches record fields and attachment metadata, and `only` searches attachment metadata only. If `titles_only` is enabled, attachment metadata is searched only when this parameter is `only`.
    */
   attachments?: "0" | "1" | "only";
 }
@@ -1841,16 +2032,13 @@ export interface GetSearchInput extends ListInput<never> {
 export interface GetSearchByProjectInput extends ListInput<never> {
   project_id: number | string;
   /**
-   * Search query string. Tokenized into words for matching.
-   * When `all_words` is enabled (default), all tokens must match. Otherwise, any token can match.
+   * Search query split into at most five unique tokens; quoted phrases form one token. Non-Han tokens need at least two characters, while a Han character can be a token. If the query is omitted or has no usable tokens, the result is empty and `total_count` is 0, where Redmine sends `null`. By default, all tokens must match; use `all_words` to allow any token to match.
    */
-  q: string;
+  q?: string;
   /**
-   * Search scope.
-   * Values: `subprojects` (include subprojects of the specified project)
-   * When not specified, only the specified project is searched.
+   * Defaults to the project in the path. `subprojects` includes that project and its descendants. `all`, `my_projects`, and `bookmarks` replace this context with all visible projects, projects the current user belongs to, or the current user's bookmarked projects, respectively.
    */
-  scope?: "subprojects";
+  scope?: "all" | "my_projects" | "bookmarks" | "subprojects";
   /**
    * Require all words to match. Default is `true` (all words must match).
    * Set to empty string to disable (any word matches). Any non-empty value enables this option.
@@ -1897,10 +2085,13 @@ export interface GetSearchByProjectInput extends ListInput<never> {
    */
   open_issues?: string;
   /**
-   * Search attachments. Default is `0` (do not search attachments).
-   * Values: `0` (disabled), `1` (search attachments and content), `only` (search attachments only)
+   * Search attachment metadata (filenames and descriptions) associated with searchable records; file contents are not searched. `0` (default) searches record fields only, `1` searches record fields and attachment metadata, and `only` searches attachment metadata only. If `titles_only` is enabled, attachment metadata is searched only when this parameter is `only`.
    */
   attachments?: "0" | "1" | "only";
+  /**
+   * Include matching projects when the effective scope covers multiple projects or is global. Any non-empty value enables project results.
+   */
+  projects?: 1;
 }
 
 export interface GetFilesInput extends ListInput<never> {
@@ -1919,35 +2110,63 @@ export interface CreateFileInput {
 export type GetMyAccountInput = Record<string, never>;
 
 export interface UpdateMyAccountInput {
+  /**
+   * Administrator-only. Ignored for non-administrator users.
+   */
   login?: string;
+  /**
+   * Administrator-only. Ignored for non-administrator users.
+   */
   admin?: boolean;
   firstname?: string;
   lastname?: string;
   mail?: string;
   language?: string;
+  /**
+   * Administrator-only. Ignored for non-administrator users.
+   */
   auth_source_id?: number | null;
+  /**
+   * `only_my_watches` needs Redmine 7.0 or newer.
+   */
   mail_notification?:
     | "all"
     | "selected"
     | "only_my_events"
     | "only_assigned"
     | "only_owner"
+    | "only_my_watches"
     | "none";
   notified_project_ids?: number[];
+  /**
+   * Administrator-only. Ignored for non-administrator users.
+   */
   must_change_passwd?: boolean;
+  /**
+   * Administrator-only. Ignored for non-administrator users.
+   */
   generate_password?: boolean;
+  /**
+   * Administrator-only. Ignored for non-administrator users.
+   */
   status?: number;
   custom_fields?: CustomFields;
   custom_field_values?: CustomFieldValues;
+  /**
+   * Administrator-only. Ignored for non-administrator users.
+   */
   group_ids?: number[];
   pref?: Pref;
 }
 
 export interface UpdateJournalInput {
   journal_id: number;
+  /**
+   * On Redmine 6.1.0 to 6.1.3 and on 7.0.0, a journal left with empty `notes` and no property changes (`details`) is deleted. On 6.1.4, 7.0.1 and later it remains editable but is omitted from the issue's `include=journals` response until notes are added.
+   */
   notes?: string | null;
   /**
-   * Mark the journal notes as private. Only visible to users with the "View private notes" permission.
+   * Mark the notes as private. Requires the Set notes as private permission. Private notes are visible to their author and users with the View private notes permission.
    */
   private_notes?: boolean;
 }
@@ -1964,4 +2183,53 @@ export interface RemoveRelatedIssueInput {
   repository_id: number | string;
   revision: string;
   issue_id: number;
+}
+
+export type GetWikiStartPageInclude = "attachments";
+
+export interface GetWikiStartPageInput<
+  I extends GetWikiStartPageInclude = GetWikiStartPageInclude,
+> {
+  project_id: number | string;
+  /**
+   * List of associated data to include in the response.
+   * Values: `attachments` (file attachments)
+   */
+  include?: readonly I[];
+  /**
+   * Historical content version; an alternative to the versioned page path.
+   */
+  version?: number;
+}
+
+export interface AddWatchersInput {
+  user_id?: number;
+  user_ids?: number[];
+  /**
+   * Watchable resource type. For `wiki_page` and `message`, obtain resource IDs from search results.
+   */
+  object_type: "issue" | "wiki_page" | "message";
+  object_id: number | number[];
+}
+
+export interface RemoveWatcherFromResourcesInput {
+  /**
+   * Watchable resource type. For `wiki_page` and `message`, obtain resource IDs from search results.
+   */
+  object_type: "issue" | "wiki_page" | "message";
+  /**
+   * Resource IDs from which to remove the watcher.
+   */
+  object_id: readonly number[];
+  /**
+   * ID of the user or regular group to remove as a watcher.
+   */
+  user_id: number;
+}
+
+export interface DeleteTimeEntriesInput {
+  /**
+   * IDs of the records to delete.
+   */
+  ids: readonly number[];
 }
