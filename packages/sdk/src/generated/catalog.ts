@@ -4438,7 +4438,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     verb: "get",
     title: "Show wiki page",
     description:
-      "For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.",
+      "For a title renamed with a redirect, Redmine answers 302 to the current title. The call fails with `moved`, and its `title` holds the current title.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-a-wiki-page",
     method: "GET",
     safety: "read",
@@ -4535,7 +4535,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     verb: "delete",
     title: "Delete wiki page",
     description:
-      "For a title renamed with a redirect, Redmine answers 302 and deletes nothing. This client follows the redirect, so the call fails with an `http` error, status 422, and the page stays. Delete the page by its current title.",
+      "For a title renamed with a redirect, Redmine answers 302 and deletes nothing. The call fails with `moved`, and its `title` holds the current title. The client never repeats the delete there, so delete by the current title if that is the page you mean.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Deleting-a-wiki-page",
     method: "DELETE",
     safety: "idempotent",
@@ -4561,7 +4561,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     verb: "getVersion",
     title: "Show wiki page by specific version",
     description:
-      "Returns the requested content version. For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.",
+      "Returns the requested content version. For a title renamed with a redirect, Redmine answers 302 to the current title. The call fails with `moved`, and its `title` holds the current title.",
     docsUrl:
       "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-an-old-version-of-a-wiki-page",
     method: "GET",
@@ -5649,7 +5649,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     namespace: "wiki",
     verb: "getStartPage",
     title: "Show wiki start page",
-    description: "Returns the configured start page of the project wiki.",
+    description:
+      "Returns the configured start page of the project wiki. When the start page is a title renamed with a redirect, Redmine answers 302, and the call fails with `moved`, whose `title` holds the current title.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-a-wiki-page",
     method: "GET",
     safety: "read",

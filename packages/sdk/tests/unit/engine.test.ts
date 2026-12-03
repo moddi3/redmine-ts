@@ -13,6 +13,7 @@ import {
   sequence,
   sleep,
   testEngine,
+  BASE_URL,
 } from "./fixtures/fake-fetch.ts";
 import type { Responder } from "./fixtures/fake-fetch.ts";
 import * as ops from "./fixtures/registry.ts";
@@ -270,6 +271,66 @@ describe("interpreting responses", () => {
 
     expect(error.kind).toBe(kind);
     expect(requests).toHaveLength(1);
+  });
+
+  const redirect = (location: string, status = 302): Response =>
+    new Response("<html>redirected</html>", { status, headers: { location } });
+  const page = { project_id: "web", wiki_page_title: "Old" };
+
+  test.each([
+    ["a title", `${BASE_URL}/projects/web/wiki/New_Page`, "New_Page"],
+    ["a version", `${BASE_URL}/projects/web/wiki/New_Page/3`, "New_Page"],
+    ["a percent-encoded title", `${BASE_URL}/projects/web/wiki/Pag%C3%A9_%C3%BC`, "Pagé_ü"],
+    ["a numeric title", `${BASE_URL}/projects/web/wiki/2026`, "2026"],
+    ["a title in a project named wiki", `${BASE_URL}/projects/wiki/wiki/5`, "5"],
+    ["a title named wiki, at a version", `${BASE_URL}/projects/web/wiki/wiki/5`, "wiki"],
+    ["a relative Location", "/redmine/projects/web/wiki/New_Page", "New_Page"],
+    ["a server at the root", "https://other.example.com/projects/web/wiki/New_Page", "New_Page"],
+  ])(
+    "a wiki redirect to %s is moved, names the current title, and is not followed",
+    async (_name, location, title) => {
+      const { call, requests } = testEngine(() => redirect(location));
+      const error = await failure(call(ops.getWikiPage, page));
+
+      expect(error.data).toEqual({
+        kind: "moved",
+        status: 302,
+        location: new URL(location, BASE_URL).href,
+        title,
+      });
+      expect(error.message).toBe(
+        `The wiki page moved to "${title}" on getWikiPage: call again with that title`,
+      );
+      expect(requests.map((r) => r.redirect)).toEqual(["manual"]);
+    },
+  );
+
+  test("a redirect anywhere else is moved with its location and no title", async () => {
+    const { call } = testEngine(() => redirect("https://tracker.example.com/login", 301));
+    const error = await failure(call(ops.getIssue, { issue_id: 1 }));
+
+    expect(error.data).toEqual({
+      kind: "moved",
+      status: 301,
+      location: "https://tracker.example.com/login",
+    });
+  });
+
+  test("a delete that answers a redirect is sent once and never retried", async () => {
+    const { call, requests } = testEngine(() => redirect(`${BASE_URL}/projects/web/wiki/New_Page`));
+    const error = await failure(call(ops.deleteWikiPage, page));
+
+    expect(error.data).toMatchObject({ kind: "moved", title: "New_Page" });
+    expect(requests.map((r) => [r.method, r.url.pathname, r.redirect])).toEqual([
+      ["DELETE", "/redmine/projects/web/wiki/Old.json", "manual"],
+    ]);
+  });
+
+  test("a redirect without a Location is a plain http error", async () => {
+    const { call } = testEngine(() => new Response("", { status: 302 }));
+    const error = await failure(call(ops.getIssue, { issue_id: 1 }));
+
+    expect(error.data).toEqual({ kind: "http", status: 302, body: "" });
   });
 
   test("412 on an impersonated call is switch_user_rejected by the server and names the login", async () => {

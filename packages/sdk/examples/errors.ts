@@ -30,6 +30,15 @@ try {
   console.error(`Someone saved version ${latest.version} first, merge your change into it`);
 }
 
+const page = { project_id: "web", wiki_page_title: "Runbook" };
+try {
+  await rm.wiki.get(page);
+} catch (error) {
+  if (!RedmineError.is(error, "moved") || error.data.title === undefined) throw error;
+  const current = await rm.wiki.get({ ...page, wiki_page_title: error.data.title });
+  console.log(`Runbook is now ${current.title}`);
+}
+
 await rm.timeEntries.create(
   { issue_id: 42, hours: 1.5, activity_id: 9, comments: "Triage" },
   { as: "jsmith" },

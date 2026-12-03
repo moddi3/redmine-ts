@@ -64,38 +64,56 @@ describeServers("wiki pages and URL encoding", (server) => {
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });
 
-  it("an old title after a rename with a redirect: reads are not_acceptable, delete is a 422 that keeps the page, as the descriptions say", async () => {
+  it("an old title after a rename with a redirect is moved and names the current title, and a delete by it keeps the page", async () => {
     const project = await freshProject(admin, cleanup, "wiki");
     const old = unique("Old");
-    const current = unique("Current");
     await admin.wiki.update({ project_id: project.id, wiki_page_title: old, text: "v1" });
     await admin.wiki.update({
       project_id: project.id,
       wiki_page_title: old,
       text: "v2",
-      title: current,
+      title: unique("Nouvelle Pagé"),
       redirect_existing_links: "1",
     });
+    const [current] = await admin.wiki.list({ project_id: project.id }).all();
+    const title = current?.title ?? "";
     const failure = (call: Promise<unknown>) =>
       call.then(
         () => undefined,
         (e: unknown) => (e as RedmineError).data,
       );
     const at = { project_id: project.id, wiki_page_title: old };
+    const page = new URL(
+      `projects/${project.identifier}/wiki/${encodeURIComponent(title)}`,
+      `${server.baseUrl.replace(/\/$/, "")}/`,
+    ).href;
 
-    expect(await failure(admin.wiki.get(at))).toEqual({ kind: "not_acceptable", status: 406 });
-    expect(await failure(admin.wiki.getVersion({ ...at, version_id: 1 }))).toEqual({
-      kind: "not_acceptable",
-      status: 406,
+    expect(title).toMatch(/^Nouvelle_Pagé-/);
+    expect(await failure(admin.wiki.get(at))).toEqual({
+      kind: "moved",
+      status: 302,
+      location: page,
+      title,
     });
-    expect(await failure(admin.wiki.delete(at))).toEqual({ kind: "http", status: 422, body: "" });
-    expect((await admin.wiki.get({ project_id: project.id, wiki_page_title: current })).text).toBe(
+    expect(await failure(admin.wiki.getVersion({ ...at, version_id: 1 }))).toEqual({
+      kind: "moved",
+      status: 302,
+      location: `${page}/1`,
+      title,
+    });
+    expect(await failure(admin.wiki.delete(at))).toEqual({
+      kind: "moved",
+      status: 302,
+      location: page,
+      title,
+    });
+    expect((await admin.wiki.get({ project_id: project.id, wiki_page_title: title })).text).toBe(
       "v2",
     );
     const described = (id: string) => CATALOG.find((e) => e.id === id)?.description ?? "";
-    expect(described("getWikiPage")).toContain("`not_acceptable` (406)");
-    expect(described("getWikiPageByVersion")).toContain("`not_acceptable` (406)");
-    expect(described("deleteWikiPage")).toContain("status 422");
+    for (const id of ["getWikiPage", "getWikiPageByVersion", "deleteWikiPage"]) {
+      expect(described(id)).toContain("fails with `moved`");
+    }
   });
 
   it("getStartPage reads the page the wiki starts at, Wiki by default", async () => {

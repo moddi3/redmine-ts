@@ -25,6 +25,11 @@ export type RedmineErrorData =
   /** Redmine answered 412: X-Redmine-Switch-User named an unknown or inactive login. */
   | { kind: "switch_user_rejected"; login: string; reason: "rejected_by_server"; status: 412 }
   | { kind: "not_acceptable"; status: 406 }
+  /**
+   * Redmine answered a redirect to `location`. The client never follows one, so it sent nothing there. A wiki
+   * title renamed with a redirect answers 302, and `title` holds the page's current title: call again with it.
+   */
+  | { kind: "moved"; status: number; location: string; title?: string }
   /** Any other status. `body` is truncated to 2 KiB. */
   | { kind: "http"; status: number; body: string }
   | {
@@ -143,6 +148,10 @@ function describe(data: RedmineErrorData, op: string | undefined): string {
       return data.reason === "not_admin"
         ? `Cannot act as ${data.login}${where}: the API key does not belong to an admin, so Redmine would ignore the switch`
         : `Redmine refused to switch to user ${data.login}${where} (412)`;
+    case "moved":
+      return data.title === undefined
+        ? `Redmine answered ${data.status}${where}, a redirect to ${data.location} that the client does not follow`
+        : `The wiki page moved to "${data.title}"${where}: call again with that title`;
     case "http":
       return `Redmine answered ${data.status}${where}`;
     case "protocol":

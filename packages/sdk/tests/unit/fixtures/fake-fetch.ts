@@ -10,6 +10,7 @@ export interface Recorded {
   readonly headers: Headers;
   readonly bytes: Uint8Array;
   readonly signal: AbortSignal;
+  readonly redirect: RequestRedirect;
   text(): string;
   json(): unknown;
 }
@@ -33,6 +34,7 @@ export function fakeFetch(respond: Responder): Fake {
       headers: request.headers,
       bytes,
       signal: request.signal,
+      redirect: request.redirect,
       text: () => new TextDecoder().decode(bytes),
       json: () => JSON.parse(new TextDecoder().decode(bytes)),
     };

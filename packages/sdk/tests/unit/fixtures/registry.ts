@@ -164,6 +164,23 @@ export const deleteIssue = op({
   safety: "idempotent",
 });
 
+export const getWikiPage = op({
+  id: "getWikiPage",
+  method: "GET",
+  path: "projects/{project_id}/wiki/{wiki_page_title}.json",
+  pathParams: ["project_id", "wiki_page_title"],
+  response: { kind: "item", unwrap: "wiki_page" },
+});
+
+export const deleteWikiPage = op({
+  id: "deleteWikiPage",
+  method: "DELETE",
+  path: "projects/{project_id}/wiki/{wiki_page_title}.json",
+  pathParams: ["project_id", "wiki_page_title"],
+  response: { kind: "empty" },
+  safety: "idempotent",
+});
+
 export const removeUsersFromGroup = op({
   id: "removeUsersFromGroup",
   method: "DELETE",
@@ -243,6 +260,8 @@ export const ops: Readonly<Record<string, AnyOp>> = {
   createIssue,
   createNews,
   updateWikiPage,
+  getWikiPage,
+  deleteWikiPage,
   createDocument,
   createUser,
   deleteIssue,
@@ -264,7 +283,7 @@ export const SLOTS: SlotTable = {
     remove: deleteIssue,
   },
   news: { create: createNews },
-  wiki: { update: updateWikiPage },
+  wiki: { get: getWikiPage, update: updateWikiPage, remove: deleteWikiPage },
   documents: { create: createDocument },
   users: { create: createUser },
   groups: { removeUsers: removeUsersFromGroup },
