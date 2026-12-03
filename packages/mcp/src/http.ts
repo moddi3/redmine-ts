@@ -18,6 +18,7 @@ import {
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createRedmine } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig } from "@redmine-ts/sdk";
+import { forLog, redactor } from "./api-keys.ts";
 import { createBodyBudget, RETRY_AFTER_SECONDS } from "./body-budget.ts";
 import type { BodyRefusal } from "./body-budget.ts";
 import { accessFor, scopesFor, scopesNeeded } from "./oauth/scopes.ts";
@@ -447,7 +448,7 @@ function bearerGate(
     } catch (error) {
       if (error instanceof OAuthError) return bearerAuthChallengeResponse(error, challenge);
       // The verifier could not tell, such as when a grant store is down: closed, and retryable.
-      onError?.(error instanceof Error ? error : new Error(String(error)));
+      onError?.(forLog(error, redactor({ bearer: token }, false)));
       return Response.json(
         {
           error: "temporarily_unavailable",
@@ -486,7 +487,7 @@ function bearerGate(
           await dispatch({ ...bearer.authInfo, extra: { redmine } }),
         );
       } catch (error) {
-        onError?.(error instanceof Error ? error : new Error(String(error)));
+        onError?.(forLog(error, redactor(bearer.auth, false)));
         return new Response(null, { status: 500 });
       }
       const outcome = verdict(seen, access);

@@ -108,7 +108,6 @@ export interface AuthorizationServer {
  * how long an API-key code could be replayed by a process that has not seen it redeemed.
  */
 const CODE_TTL = 60;
-
 /** Sign-in pages and states. OAuth 2.1 recommends at most 10 minutes. */
 const FLOW_TTL = 600;
 /** Never longer than Redmine's own token, which lasts 2 hours. An API key does not expire. */
@@ -934,7 +933,9 @@ export function createAuthorizationServer(
         signal: AbortSignal.timeout(REDMINE_TIMEOUT_MS),
       });
     } catch (error) {
-      onError?.(new Error(`Redmine's token endpoint did not answer: ${String(error)}`));
+      // The request carried the client secret and a code or refresh token, and a fetch may repeat it.
+      const name = error instanceof Error ? error.name : typeof error;
+      onError?.(new Error(`Redmine's token endpoint did not answer: the request threw ${name}`));
       return UNREACHABLE;
     }
     const body: unknown = await response.json().catch(() => undefined);

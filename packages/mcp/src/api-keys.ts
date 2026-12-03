@@ -43,6 +43,49 @@ export function redactor(auth: Auth | undefined, reveal: boolean): Redact {
   return redact;
 }
 
+/**
+ * `error` as a log may show it: a copy of the same class with `redact` applied to its message, stack,
+ * own fields, causes and inner errors. A RedmineError's message is rebuilt from the hidden data.
+ */
+export function forLog(error: unknown, redact: Redact): Error {
+  if (!(error instanceof Error)) return new Error(redact(String(error)));
+  const cause = "cause" in error ? { cause: forLogValue(error.cause, redact) } : {};
+  let copy: Error;
+  if (error instanceof RedmineError) {
+    copy = new RedmineError(redact(error.data) as RedmineError["data"], {
+      op: error.op,
+      request_id: error.request_id && redact(error.request_id),
+      ...cause,
+    });
+  } else {
+    copy =
+      error instanceof AggregateError
+        ? new AggregateError(
+            error.errors.map((inner) => forLogValue(inner, redact)),
+            redact(error.message),
+            cause,
+          )
+        : new Error(redact(error.message), cause);
+    Object.setPrototypeOf(copy, Object.getPrototypeOf(error));
+    Object.assign(copy, fieldsForLog(error, redact));
+  }
+  copy.stack = error.stack && redact(error.stack);
+  return copy;
+}
+
+function forLogValue(value: unknown, redact: Redact): unknown {
+  if (value instanceof Error) return forLog(value, redact);
+  if (Array.isArray(value)) return value.map((item) => forLogValue(item, redact));
+  if (typeof value !== "object" || value === null) return redact(value);
+  return fieldsForLog(value, redact);
+}
+
+function fieldsForLog(value: object, redact: Redact): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(value).map(([key, field]) => [key, forLogValue(field, redact)]),
+  );
+}
+
 /** The Accept the SDK sends for a file download, and for nothing else. */
 const FILE = "*/*";
 
