@@ -33,7 +33,6 @@ export default defineConfig({
       "typescript/no-unsafe-member-access": "off",
       "quality/no-object-parameters": "off",
       "no-empty": ["error", { allowEmptyCatch: true }],
-      "no-undef": "off",
     },
     overrides: [
       {
