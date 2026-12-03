@@ -239,6 +239,13 @@ export const sendValue = op({
   safety: "write",
 });
 
+export const getCurrentUser = op({
+  id: "getCurrentUser",
+  method: "GET",
+  path: "users/current.json",
+  response: { kind: "item", unwrap: "user" },
+});
+
 export const ops = {
   getIssue,
   getIssues,
@@ -261,6 +268,7 @@ export const ops = {
   downloadThumbnail,
   updateAttachment,
   sendValue,
+  getCurrentUser,
 } satisfies Readonly<Record<string, Op>>;
 
 export const SLOTS: SlotTable = {

@@ -94,7 +94,9 @@ describe("options", () => {
       seen.push(input);
       return Promise.resolve(json({ issue: { id: 1 } }));
     });
-    const engine = createEngine(resolveConfig({ baseUrl: "https://h.example/redmine" }));
+    const engine = createEngine(resolveConfig({ baseUrl: "https://h.example/redmine" }), {
+      currentUser: ops.getCurrentUser,
+    });
     const call: Promise<unknown> = engine.call(ops.getIssue, { issue_id: 1 });
     await call;
 

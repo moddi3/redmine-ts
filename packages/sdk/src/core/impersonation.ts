@@ -1,26 +1,7 @@
 // Redmine honours X-Redmine-Switch-User only for an admin key. For any other key it ignores the header
 // and runs the request as the key's own user, so a write is silently misattributed.
 
-import { VERSIONS } from "../generated/versions.ts";
-import type { Op } from "./op.ts";
 import { isRecord } from "./util.ts";
-
-export const currentUserOp: Op = {
-  id: "getCurrentUser",
-  method: "GET",
-  path: "users/current.json",
-  pathParams: [],
-  query: {},
-  filters: {},
-  customFieldFilters: false,
-  body: null,
-  response: { kind: "item", unwrap: "user" },
-  includes: [],
-  since: VERSIONS[0],
-  until: null,
-  safety: "read",
-  stability: "stable",
-};
 
 export interface AdminGuard {
   isAdmin(): Promise<boolean>;

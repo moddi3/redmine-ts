@@ -120,7 +120,7 @@ export function createRedmine<
   const A extends Access = "full",
 >(config: RedmineConfig<V, A>): Redmine<V, A> {
   const resolved = resolveConfig(config);
-  const engine = createEngine(resolved);
+  const engine = createEngine(resolved, { currentUser: ops.getCurrentUser });
   const uploading = createUploadingCall(engine, ops.uploadAttachmentFile);
 
   const build = (defaults: CallOptions): Redmine<V, A> => {
@@ -185,8 +185,7 @@ export function createIssueTransition(
   { get, update }: TransitionOps,
 ): Extras["issues"]["transition"] {
   return async ({ issue_id, status_id, notes }, options) => {
-    const refused = engine.refusal(update);
-    if (refused) throw refused;
+    engine.assertAllowed(update, get);
     const issue = await engine.call(get, { issue_id, include: ["allowed_statuses"] }, options);
     const { current, allowed } = readStatuses(issue, get.id);
     const hasNotes = notes !== undefined && notes !== "";

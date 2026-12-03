@@ -3,7 +3,7 @@ import { allows, DEFAULT_RETRY, resolveRetry, timerMs } from "./config.ts";
 import type { CallOptions, ResolvedConfig, RetryPolicy, SdkEvent } from "./config.ts";
 import { RedmineError } from "./errors.ts";
 import { markSent, toDownload } from "./files.ts";
-import { createAdminGuard, currentUserOp } from "./impersonation.ts";
+import { createAdminGuard } from "./impersonation.ts";
 import { createListing } from "./listing.ts";
 import type { FetchPage, ListInput } from "./listing.ts";
 import type { Op, InputOf, ReturnOf } from "./op.ts";
@@ -15,15 +15,25 @@ import type { Plan } from "./wire.ts";
 export interface Engine {
   readonly config: ResolvedConfig;
   call<O extends Op>(op: O, input: InputOf<O>, options?: CallOptions): ReturnOf<O>;
-  send(op: Op, input: Readonly<Record<string, unknown>>, options?: CallOptions): Promise<Response>;
-  refusal(op: Op): RedmineError | undefined;
+  assertAllowed(...steps: readonly Op[]): void;
   checkDeletion(op: Op, plan: Plan, options: CallOptions): Promise<RedmineError | undefined>;
 }
 
-interface Delivered {
-  response: Response;
-  value: unknown;
+export interface EngineOps {
+  currentUser: Op;
 }
+
+interface Parsed {
+  readonly body: "parsed";
+  readonly value: unknown;
+}
+
+interface Unread {
+  readonly body: "unread";
+  readonly response: Response;
+}
+
+type Delivered = Parsed | Unread;
 
 interface Failed {
   error: RedmineError;
@@ -31,10 +41,10 @@ interface Failed {
   retryAfterMs: number | undefined;
 }
 
-export function createEngine(config: ResolvedConfig): Engine {
+export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps): Engine {
   const limiter = createLimiter(config.maxConcurrent);
   const adminGuard = createAdminGuard(async () =>
-    decode(currentUserOp, (await run(currentUserOp, {}, {}, undefined, false)).value, false),
+    decode(currentUser, (await run(currentUser, {}, {}, undefined, "parsed")).value, false),
   );
 
   function emit(event: SdkEvent): void {
@@ -64,7 +74,7 @@ export function createEngine(config: ResolvedConfig): Engine {
     if (deleting === undefined) return undefined;
     const { unless } = deleting;
     if (unless !== undefined) {
-      const { value } = await run(unless.read, {}, options, undefined, false);
+      const { value } = await run(unless.read, {}, options, undefined, "parsed");
       if (unless.keeps(decode(unless.read, value, false))) return undefined;
     }
     return new RedmineError(
@@ -84,7 +94,7 @@ export function createEngine(config: ResolvedConfig): Engine {
     options: CallOptions,
     timeoutMs: number,
     attemptNo: number,
-    stream: boolean,
+    body: Delivered["body"],
   ): Promise<Delivered | Failed> {
     const release = await limiter.acquire(options.signal, op.id);
     const timeout = new AbortController();
@@ -125,7 +135,7 @@ export function createEngine(config: ResolvedConfig): Engine {
       });
       notifyObserver(() => options.onResponse?.({ status: response.status }));
       const ok = response.status >= 200 && response.status < 300;
-      if (stream && ok) return { response, value: undefined };
+      if (body === "unread" && ok) return { body, response };
       const outcome = interpret(op, {
         status: response.status,
         contentType: response.headers.get("content-type"),
@@ -134,7 +144,7 @@ export function createEngine(config: ResolvedConfig): Engine {
         switchUser: options.as,
         lockVersion: plan.lockVersion,
       });
-      if (outcome.type === "ok") return { response, value: outcome.value };
+      if (outcome.type === "ok") return { body: "parsed", value: outcome.value };
       return { error: outcome.error, sent, retryAfterMs: retryAfter(response) };
     } catch (cause) {
       return {
@@ -148,12 +158,26 @@ export function createEngine(config: ResolvedConfig): Engine {
     }
   }
 
+  function run(
+    op: Op,
+    input: Readonly<Record<string, unknown>>,
+    options: CallOptions,
+    query: Readonly<Record<string, string>> | undefined,
+    body: "parsed",
+  ): Promise<Parsed>;
+  function run(
+    op: Op,
+    input: Readonly<Record<string, unknown>>,
+    options: CallOptions,
+    query: Readonly<Record<string, string>> | undefined,
+    body: "unread",
+  ): Promise<Unread>;
   async function run(
     op: Op,
     input: Readonly<Record<string, unknown>>,
     options: CallOptions,
     query: Readonly<Record<string, string>> | undefined,
-    stream: boolean,
+    body: Delivered["body"],
   ): Promise<Delivered> {
     const plan = planRequest(config.base, op, input, {
       query,
@@ -182,7 +206,7 @@ export function createEngine(config: ResolvedConfig): Engine {
     let attemptNo = 0;
     let replayed = false;
     for (;;) {
-      const result = await attempt(op, plan, options, timeoutMs, ++attemptNo, stream);
+      const result = await attempt(op, plan, options, timeoutMs, ++attemptNo, body);
       if (!("error" in result)) return result;
 
       let { error } = result;
@@ -243,7 +267,7 @@ export function createEngine(config: ResolvedConfig): Engine {
     options: CallOptions,
     query?: Readonly<Record<string, string>>,
   ): Promise<unknown> {
-    const { value } = await run(op, input, options, query, false);
+    const { value } = await run(op, input, options, query, "parsed");
     return value;
   }
 
@@ -292,29 +316,26 @@ export function createEngine(config: ResolvedConfig): Engine {
       const record = asRecord();
       if (response.kind === "binary") {
         const filename = typeof record.filename === "string" ? record.filename : undefined;
-        return toDownload(await send(op, record, options), filename);
+        const { response } = await run(op, record, options, undefined, "unread");
+        return toDownload(response, filename);
       }
       return decode(op, await execute(op, record, options), config.normalize);
     };
     return start();
   }
 
-  async function send(
-    op: Op,
-    input: Readonly<Record<string, unknown>>,
-    options: CallOptions = {},
-  ): Promise<Response> {
-    const refused = refusal(op);
-    if (refused) throw refused;
-    return (await run(op, input, options, undefined, true)).response;
+  function assertAllowed(...steps: readonly Op[]): void {
+    for (const step of steps) {
+      const refused = refusal(step);
+      if (refused) throw refused;
+    }
   }
 
   return {
     config,
     call: <O extends Op>(op: O, input: InputOf<O>, options: CallOptions = {}): ReturnOf<O> =>
       dispatch(op, input, options) as ReturnOf<O>,
-    send,
-    refusal,
+    assertAllowed,
     checkDeletion,
   };
 }

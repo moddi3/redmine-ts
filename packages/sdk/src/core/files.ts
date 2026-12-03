@@ -132,8 +132,7 @@ export function createUploadingCall(engine: Engine, upload: Op): UploadingCall {
     if (key === undefined || !isRecord(input) || !Array.isArray(list) || !list.some(isInline)) {
       return engine.call(op, input, options);
     }
-    const refused = engine.refusal(op) ?? engine.refusal(upload);
-    if (refused) throw refused;
+    engine.assertAllowed(op, upload);
 
     const streams = new Map<ReadableStream, string>();
     const checked = (entry: unknown, where: string): UploadEntry => {
