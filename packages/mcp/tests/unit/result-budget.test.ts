@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { createRedmineMcpServer } from "../../src/index.ts";
 import { UNTRUSTED } from "../../src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
-import { callOk, json, serve } from "./harness.ts";
+import { callOk, checkOutputSchemaOnce, json, serve } from "./harness.ts";
 import type { Route } from "./harness.ts";
 
 const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
@@ -59,10 +59,10 @@ const TWENTY = Array.from({ length: 20 }, (_, n) =>
 describe("a list page under the result budget", () => {
   it("stops before the item that would pass the budget, with next_offset at it, and pages on to the last", async () => {
     const { client } = await serve(issues(TWENTY), {}, { maxResultBytes: 2_000 });
-    await callOk(client, "issues_list", { limit: 20 });
+    await checkOutputSchemaOnce(client, "issues_list", { limit: 20 });
     const pages: Page[] = [];
     let offset: number | null = 0;
-    while (offset !== null && pages.length < 20) {
+    while (offset !== null && pages.length < TWENTY.length) {
       const result = await client.callTool({
         name: "issues_list",
         arguments: { limit: 20, offset },

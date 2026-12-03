@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { UNTRUSTED } from "../../src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
-import { callError, callOk, json, sent, serve } from "./harness.ts";
+import { callError, callOk, checkOutputSchemaOnce, json, sent, serve } from "./harness.ts";
 import type { Route } from "./harness.ts";
 
 const LONG = "x".repeat(5000);
@@ -1075,7 +1075,7 @@ describe("journals under the result budget", () => {
 
   it("stops adding journals at the budget, and journals_before pages to the oldest with none lost or repeated", async () => {
     const { client } = await serve(withJournals(SIXTY), {}, { maxResultBytes: 6_000 });
-    await context(client, { journals: 100 });
+    await checkOutputSchemaOnce(client, "issue_context", { issue_id: 7, journals: 100 });
     const pages: Context[] = [];
     let before: number | null | undefined;
     do {
@@ -1087,7 +1087,7 @@ describe("journals under the result budget", () => {
       expect(bytes(page), `page ${pages.length + 1}`).toBeLessThanOrEqual(6_000);
       pages.push(page);
       before = page.journals_before;
-    } while (before !== null && pages.length < 60);
+    } while (before !== null && pages.length < SIXTY.length);
     expect(before).toBeNull();
     expect(pages.length).toBeGreaterThan(5);
 
@@ -1736,19 +1736,20 @@ describe("attachments on the first page", () => {
       .structuredContent as unknown as Files;
   };
   const MANY = Array.from({ length: 130 }, (_, n) => file(1000 + n, n));
-  const HUNDRED = MANY.slice(0, 100);
+  const FILES_PAST_A_QUARTER_OF_BUDGET = MANY.slice(0, 100);
   const SHORT = Array.from({ length: 3 }, (_, n) => journal(n + 1, [], `Note ${n + 1}`));
-  const SEVENTY_FIVE = Array.from({ length: 75 }, (_, n) =>
+  const JOURNALS_CROWDING_OUT_FILES = Array.from({ length: 75 }, (_, n) =>
     journal(n + 1, [], `Note ${n + 1} ${"y".repeat(900)}`),
   );
 
   it("lists every file newest first, by the instant of created_on and then by id", async () => {
+    const createdTheDayBefore = "2026-10-01T02:40:00+03:00";
     const files = [
       file(3, 30),
       file(9, 0),
       file(1, 30),
       file(6, 30),
-      file(4, 0, { created_on: "2026-10-01T02:40:00+03:00" }),
+      file(4, 0, { created_on: createdTheDayBefore }),
     ];
     const page = await filesOf(routesWith(files));
     expect(page.attachments.map(({ id }) => id)).toEqual([6, 3, 1, 9, 4]);
@@ -1781,21 +1782,21 @@ describe("attachments on the first page", () => {
   ])(
     "lists every file, well past a quarter of the budget, when the whole result fits, with %s",
     async (_, args, fields) => {
-      const page = await filesOf(routesWith(HUNDRED, fields), args);
-      expect(page.attachments).toEqual(HUNDRED.toReversed().map(entry));
+      const page = await filesOf(routesWith(FILES_PAST_A_QUARTER_OF_BUDGET, fields), args);
+      expect(page.attachments).toEqual(FILES_PAST_A_QUARTER_OF_BUDGET.toReversed().map(entry));
       expect(page).toMatchObject({ attachments_total: 100, attachments_omitted: 0 });
       expect(bytes({ attachments: page.attachments })).toBeGreaterThan(8_000);
     },
   );
 
   it("lists every file at a budget of the whole result, and cuts the list to a quarter at one byte less", async () => {
-    const routes = routesWith(HUNDRED, { journals: SHORT });
+    const routes = routesWith(FILES_PAST_A_QUARTER_OF_BUDGET, { journals: SHORT });
     const whole = bytes(await filesOf(routes));
     const exact = await filesOf(routes, {}, whole);
     expect(exact).toMatchObject({ attachments_total: 100, attachments_omitted: 0 });
     expect(exact.attachments).toHaveLength(100);
     const under = await filesOf(routes, {}, whole - 1);
-    const newest = HUNDRED.toReversed().map(entry);
+    const newest = FILES_PAST_A_QUARTER_OF_BUDGET.toReversed().map(entry);
     const count = under.attachments.length;
     const quarter = Math.floor((whole - 1) / 4);
     expect(under.attachments).toEqual(newest.slice(0, count));
@@ -1806,7 +1807,7 @@ describe("attachments on the first page", () => {
   });
 
   it("lists the newest files that fit in a quarter of the budget and counts the rest, when the whole result does not fit", async () => {
-    const page = await filesOf(routesWith(MANY, { journals: SEVENTY_FIVE }));
+    const page = await filesOf(routesWith(MANY, { journals: JOURNALS_CROWDING_OUT_FILES }));
     const newest = MANY.toReversed().map(entry);
     const count = page.attachments.length;
     expect(count).toBeGreaterThan(1);
@@ -1853,7 +1854,7 @@ describe("attachments on the first page", () => {
   });
 
   it("cuts the list before it leaves out a journal: 130 files and 75 journals return the 20 journals asked for", async () => {
-    const page = await filesOf(routesWith(MANY, { journals: SEVENTY_FIVE }));
+    const page = await filesOf(routesWith(MANY, { journals: JOURNALS_CROWDING_OUT_FILES }));
     expect(page.journals.map(({ id }) => id)).toEqual(Array.from({ length: 20 }, (_, n) => n + 56));
     expect(page.attachments_omitted).toBeGreaterThan(0);
     expect(bytes({ attachments: page.attachments })).toBeLessThanOrEqual(8_000);
@@ -1885,7 +1886,7 @@ describe("attachments on the first page", () => {
   });
 
   it("names a call that returns every file", async () => {
-    const { client } = await serve(routesWith(MANY, { journals: SEVENTY_FIVE }));
+    const { client } = await serve(routesWith(MANY, { journals: JOURNALS_CROWDING_OUT_FILES }));
     const page = (await callOk(client, "issue_context", { issue_id: 7 }))
       .structuredContent as unknown as Files;
     expect(page.attachments_omitted).toBeGreaterThan(0);

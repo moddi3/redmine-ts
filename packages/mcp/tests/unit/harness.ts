@@ -67,6 +67,14 @@ export async function callOk(client: Client, name: string, args: Record<string, 
   return result;
 }
 
+export async function checkOutputSchemaOnce(
+  client: Client,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<void> {
+  await callOk(client, name, args);
+}
+
 export async function callError(client: Client, name: string, args: Record<string, unknown>) {
   const result = await client.callTool({ name, arguments: args });
   expect(result.isError, `${name} should fail`).toBe(true);
