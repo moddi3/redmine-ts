@@ -13,7 +13,15 @@ const MARKER = "SYNTHETIC-KEY-0123456789abcdef0123";
 const HIDDEN = "[hidden by @redmine-ts/mcp]";
 
 /** How the fake Redmine repeats the credential a request carried, as a proxy or a plugin might. */
-const ECHOES = {
+const ECHOES: Record<
+  string,
+  (credential: string) => {
+    status: number;
+    type: string;
+    body: string;
+    headers?: Record<string, string>;
+  }
+> = {
   "a 422 that names it": (credential: string) => ({
     status: 422,
     type: "application/json",
@@ -29,9 +37,36 @@ const ECHOES = {
     type: "application/json",
     body: JSON.stringify({ message: `bad credential ${credential}` }),
   }),
+  "a 200 whose Content-Type carries it": (credential: string) => ({
+    status: 200,
+    type: `text/html; k=${credential}`,
+    body: "<html></html>",
+  }),
+  "the X-Request-Id of a 500": (credential: string) => ({
+    status: 500,
+    type: "text/plain",
+    body: "upstream failed",
+    headers: { "x-request-id": credential },
+  }),
+  "the X-Request-Id of a 422": (credential: string) => ({
+    status: 422,
+    type: "application/json",
+    body: JSON.stringify({ errors: ["Login is invalid"] }),
+    headers: { "x-request-id": credential },
+  }),
+  "a 500 with it as a JSON property name": (credential: string) => ({
+    status: 500,
+    type: "application/json",
+    body: JSON.stringify({ [credential]: "value" }),
+  }),
+  "a 422 with it as a property name and its value": (credential: string) => ({
+    status: 422,
+    type: "application/json",
+    body: JSON.stringify({ errors: [{ [credential]: credential }] }),
+  }),
 };
 type Echo = keyof typeof ECHOES;
-const echoes = Object.keys(ECHOES) as Echo[];
+const echoes = Object.keys(ECHOES);
 
 let echo: Echo = "a 422 that names it";
 
@@ -45,8 +80,8 @@ function credentialOf(headers: Headers): string {
 
 const redmine = createServer((request, response) => {
   const headers = new Headers(request.headers as Record<string, string>);
-  const { status, type, body } = ECHOES[echo](credentialOf(headers));
-  response.writeHead(status, { "content-type": type }).end(body);
+  const { status, type, body, headers: extra } = ECHOES[echo]!(credentialOf(headers));
+  response.writeHead(status, { "content-type": type, ...extra }).end(body);
 });
 let baseUrl: string;
 
@@ -211,7 +246,7 @@ describe("the CLI's stderr", () => {
           await until(() => lines[1]);
         },
       );
-      expect(stderr).toMatch(/^redmine-mcp: Redmine (rejected|answered)/m);
+      expect(stderr).toMatch(/^redmine-mcp: (Redmine (rejected|answered)|Unexpected response)/m);
       expect(stderr).not.toContain(MARKER);
     },
   );
@@ -226,6 +261,73 @@ describe("the CLI's stderr", () => {
     expect(stderr).toBe(
       `redmine-mcp: Redmine rejected the request on getCurrentUser: Key ${HIDDEN} is invalid`,
     );
+  });
+
+  it.each(echoes)(
+    "over stdio, hides REDMINE_API_KEY when Redmine repeats it in %s",
+    async (name) => {
+      echo = name;
+      const stderr = await cli(
+        [],
+        { REDMINE_URL: baseUrl, REDMINE_API_KEY: MARKER },
+        async (lines) => void (await until(() => lines[0])),
+      );
+      expect(stderr).toMatch(/^redmine-mcp: (Redmine (rejected|answered)|Unexpected response)/);
+      expect(stderr).not.toContain(MARKER);
+    },
+  );
+
+  it("over stdio, hides REDMINE_API_KEY with --dangerously-reveal-api-keys too", async () => {
+    echo = "a 422 that names it";
+    const stderr = await cli(
+      ["--dangerously-reveal-api-keys"],
+      { REDMINE_URL: baseUrl, REDMINE_API_KEY: MARKER },
+      async (lines) => void (await until(() => lines[0])),
+    );
+    expect(stderr).toBe(
+      `redmine-mcp: Redmine rejected the request on getCurrentUser: Key ${HIDDEN} is invalid`,
+    );
+  });
+
+  it.each([
+    ["a line break", "\n"],
+    ["a carriage return and a line break", "\r\n"],
+    ["a NUL", "\0"],
+  ])("refuses a REDMINE_API_KEY with %s inside, and prints none of it", async (_, inside) => {
+    const key = `${MARKER.slice(0, 17)}${inside}${MARKER.slice(17)}`;
+    try {
+      const stderr = await cli(
+        [],
+        { REDMINE_URL: baseUrl, REDMINE_API_KEY: key },
+        async (lines) => void (await until(() => lines[0])),
+      );
+      expect(stderr).toMatch(/^redmine-mcp: REDMINE_API_KEY /);
+      expect(stderr).not.toContain(MARKER.slice(0, 17));
+      expect(stderr).not.toContain(MARKER.slice(17));
+      expect(process.exitCode).toBe(2);
+    } finally {
+      process.exitCode = undefined;
+    }
+  });
+});
+
+describe("an error that the embedder's fetch throws", () => {
+  it("reaches onError with the key hidden in its message, stack and causes", async () => {
+    const errors: Error[] = [];
+    const leaky: typeof fetch = async (_, init) => {
+      const key = new Headers(init?.headers).get("x-redmine-api-key");
+      const inner = Object.assign(new Error(`socket for ${key} closed`), { key });
+      throw new AggregateError([inner], `proxy refused ${key}`, { cause: inner });
+    };
+    const handle = createRedmineMcpHandler({
+      baseUrl,
+      fetch: leaky,
+      onError: (error) => errors.push(error),
+    });
+    await handle(toolsList({ "x-redmine-api-key": MARKER }));
+    expect(errors).toHaveLength(1);
+    expect(shown(errors)).toContain(HIDDEN);
+    expect(shown(errors)).not.toContain(MARKER);
   });
 });
 
