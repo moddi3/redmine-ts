@@ -2,6 +2,7 @@ import { catalog } from "@redmine-ts/sdk/catalog";
 import { describe, expect, it } from "vite-plus/test";
 import { ADMIN_ONLY, toolName } from "../../src/catalog-tools.ts";
 import { texts } from "../connect.ts";
+import { adminToolCount, nonAdminToolCount, toolCount } from "../tool-counts.ts";
 import { callError, json, serve } from "./harness.ts";
 
 const USERS_LIST =
@@ -72,15 +73,15 @@ describe("tools that need an admin key", () => {
       "user_id from users_list with an admin key, role_ids from roles_list. people_find searches only a project's members and an issue's people, so it does not find a user who is not a member yet.",
     );
     expect(tools.filter((tool) => tool.description?.includes("Needs an admin key"))).toHaveLength(
-      14,
+      adminToolCount(),
     );
     expect(seen).toEqual([]);
   });
 
   it.each([
-    [true, 98],
-    [undefined, 98],
-    [false, 84],
+    [true, toolCount("full")],
+    [undefined, toolCount("full")],
+    [false, nonAdminToolCount()],
   ])(
     "are listed with admin %s in %i tools, and the instructions mention them only then",
     async (admin, count) => {
@@ -113,7 +114,7 @@ describe("tools that need an admin key", () => {
     const { client, seen } = await serve({}, {}, { admin: false });
     const listed = new Set((await client.listTools()).tools.map((tool) => tool.name));
     const hidden = every.filter((tool) => !listed.has(tool.name));
-    expect(hidden).toHaveLength(14);
+    expect(hidden).toHaveLength(adminToolCount());
     for (const tool of hidden) {
       const takes = Object.keys(tool.inputSchema.properties ?? {}).join(", ") || "no arguments";
       const result = await callError(client, tool.name, { colour: "red" });

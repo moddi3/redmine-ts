@@ -6,6 +6,7 @@ import { catalog } from "@redmine-ts/sdk/catalog";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { ADMIN_ONLY, catalogTools, describeTool, toolName } from "../../src/catalog-tools.ts";
 import { connect, lastJson, texts } from "../connect.ts";
+import { toolCount } from "../tool-counts.ts";
 
 // ajv-formats is CommonJS with its plugin on `default`.
 const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
@@ -148,14 +149,14 @@ async function toolNames(access: Access, version?: RedmineVersion): Promise<stri
 
 describe("tools/list", () => {
   it.each([
-    ["full", undefined, 98],
-    ["no-delete", undefined, 79],
-    ["read-only", undefined, 45],
-    ["full", "6.1", 97],
-    ["no-delete", "6.1", 79],
-    ["read-only", "6.1", 45],
-  ] as const)("lists the tools %s access allows on version %s", async (access, version, count) => {
-    expect(await toolNames(access, version)).toHaveLength(count);
+    ["full", undefined],
+    ["no-delete", undefined],
+    ["read-only", undefined],
+    ["full", "6.1"],
+    ["no-delete", "6.1"],
+    ["read-only", "6.1"],
+  ] as const)("lists the tools %s access allows on version %s", async (access, version) => {
+    expect(await toolNames(access, version)).toHaveLength(toolCount(access, version));
   });
 
   it("lists every tool on a full server, deletes and the 7.0 group removal included", async () => {

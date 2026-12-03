@@ -4,6 +4,7 @@ import type { Access } from "@redmine-ts/sdk";
 import type { Client } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vite-plus/test";
 import { connect } from "../connect.ts";
+import { adminToolCount } from "../tool-counts.ts";
 
 export interface ContractServer {
   /** Key in .redmine/env.json: "7.0", "6.1", "7.0-subpath". */
@@ -73,7 +74,7 @@ export async function expectAdminToolsHidden(
   const needing = everything
     .filter((tool) => tool.description?.includes("Needs an admin key"))
     .map((tool) => tool.name);
-  expect(needing).toHaveLength(server.version === "6.1" ? 13 : 14);
+  expect(needing).toHaveLength(adminToolCount(server.version));
   expect((await asUser.listTools()).tools.map((tool) => tool.name)).toEqual(
     everything.map((tool) => tool.name).filter((name) => !needing.includes(name)),
   );

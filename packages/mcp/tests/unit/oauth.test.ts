@@ -7,6 +7,7 @@ import {
 import type { OAuthClientProvider } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import pkg from "../../package.json" with { type: "json" };
+import { nonAdminToolCount, toolCount } from "../tool-counts.ts";
 import { createRedmineMcpHandler, memoryGrantStore } from "../../src/index.ts";
 import type { GrantStore, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import {
@@ -2980,7 +2981,7 @@ describe("admin rights in the grant", () => {
       const setupped = setup({}, {}, fakeRedmine({ user }));
       const issued = await tokens(setupped);
       const first = await listed(setupped.handle, issued.access_token);
-      expect(first.count).toBe(84);
+      expect(first.count).toBe(nonAdminToolCount());
       expect(first.instructions).not.toContain(ADMIN_SENTENCE);
       const renewed = (await (
         await form(setupped.handle, TOKEN, {
@@ -2989,14 +2990,14 @@ describe("admin rights in the grant", () => {
           client_id: CLAUDE,
         })
       ).json()) as Issued;
-      expect((await listed(setupped.handle, renewed.access_token)).count).toBe(84);
+      expect((await listed(setupped.handle, renewed.access_token)).count).toBe(nonAdminToolCount());
       expect(setupped.redmine.apiCalls).toEqual([]);
     },
   );
 
   it.each([
-    ["jsmith-api-key", 84],
-    ["admin-api-key", 98],
+    ["jsmith-api-key", nonAdminToolCount()],
+    ["admin-api-key", toolCount("full")],
   ])(
     "lists %s, signed in with the key, %i tools, from the check at consent",
     async (key, count) => {
@@ -3052,7 +3053,7 @@ describe("admin rights in the grant", () => {
       3600,
     );
     const { count, instructions } = await listed(handle, older);
-    expect(count).toBe(98);
+    expect(count).toBe(toolCount("full"));
     expect(instructions).toContain(ADMIN_SENTENCE);
   });
 });
