@@ -92,7 +92,7 @@ const ReferenceDataSchema = z.object({
         )
         .nullable()
         .describe(
-          `Every member, or null: when they give way to the result budget, when the project has more than ${MAX_MEMBERS}, or when the key may not read them, with the reason in unavailable.`,
+          `Every member, or null: when they do not fit the result budget, when the project has more than ${MAX_MEMBERS}, or when the key may not read them, with the reason in unavailable.`,
         ),
       members_total: z
         .int()
@@ -126,7 +126,7 @@ export const referenceDataTool: ToolSpec = defineTool({
     "Maps names to ids in one call: issue statuses, trackers with their default status, priorities, time entry activities, the current user, and custom fields for an admin key.",
     "With project_id, also the project's trackers, categories, open versions (all_versions adds the rest), members with roles, issue custom fields and modules.",
     `members is all or null (over ${MAX_MEMBERS}, or cut for the budget) with members_total; memberships_list returns all with roles, people_find finds one by name.`,
-    "Over the result budget the largest list is cut first, then the next: members to a count, others to what fits (newest versions) with an _omitted count. The rest: custom_fields_list, versions_list, issue_categories_list, projects_get.",
+    "Over the result budget each list drops to a count, then takes back what fits, smallest first: whole, else as many as fit (newest versions); members whole or not. Rest: custom_fields_list, versions_list, issue_categories_list, projects_get.",
     `Global lists are cached for ${LOOKUP_TTL_MS / 60_000} minutes.`,
     "Returns {statuses, trackers, priorities, time_entry_activities, current_user, custom_fields, custom_fields_note, custom_fields_omitted, project}; project adds versions_not_open, members_total, members_note, unavailable and each list's _omitted.",
   ].join(" "),
@@ -294,20 +294,31 @@ function memberFields(
 type Project = NonNullable<Output["project"]>;
 
 /**
- * A list that gives way over the budget. `emptied` is the result with no entries in the list, which
- * measures the bytes they add. `cut` is `data` with the most of the list's entries in `whole` that
- * fit the budget beside the rest of `data`, none at the least, and a count of the rest. The members
- * give way whole to their count.
+ * A list that can be cut over the budget. `emptied` is the result with no entries in the list, which
+ * measures the bytes they add. `least` is the list at its least: the members as their count and note,
+ * any other list as none with a count of the rest. `takeBack` gives a list at its least the entries of
+ * `whole` that fit the budget beside the rest of `data`: all of them without a count when they fit,
+ * otherwise as many as fit, or none, which returns `data`. The members come back whole or not at all.
  */
 interface List {
   emptied(data: Output): Output;
-  cut(data: Output, whole: Output, budget: ResultBudget): Output;
+  least(data: Output): Output;
+  takeBack(data: Output, whole: Output, budget: ResultBudget): Output;
 }
 
 const fits = (data: Output, budget: ResultBudget) => budget.size(data) <= budget.bytes;
 
 const inProject = (data: Output, change: (project: Project) => Partial<Project>): Output =>
   data.project ? { ...data, project: { ...data.project, ...change(data.project) } } : data;
+
+/** `data` with `change` in its project, in the same place, and the counts in `drop` left out. */
+const restore = (data: Output, change: Partial<Project>, drop: readonly string[]): Output => {
+  const project: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data.project!)) {
+    if (!drop.includes(key)) project[key] = key in change ? change[key as keyof Project] : value;
+  }
+  return { ...data, project: project as Project };
+};
 
 type Entries = readonly { id: number; name: string }[];
 
@@ -316,18 +327,22 @@ function projectList(
   key: "versions" | "issue_categories" | "issue_custom_fields",
   pick: (entries: Entries, count: number) => Entries,
 ): List {
+  const omitted = `${key}_omitted`;
+  const build = (data: Output, entries: Entries, count: number) =>
+    inProject(data, () => ({ [key]: pick(entries, count), [omitted]: entries.length - count }));
   return {
     emptied: (data) =>
       data.project?.[key]?.length ? inProject(data, () => ({ [key]: [] })) : data,
-    cut: (data, whole, budget) => {
+    least: (data) => {
+      const entries = data.project?.[key];
+      return entries?.length ? build(data, entries, 0) : data;
+    },
+    takeBack: (data, whole, budget) => {
       const entries = whole.project![key]!;
-      const build = (count: number) =>
-        inProject(data, () => ({
-          [key]: pick(entries, count),
-          [`${key}_omitted`]: entries.length - count,
-        }));
-      const count = fittingCount(budget, entries.length, build);
-      return fits(build(count), budget) ? build(count) : build(0);
+      const all = restore(data, { [key]: entries }, [omitted]);
+      if (fits(all, budget)) return all;
+      const count = fittingCount(budget, entries.length, (count) => build(data, entries, count));
+      return fits(build(data, entries, count), budget) ? build(data, entries, count) : data;
     },
   };
 }
@@ -340,62 +355,63 @@ const withFields = (data: Output, kept: Fields, all: number): Output => ({
   custom_fields_omitted: all - kept.length,
 });
 
-/** The lists that give way over the budget. A tie in size goes to the earlier one, so members come last. */
+/** The lists that can be cut. A tie in size goes to the earlier one, so members come back first. */
 const LISTS: readonly List[] = [
   {
+    // Part of a member list cannot answer a name, so the members come back whole or not at all.
+    emptied: (data) =>
+      data.project?.members?.length ? inProject(data, () => ({ members: [] })) : data,
+    least: (data) =>
+      data.project?.members?.length
+        ? inProject(data, ({ members }) => ({
+            members: null,
+            members_total: members!.length,
+            members_note: `Over the result budget. ${MEMBER_CALLS}.`,
+          }))
+        : data,
+    takeBack: (data, whole, budget) => {
+      const all = restore(data, { members: whole.project!.members }, [
+        "members_total",
+        "members_note",
+      ]);
+      return fits(all, budget) ? all : data;
+    },
+  },
+  projectList("issue_custom_fields", (fields, count) => fields.slice(0, count)),
+  projectList("issue_categories", (categories, count) => categories.slice(0, count)),
+  // The last versions, the newest, as Redmine lists them by id, oldest first.
+  projectList("versions", (versions, count) => (count === 0 ? [] : versions.slice(-count))),
+  {
+    emptied: (data) => (data.custom_fields?.length ? { ...data, custom_fields: [] } : data),
+    least: (data) =>
+      data.custom_fields?.length ? withFields(data, [], data.custom_fields.length) : data,
     // A field's possible_values can make it far larger than the rest, so a field that does not fit
     // is skipped and the fields after it still have their turn.
-    emptied: (data) => (data.custom_fields?.length ? { ...data, custom_fields: [] } : data),
-    cut: (data, whole, budget) => {
+    takeBack: (data, whole, budget) => {
       const all = whole.custom_fields!;
+      const { custom_fields_omitted: _, ...restored } = { ...data, custom_fields: all };
+      if (fits(restored, budget)) return restored;
       let kept: Fields = [];
       for (const field of all) {
         const next = [...kept, field];
         if (fits(withFields(data, next, all.length), budget)) kept = next;
       }
-      return withFields(data, kept, all.length);
+      return kept.length === 0 ? data : withFields(data, kept, all.length);
     },
-  },
-  // The last versions, the newest, as Redmine lists them by id, oldest first.
-  projectList("versions", (versions, count) => (count === 0 ? [] : versions.slice(-count))),
-  projectList("issue_categories", (categories, count) => categories.slice(0, count)),
-  projectList("issue_custom_fields", (fields, count) => fields.slice(0, count)),
-  {
-    // Part of a member list cannot answer a name, so the members give way whole to their count.
-    emptied: (data) =>
-      data.project?.members?.length ? inProject(data, () => ({ members: [] })) : data,
-    cut: (data, whole) =>
-      inProject(data, () => ({
-        members: null,
-        members_total: whole.project!.members!.length,
-        members_note: `Over the result budget. ${MEMBER_CALLS}.`,
-      })),
   },
 ];
 
 /**
- * `data` whole when it fits the budget. Otherwise the list whose entries add the most bytes keeps as
- * many as fit, then the next largest, until the result fits. Each list cut before the last then takes
- * back what fits beside the lists cut after it, smallest first, as a list emptied beside members that
- * alone pass the budget has room once they give way. A cut is taken only when it makes the result
- * smaller, so a result that cannot fit is as small as it gets.
+ * `data` whole when it fits the budget. Otherwise every list whose least form makes the result smaller
+ * is set to it, and then each takes back what fits, the list whose entries add the fewest bytes first.
  */
 function fit(data: Output, budget: ResultBudget): Output {
   if (fits(data, budget)) return data;
   const size = budget.size(data);
-  const bySize = LISTS.map((list) => ({ list, bytes: size - budget.size(list.emptied(data)) }))
-    .filter(({ bytes }) => bytes > 0)
-    .sort((a, b) => b.bytes - a.bytes);
-  const cut: List[] = [];
-  let fitted = data;
-  for (const { list } of bySize) {
-    if (fits(fitted, budget)) break;
-    const candidate = list.cut(fitted, data, budget);
-    if (budget.size(candidate) < budget.size(fitted)) {
-      fitted = candidate;
-      cut.unshift(list);
-    }
-  }
-  for (const list of cut.slice(1)) fitted = list.cut(fitted, data, budget);
+  const cut = LISTS.filter((list) => budget.size(list.least(data)) < size)
+    .map((list) => ({ list, bytes: size - budget.size(list.emptied(data)) }))
+    .sort((a, b) => a.bytes - b.bytes);
+  let fitted = cut.reduce((result, { list }) => list.least(result), data);
+  for (const { list } of cut) fitted = list.takeBack(fitted, data, budget);
   return fitted;
 }
