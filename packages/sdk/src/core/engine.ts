@@ -124,12 +124,11 @@ export function createEngine(config: ResolvedConfig): Engine {
         attempt: attemptNo,
       });
       const started = Date.now();
-      // A followed redirect repeats a DELETE or PUT at the new URL, and sends the API key header with it.
       const init: RequestInit & { duplex?: "half" } = {
         method: plan.method,
         headers: sent,
         signal,
-        redirect: "manual",
+        ...(op.redirect === undefined ? {} : { redirect: op.redirect }),
         ...(plan.body === undefined ? {} : { body: plan.body }),
         ...(plan.body instanceof ReadableStream ? { duplex: "half" } : {}),
       };

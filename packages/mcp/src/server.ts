@@ -328,7 +328,7 @@ function redmineFailure(tool: ToolSpec, error: RedmineError, redact: Redact): Ca
         return `${tool.name} needs Redmine ${data.since}${data.until ? ` to ${data.until}` : " or newer"}, and this server is configured for ${data.declared}. Nothing was sent.`;
       case "moved":
         return data.title === undefined
-          ? `Redmine answered ${data.status} for ${tool.name}, a redirect to ${data.location}. Redirects are not followed, so nothing was sent there.`
+          ? `Redmine answered ${data.status} for ${tool.name}, a redirect to ${data.location}. ${tool.name} does not follow redirects, so nothing was sent there.`
           : `This wiki page was renamed, and its current title is "${data.title}". Nothing was sent to that title. Call ${tool.name} again with wiki_page_title "${data.title}" if that is the page you mean.`;
       case "conflict":
         return `Someone changed this record since it was read (${data.status}). Read it again, merge, and retry.`;

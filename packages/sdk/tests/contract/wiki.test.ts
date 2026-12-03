@@ -111,7 +111,12 @@ describeServers("wiki pages and URL encoding", (server) => {
       "v2",
     );
     const described = (id: string) => CATALOG.find((e) => e.id === id)?.description ?? "";
-    for (const id of ["getWikiPage", "getWikiPageByVersion", "deleteWikiPage"]) {
+    for (const id of [
+      "getWikiPage",
+      "getWikiPageByVersion",
+      "deleteWikiPage",
+      "getWikiStartPage",
+    ]) {
       expect(described(id)).toContain("fails with `moved`");
     }
   });

@@ -32,4 +32,29 @@ describe("a wiki title renamed with a redirect", () => {
     });
     expect(sent(seen)).toEqual([route]);
   });
+
+  it("wiki_get_start_page names the current title of a start page that points at a renamed title", async () => {
+    const route = "GET /projects/web/wiki.json";
+    const { client, seen } = await serve({ [route]: () => renamed() });
+    const result = await callError(client, "wiki_get_start_page", { project_id: "web" });
+
+    expect(lastJson(result)).toMatchObject({ kind: "moved", title: "Pagé_neuve" });
+    expect(sent(seen)).toEqual([route]);
+  });
+
+  it("a wiki redirect to a page that is not a wiki page names where it points", async () => {
+    const route = "GET /projects/web/wiki/Old.json";
+    const location = "http://redmine.test/login";
+    const { client } = await serve({
+      [route]: () => new Response("", { status: 302, headers: { location } }),
+    });
+    const result = await callError(client, "wiki_get", {
+      project_id: "web",
+      wiki_page_title: "Old",
+    });
+
+    expect(texts(result)[0]).toBe(
+      `Redmine answered 302 for wiki_get, a redirect to ${location}. wiki_get does not follow redirects, so nothing was sent there.`,
+    );
+  });
 });

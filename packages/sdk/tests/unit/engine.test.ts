@@ -18,6 +18,10 @@ import {
 import type { Responder } from "./fixtures/fake-fetch.ts";
 import * as ops from "./fixtures/registry.ts";
 import { normalizeResponse } from "../../src/core/quirks.ts";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { createEngine } from "../../src/core/engine.ts";
+import { resolveConfig } from "../../src/core/config.ts";
 
 const issue = { id: 42, subject: "Printer on fire" };
 const ok: Responder = () => json({ issue });
@@ -305,15 +309,56 @@ describe("interpreting responses", () => {
     },
   );
 
-  test("a redirect anywhere else is moved with its location and no title", async () => {
+  test("a wiki redirect to a page that is not a wiki page is moved with its location and no title", async () => {
     const { call } = testEngine(() => redirect("https://tracker.example.com/login", 301));
-    const error = await failure(call(ops.getIssue, { issue_id: 1 }));
+    const error = await failure(call(ops.getWikiPage, page));
 
     expect(error.data).toEqual({
       kind: "moved",
       status: 301,
       location: "https://tracker.example.com/login",
     });
+  });
+
+  test("any other call leaves redirects to fetch, which follows them", async () => {
+    const server = createServer((request, response) => {
+      if (request.url === "/redmine/issues/42.json") {
+        response.writeHead(302, { location: "/redmine/issues/42.json?moved=1" }).end();
+      } else {
+        response
+          .writeHead(200, { "content-type": "application/json" })
+          .end(JSON.stringify({ issue }));
+      }
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    const redirects: Array<RequestRedirect | undefined> = [];
+    const engine = createEngine(
+      resolveConfig({
+        baseUrl: `http://127.0.0.1:${port}/redmine`,
+        auth: { apiKey: "secret-key" },
+        fetch: (input, init) => {
+          redirects.push(init?.redirect);
+          return fetch(input, init);
+        },
+      }),
+    );
+    try {
+      expect(await engine.call(ops.getIssue, { issue_id: 42 })).toEqual(issue);
+      expect(redirects).toEqual([undefined]);
+    } finally {
+      server.close();
+    }
+  });
+
+  test("a redirect that reaches any other call is an http error, not moved", async () => {
+    const { call, requests } = testEngine(() =>
+      redirect(`${BASE_URL}/projects/web/wiki/New_Page`, 301),
+    );
+    const error = await failure(call(ops.getIssue, { issue_id: 1 }));
+
+    expect(error.data).toEqual({ kind: "http", status: 301, body: "<html>redirected</html>" });
+    expect(requests.map((r) => r.redirect)).toEqual(["follow"]);
   });
 
   test("a delete that answers a redirect is sent once and never retried", async () => {

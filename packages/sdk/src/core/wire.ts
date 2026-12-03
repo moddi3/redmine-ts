@@ -389,7 +389,7 @@ export function interpret(
   }
 
   const location =
-    status >= 300 && status < 400 && response.location !== null
+    op.redirect === "manual" && status >= 300 && status < 400 && response.location !== null
       ? URL.parse(response.location, response.url)
       : null;
   if (location !== null) {

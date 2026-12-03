@@ -93,6 +93,11 @@ export interface Overlay {
   sparseIncludes: readonly string[];
   safety: Readonly<Record<string, Safety>>;
   /**
+   * operationId -> why the engine must not follow a redirect from it. The operation gets `redirect: "manual"`, and
+   * a redirect fails with `moved`. Every other operation follows redirects as fetch does.
+   */
+  manualRedirects: Readonly<Record<string, string>>;
+  /**
    * JSON pointer into the latest spec -> a sentence of that node's description that is true of Redmine and false
    * for this client, and the text that replaces it. `replaces` must occur once in the description, so generation
    * fails when the spec's text changes. A `parameters` segment names a parameter written inline by its name.
@@ -323,6 +328,16 @@ export const overlay: Overlay = {
     "auth_source",
   ],
   safety: {},
+  manualRedirects: {
+    getWikiPage:
+      "A title renamed with a redirect answers 302 to the current title. Followed, it ends on a page that is not JSON and loses the title.",
+    getWikiPageByVersion:
+      "A title renamed with a redirect answers 302 to the current title and version. Followed, it ends on a page that is not JSON and loses the title.",
+    deleteWikiPage:
+      "A title renamed with a redirect answers 302 and deletes nothing. Followed, fetch sends the DELETE again to the current title.",
+    getWikiStartPage:
+      "A start page that is a title renamed with a redirect answers 302 to the current title, on 6.1 and 7.0.",
+  },
   sentences: {
     "#/components/schemas/issue/properties/journals": OLDEST_FIRST,
     "#/components/schemas/issue/properties/changesets": OLDEST_FIRST,
@@ -353,27 +368,27 @@ export const overlay: Overlay = {
     },
     getWikiPage: {
       replaces: "",
-      text: "For a title renamed with a redirect, Redmine answers 302 to the current title. The call fails with `moved`, and its `title` holds the current title.",
+      text: "For a title renamed with a redirect, Redmine answers 302 to the current title. This call does not follow the redirect: it fails with `moved`, and its `title` holds the current title.",
       reason:
-        "The specs give no description and list a 302. The client does not follow redirects, and the Location names the current title, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
+        "The specs give no description and list a 302. overlay.manualRedirects keeps the 302, and its Location names the current title, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
     },
     getWikiPageByVersion: {
       replaces:
         "Returns the requested content version. If the requested title is a redirect, the 302 response has a `Location` header that points to the current title and retains the requested version number.",
-      text: "Returns the requested content version. For a title renamed with a redirect, Redmine answers 302 to the current title. The call fails with `moved`, and its `title` holds the current title.",
+      text: "Returns the requested content version. For a title renamed with a redirect, Redmine answers 302 to the current title. This call does not follow the redirect: it fails with `moved`, and its `title` holds the current title.",
       reason:
-        "The client does not follow redirects, so the 302 reaches the caller as a `moved` error with the title from the Location, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
+        "overlay.manualRedirects keeps the 302, so it reaches the caller as a `moved` error with the title from the Location, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
     },
     deleteWikiPage: {
       replaces:
         "When the requested title refers to a redirect, Redmine returns 302 without deleting the page. Send the DELETE request to the current title to delete the page.",
-      text: "For a title renamed with a redirect, Redmine answers 302 and deletes nothing. The call fails with `moved`, and its `title` holds the current title. The client never repeats the delete there, so delete by the current title if that is the page you mean.",
+      text: "For a title renamed with a redirect, Redmine answers 302 and deletes nothing. This call does not follow the redirect: it fails with `moved`, and its `title` holds the current title. The client never repeats the delete there, so delete by the current title if that is the page you mean.",
       reason:
-        "The client does not follow redirects, so the 302 reaches the caller as a `moved` error with the title from the Location, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
+        "overlay.manualRedirects keeps the 302, so it reaches the caller as a `moved` error with the title from the Location, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
     },
     getWikiStartPage: {
       replaces: "Returns the configured start page of the project wiki.",
-      text: "Returns the configured start page of the project wiki. When the start page is a title renamed with a redirect, Redmine answers 302, and the call fails with `moved`, whose `title` holds the current title.",
+      text: "Returns the configured start page of the project wiki. When the start page is a title renamed with a redirect, Redmine answers 302. This call does not follow the redirect: it fails with `moved`, and its `title` holds the current title.",
       reason:
         "The spec is silent on the 302 that WikiController#show sends when the configured start page is a redirect, on 6.1 and 7.0: measured with the start page set in the database, which project settings also allow.",
     },

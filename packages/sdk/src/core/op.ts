@@ -95,6 +95,11 @@ export interface Op<Id extends string = string, In = unknown, Ret = unknown> {
   readonly until: RedmineVersion | null;
   readonly safety: Safety;
   readonly stability: Stability;
+  /**
+   * "manual" where Redmine answers with a redirect the caller must see: the engine does not follow it, and the
+   * answer fails with `moved`. Absent everywhere else, where fetch follows redirects.
+   */
+  readonly redirect?: "manual";
   readonly [phantom]?: { readonly in: In; readonly ret: Ret };
 }
 

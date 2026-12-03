@@ -170,6 +170,7 @@ export const getWikiPage = op({
   path: "projects/{project_id}/wiki/{wiki_page_title}.json",
   pathParams: ["project_id", "wiki_page_title"],
   response: { kind: "item", unwrap: "wiki_page" },
+  redirect: "manual",
 });
 
 export const deleteWikiPage = op({
@@ -179,6 +180,7 @@ export const deleteWikiPage = op({
   pathParams: ["project_id", "wiki_page_title"],
   response: { kind: "empty" },
   safety: "idempotent",
+  redirect: "manual",
 });
 
 export const removeUsersFromGroup = op({

@@ -191,6 +191,6 @@ The first text block says what went wrong and what to do. The last text block is
 
 - A 422 carries Redmine's own messages, such as `Subject cannot be blank`, in the user's language.
 - A 404 says to check the ids.
-- A wiki title that someone renamed with a redirect fails with the kind `moved` in `wiki_get`, `wiki_get_version`, and `wiki_delete`. The message names the current title, and `title` in the JSON holds it. The tool sends nothing to that title, so `wiki_delete` deletes nothing until you call it again with the current title.
+- A wiki title that someone renamed with a redirect fails with the kind `moved` in `wiki_get`, `wiki_get_version`, `wiki_delete`, and `wiki_get_start_page`. The message names the current title, and `title` in the JSON holds it. The tool sends nothing to that title, so `wiki_delete` deletes nothing until you call it again with the current title.
 - A 403 from a [tool that needs an admin key](#tools-that-need-an-admin-key) says so, and names what works without one.
 - Before it sends any request, the tool refuses input that does not match its schema, a filter form that the filter does not take, or a name in `fields` that is not an item field. The error has the kind `invalid_input`. For an unknown argument, the message names it and lists the arguments the tool takes. For a bad filter, the message lists the forms the filter accepts. For a bad field name, it lists the item fields.
