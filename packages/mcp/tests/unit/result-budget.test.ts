@@ -390,7 +390,7 @@ describe("raw_request under the result budget", () => {
   ])("ends response_text on a whole character within the budget, for %s", async (_, text) => {
     const whole = JSON.stringify({ text });
     const lengths = new Set<number>();
-    for (let maxResultBytes = 1_000; maxResultBytes < 1_016; maxResultBytes += 1) {
+    for (let maxResultBytes = 1_000; maxResultBytes < 1_024; maxResultBytes += 1) {
       const { client } = await serve(
         { "GET /probe.json": () => json({ text }) },
         {},
@@ -402,7 +402,7 @@ describe("raw_request under the result budget", () => {
       expect(cut.isWellFormed(), `budget ${maxResultBytes}`).toBe(true);
       expect(whole.startsWith(cut)).toBe(true);
       expect(bytes(result)).toBeLessThanOrEqual(maxResultBytes);
-      const next = whole.slice(cut.length)[0]!;
+      const next = String.fromCodePoint(whole.codePointAt(cut.length)!);
       expect(bytes({ ...result, response_text: cut + next })).toBeGreaterThan(maxResultBytes);
       lengths.add(cut.length);
     }
