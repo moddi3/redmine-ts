@@ -29,7 +29,6 @@ export default defineConfig({
       "quality/no-array-filter-map": "off",
       "typescript/no-unsafe-assignment": "off",
       "typescript/no-unsafe-member-access": "off",
-      "quality/no-object-parameters": "off",
       "no-empty": ["error", { allowEmptyCatch: true }],
     },
     overrides: [

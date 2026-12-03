@@ -108,8 +108,8 @@ describe("compileWhere", () => {
 
 async function sentQuery(
   op: Op<string, unknown, Listing<unknown>>,
-  where: object,
-  input: object = {},
+  where: unknown,
+  input: Readonly<Record<string, unknown>> = {},
 ): Promise<Record<string, Array<string>>> {
   const { list, requests } = testEngine(() =>
     json({ issues: [], time_entries: [], total_count: 0, offset: 0, limit: 100 }),

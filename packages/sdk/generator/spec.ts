@@ -149,9 +149,9 @@ function refsWithDescriptions(node: unknown): unknown {
     Object.entries(node).map(([k, v]) => [k, refsWithDescriptions(v)]),
   ) as Record<string, unknown>;
   const all = out.allOf;
-  if (Array.isArray(all) && all.length === 1 && isRef(all[0] as object)) {
+  if (Array.isArray(all) && all.length === 1 && isRef(all[0])) {
     const { allOf: _, ...rest } = out;
-    return { ...rest, $ref: (all[0] as Ref).$ref };
+    return { ...rest, $ref: all[0].$ref };
   }
   return out;
 }
@@ -162,8 +162,8 @@ export function compareVersions(a: string, b: string): number {
   return am - bm || an - bn;
 }
 
-export function isRef(x: object): x is Ref {
-  return "$ref" in x && typeof x.$ref === "string";
+export function isRef(x: unknown): x is Ref {
+  return typeof x === "object" && x !== null && "$ref" in x && typeof x.$ref === "string";
 }
 
 export function refName(ref: string): string {
@@ -172,8 +172,8 @@ export function refName(ref: string): string {
 
 export function deref<T>(doc: OpenApi, x: T | Ref): T {
   let node: unknown = x;
-  while (isRef(node as object)) {
-    const { $ref } = node as Ref;
+  while (isRef(node)) {
+    const { $ref } = node;
     const [, , kind, name] = $ref.split("/");
     node = (doc.components as Record<string, Record<string, unknown>>)[kind!]?.[name!];
     if (!node) {

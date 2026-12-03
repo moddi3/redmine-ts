@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import pkg from "../../package.json" with { type: "json" };
 import { nonAdminToolCount, toolCount } from "../tool-counts.ts";
 import { createRedmineMcpHandler, memoryGrantStore } from "../../src/index.ts";
-import type { GrantStore, RedmineMcpHandlerOptions } from "../../src/index.ts";
+import type { GrantStore, RedmineMcpHandlerOptions, RedmineOAuthOptions } from "../../src/index.ts";
 import {
   browser,
   clientKey,
@@ -1133,7 +1133,10 @@ describe("built-in authorization server", () => {
 
   it("refuses to start without https, a long secret, or the Redmine application", () => {
     const create =
-      (options: Partial<RedmineMcpHandlerOptions>, oauth: object = {}) =>
+      (
+        options: Partial<RedmineMcpHandlerOptions>,
+        oauth: Partial<Extract<RedmineOAuthOptions, { redmineApp: unknown }>> = {},
+      ) =>
       () =>
         createRedmineMcpHandler({
           baseUrl: REDMINE_INTERNAL,
@@ -1676,7 +1679,7 @@ const CHATGPT_DOCUMENT = {
 /** ChatGPT's key set publishes one RSA key under this kid. */
 const CHATGPT_KID = "cimd-20260428030119";
 
-function keyed(keys: Array<object>, document: object = CHATGPT_DOCUMENT, oauth = {}): Setup {
+function keyed(keys: Array<object>, document: unknown = CHATGPT_DOCUMENT, oauth = {}): Setup {
   const setupped = setup({}, oauth);
   setupped.documents.set(CHATGPT, document);
   setupped.documents.set(CHATGPT_JWKS, { keys });

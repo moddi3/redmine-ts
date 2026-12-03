@@ -8,7 +8,7 @@ export type Purpose =
   | "refresh";
 
 export interface Sealer {
-  seal(purpose: Purpose, payload: object, ttlSeconds?: number): Promise<string>;
+  seal<T extends object>(purpose: Purpose, payload: T, ttlSeconds?: number): Promise<string>;
   open<T extends object>(
     purpose: Purpose,
     sealed: string,

@@ -439,7 +439,7 @@ function fitJournalPage<H extends object>(
   if (budget === undefined) {
     return build(clipped, journals.available, new Set());
   }
-  const fits = (result: object) => budget.size(result) <= budget.bytes;
+  const fits = (result: H & Journals) => budget.size(result) <= budget.bytes;
   const all = build(complete, journals.available, new Set(journals.clippable(journals.available)));
   if (fits(all)) {
     return all;

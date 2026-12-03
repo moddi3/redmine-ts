@@ -134,7 +134,7 @@ describeServers("issue filters", (server) => {
     if (!reported) {
       throw new Error("the seeded server has no Reported issues query");
     }
-    const listed = async (where: object) =>
+    const listed = async (where: GetIssuesWhere) =>
       ids(
         await admin.issues
           .list({ query_id: reported.id, where: { project_id: projectId, ...where }, sort: "id" })

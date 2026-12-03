@@ -247,7 +247,8 @@ export function signJwt(
   claims: Record<string, unknown>,
   key: KeyObject,
 ): string {
-  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const part = (value: Record<string, unknown>) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
   const input = `${part(header)}.${part(claims)}`;
   const algConfusionHmac = () =>
     createHmac("sha256", key.export({ type: "spki", format: "pem" }))
