@@ -43,7 +43,7 @@ export const Added: z.ZodObject<{
     .array(z.int())
     .optional()
     .describe(
-      "Indexes in uploads whose file is not on the issue after the update. Redmine answers success and drops a file that fails its checks, such as a filename over 255 characters, or someone removed the file since. A dropped upload keeps its token, so it can be sent again with a fixed filename. Absent when every file is on the issue.",
+      "Indexes in uploads whose file is not on the issue after the update. Redmine answers success and drops a file that fails a check the tool cannot make before sending, such as a filename whose extension the server's settings block: such a file keeps its token, so send it again without filename to keep the name it was uploaded with. An index is also listed when someone removed the file after the update; upload it again if it is still needed. Absent when every file is on the issue.",
     ),
   attachments_unread: z
     .string()
@@ -61,14 +61,26 @@ export const RETURNS_JOURNAL =
 export const RETURNS_ATTACHMENTS =
   "With uploads, attachments lists the files they attached, in the order of uploads, and not_attached the indexes of any that Redmine dropped. Each entry needs a token from attachments_upload, once.";
 
-/** Redmine's own Attachment.find_by_token reads a token so, and attaches nothing for another. */
+/**
+ * The pattern Redmine's Attachment.find_by_token reads a token with. In Ruby, ^ and $ also match at a line
+ * break, so Redmine accepts a token with a trailing newline that this refuses; attachments_upload never returns one.
+ */
 const TOKEN = /^(\d+)\.([0-9a-f]+)$/;
+
+/** Attachment validates filename and description to this many characters, counted in code points. */
+const MAX_LENGTH = 255;
+
+interface Upload {
+  token?: string;
+  filename?: string;
+  description?: string;
+}
 
 export async function writeAndReadBack(
   rm: Client,
   { access, lookups }: ToolContext,
   issue_id: number,
-  sent: { notes?: string | undefined; uploads?: readonly { token?: string }[] | undefined },
+  sent: { notes?: string | undefined; uploads?: readonly Upload[] | undefined },
   write: () => Promise<unknown>,
 ): Promise<Added> {
   const notes = sent.notes?.trim() ? sent.notes : undefined;
@@ -119,11 +131,12 @@ export async function writeAndReadBack(
 /**
  * The attachment id each upload's token carries, in the order of uploads. An entry that cannot attach
  * a file is refused before anything is sent: Redmine skips one without a token in silence, refuses a
- * token it cannot read with 422, and attaches a token sent twice once.
+ * token it cannot read with 422, attaches a token sent twice once, and answers success but drops a file
+ * whose filename or description is too long.
  */
-function uploadIds(uploads: readonly { token?: string }[]): number[] {
+function uploadIds(uploads: readonly Upload[]): number[] {
   const seen = new Map<string, number>();
-  return uploads.map(({ token }, index) => {
+  return uploads.map(({ token, filename, description }, index) => {
     if (!token) {
       throw invalidInput(
         `uploads[${index}] has no token, and Redmine attaches nothing for it. attachments_upload returns the reference to pass`,
@@ -142,8 +155,34 @@ function uploadIds(uploads: readonly { token?: string }[]): number[] {
       );
     }
     seen.set(token, index);
+    for (const [field, stored] of [
+      ["filename", storedFilename(filename ?? "")],
+      ["description", storedDescription(description ?? "")],
+    ] as const) {
+      const length = Array.from(stored).length;
+      if (length > MAX_LENGTH) {
+        throw invalidInput(
+          `uploads[${index}].${field} is ${length} characters as Redmine stores it. Redmine keeps at most ${MAX_LENGTH}, and over that it answers success but drops the file. Shorten it`,
+        );
+      }
+    }
     return Number(id);
   });
+}
+
+/**
+ * The filename Redmine stores: it ignores a blank one, keeps what follows the last / or \, and replaces
+ * each run of characters it does not allow with one _. 6.1 keeps the NUL that 7.0 replaces, so this
+ * replaces it too, and never counts a name longer than either version stores it.
+ */
+function storedFilename(filename: string): string {
+  if (/^[\s\u0085]*$/.test(filename)) return "";
+  return filename.replace(/^[\s\S]*[\\/]/, "").replace(/[/?%*:|"'<>\n\r\0]+/g, "_");
+}
+
+/** The description Redmine stores, with Ruby's strip: blanks and NULs trimmed at both ends. */
+function storedDescription(description: string): string {
+  return description.replace(/^[\0\t\n\v\f\r ]+|[\0\t\n\v\f\r ]+$/g, "");
 }
 
 /** Only the key's user's journal that is newer than every journal read before and holds the notes as sent. */

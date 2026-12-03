@@ -256,6 +256,50 @@ describe("the files issues_update with uploads attached", () => {
     expect(seen).toEqual([]);
   });
 
+  it.each([
+    [
+      "a description over 255 characters",
+      { ...Q, description: "d".repeat(300) },
+      "uploads[1].description is 300 characters",
+    ],
+    [
+      "a filename over 255 characters",
+      { ...Q, filename: "😀".repeat(256) },
+      "uploads[1].filename is 256 characters",
+    ],
+  ])("refuse %s, which Redmine drops, before anything is sent", async (_, entry, message) => {
+    const { routes } = redmine();
+    const { client, seen } = await serve(routes);
+    const result = await callError(client, "issues_update", { issue_id: 7, uploads: [P, entry] });
+    expect(lastJson(result)).toMatchObject({
+      kind: "invalid_input",
+      detail: expect.stringContaining(message),
+    });
+    expect(lastJson(result)).toMatchObject({ detail: expect.stringContaining("at most 255") });
+    expect(seen).toEqual([]);
+  });
+
+  it.each([
+    ["a description of 255 characters", { description: "d".repeat(255) }],
+    [
+      "a description of 255 characters inside the blanks Redmine trims",
+      { description: ` \0${"d".repeat(255)}\0 \t` },
+    ],
+    ["a filename of 255 astral characters, 510 UTF-16 units", { filename: "😀".repeat(255) }],
+    ["a long path before a short filename", { filename: `${"a".repeat(300)}/b.txt` }],
+    [
+      "a long run of characters Redmine replaces with one _",
+      { filename: `${":".repeat(300)}.txt` },
+    ],
+    ["a blank filename, which Redmine ignores", { filename: " ".repeat(300) }],
+  ])("send an entry with %s, which Redmine attaches", async (_, fields) => {
+    const { routes } = redmine();
+    const { client, seen } = await serve(routes);
+    const entry = { token: P.token, filename: P.filename, ...fields };
+    await callOk(client, "issues_update", { issue_id: 7, uploads: [entry] });
+    expect(seen[0]?.body).toEqual({ issue: { uploads: [entry] } });
+  });
+
   it("are not looked for without uploads", async () => {
     const { routes } = redmine();
     const { client, seen } = await serve(routes);

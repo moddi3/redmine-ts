@@ -509,12 +509,30 @@ describeServers("workflow tools", (server) => {
       private_notes: true,
       uploads: [e],
     });
-    // Redmine drops a file whose name is over 255 characters and still answers 204.
-    const [f, long] = [await upload("f.txt", "f"), await upload("g.txt", "g")];
+    // Redmine drops a file whose name is only a path, which it stores as empty, and still answers 204.
+    const [f, path, described] = [
+      await upload("f.txt", "f"),
+      await upload("g.txt", "g"),
+      await upload("i.txt", "ii"),
+    ];
     const dropped = await value("issues_update", {
       issue_id: issue.id,
-      uploads: [f, { ...long, filename: `${"g".repeat(300)}.txt` }],
+      uploads: [f, { ...path, filename: "logs/" }, { ...described, description: "d".repeat(255) }],
     });
+    // Redmine drops a file whose filename or description is over 255 characters, so the tool refuses it.
+    const tooLong = [];
+    for (const entry of [{ description: "d".repeat(300) }, { filename: "😀".repeat(256) }]) {
+      tooLong.push(
+        await client.callTool({
+          name: "issues_update",
+          arguments: {
+            issue_id: issue.id,
+            notes: "Not added.",
+            uploads: [{ ...(await upload("j.txt", "j")), ...entry }],
+          },
+        }),
+      );
+    }
     // A token Redmine cannot find, here one already attached, refuses the whole update.
     const refused = await client.callTool({
       name: "issues_update",
@@ -538,9 +556,28 @@ describeServers("workflow tools", (server) => {
         journal: { id: expect.any(Number), note: 4 },
         attachments: [file(e, "e.txt", 5)],
       },
-      { ok: true, attachments: [file(f, "f.txt", 1)], not_attached: [1] },
+      {
+        ok: true,
+        attachments: [file(f, "f.txt", 1), file(described, "i.txt", 2, "d".repeat(255))],
+        not_attached: [1],
+        warning: expect.any(String),
+      },
     ]);
     expect(idOf(d)).toBeGreaterThan(idOf(c));
+    expect(tooLong.map((result) => [result.isError, lastJson(result)])).toEqual([
+      [
+        true,
+        expect.objectContaining({
+          detail: expect.stringContaining("uploads[0].description is 300 characters"),
+        }),
+      ],
+      [
+        true,
+        expect.objectContaining({
+          detail: expect.stringContaining("uploads[0].filename is 256 characters"),
+        }),
+      ],
+    ]);
     expect(refused.isError).toBe(true);
     expect(lastJson(refused)).toMatchObject({ status: 422 });
 
@@ -551,7 +588,7 @@ describeServers("workflow tools", (server) => {
     for (const result of [withNotes, reversed, privately, dropped]) {
       for (const entry of result.attachments) expect(listed.get(entry.id)).toEqual(entry);
     }
-    expect(context.attachments_total).toBe(6);
+    expect(context.attachments_total).toBe(7);
     expect(context.journals_total).toBe(5);
   });
 
