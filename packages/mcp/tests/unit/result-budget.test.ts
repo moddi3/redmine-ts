@@ -384,13 +384,29 @@ describe("raw_request under the result budget", () => {
     expect(texts(result)).toHaveLength(1);
   });
 
-  it("never ends response_text inside a character's surrogate pair", async () => {
-    for (let maxResultBytes = 1_000; maxResultBytes < 1_008; maxResultBytes += 1) {
-      const { client } = await serve(routes, {}, { maxResultBytes });
-      const result = await client.callTool({ name: "raw_request", arguments: request });
-      const { response_text } = result.structuredContent as { response_text: string };
-      expect(response_text.at(-1), `budget ${maxResultBytes}`).toBe("😀".at(-1));
+  it.each([
+    ["only astral characters", "😀".repeat(500)],
+    ["BMP and astral characters", "a😀é𝄞中 ".repeat(200)],
+  ])("ends response_text on a whole character within the budget, for %s", async (_, text) => {
+    const whole = JSON.stringify({ text });
+    const lengths = new Set<number>();
+    for (let maxResultBytes = 1_000; maxResultBytes < 1_016; maxResultBytes += 1) {
+      const { client } = await serve(
+        { "GET /probe.json": () => json({ text }) },
+        {},
+        { maxResultBytes },
+      );
+      const result = (await callOk(client, "raw_request", { method: "GET", path: "probe.json" }))
+        .structuredContent as { response_text: string };
+      const cut = result.response_text;
+      expect(cut.isWellFormed(), `budget ${maxResultBytes}`).toBe(true);
+      expect(whole.startsWith(cut)).toBe(true);
+      expect(bytes(result)).toBeLessThanOrEqual(maxResultBytes);
+      const next = whole.slice(cut.length)[0]!;
+      expect(bytes({ ...result, response_text: cut + next })).toBeGreaterThan(maxResultBytes);
+      lengths.add(cut.length);
     }
+    expect(lengths.size).toBeGreaterThan(2);
   });
 
   it.each([200, 201, 202, 206])(

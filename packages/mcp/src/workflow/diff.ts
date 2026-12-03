@@ -1,6 +1,6 @@
 // A line diff for a journal's change to long text, such as an edited description.
 
-import { CHANGE_CAP, marker } from "./clip.ts";
+import { CHANGE_CAP, marker, snap } from "./clip.ts";
 import type { Rest } from "./clip.ts";
 
 type Sign = " " | "-" | "+";
@@ -369,11 +369,6 @@ function fit(text: string, windows: readonly Span[], budget: number): Span[] {
     at = to;
   }
   return out;
-}
-
-/** `at`, or one less where `at` would split a surrogate pair. */
-function snap(text: string, at: number): number {
-  return at > 0 && at < text.length && /[\uD800-\uDBFF]/.test(text.charAt(at - 1)) ? at - 1 : at;
 }
 
 function excerpt(text: string, windows: readonly Span[]): string {

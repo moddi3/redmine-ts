@@ -16,10 +16,15 @@ export type Rest = string | undefined;
  */
 export function clip(text: string, cap: number, rest: Rest, budget?: ResultBudget): string {
   if (rest === undefined || text.length <= cap) return text;
-  const end = /[\uD800-\uDBFF]/.test(text.charAt(cap - 1)) ? cap - 1 : cap;
+  const end = snap(text, cap);
   const clipped = `${text.slice(0, end)}${marker(text.length - end, rest)}`;
   const size = (value: string) => (budget === undefined ? value.length : budget.size(value));
   return size(clipped) < size(text) ? clipped : text;
+}
+
+/** `at`, or one less where `at` would split a surrogate pair. */
+export function snap(text: string, at: number): number {
+  return at > 0 && at < text.length && /[\uD800-\uDBFF]/.test(text.charAt(at - 1)) ? at - 1 : at;
 }
 
 export function marker(omitted: number, rest: string): string {
