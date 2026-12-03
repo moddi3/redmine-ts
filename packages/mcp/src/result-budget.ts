@@ -13,21 +13,25 @@ const CLAUDE_CODE_FILE_CHARS = 50_000;
 /** The most Claude Code lets `anthropic/maxResultSizeChars` raise it to. */
 const CLAUDE_CODE_MAX_CHARS = 500_000;
 
-const WARNING_ROOM = 1_000;
+const UNTRUSTED_WARNING_ROOM = 1_000;
 
-export const MAX_RESULT_BYTES: number = CLAUDE_CODE_MAX_CHARS - WARNING_ROOM;
+export const MAX_RESULT_BYTES: number = CLAUDE_CODE_MAX_CHARS - UNTRUSTED_WARNING_ROOM;
 
 export interface ResultBudget {
   readonly bytes: number;
   size(value: unknown): number;
 }
 
+const encoder = new TextEncoder();
+
+export function jsonBytes(value: unknown): number {
+  return encoder.encode(JSON.stringify(value)).length;
+}
+
 export function resultBudget(bytes: number): ResultBudget {
-  const encoder = new TextEncoder();
   return {
     bytes,
-    size: (value) =>
-      encoder.encode(JSON.stringify(withWarning(value as Record<string, unknown>))).length,
+    size: (value) => jsonBytes(withWarning(value as Record<string, unknown>)),
   };
 }
 
@@ -40,16 +44,16 @@ export function checkResultBytes(bytes: number): void {
 }
 
 export function inlineChars(bytes: number): number | undefined {
-  const chars = bytes + WARNING_ROOM;
+  const chars = bytes + UNTRUSTED_WARNING_ROOM;
   return chars > CLAUDE_CODE_FILE_CHARS ? chars : undefined;
 }
 
 export function fittingCount(
   budget: ResultBudget,
   count: number,
-  build: (count: number) => unknown,
+  buildGrowing: (count: number) => unknown,
 ): number {
-  const fits = (candidate: number) => budget.size(build(candidate)) <= budget.bytes;
+  const fits = (candidate: number) => budget.size(buildGrowing(candidate)) <= budget.bytes;
   if (count <= 1 || fits(count)) return count;
   let low = 1;
   let high = count;
@@ -61,8 +65,12 @@ export function fittingCount(
   return low;
 }
 
-export function fitCount<T>(budget: ResultBudget, count: number, build: (count: number) => T): T {
-  return build(fittingCount(budget, count, build));
+export function fitCount<T>(
+  budget: ResultBudget,
+  count: number,
+  buildGrowing: (count: number) => T,
+): T {
+  return buildGrowing(fittingCount(budget, count, buildGrowing));
 }
 
 export function fitPage(

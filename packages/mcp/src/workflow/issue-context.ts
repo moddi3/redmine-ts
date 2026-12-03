@@ -2,7 +2,7 @@ import type { Issue } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import { roundHours } from "../hours.ts";
-import { fittingCount } from "../result-budget.ts";
+import { fittingCount, jsonBytes } from "../result-budget.ts";
 import type { ResultBudget } from "../result-budget.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { UNTRUSTED } from "../user-text.ts";
@@ -312,11 +312,7 @@ async function firstPage(
     budget === undefined
       ? files.length
       : fittingCount(
-          {
-            ...budget,
-            bytes: Math.floor(budget.bytes * ATTACHMENTS_SHARE),
-            size: (value) => new TextEncoder().encode(JSON.stringify(value)).length,
-          },
+          { bytes: Math.floor(budget.bytes * ATTACHMENTS_SHARE), size: jsonBytes },
           files.length,
           (count) => ({ attachments: files.slice(0, count) }),
         );

@@ -123,7 +123,12 @@ export function createBodyBudget({
             mark = size;
           }
           if (size > bytes.length) {
-            const room = capacity(bytes.length, size, size <= declared ? declared : largest, free);
+            const room = grownBufferLength(
+              bytes.length,
+              size,
+              size <= declared ? declared : largest,
+              free,
+            );
             const charge = room - free - holder.held;
             if (charge > 0) {
               const now = Date.now();
@@ -156,10 +161,10 @@ export function createBodyBudget({
   };
 }
 
-function capacity(current: number, size: number, ceiling: number, free: number): number {
+function grownBufferLength(current: number, needed: number, ceiling: number, free: number): number {
   const grown =
-    size <= free ? Math.min(current * 2, free) : current + Math.min(current, GROWTH_STEP);
-  return Math.min(ceiling, Math.max(size, grown));
+    needed <= free ? Math.min(current * 2, free) : current + Math.min(current, GROWTH_STEP);
+  return Math.min(ceiling, Math.max(needed, grown));
 }
 
 /** Cancelling at once would destroy the socket on Node before the answer is written. */
