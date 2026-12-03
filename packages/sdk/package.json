@@ -1,6 +1,6 @@
 {
   "name": "@redmine-ts/sdk",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Typed, runtime-agnostic TypeScript client for the Redmine REST API",
   "keywords": [
     "api",

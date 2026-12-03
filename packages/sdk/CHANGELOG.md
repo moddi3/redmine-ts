@@ -1,5 +1,44 @@
 # @redmine-ts/sdk
 
+## 0.10.0
+
+### Minor Changes
+
+- 629a67b: Types now come from the Redmine OpenAPI specs `6.1.6-r6` and `7.0.3-r7`.
+
+  Some types changed in ways that can break a build:
+
+  - `Journal.notes` is `string | null`. Redmine sends `null` on the journal of property changes that it splits from private notes.
+  - `news.list` and `news.listByProject` return the new `NewsSummary`, which has no `attachments` or `comments` and has `summary: string | null`. `news.get` still returns `News`.
+  - `Pref.warn_on_leaving_unsaved` is `"0" | "1"`, not `boolean`, on `users.create`, `users.update` and `myAccount.update`. Redmine reads any value other than the string `"0"` as on, so `false` turned the warning on.
+
+  New methods: `issues.deleteMany`, `timeEntries.deleteMany`, `wiki.getStartPage`, and the `watchers` namespace with `add` and `remove`, which work on several issues at once.
+
+  New and wider inputs:
+
+  - `issues.create` takes `copy_from`, `link_copy`, `copy_attachments` and `copy_subtasks`, and `subject` is optional.
+  - `issues.delete` takes `todo` and `reassign_to_id` for the time logged on the issue.
+  - `projects.create` makes `identifier` optional. Redmine still answers 422 without one unless the setting for sequential project identifiers is on.
+  - `assigned_to_id` takes `"me"`, and on `issues.update` also `""`. On `issues.update`, `null` clears the assignee as before, and the description now says so.
+  - `hours` and `estimated_hours` take a duration string such as `"1:30"`.
+  - `issues.addWatcher`, `memberships.create` and `groups.addUser` take `user_ids` beside `user_id`, and `user_id` is optional.
+  - `relations.create` takes an array of ids or a comma-separated string in `issue_to_id`, and `relation_type` is optional.
+  - `search.list` and `search.listByProject` make `q` optional. `search.listByProject` takes `projects` and the `all`, `my_projects` and `bookmarks` scopes.
+  - `projects.list`, `users.list` and `timeEntries.list` take `cf_` filters and `query_id`. `projects.list`, `users.list` and `files.list` take `sort`, and `users.list` takes the `is_member_of_group` filter under `where`, with `{not}`, `{any: true}` and `{none: true}`. `news.list` takes `project_id`, `wiki.get` takes `version`, and `queries.list` takes `type`.
+  - `mail_notification` takes `"only_my_watches"` on `users.create`, `users.update` and `myAccount.update`. Redmine 6.1 answers it with 422. `pref.auto_watch_on` takes `"issue_assigned_to_me"`, which Redmine 6.1 stores and ignores. Both descriptions say they need Redmine 7.0 or newer.
+  - Time entry `comments` and `issue_id`, news `summary` and version `description` accept `null`.
+
+  Fields that are always sent are now required: `Journal.user`, the author of news and wiki pages, and `CustomField.customized_type`. Memberships carry `group_anonymous` and `group_non_member` when the membership belongs to one of those groups. `memberships.update` warns that an empty `role_ids` answers 422 and still deletes the membership.
+
+  `wiki.get`, `wiki.getVersion` and `wiki.delete` no longer repeat the spec's 302 for a title renamed with a redirect, which this client never returns. Their descriptions say what a caller gets instead: `not_acceptable` (406) from the reads, and an `http` error with status 422 from `wiki.delete`, which leaves the page in place.
+
+  Descriptions that the specs wrote for raw Redmine now say what this client does:
+
+  - `Issue.journals`, `Issue.changesets` and `News.comments` come oldest first whatever the user's `comments_sorting` preference. Only with `normalize: false` does a `desc` preference reverse them.
+  - `query_id` says what each list takes next to it: one `project_id` in `where` on `issues.list` and `timeEntries.list`, an empty `where` elsewhere, and on time entries no `from` or `to`, which Redmine ignores there. The client refuses other filters next to `query_id` with `invalid_input`, where Redmine would ignore them.
+  - `search.list` and `search.listByProject` return `total_count: 0` for a query with no usable tokens, where Redmine sends `null`.
+  - `include` is described as a list, since it takes an array, not a comma-separated string.
+
 ## 0.9.1
 
 ### Patch Changes
