@@ -12,7 +12,10 @@ async function listen(handler: (request: Request) => Promise<Response>) {
   const server = createServer(toNodeListener(handler, (error) => errors.push(error)));
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  close = () => new Promise((resolve) => server.close(() => resolve()));
+  close = () =>
+    new Promise((resolve) => {
+      server.close(() => resolve());
+    });
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, errors };
 }
 
@@ -43,7 +46,9 @@ describe("toNodeListener", () => {
   it("streams the response, so each SSE event arrives before the next is written", async () => {
     const encoder = new TextEncoder();
     let release!: () => void;
-    const released = new Promise<void>((resolve) => (release = resolve));
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const { url } = await listen(async () => {
       const stream = new ReadableStream<Uint8Array>({
         async start(controller) {

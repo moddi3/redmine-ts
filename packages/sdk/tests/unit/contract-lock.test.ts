@@ -27,7 +27,9 @@ describe("the contract lock", () => {
     const waiting = acquireContractLock(lock, { ...fast, log: (line) => lines.push(line) }).then(
       (taken) => (release = taken),
     );
-    await new Promise((done) => setTimeout(done, 200));
+    await new Promise((done) => {
+      setTimeout(done, 200);
+    });
     expect(release).toBeUndefined();
     expect(lines).toEqual([`${lock} is held by pid 1 (/elsewhere) since then; waiting`]);
     rmSync(lock, { recursive: true });

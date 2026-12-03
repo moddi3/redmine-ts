@@ -1176,7 +1176,9 @@ function heldDocuments() {
     fetched.push(url);
     open++;
     peak = Math.max(peak, open);
-    await new Promise<void>((resolve) => waiting.push(resolve));
+    await new Promise<void>((resolve) => {
+      waiting.push(resolve);
+    });
     open--;
     return Response.json({ client_id: url, redirect_uris: [CLAUDE_REDIRECT] });
   };
@@ -1324,7 +1326,9 @@ describe("metadata document fetches", () => {
     );
     const times = (url: string) => fetched.filter((one) => one === url).length;
     let release!: () => void;
-    gate = new Promise((resolve) => (release = resolve));
+    gate = new Promise((resolve) => {
+      release = resolve;
+    });
     const flooding = flood.map((clientId) => authorizePage(setupped, clientId));
     await vi.waitFor(() => expect(fetched).toHaveLength(8));
     expect((await authorizePage(setupped, CLAUDE)).status).toBe(503);
@@ -1465,7 +1469,12 @@ describe("metadata document fetches", () => {
     const answers: Array<(response: Response) => void> = [];
     const setupped = setup(
       {},
-      { fetchClientMetadata: () => new Promise<Response>((resolve) => answers.push(resolve)) },
+      {
+        fetchClientMetadata: () =>
+          new Promise<Response>((resolve) => {
+            answers.push(resolve);
+          }),
+      },
     );
     const lapsed = authorizePage(setupped, CLAUDE);
     await vi.advanceTimersByTimeAsync(6000);
@@ -1491,7 +1500,9 @@ describe("metadata document fetches", () => {
       {
         fetchClientMetadata: () =>
           ++fetches <= 2
-            ? new Promise<Response>((resolve) => answers.push(resolve))
+            ? new Promise<Response>((resolve) => {
+                answers.push(resolve);
+              })
             : Promise.resolve(document()),
       },
     );
@@ -1530,7 +1541,12 @@ describe("metadata document fetches", () => {
     const answers: Array<(response: Response) => void> = [];
     const setupped = setup(
       {},
-      { fetchClientMetadata: () => new Promise<Response>((resolve) => answers.push(resolve)) },
+      {
+        fetchClientMetadata: () =>
+          new Promise<Response>((resolve) => {
+            answers.push(resolve);
+          }),
+      },
     );
     const named = (client_name: string) =>
       Response.json({ client_id: CLAUDE, client_name, redirect_uris: [CLAUDE_REDIRECT] });
@@ -1562,7 +1578,9 @@ describe("metadata document fetches", () => {
             return held.fetchClientMetadata(input, init);
           }
           return hang
-            ? new Promise<Response>((resolve) => answers.push(resolve))
+            ? new Promise<Response>((resolve) => {
+                answers.push(resolve);
+              })
             : Promise.resolve(
                 Response.json({ client_id: CLAUDE, redirect_uris: [CLAUDE_REDIRECT] }),
               );
@@ -1740,9 +1758,9 @@ function heldKeySets(count: number) {
         if (client !== undefined) {
           return Response.json({ ...CHATGPT_DOCUMENT, client_id: url, jwks_uri: client.jwks });
         }
-        return new Promise((resolve) =>
-          pending.push({ url, answer: (keys) => resolve(Response.json({ keys })) }),
-        );
+        return new Promise((resolve) => {
+          pending.push({ url, answer: (keys) => resolve(Response.json({ keys })) });
+        });
       },
     },
   );
@@ -2275,7 +2293,9 @@ describe("API key sign-in, the opt-in fallback", () => {
   it("checks at most four keys at Redmine at once, and asks the fifth to try again", async () => {
     const redmine = fakeRedmine();
     let release!: () => void;
-    const held = new Promise<void>((resolve) => (release = resolve));
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     let waiting = 0;
     const slow: typeof fetch = async (input, init) => {
       if (new Request(input, init).url.endsWith("/users/current.json")) {

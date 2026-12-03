@@ -402,9 +402,13 @@ describe("raw_request under the result budget", () => {
 
   it("gives each of two calls in flight at once the status of its own response", async () => {
     let release!: () => void;
-    const held = new Promise<void>((resolve) => (release = resolve));
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     let reached!: () => void;
-    const arrived = new Promise<void>((resolve) => (reached = resolve));
+    const arrived = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
     const encoded = new TextEncoder().encode(JSON.stringify({ user }));
     const { client } = await serve(
       {

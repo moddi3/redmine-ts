@@ -140,7 +140,9 @@ async function waitForHttp(key: ServerKey) {
     if (Date.now() > deadline) {
       throw new Error(`${key}: no HTTP answer from ${url} within boot timeout`);
     }
-    await new Promise((done) => setTimeout(done, 2000));
+    await new Promise((done) => {
+      setTimeout(done, 2000);
+    });
   }
 }
 

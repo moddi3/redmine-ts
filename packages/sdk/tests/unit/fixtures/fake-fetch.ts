@@ -124,7 +124,9 @@ export function testEngine(respond: Responder, config: Partial<RedmineConfig> = 
 }
 
 export const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 export async function failure(promise: Promise<unknown>): Promise<RedmineError> {
   try {

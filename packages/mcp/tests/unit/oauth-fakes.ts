@@ -115,7 +115,9 @@ export function fakeRedmine({
       }
       return Response.json({ error: "unsupported_grant_type" }, { status: 400 });
     }
-    await new Promise((resolve) => setTimeout(resolve, 2));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 2);
+    });
     const authorization = request.headers.get("authorization");
     const key = request.headers.get("x-redmine-api-key");
     apiCalls.push({ path, authorization, key });

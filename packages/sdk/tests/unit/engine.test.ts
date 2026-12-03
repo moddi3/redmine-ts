@@ -558,7 +558,9 @@ describe("the impersonation guard", () => {
 
   test("a caller that aborts while the shared check is pending stops waiting without cancelling it for others", async () => {
     let release: () => void = () => {};
-    const gate = new Promise<void>((resolve) => (release = resolve));
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const { call, requests } = testEngine(async (request) => {
       if (!isGuardCheck(request)) {
         return json({ issue });
@@ -1070,7 +1072,9 @@ describe("authentication", () => {
             token: () => token,
             refresh: () => {
               refreshes++;
-              return new Promise<string>((resolve) => (finish = (t) => resolve((token = t))));
+              return new Promise<string>((resolve) => {
+                finish = (t) => resolve((token = t));
+              });
             },
           },
         },

@@ -447,7 +447,8 @@ function sleep(ms: number, signal: AbortSignal | undefined, op: string): Promise
   return new Promise((resolve, reject) => {
     const aborted = (): void => reject(new RedmineError({ kind: "aborted" }, { op }));
     if (signal?.aborted) {
-      return aborted();
+      aborted();
+      return;
     }
     const onAbort = (): void => {
       clearTimeout(timer);

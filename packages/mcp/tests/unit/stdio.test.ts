@@ -27,7 +27,9 @@ const redmine = createServer((request, response) => {
 let env: Record<string, string>;
 
 beforeAll(async () => {
-  await new Promise<void>((done) => redmine.listen(0, "127.0.0.1", done));
+  await new Promise<void>((done) => {
+    redmine.listen(0, "127.0.0.1", done);
+  });
   const { port } = redmine.address() as AddressInfo;
   env = { REDMINE_URL: `http://127.0.0.1:${port}`, REDMINE_API_KEY: KEY };
 });

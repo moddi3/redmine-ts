@@ -15,7 +15,10 @@ const publicUrl = "http://localhost:3737/mcp";
 const head = '{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"pad":"';
 const tail = '"}}';
 const toolsList = (pad: number) => head + "x".repeat(pad) + tail;
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 afterEach(() => void vi.restoreAllMocks());
 
@@ -422,7 +425,9 @@ describe("the budget for request bodies in flight", () => {
       let answer: Response | undefined;
       void handle(sent.request).then((response) => (answer = response));
       sent.send(head);
-      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
       await vi.advanceTimersByTimeAsync(299_999);
       expect(answer).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
@@ -479,7 +484,9 @@ describe("the budget for request bodies in flight", () => {
     async function closedWhileSending(socket: Socket, piece: string): Promise<number> {
       const answeredAt = Date.now();
       const sending = setInterval(() => socket.write(piece), 250);
-      await new Promise((resolve) => socket.once("close", resolve));
+      await new Promise((resolve) => {
+        socket.once("close", resolve);
+      });
       clearInterval(sending);
       return Date.now() - answeredAt;
     }
@@ -553,7 +560,10 @@ describe("the buffer a body is charged for", () => {
   const free = 64 * KiB;
   const budget = (limit: number, maxBody = 8 * MiB) =>
     createBodyBudget({ limit, timeoutMs: 60_000, maxBody, free });
-  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const settle = () =>
+    new Promise((resolve) => {
+      setImmediate(resolve);
+    });
 
   function arriving(budget: BodyBudget, declared?: number) {
     let body!: ReadableStreamDefaultController<Uint8Array>;

@@ -364,7 +364,9 @@ describeServers("OAuth through Redmine", (server) => {
         });
       }
       if (holding) {
-        await new Promise<void>((resolve) => held.push(resolve));
+        await new Promise<void>((resolve) => {
+          held.push(resolve);
+        });
       }
       return Response.json({ keys: [client.key.jwk] });
     });
@@ -520,8 +522,12 @@ describeServers("OAuth through Redmine", (server) => {
 
 async function freePort(): Promise<number> {
   const probe = createServer();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => {
+    probe.listen(0, "127.0.0.1", resolve);
+  });
   const { port } = probe.address() as { port: number };
-  await new Promise((resolve) => probe.close(resolve));
+  await new Promise((resolve) => {
+    probe.close(resolve);
+  });
   return port;
 }

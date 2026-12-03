@@ -50,7 +50,9 @@ function fakeRedmine() {
   const seen: Array<string | null> = [];
   const requests: Array<string> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
-    await new Promise((resolve) => setTimeout(resolve, REDMINE_LATENCY_MS));
+    await new Promise((resolve) => {
+      setTimeout(resolve, REDMINE_LATENCY_MS);
+    });
     const request = new Request(input, init);
     const authorization = request.headers.get("authorization");
     const path = new URL(request.url).pathname;
@@ -491,7 +493,9 @@ describe("a bearer subscriptions/listen", () => {
       expect(first).toContain("notifications/subscriptions/acknowledged");
       const next = await Promise.race([
         reader.read().then(() => "more"),
-        new Promise((resolve) => setTimeout(() => resolve("still open"), 100)),
+        new Promise((resolve) => {
+          setTimeout(() => resolve("still open"), 100);
+        }),
       ]);
       expect(next).toBe("still open");
       await reader.cancel();

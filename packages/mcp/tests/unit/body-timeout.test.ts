@@ -8,7 +8,10 @@ import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { toNodeListener } from "../../src/node-http.ts";
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 const publicUrl = "http://localhost:3737/mcp";
 
 const verifier: BearerVerifier = {
@@ -294,7 +297,9 @@ describe("over node:http", () => {
     expect(received).toMatch(/^HTTP\/1\.1 408 /);
     expect(received.toLowerCase()).not.toContain("connection: close");
     const sending = setInterval(() => socket.write("A".repeat(1024)), 250);
-    await new Promise((resolve) => socket.once("close", resolve));
+    await new Promise((resolve) => {
+      socket.once("close", resolve);
+    });
     clearInterval(sending);
     expect(Date.now() - answeredAt).toBeGreaterThan(4500);
   });

@@ -163,7 +163,9 @@ export async function acquireContractLock(
         `Gave up on the contract lock after ${timeoutMs / 1000} s: ${line}. Remove it by hand only if nothing runs the contract suites.`,
       );
     }
-    await new Promise((done) => setTimeout(done, pollMs));
+    await new Promise((done) => {
+      setTimeout(done, pollMs);
+    });
   }
 }
 
