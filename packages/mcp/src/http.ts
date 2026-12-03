@@ -152,6 +152,14 @@ type RequestAuth =
       readonly observe: (observation: Observation) => void;
     };
 
+function withRequestAuth(authInfo: AuthInfo, redmine: RequestAuth): AuthInfo {
+  return { ...authInfo, extra: { redmine } };
+}
+
+function requestAuthOf(authInfo: AuthInfo | undefined): RequestAuth {
+  return authInfo?.extra?.redmine as RequestAuth;
+}
+
 const ANSWERS_BY_ADMIN_RIGHTS = new Set(["initialize", "server/discover", "tools/list"]);
 
 const ORIGIN_SCHEME = /^https?:\/\//i;
@@ -184,7 +192,7 @@ export function createRedmineMcpHandler(
     maxResultBytes = DEFAULT_RESULT_BYTES,
     ...config
   } = rest;
-  createRedmine(config);
+  validateRedmineConfig(config);
   checkResultBytes(maxResultBytes);
   const access = config.access ?? "full";
   if (oauth !== undefined && external !== undefined) {
@@ -203,7 +211,7 @@ export function createRedmineMcpHandler(
     paths &&
     createAuthorizationServer(oauth, {
       paths,
-      redmineUrl: withSlash(new URL(config.baseUrl)),
+      baseUrl: config.baseUrl,
       fetch: withUserAgent(config.fetch),
       version: config.version,
       access,
@@ -230,7 +238,7 @@ export function createRedmineMcpHandler(
   const hosts = allowedHosts && [...allowedHosts];
   const mcp = createMcpHandler(
     ({ authInfo }) => {
-      const redmine = authInfo?.extra?.redmine as RequestAuth;
+      const redmine = requestAuthOf(authInfo);
       return createRedmineMcpServer(
         { ...config, auth: redmine.auth, access: redmine.access },
         {
@@ -295,8 +303,8 @@ export function createRedmineMcpHandler(
           { signal: request.signal, onError },
         ));
       const redmine: RequestAuth = { kind: "key", auth: { apiKey }, access, check };
-      response = await admitKey(request, check, (admitted) =>
-        serve(admitted, { token: apiKey, clientId: "", scopes: [], extra: { redmine } }),
+      response = await dispatchOrRefuseKey(request, check, (admitted) =>
+        serve(admitted, withRequestAuth({ token: apiKey, clientId: "", scopes: [] }, redmine)),
       );
     } else if (bearer === undefined) {
       response = await missingKey(request);
@@ -313,7 +321,8 @@ export function createRedmineMcpHandler(
     // Only the path counts: behind a proxy, the URL's origin is the server's, not the public one.
     const path = comparablePath(new URL(request.url).pathname);
     if (path === paths.endpoint) return endpoint(request);
-    if (bearer !== undefined && paths.resourceMetadata.includes(path)) {
+    const { atRoot, inMount } = paths.resourceMetadata;
+    if (bearer !== undefined && (path === atRoot || path === inMount)) {
       return publicDocument(request, bearer.metadata);
     }
     return (
@@ -321,6 +330,10 @@ export function createRedmineMcpHandler(
       new Response("Not Found", { status: 404 })
     );
   };
+}
+
+function validateRedmineConfig(config: RedmineConfig): void {
+  createRedmine(config);
 }
 
 function resourceUrl(publicUrl: string, oauth: boolean): URL {
@@ -345,14 +358,9 @@ export function publicUrlProblem(publicUrl: string, oauth: boolean): string | un
     return "must be https for OAuth, except on localhost";
   }
   // The metadata advertises this exact string as the resource, which clients compare as written.
-  const canonical = publicPaths(url).identifier;
+  const canonical = publicPaths(url).resource;
   if (publicUrl !== canonical) return `must be written as ${canonical}`;
   return undefined;
-}
-
-function withSlash(url: URL): URL {
-  if (!url.pathname.endsWith("/")) url.pathname += "/";
-  return url;
 }
 
 function bearerGate(
@@ -361,8 +369,8 @@ function bearerGate(
   access: Access,
   onError: ((error: Error) => void) | undefined,
 ) {
-  const resource = new URL(paths.identifier);
-  const resourceMetadataUrl = paths.origin + paths.resourceMetadata.at(-1)!;
+  const resource = new URL(paths.resource);
+  const resourceMetadataUrl = paths.origin + paths.resourceMetadata.inMount;
   const scopes = scopesFor(access);
   // Without any credential, the challenge names no error, as RFC 6750 asks.
   const missing = `Bearer resource_metadata="${resourceMetadataUrl}", scope="${scopes.join(" ")}"`;
@@ -433,7 +441,7 @@ function bearerGate(
   }
   return {
     metadata: {
-      resource: paths.identifier,
+      resource: paths.resource,
       authorization_servers: [verifier.issuer],
       scopes_supported: scopes,
       bearer_methods_supported: ["header"],
@@ -455,9 +463,9 @@ function bearerGate(
       };
       let response: Response;
       try {
-        response = await settled(
+        response = await bufferEventStream(
           request,
-          await dispatch({ ...bearer.authInfo, extra: { redmine } }),
+          await dispatch(withRequestAuth(bearer.authInfo, redmine)),
         );
       } catch (error) {
         onError?.(error instanceof Error ? error : new Error(String(error)));
@@ -491,7 +499,7 @@ interface Bearer {
 }
 
 async function withAdmin(authInfo: AuthInfo, body: unknown): Promise<AuthInfo> {
-  const redmine = authInfo.extra?.redmine as RequestAuth;
+  const redmine = requestAuthOf(authInfo);
   if (redmine.kind !== "key") return authInfo;
   const lists = [body]
     .flat()
@@ -499,7 +507,7 @@ async function withAdmin(authInfo: AuthInfo, body: unknown): Promise<AuthInfo> {
   if (!lists) return authInfo;
   const verdict = await redmine.check();
   if (verdict.kind !== "ok") return authInfo;
-  return { ...authInfo, extra: { redmine: { ...redmine, admin: verdict.admin } } };
+  return withRequestAuth(authInfo, { ...redmine, admin: verdict.admin });
 }
 
 type Verdict =
@@ -513,7 +521,7 @@ const REVOKED = "Redmine no longer accepts this sign-in. Sign in again.";
  * A subscriptions/listen stream may never end, so it passes on as it is. From 2026-07-28 on, the SDK
  * refuses a request whose Mcp-Method header and body differ.
  */
-async function settled(request: Request, response: Response): Promise<Response> {
+async function bufferEventStream(request: Request, response: Response): Promise<Response> {
   const version = request.headers.get("mcp-protocol-version") ?? "";
   const listens = request.headers.get("mcp-method") === "subscriptions/listen";
   if (listens && version >= "2026-07-28") return response;
@@ -622,7 +630,7 @@ const KEY_REFUSALS = {
 } as const satisfies Record<Exclude<KeyVerdict["kind"], "ok">, readonly [number, string]>;
 
 /** The source is never cancelled: on Node that destroys the socket before the answer is written. */
-async function admitKey(
+async function dispatchOrRefuseKey(
   request: Request,
   check: () => Promise<KeyVerdict>,
   dispatch: (request: Request) => Promise<Response>,

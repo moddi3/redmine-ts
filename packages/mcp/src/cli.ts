@@ -44,7 +44,7 @@ switch (command.kind) {
       );
       if (paths !== undefined && oauth?.redmineApp !== undefined) {
         console.error(
-          `redmine-mcp: OAuth for ${paths.identifier}; the Redmine application's redirect URI is ${paths.origin}${paths.callback}`,
+          `redmine-mcp: OAuth for ${paths.resource}; the Redmine application's redirect URI is ${paths.origin}${paths.callback}`,
         );
       }
     });

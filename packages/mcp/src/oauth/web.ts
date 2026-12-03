@@ -57,10 +57,10 @@ export function comparablePath(path: string): string {
 }
 
 export interface PublicPaths {
-  identifier: string;
+  resource: string;
   origin: string;
   endpoint: string;
-  resourceMetadata: readonly string[];
+  resourceMetadata: { atRoot: string; inMount: string };
   /**
    * The authorization server metadata of an issuer with a path, at every URL the 2026-07-28 spec has
    * clients try: RFC 8414's path-inserted one, then OpenID Connect's path-inserted and path-appended
@@ -77,13 +77,13 @@ export function publicPaths(publicUrl: URL): PublicPaths {
   const path = comparablePath(publicUrl.pathname);
   const base = path === "/" ? "" : path;
   return {
-    identifier: publicUrl.origin + base,
+    resource: publicUrl.origin + base,
     origin: publicUrl.origin,
     endpoint: base || "/",
-    resourceMetadata: [
-      new URL(getOAuthProtectedResourceMetadataUrl(publicUrl)).pathname,
-      `${base}/.well-known/oauth-protected-resource`,
-    ],
+    resourceMetadata: {
+      atRoot: new URL(getOAuthProtectedResourceMetadataUrl(publicUrl)).pathname,
+      inMount: `${base}/.well-known/oauth-protected-resource`,
+    },
     authorizationServerMetadata: [
       `/.well-known/oauth-authorization-server${base}`,
       `/.well-known/openid-configuration${base}`,

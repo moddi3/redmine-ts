@@ -89,7 +89,7 @@ interface OAuthSettings {
 
 export interface AuthorizationServerContext {
   paths: PublicPaths;
-  redmineUrl: URL;
+  baseUrl: string | URL;
   fetch: typeof fetch;
   version: RedmineVersion | undefined;
   access: Access;
@@ -219,7 +219,7 @@ export function createAuthorizationServer(
   context: AuthorizationServerContext,
 ): AuthorizationServer {
   // Called unbound, never as context.fetch(): Workers refuse their fetch called as a method.
-  const { paths, redmineUrl, fetch: send, version, access, onError } = context;
+  const { paths, fetch: send, version, access, onError } = context;
   const secrets: SealerSecrets = {
     current: options.secret,
     previous: options.previousSecret || undefined,
@@ -245,8 +245,9 @@ export function createAuthorizationServer(
   if (options.allowedClientHosts?.some((host) => host.includes("*"))) {
     throw new TypeError("oauth.allowedClientHosts does not support wildcards: list each hostname");
   }
+  const redmineUrl = withSlash(new URL(context.baseUrl));
   const redminePublic = withSlash(new URL(options.redminePublicUrl ?? redmineUrl));
-  const issuer = paths.identifier;
+  const issuer = paths.resource;
   const sealer = createSealer(secrets, issuer);
   const clients = createClients({
     sealer,
