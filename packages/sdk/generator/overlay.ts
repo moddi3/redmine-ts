@@ -22,12 +22,12 @@ export interface Overlay {
   inlineUploads: string;
   /**
    * operationId -> the operation it duplicates under another method or path, such as PATCH beside PUT. Hidden from
-   * namespaces; the generator proves both take the same input and return the same kind of response.
+   * namespaces; the generator proves the target is visible and matches it in everything a caller can observe.
    */
   aliases: Readonly<Record<string, string>>;
   /**
    * operationId -> top-level body fields left out of the input because the envelope carries a field of the same
-   * name that Redmine reads first. The generator proves the input keeps that name.
+   * name that Redmine reads first. The generator proves the body has the field at the top level and in the envelope.
    */
   shadowedSiblings: Readonly<Record<string, readonly string[]>>;
   /** Binary operations replaced by hand-written Extras. */
@@ -43,7 +43,7 @@ export interface Overlay {
   commaLists: readonly { ops: readonly string[]; filters: readonly string[] }[];
   /**
    * operationId -> nullable body fields that Redmine ignores as `null` and clears as `""`. The client sends `""`
-   * for a `null` there. Issue#safe_attributes= skips a falsy `assigned_to_id`, and every other nullable field
+   * for a `null` there, and the generator rewrites the field's description to say so. Issue#safe_attributes= skips a falsy `assigned_to_id`, and every other nullable field
    * of an update clears with `null`: .audit/probes/clear-fields.out.txt.
    */
   clearAsEmpty: Readonly<Record<string, readonly string[]>>;
@@ -89,7 +89,10 @@ export interface Overlay {
    * and 7.0.2-r1 dropped them.
    */
   stableTags: readonly string[];
-  /** JSON pointer of a non-additive change -> why the latest shape is right. */
+  /**
+   * JSON pointer of a non-additive change -> why the latest shape is right. An added enum value and a shape that
+   * moved into a component without changing are no conflicts, so they need no entry.
+   */
   resolved: Readonly<Record<string, string>>;
 }
 

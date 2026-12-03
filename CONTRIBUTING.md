@@ -68,7 +68,7 @@ These steps use 7.1 as the example. Adding a version is a minor release, and nob
 
 1. Vendor the pinned spec tag with `spec/fetch.sh 7.1.0-r1`. Pin an exact tag, because the spec's revisions can contain breaking fixes.
 2. In `packages/sdk`, run `vp run gen`. The version list comes from the spec file names, so `7.1` appears in `VERSIONS` without other edits.
-3. Read the drift report that `vp run gen` prints. It lists added operations, schemas, and properties. A non-additive change, such as a changed type or a removed property, fails generation until you record a decision in `packages/sdk/generator/overlay.ts`.
+3. Read the drift report that `vp run gen` prints. It lists added operations, schemas, properties, and enum values. A non-additive change, such as a changed type, a removed property or a removed enum value, fails generation until you record a decision in `packages/sdk/generator/overlay.ts`.
 4. Add a `redmine:7.1` service to `docker/compose.yaml` and add it to `servers` in `scripts/redmine-env.ts`.
 5. Map the new server key to its version where the tests read it: `packages/sdk/tests/contract/env.ts`, `packages/mcp/tests/contract/servers.ts`, and `scripts/runtime-smoke.mjs`. Today, each file maps every key that does not start with `6.1` to `7.0`.
 6. Run the contract tests as [Run the contract tests](#run-the-contract-tests) describes.
