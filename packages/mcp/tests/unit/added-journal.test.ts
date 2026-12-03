@@ -3,57 +3,28 @@ import { lastJson } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
 import type { Route, Seen } from "./harness.ts";
 
-interface Detail {
-  property: string;
-  name: string;
-  old_value: string | null;
-  new_value: string | null;
-}
-
 interface Journal {
   id: number;
   user: { id: number; name: string };
-  notes: string | null;
+  notes: string;
   private_notes: boolean;
   created_on: string;
   updated_on: string;
-  details: Detail[];
-}
-
-interface Upload {
-  token: string;
-  filename: string;
-  content_type?: string;
-  description?: string;
+  details: { property: string; name: string; old_value: string | null; new_value: string | null }[];
 }
 
 const ME = { id: 1, name: "Redmine Admin" };
 const OTHER = { id: 2, name: "John Smith" };
 
-const journal = (
-  id: number,
-  user: Journal["user"],
-  notes: string | null,
-  private_notes = false,
-  details: Detail[] = [],
-): Journal => ({
+const journal = (id: number, user: Journal["user"], notes: string, private_notes = false) => ({
   id,
   user,
   notes,
   private_notes,
   created_on: "2026-10-30T10:00:00Z",
   updated_on: "2026-10-30T10:00:00Z",
-  details,
+  details: [],
 });
-
-type Add = (
-  user: Journal["user"],
-  notes: string | null,
-  private_notes?: boolean,
-  uploads?: readonly Upload[],
-) => void;
-
-type Sent = { notes?: string; private_notes?: boolean; uploads?: Upload[] };
 
 const TOOLS = {
   issues_update: { issue_id: 7 },
@@ -64,48 +35,23 @@ function redmine(
   journals: Journal[],
   {
     onPut = (body, add) => {
-      const uploads = body.uploads ?? [];
-      // As Redmine 6.1 and 7.0 do, private notes with changes become two journals: the changes in a
-      // public one without notes, then the notes alone.
-      if (body.private_notes && uploads.length > 0) {
-        add(ME, null, false, uploads);
-        add(ME, body.notes ?? "", true);
-      } else if (body.notes || uploads.length > 0) {
-        add(ME, body.notes ?? "", body.private_notes, uploads);
-      }
+      if (body.notes?.trim()) add(ME, body.notes, body.private_notes);
     },
     visible = () => true,
     afterPut = {},
   }: {
-    onPut?: (body: Sent, add: Add) => void;
+    onPut?: (
+      body: { notes?: string; private_notes?: boolean },
+      add: (user: Journal["user"], notes: string, private_notes?: boolean) => void,
+    ) => void;
     visible?: (journal: Journal) => boolean;
     afterPut?: Record<string, Route>;
   } = {},
 ): Record<string, Route> {
   let next = 50;
-  let nextFile = 90;
   let written = false;
-  const attachments: Record<string, unknown>[] = [];
-  const add: Add = (user, notes, private_notes = false, uploads = []) => {
-    const details = uploads.map((upload) => {
-      const id = nextFile++;
-      attachments.push({
-        id,
-        filename: upload.filename,
-        filesize: upload.token.length,
-        content_type: upload.content_type ?? "text/plain",
-        description: upload.description ?? "",
-        author: user,
-        created_on: "2026-10-30T10:00:00Z",
-      });
-      return {
-        property: "attachment",
-        name: String(id),
-        old_value: null,
-        new_value: upload.filename,
-      };
-    });
-    journals.push(journal(next++, user, notes, private_notes, details));
+  const add = (user: Journal["user"], notes: string, private_notes = false) => {
+    journals.push(journal(next++, user, notes, private_notes));
   };
   const routes: Record<string, Route> = {
     "GET /users/current.json": () =>
@@ -117,12 +63,9 @@ function redmine(
           { id: 3, name: "Resolved", is_closed: false },
         ],
       }),
-    "GET /issues/7.json": ({ url }: Seen) =>
+    "GET /issues/7.json": () =>
       json({
         issue: {
-          ...(url.searchParams.get("include")?.split(",").includes("attachments")
-            ? { attachments }
-            : {}),
           id: 7,
           subject: "Login fails",
           status: { id: 2, name: "In Progress", is_closed: false },
@@ -134,7 +77,7 @@ function redmine(
         },
       }),
     "PUT /issues/7.json": ({ body }: Seen) => {
-      onPut((body as { issue: Sent }).issue, add);
+      onPut((body as { issue: { notes?: string; private_notes?: boolean } }).issue, add);
       written = true;
       return new Response(null, { status: 204 });
     },
@@ -326,191 +269,4 @@ describe("the journal a write with notes added", () => {
       expect(seen).toEqual([]);
     },
   );
-});
-
-const LOG = { token: "1.aaaa", filename: "build.log", description: "CI run 12" };
-const SHOT = { token: "2.bbbbbb", filename: "screen.png", content_type: "image/png" };
-
-const FILES = [
-  {
-    id: 90,
-    filename: "build.log",
-    filesize: 6,
-    content_type: "text/plain",
-    description: "CI run 12",
-  },
-  { id: 91, filename: "screen.png", filesize: 8, content_type: "image/png" },
-];
-
-/** A result with a file description carries the warning about text that Redmine users wrote. */
-const withWarning = (result: Record<string, unknown>) =>
-  (result.attachments as { description?: string }[] | undefined)?.some((file) => file.description)
-    ? { ...result, warning: expect.stringContaining("written by Redmine users") }
-    : result;
-
-describe("the files a write with uploads attached", () => {
-  it("issues_update returns them beside the notes' journal, as issue_context lists files, for the same reads as notes", async () => {
-    const { client, seen } = await serve(redmine(BEFORE()));
-    const result = await callOk(client, "issues_update", {
-      issue_id: 7,
-      notes: "Logs attached.",
-      uploads: [LOG, SHOT],
-    });
-    expect(result.structuredContent).toEqual(
-      withWarning({
-        ok: true,
-        journal: { id: 50, note: 3 },
-        attachments: FILES,
-      }),
-    );
-    expect(sent(seen)).toEqual([
-      "GET /issues/7.json?include=journals",
-      "PUT /issues/7.json",
-      "GET /issues/7.json?include=journals%2Cattachments",
-      "GET /users/current.json",
-    ]);
-  });
-
-  it.each([{}, { notes: "" }, { notes: " \r\n\t" }])(
-    "issues_update returns them for notes %j, without a journal",
-    async (notes) => {
-      const { client, seen } = await serve(redmine(BEFORE()));
-      const result = await callOk(client, "issues_update", {
-        issue_id: 7,
-        uploads: [LOG, SHOT],
-        ...notes,
-      });
-      expect(result.structuredContent).toEqual(withWarning({ ok: true, attachments: FILES }));
-      expect(puts(seen)).toHaveLength(1);
-    },
-  );
-
-  it("issues_update returns them from the public journal Redmine splits off private notes", async () => {
-    const { client } = await serve(redmine(BEFORE()));
-    const result = await callOk(client, "issues_update", {
-      issue_id: 7,
-      notes: "Secret.",
-      private_notes: true,
-      uploads: [LOG, SHOT],
-    });
-    expect(result.structuredContent).toEqual(
-      withWarning({
-        ok: true,
-        journal: { id: 51, note: 4 },
-        attachments: FILES,
-      }),
-    );
-  });
-
-  it("issues_update returns them when another user attaches as many files meanwhile", async () => {
-    const { client } = await serve(
-      redmine(BEFORE(), {
-        onPut: (body, add) => {
-          add(OTHER, "", false, [
-            { token: "3.cc", filename: "other.txt" },
-            { token: "4.dd", filename: "other2.txt" },
-          ]);
-          add(ME, "", false, body.uploads);
-        },
-      }),
-    );
-    const result = await callOk(client, "issues_update", { issue_id: 7, uploads: [LOG, SHOT] });
-    expect(result.structuredContent).toEqual(
-      withWarning({
-        ok: true,
-        attachments: [
-          { ...FILES[0], id: 92 },
-          { ...FILES[1], id: 93 },
-        ],
-      }),
-    );
-  });
-
-  it("issues_update returns none when the same user attaches as many files without notes meanwhile", async () => {
-    const { client } = await serve(
-      redmine(BEFORE(), {
-        onPut: (body, add) => {
-          add(ME, "", false, body.uploads);
-          add(ME, "", false, body.uploads);
-        },
-      }),
-    );
-    const result = await callOk(client, "issues_update", { issue_id: 7, uploads: [LOG, SHOT] });
-    expect(result.structuredContent).toEqual(withWarning({ ok: true }));
-  });
-
-  it.each([
-    ["a different number of files", "", [{ token: "5.ee", filename: "other.txt" }]],
-    ["as many files with other notes", "Another session's note.", [LOG, SHOT]],
-  ])(
-    "issues_update without notes returns them when the same user attaches %s meanwhile",
-    async (_, notes, uploads) => {
-      const { client } = await serve(
-        redmine(BEFORE(), {
-          onPut: (body, add) => {
-            add(ME, notes, false, uploads);
-            add(ME, "", false, body.uploads);
-          },
-        }),
-      );
-      const result = await callOk(client, "issues_update", { issue_id: 7, uploads: [LOG, SHOT] });
-      const first = 90 + uploads.length;
-      expect(result.structuredContent).toEqual(
-        withWarning({
-          ok: true,
-          attachments: [
-            { ...FILES[0], id: first },
-            { ...FILES[1], id: first + 1 },
-          ],
-        }),
-      );
-    },
-  );
-
-  it("issues_update keeps the notes' journal's files when the same user attaches as many files without notes meanwhile", async () => {
-    const { client } = await serve(
-      redmine(BEFORE(), {
-        onPut: (body, add) => {
-          add(ME, "", false, body.uploads);
-          add(ME, body.notes!, false, body.uploads);
-        },
-      }),
-    );
-    const result = await callOk(client, "issues_update", {
-      issue_id: 7,
-      notes: "Logs attached.",
-      uploads: [LOG, SHOT],
-    });
-    expect(result.structuredContent).toMatchObject({
-      journal: { id: 51, note: 4 },
-      attachments: [
-        { ...FILES[0], id: 92 },
-        { ...FILES[1], id: 93 },
-      ],
-    });
-  });
-
-  it("issues_update returns Redmine's refusal of an upload it cannot attach, after one PUT", async () => {
-    // Redmine 6.1 and 7.0 refuse the whole update when one token is unknown or already attached.
-    const routes = redmine(BEFORE());
-    routes["PUT /issues/7.json"] = () => json({ errors: ["1 file(s) could not be saved."] }, 422);
-    const { client, seen } = await serve(routes);
-    const result = await callError(client, "issues_update", {
-      issue_id: 7,
-      notes: "Logs attached.",
-      uploads: [LOG, { token: "9.dead", filename: "gone.txt" }],
-    });
-    expect(lastJson(result)).toMatchObject({ status: 422 });
-    expect(puts(seen)).toHaveLength(1);
-  });
-
-  it("issues_update succeeds without them when the read after the write fails, so the files are not sent again", async () => {
-    const failing = () => json({ errors: ["Something went wrong"] }, 500);
-    const { client, seen } = await serve(
-      redmine(BEFORE(), { afterPut: { "GET /issues/7.json": failing } }),
-    );
-    const result = await callOk(client, "issues_update", { issue_id: 7, uploads: [LOG] });
-    expect(result.structuredContent).toEqual(withWarning({ ok: true }));
-    expect(puts(seen)).toHaveLength(1);
-  });
 });

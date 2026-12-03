@@ -6,10 +6,10 @@ import type { Issue } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { allows } from "../tools.ts";
 import type { Client, ToolContext } from "../tools.ts";
-import { bestEffort } from "./define.ts";
+import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
+import { bestEffort, invalidInput } from "./define.ts";
 import { noteNumber } from "./journals.ts";
 import type { Journal } from "./journals.ts";
-import type { Lookups } from "./lookups.ts";
 
 export const AddedJournal: z.ZodObject<{ id: z.ZodInt; note: z.ZodInt }> = z
   .object({
@@ -22,36 +22,35 @@ export const AddedJournal: z.ZodObject<{ id: z.ZodInt; note: z.ZodInt }> = z
 
 export type AddedJournal = z.output<typeof AddedJournal>;
 
-/** One file as issue_context lists it in attachments. */
-const AttachedFile: z.ZodObject<{
-  id: z.ZodInt;
-  filename: z.ZodString;
-  filesize: z.ZodInt;
-  content_type: z.ZodNullable<z.ZodString>;
-  description: z.ZodOptional<z.ZodString>;
-}> = z.object({
-  id: z.int(),
-  filename: z.string(),
-  filesize: z.int(),
-  content_type: z.string().nullable(),
-  description: z.string().optional(),
-});
+const UNREAD =
+  "The update was saved, but reading the issue's attachments back failed, so it is not known which uploads were attached. issue_context lists the files the issue has.";
 
-const AttachedFiles: z.ZodArray<typeof AttachedFile> = z
-  .array(AttachedFile)
-  .describe(
-    "With uploads: the files they attached, in the order sent, each as issue_context lists it, with id for attachments_download. Absent when it cannot be told for sure, such as when the same user attaches as many files to the issue at the same time, or when reading them back fails. The files were attached all the same, so do not send them again.",
-  );
-
-type AttachedFile = z.output<typeof AttachedFile>;
-
-/** What the write added, as the tool result carries it beside ok. */
+/** What issues_update added, as its result carries it beside ok. */
 export const Added: z.ZodObject<{
   journal: z.ZodOptional<typeof AddedJournal>;
-  attachments: z.ZodOptional<typeof AttachedFiles>;
+  attachments: z.ZodOptional<z.ZodArray<typeof AttachmentEntry>>;
+  not_attached: z.ZodOptional<z.ZodArray<z.ZodInt>>;
+  attachments_unread: z.ZodOptional<z.ZodString>;
 }> = z.object({
   journal: AddedJournal.optional(),
-  attachments: AttachedFiles.optional(),
+  attachments: z
+    .array(AttachmentEntry)
+    .optional()
+    .describe(
+      "With uploads: the files on the issue after the update, one for each entry of uploads that is, in the order of uploads, each as issue_context lists it, with id for attachments_download. Redmine may change a filename, such as a:b.txt to a_b.txt.",
+    ),
+  not_attached: z
+    .array(z.int())
+    .optional()
+    .describe(
+      "Indexes in uploads whose file is not on the issue after the update. Redmine answers success and drops a file that fails its checks, such as a filename over 255 characters, or someone removed the file since. A dropped upload keeps its token, so it can be sent again with a fixed filename. Absent when every file is on the issue.",
+    ),
+  attachments_unread: z
+    .string()
+    .optional()
+    .describe(
+      "With uploads, in place of attachments and not_attached: why the result cannot say which files the update attached.",
+    ),
 });
 
 export type Added = z.output<typeof Added>;
@@ -60,98 +59,117 @@ export const RETURNS_JOURNAL =
   "With notes, journal: {id, note} is the journal they were added in, its id for journals_update and its N in #note-N.";
 
 export const RETURNS_ATTACHMENTS =
-  "With uploads, attachments: [{id, filename, filesize, content_type, description}] are the files they attached.";
+  "With uploads, attachments lists the files they attached, in the order of uploads, and not_attached the indexes of any that Redmine dropped. Each entry needs a token from attachments_upload, once.";
+
+/** Redmine's own Attachment.find_by_token reads a token so, and attaches nothing for another. */
+const TOKEN = /^(\d+)\.([0-9a-f]+)$/;
 
 export async function writeAndReadBack(
   rm: Client,
   { access, lookups }: ToolContext,
   issue_id: number,
-  sent: { notes?: string | undefined; uploads?: readonly unknown[] | undefined },
+  sent: { notes?: string | undefined; uploads?: readonly { token?: string }[] | undefined },
   write: () => Promise<unknown>,
 ): Promise<Added> {
   const notes = sent.notes?.trim() ? sent.notes : undefined;
-  const files = sent.uploads?.length ?? 0;
-  if ((notes === undefined && files === 0) || !allows(access, "write")) {
+  if (!allows(access, "write")) {
     await write();
     return {};
   }
-  const before = await bestEffort(() => issueWith(rm, issue_id, false), undefined);
+  const uploads = uploadIds(sent.uploads ?? []);
+  if (notes === undefined && uploads.length === 0) {
+    await write();
+    return {};
+  }
+  const before =
+    notes === undefined
+      ? undefined
+      : await bestEffort(
+          async () => (await rm.issues.get({ issue_id, include: ["journals"] })).journals ?? [],
+          undefined,
+        );
   await write();
-  if (before === undefined) return {};
-  return addedSince(rm, lookups, issue_id, { notes, files }, before.journals ?? []).catch(
-    () => ({}),
-  );
-}
-
-/**
- * Only the key's user's journals newer than every journal read before can be the write's. Of those,
- * the notes' journal holds the notes exactly as sent. The files' journal adds as many files as were
- * sent, since Redmine attaches all of them or refuses the update, and is the notes' journal or one
- * without notes: Redmine 6.1 and 7.0 split private notes into a journal of their own after the
- * changes. Each is returned only when one journal alone fits.
- */
-async function addedSince(
-  rm: Client,
-  lookups: Lookups,
-  issue_id: number,
-  sent: { notes: string | undefined; files: number },
-  before: readonly Journal[],
-): Promise<Added> {
-  const newest = Math.max(0, ...before.map((journal) => journal.id));
+  const journals = before !== undefined;
+  if (!journals && uploads.length === 0) return {};
+  // The update is saved, so no failure from here on may fail the call: a retry would write it twice.
   const [issue, me] = await Promise.all([
-    issueWith(rm, issue_id, sent.files > 0),
-    lookups.currentUser(),
+    rm.issues
+      .get({
+        issue_id,
+        include: [
+          ...(journals ? (["journals"] as const) : []),
+          ...(uploads.length > 0 ? (["attachments"] as const) : []),
+        ],
+      })
+      .catch(() => undefined),
+    journals ? lookups.currentUser().catch(() => undefined) : undefined,
   ]);
-  const journals = issue.journals ?? [];
-  const mine = journals.filter((journal) => journal.id > newest && journal.user?.id === me.id);
-  const withNotes = mine.filter((journal) => journal.notes === sent.notes);
-  const notes = sent.notes !== undefined && withNotes.length === 1 ? withNotes[0] : undefined;
-  const holding = mine.filter(
-    (journal) =>
-      sent.files > 0 &&
-      filesAdded(journal).length === sent.files &&
-      (journal === notes || !journal.notes?.trim()),
-  );
-  const files = notes !== undefined && holding.includes(notes) ? notes : only(holding);
   return {
-    ...(notes === undefined
+    ...(issue === undefined || me === undefined || before === undefined
       ? {}
-      : { journal: { id: notes.id, note: noteNumber(journals, notes) } }),
-    ...(files === undefined ? {} : { attachments: listed(issue, files) }),
+      : journalAdded(issue.journals ?? [], before, me.id, notes!)),
+    ...(uploads.length === 0
+      ? {}
+      : issue === undefined
+        ? { attachments_unread: UNREAD }
+        : filesAttached(issue, uploads)),
   };
 }
 
-function only<T>(items: readonly T[]): T | undefined {
-  return items.length === 1 ? items[0] : undefined;
+/**
+ * The attachment id each upload's token carries, in the order of uploads. An entry that cannot attach
+ * a file is refused before anything is sent: Redmine skips one without a token in silence, refuses a
+ * token it cannot read with 422, and attaches a token sent twice once.
+ */
+function uploadIds(uploads: readonly { token?: string }[]): number[] {
+  const seen = new Map<string, number>();
+  return uploads.map(({ token }, index) => {
+    if (!token) {
+      throw invalidInput(
+        `uploads[${index}] has no token, and Redmine attaches nothing for it. attachments_upload returns the reference to pass`,
+      );
+    }
+    const id = TOKEN.exec(token)?.[1];
+    if (id === undefined) {
+      throw invalidInput(
+        `uploads[${index}].token is not a token attachments_upload returns, such as 12.9f86d081884c7d65`,
+      );
+    }
+    const first = seen.get(token);
+    if (first !== undefined) {
+      throw invalidInput(
+        `uploads[${index}] repeats the token of uploads[${first}], and Redmine attaches a file once`,
+      );
+    }
+    seen.set(token, index);
+    return Number(id);
+  });
 }
 
-function filesAdded(journal: Journal): Journal["details"] {
-  return journal.details.filter(
-    (detail) => detail.property === "attachment" && detail.new_value !== null,
+/** Only the key's user's journal that is newer than every journal read before and holds the notes as sent. */
+function journalAdded(
+  journals: readonly Journal[],
+  before: readonly Journal[],
+  me: number,
+  notes: string,
+): Added {
+  const newest = Math.max(0, ...before.map((journal) => journal.id));
+  const added = journals.filter(
+    (journal) => journal.id > newest && journal.user?.id === me && journal.notes === notes,
   );
+  return added.length === 1
+    ? { journal: { id: added[0]!.id, note: noteNumber(journals, added[0]!) } }
+    : {};
 }
 
-/** The journal's files that the issue still has, in the journal's order. */
-function listed(issue: Issue, journal: Journal): AttachedFile[] {
-  const files = new Map((issue.attachments ?? []).map((file) => [String(file.id), file]));
-  return filesAdded(journal).flatMap(({ name }) => {
-    const file = files.get(name);
-    if (file === undefined) return [];
-    return [
-      {
-        id: file.id,
-        filename: file.filename,
-        filesize: file.filesize,
-        content_type: file.content_type,
-        ...(file.description ? { description: file.description } : {}),
-      },
-    ];
-  });
-}
-
-function issueWith(rm: Client, issue_id: number, attachments: boolean): Promise<Issue> {
-  return rm.issues.get({
-    issue_id,
-    include: attachments ? ["journals", "attachments"] : ["journals"],
-  });
+function filesAttached(issue: Issue, uploads: readonly number[]): Added {
+  const files = new Map((issue.attachments ?? []).map((file) => [file.id, file]));
+  const attachments: AttachmentEntry[] = [];
+  const not_attached: number[] = [];
+  for (const [index, id] of uploads.entries()) {
+    const file = files.get(id);
+    if (file === undefined) not_attached.push(index);
+    else attachments.push(attachmentEntry(file));
+  }
+  return { attachments, ...(not_attached.length === 0 ? {} : { not_attached }) };
 }

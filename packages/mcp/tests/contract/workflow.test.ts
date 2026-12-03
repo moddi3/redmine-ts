@@ -463,116 +463,96 @@ describeServers("workflow tools", (server) => {
     ]);
   });
 
-  it("returns the files issues_update attached, with and without notes, as issue_context lists them", async () => {
+  it("returns the files issues_update attached by the ids in their tokens, and the uploads Redmine dropped", async () => {
     const issue = await sdk.issues.create({
       project_id: server.projectIdentifier,
       subject: `MCP attached files ${marker}`,
     });
     cleanup.push(() => sdk.issues.delete({ issue_id: issue.id }));
-    const upload = (filename: string, content_text: string, description?: string) =>
-      value("attachments_upload", {
+    // A token starts with the attachment's id, and Redmine keeps an upload no issue takes.
+    const idOf = (ref: { token: string }) => Number(ref.token.split(".")[0]);
+    const upload = async (filename: string, content_text: string, description?: string) => {
+      const ref = await value("attachments_upload", {
         filename,
         content_text,
         ...(description === undefined ? {} : { description }),
       });
+      cleanup.push(() => sdk.attachments.delete({ attachment_id: idOf(ref as { token: string }) }));
+      return ref as { token: string; filename: string };
+    };
+    const file = (
+      ref: { token: string },
+      filename: string,
+      filesize: number,
+      description?: string,
+    ) => ({
+      id: idOf(ref),
+      filename,
+      filesize,
+      content_type: expect.any(String),
+      ...(description === undefined ? {} : { description }),
+    });
 
+    const [a, b] = [await upload("a.log", "aaa", "First run"), await upload("we:ird.txt", "bb")];
     const withNotes = await value("issues_update", {
       issue_id: issue.id,
       notes: "Logs attached.",
-      uploads: [await upload("a.log", "aaa", "First run"), await upload("b.txt", "bb")],
+      uploads: [a, b],
     });
-    const withoutNotes = await value("issues_update", {
-      issue_id: issue.id,
-      uploads: [await upload("c.txt", "c"), await upload("d.txt", "dddd")],
-    });
+    const [c, d] = [await upload("c.txt", "c"), await upload("d.txt", "dddd")];
+    const reversed = await value("issues_update", { issue_id: issue.id, uploads: [d, c] });
+    const e = await upload("e.txt", "eeeee");
     // Redmine puts the files in a journal of their own, before the private notes.
     const privately = await value("issues_update", {
       issue_id: issue.id,
       notes: "Private.",
       private_notes: true,
-      uploads: [await upload("e.txt", "eeeee")],
+      uploads: [e],
     });
-    // Redmine keeps an upload no issue takes, and its token starts with its id.
-    const unattached = await upload(`${marker}.txt`, "f");
-    cleanup.push(() =>
-      sdk.attachments.delete({ attachment_id: Number(unattached.token.split(".")[0]) }),
-    );
+    // Redmine drops a file whose name is over 255 characters and still answers 204.
+    const [f, long] = [await upload("f.txt", "f"), await upload("g.txt", "g")];
+    const dropped = await value("issues_update", {
+      issue_id: issue.id,
+      uploads: [f, { ...long, filename: `${"g".repeat(300)}.txt` }],
+    });
+    // A token Redmine cannot find, here one already attached, refuses the whole update.
     const refused = await client.callTool({
       name: "issues_update",
       arguments: {
         issue_id: issue.id,
         notes: "Not added.",
-        uploads: [unattached, { token: "1.unknown", filename: "g.txt" }],
+        uploads: [await upload("h.txt", "h"), a],
       },
     });
 
-    const context = await value("issue_context", { issue_id: issue.id });
-    const listed = new Map(
-      context.attachments.map((file: { id: number }) => [file.id, file] as const),
-    );
-    const files = (result: Record<string, any>) =>
-      result.attachments.map(({ id }: { id: number }) => id);
-    expect([withNotes, withoutNotes, privately].map((result) => result.attachments)).toEqual(
-      [withNotes, withoutNotes, privately].map((result) =>
-        files(result).map((id: number) => listed.get(id)),
-      ),
-    );
-    expect([withNotes, withoutNotes, privately]).toEqual([
+    expect([withNotes, reversed, privately, dropped]).toEqual([
       {
         ok: true,
         journal: { id: expect.any(Number), note: 1 },
-        attachments: [
-          {
-            id: expect.any(Number),
-            filename: "a.log",
-            filesize: 3,
-            content_type: expect.any(String),
-            description: "First run",
-          },
-          {
-            id: expect.any(Number),
-            filename: "b.txt",
-            filesize: 2,
-            content_type: expect.any(String),
-          },
-        ],
+        attachments: [file(a, "a.log", 3, "First run"), file(b, "we_ird.txt", 2)],
         warning: expect.any(String),
       },
-      {
-        ok: true,
-        attachments: [
-          {
-            id: expect.any(Number),
-            filename: "c.txt",
-            filesize: 1,
-            content_type: expect.any(String),
-          },
-          {
-            id: expect.any(Number),
-            filename: "d.txt",
-            filesize: 4,
-            content_type: expect.any(String),
-          },
-        ],
-      },
+      { ok: true, attachments: [file(d, "d.txt", 4), file(c, "c.txt", 1)] },
       {
         ok: true,
         journal: { id: expect.any(Number), note: 4 },
-        attachments: [
-          {
-            id: expect.any(Number),
-            filename: "e.txt",
-            filesize: 5,
-            content_type: expect.any(String),
-          },
-        ],
+        attachments: [file(e, "e.txt", 5)],
       },
+      { ok: true, attachments: [file(f, "f.txt", 1)], not_attached: [1] },
     ]);
-    // A token Redmine cannot attach refuses the whole update, so nothing more was added.
+    expect(idOf(d)).toBeGreaterThan(idOf(c));
     expect(refused.isError).toBe(true);
     expect(lastJson(refused)).toMatchObject({ status: 422 });
-    expect(context.attachments_total).toBe(5);
-    expect(context.journals_total).toBe(4);
+
+    const context = await value("issue_context", { issue_id: issue.id });
+    const listed = new Map(
+      context.attachments.map((entry: { id: number }) => [entry.id, entry] as const),
+    );
+    for (const result of [withNotes, reversed, privately, dropped]) {
+      for (const entry of result.attachments) expect(listed.get(entry.id)).toEqual(entry);
+    }
+    expect(context.attachments_total).toBe(6);
+    expect(context.journals_total).toBe(5);
   });
 
   it("labels a subtask added and removed as Subtask on the parent, in issue_context and the resource", async () => {

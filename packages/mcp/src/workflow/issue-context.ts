@@ -11,6 +11,7 @@ import { fittingCount } from "../result-budget.ts";
 import type { ResultBudget } from "../result-budget.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { UNTRUSTED } from "../user-text.ts";
+import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
 import { clip, journalRest, TEXT_CAP } from "./clip.ts";
 import { bestEffort, defineTool, ToolError } from "./define.ts";
 import { LINE_CAP } from "./diff.ts";
@@ -116,15 +117,7 @@ const Children = z
   )
   .describe("Direct subtasks.");
 
-const Attachments = z.array(
-  z.object({
-    id: z.int(),
-    filename: z.string(),
-    filesize: z.int(),
-    content_type: z.string().nullable(),
-    description: z.string().optional(),
-  }),
-);
+const Attachments = z.array(AttachmentEntry);
 
 const LATER_PAGE =
   "Left out on a journals_before or journals_after page, and with journals 0 and full.";
@@ -326,13 +319,7 @@ async function firstPage(
   );
   const { description } = issue;
   // The journal that attached a file names who attached it and when.
-  const files = (issue.attachments ?? []).toSorted(newestFirst).map((file) => ({
-    id: file.id,
-    filename: file.filename,
-    filesize: file.filesize,
-    content_type: file.content_type,
-    ...(file.description ? { description: file.description } : {}),
-  }));
+  const files = (issue.attachments ?? []).toSorted(newestFirst).map(attachmentEntry);
   const listed =
     budget === undefined
       ? files.length

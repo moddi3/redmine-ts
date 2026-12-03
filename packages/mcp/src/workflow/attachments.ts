@@ -52,7 +52,9 @@ const Metadata = z.object({
 const AttachmentId = z
   .int()
   .positive()
-  .describe("The attachment id, from issue_context or issues_get.");
+  .describe(
+    "The attachment id, from issue_context, issues_get, or the attachments that issues_update returns.",
+  );
 
 export function uploadTool(dir: string | undefined): ToolSpec {
   const sources =

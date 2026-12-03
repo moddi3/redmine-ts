@@ -327,7 +327,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
             const { issue_id, ...sent } = input as {
               issue_id: number;
               notes?: string;
-              uploads?: unknown[];
+              uploads?: { token?: string }[];
             };
             const added = await writeAndReadBack(rm, context, issue_id, sent, async () =>
               call(rm, input),
