@@ -598,9 +598,12 @@ describe("reference_data", () => {
   // Fails if a tie between two lists of the same size is broken any way but the documented order,
   // in which members come back first, if the same input gives two results, or if a list is measured
   // by anything but the bytes its entries add: members 50 bytes larger than the categories come back
-  // second, though their count and note are smaller than the categories' entries.
+  // second, though their count and note are smaller than the categories' entries. A gap of 1 byte
+  // fails if the emptied members are measured as null rather than [], 2 bytes fewer.
   it.each([
+    [-1, "smaller members come back first"],
     [0, "a tie gives the members back first"],
+    [1, "members 1 byte larger come back second"],
     [50, "larger members come back second"],
   ] as [number, string][])(
     "cuts members and categories %i bytes apart: %s, the same way every time",
@@ -626,7 +629,7 @@ describe("reference_data", () => {
       const second = await callOk(client, "reference_data", { project_id: "big" });
       expect(second.structuredContent).toEqual(first.structuredContent);
       const scoped = (first.structuredContent as { project: Record<string, any> }).project;
-      if (extra === 0) {
+      if (extra <= 0) {
         expect(scoped.members).toEqual(members);
         expect(scoped.issue_categories).toEqual([]);
         expect(scoped.issue_categories_omitted).toBe(1);
@@ -978,6 +981,61 @@ describe("reference_data", () => {
           expect(omitted).toBeGreaterThan(0);
         } else expect(list.length).toBe(length);
       });
+    },
+  );
+
+  // Fails if the counts land where the cut put them, such as after enabled_modules in the order the
+  // lists took back their entries, rather than beside their lists in the output schema's order.
+  it.each([
+    [400_000, ["members"]],
+    [
+      1_000,
+      ["custom_fields_omitted", "issue_categories_omitted", "versions_omitted", "members_total"],
+    ],
+  ] as const)(
+    "returns the keys in the output schema's order at a budget of %i bytes",
+    async (maxResultBytes, present) => {
+      const { client } = await serve(
+        {
+          ...GLOBAL,
+          "GET /users/current.json": user(true),
+          ...largeProject({ members: 500, versions: Array(300).fill("open"), categories: 60 }),
+        },
+        {},
+        { maxResultBytes },
+      );
+      const data = (await callOk(client, "reference_data", { project_id: "big" }))
+        .structuredContent as Record<string, any>;
+      for (const key of present) expect(key in data || key in data.project).toBe(true);
+      const top = [
+        "statuses",
+        "trackers",
+        "priorities",
+        "time_entry_activities",
+        "current_user",
+        "custom_fields",
+        "custom_fields_omitted",
+        "project",
+      ];
+      const scoped = [
+        "id",
+        "identifier",
+        "name",
+        "trackers",
+        "issue_categories",
+        "issue_categories_omitted",
+        "versions",
+        "versions_not_open",
+        "versions_omitted",
+        "members",
+        "members_total",
+        "members_note",
+        "issue_custom_fields",
+        "issue_custom_fields_omitted",
+        "enabled_modules",
+      ];
+      expect(Object.keys(data)).toEqual(top.filter((key) => key in data));
+      expect(Object.keys(data.project)).toEqual(scoped.filter((key) => key in data.project));
     },
   );
 });
