@@ -57,6 +57,7 @@ const REDIRECT_MAX_LENGTH = 256;
 
 const Document = z.object({
   client_id: z.string(),
+  // oxlint-disable-next-line unicorn/prefer-top-level-await
   client_name: z.string().trim().min(1).max(NAME_MAX_LENGTH).optional().catch(undefined),
   redirect_uris: z.array(z.string()).min(1).max(20),
   token_endpoint_auth_method: z.string().optional(),
@@ -75,6 +76,7 @@ const KeySet = z.object({
 });
 
 const Registration = z.object({
+  // oxlint-disable-next-line unicorn/prefer-top-level-await
   client_name: z.string().trim().min(1).max(NAME_MAX_LENGTH).optional().catch(undefined),
   redirect_uris: z.array(z.string().max(REDIRECT_MAX_LENGTH)).min(1).max(REGISTERED_REDIRECTS),
   token_endpoint_auth_method: z.string().optional(),
