@@ -168,6 +168,10 @@ describe("drift between vendored versions", () => {
     ["a field turns required", (w) => (w.required = ["user_id"])],
     ["a field gains an enum", (w) => (w.properties!.user_id!.enum = [1])],
     ["extra keys are refused", (w) => (w.additionalProperties = false)],
+    [
+      "an array's items change type",
+      (w) => (w.properties!.watcher!.properties!.user_ids!.items = { type: "string" }),
+    ],
   ])("a moved shape whose component changes fails generation when %s", async (_, edit) => {
     const pointer =
       "#/paths/~1issues~1{issue_id}~1watchers.{format}/post/requestBody/content/application~1json/schema";
@@ -411,6 +415,17 @@ describe("operation descriptors", () => {
   };
   const param = (op: Operation, name: string) =>
     (op.parameters as Param[]).find((p) => "name" in p && p.name === name)!;
+
+  test("an alias that differs from its target only in custom-field filters fails generation", async () => {
+    const withoutCustomFields = (op: Operation) => {
+      op.parameters = op.parameters!.filter(
+        (p) => !("$ref" in p && p.$ref === "#/components/parameters/custom_filters"),
+      );
+    };
+    await expect(aliasCopy("/users.{format}", "getUsers", withoutCustomFields)).rejects.toThrow(
+      "overlay.aliases.getUsersCopy: its filters differs from getUsers",
+    );
+  });
 
   test("an alias that is an exact copy of its target passes", async () => {
     expect((await aliasCopy("/users.{format}", "getUsers", () => {})).report.hidden).toContainEqual(
@@ -769,6 +784,23 @@ describe("operation descriptors", () => {
     await expect(generate(unshadowed)).rejects.toThrow(
       "addWatcher: overlay.shadowedSiblings: the body has no top-level user_id",
     );
+  });
+
+  test("an operation's own parameter overrides a path-item parameter of the same name", async () => {
+    const shared = withSpecs((v) => {
+      for (const doc of Object.values(v)) {
+        doc.paths["/issues/{issue_id}.{format}"]!.parameters!.push({
+          name: "include",
+          in: "query",
+          description: "Comma-separated list of shared data.",
+          schema: { type: "array", items: { type: "string", enum: ["children"] } },
+        });
+      }
+    });
+    const { ops: analyzed } = analyzeOperations(mergeSpecs(shared, overlay.resolved), overlay);
+    const byId = (id: string) => analyzed.find((o) => o.descriptor.id === id)!;
+    expect(byId("getIssue").descriptor.includes).toEqual(ops.getIssue.includes);
+    expect(byId("deleteIssue").descriptor.includes).toEqual(["children"]);
   });
 
   test("a described reference written as allOf of one $ref is that reference", () => {
