@@ -2,6 +2,9 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
 import type { Access, RedmineConfig, RedmineVersion } from "@redmine-ts/sdk";
 import { describe, expect, it } from "vite-plus/test";
+import { catalog } from "@redmine-ts/sdk/catalog";
+import type { JsonSchema } from "@redmine-ts/sdk/catalog";
+import { catalogTools, describeTool, toolName } from "../../src/catalog-tools.ts";
 import { connect, lastJson, texts } from "../connect.ts";
 
 // ajv-formats is CommonJS with its plugin on `default`.
@@ -122,6 +125,22 @@ async function server(extra: Partial<RedmineConfig> = {}) {
   return { client, seen: fake.seen };
 }
 
+/** The smallest input a schema accepts: each required key with the first value its type allows. */
+function validInput(schema: JsonSchema): Record<string, unknown> {
+  const value = (s: JsonSchema): unknown => {
+    if (s.enum) return s.enum[0];
+    if (s.anyOf) return value(s.anyOf[0]!);
+    const type = Array.isArray(s.type) ? s.type[0] : s.type;
+    if (type === "array") return [value(s.items ?? {})];
+    if (type === "string") return "x";
+    if (type === "object") return validInput(s);
+    return 1;
+  };
+  return Object.fromEntries(
+    (schema.required ?? []).map((key) => [key, value(schema.properties![key]!)]),
+  );
+}
+
 async function toolNames(access: Access, version?: RedmineVersion): Promise<string[]> {
   const { client } = await server({ access, ...(version ? { version } : {}) });
   return (await client.listTools()).tools.map((tool) => tool.name);
@@ -157,11 +176,23 @@ describe("tools/list", () => {
     expect(names.every((name) => /^[a-z]+(_[a-z]+)+$/.test(name))).toBe(true);
   });
 
-  it("hides deletes on a no-delete server and keeps the other writes", async () => {
+  it("hides and refuses every tool that sends DELETE on a no-delete server, and keeps the other writes", async () => {
     const names = await toolNames("no-delete");
     expect(names).toContain("issues_update");
     expect(names).toContain("issues_create");
-    expect(names.filter((name) => /_(delete|remove_[a-z_]+)$/.test(name))).toEqual([]);
+    const deletes = catalog.filter((entry) => entry.method === "DELETE").map(toolName);
+    expect(deletes).toEqual(
+      expect.arrayContaining(["issues_delete_many", "time_entries_delete_many", "watchers_remove"]),
+    );
+    expect(await toolNames("full")).toEqual(expect.arrayContaining(deletes));
+    expect(names.filter((name) => deletes.includes(name))).toEqual([]);
+    const { client, seen } = await server({ access: "no-delete" });
+    for (const name of deletes) {
+      const { inputSchema } = catalog.find((entry) => toolName(entry) === name)!;
+      const result = await client.callTool({ name, arguments: validInput(inputSchema) });
+      expect(lastJson(result), name).toMatchObject({ kind: "access_denied", access: "no-delete" });
+    }
+    expect(seen).toEqual([]);
   });
 
   it("lists only reads on a read-only server", async () => {
@@ -268,6 +299,33 @@ describe("tools/list", () => {
     expect(get("issues_list")).toContain("next_offset");
     expect(get("projects_list")).toContain("Item fields: ");
     expect(get("projects_list")).not.toMatch(/Item fields: [^.]*description/);
+  });
+
+  it("keeps the spec's sentences that say more than the title before the parts tools/list shows elsewhere", async () => {
+    const { client } = await server();
+    const { tools } = await client.listTools();
+    const list = tools.find((tool) => tool.name === "issues_list")!.description!;
+    expect(list).toContain(
+      "Without a saved query or explicit status filter, only open issues are returned.",
+    );
+    expect(list).not.toContain("Lists visible issues.");
+    expect(list).toContain("fields adds any of");
+    const generated = new Set(catalogTools.map((tool) => tool.name));
+    for (const entry of catalog.filter((candidate) => generated.has(toolName(candidate)))) {
+      const tool = tools.find((candidate) => candidate.name === toolName(entry))!;
+      for (const sentence of entry.description.replace(/\s+/g, " ").split(/(?<=\.) (?=[A-Z`])/)) {
+        if (!tool.description!.includes(sentence)) {
+          expect(sentence, tool.name).toMatch(/^Lists visible \w+\.$/);
+        }
+      }
+    }
+  });
+
+  it("fits a description under the cap when the title and the admin note alone pass it", () => {
+    const entry = catalog.find((candidate) => candidate.id === "getIssues")!;
+    const long = describeTool({ ...entry, title: "T".repeat(600) }, "A".repeat(600));
+    expect(long.length).toBeLessThan(1000);
+    expect(long).toMatch(/^T{600}\. /);
   });
 });
 

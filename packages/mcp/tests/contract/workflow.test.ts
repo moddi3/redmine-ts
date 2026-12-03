@@ -141,18 +141,13 @@ describeServers("workflow tools", (server) => {
       (priority: { name: string }) => priority.name === "High",
     );
     // Assigned and then unassigned, so naming jsmith needs the project's memberships. Redmine ignores
-    // assigned_to_id: null, and issues_update refuses "", so the unassignment goes through raw_request.
+    // assigned_to_id: null, and issues_update describes null as a clear because the SDK sends "" for it.
     await value("issues_update", { issue_id, assigned_to_id: jsmith.id, priority_id: high.id });
-    await value("raw_request", {
-      method: "PUT",
-      path: `issues/${issue_id}.json`,
-      body: {
-        issue: {
-          assigned_to_id: "",
-          notes: "A note over MCP.",
-          custom_fields: [{ id: server.customFields.Severity, value: "S2" }],
-        },
-      },
+    await value("issues_update", {
+      issue_id,
+      assigned_to_id: null,
+      notes: "A note over MCP.",
+      custom_fields: [{ id: server.customFields.Severity, value: "S2" }],
     });
 
     const context = await value("issue_context", { issue_id });

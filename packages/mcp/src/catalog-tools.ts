@@ -507,7 +507,7 @@ function operatorsOf(filter: JsonSchema): string[] {
     .filter((name) => name !== "raw");
 }
 
-function describeTool(entry: CatalogEntry, adminOnly: string | undefined): string {
+export function describeTool(entry: CatalogEntry, adminOnly: string | undefined): string {
   const { output } = entry;
   const fields = (schema: JsonSchema, omit: readonly string[] = []): string => {
     const keys = Object.keys(schema.properties ?? {}).filter((key) => !omit.includes(key));
@@ -555,38 +555,58 @@ function describeTool(entry: CatalogEntry, adminOnly: string | undefined): strin
     entry.since !== VERSIONS[0] ? `Needs Redmine ${entry.since} or newer.` : "",
     entry.until !== null ? `Removed after Redmine ${entry.until}.` : "",
   ];
-  const head = [
-    `${entry.title}.`,
-    adminOnly === undefined ? "" : `Needs an admin key. ${adminOnly}`.trimEnd(),
-  ];
-  const tail = [
-    effect,
-    returns,
+  const notes = [
     entry.id === "updateIssue" ? RETURNS_JOURNAL : "",
-    output.kind === "list" ? "A large page may end before limit; follow next_offset." : "",
-    ids.length > 0 ? `Ids, not names: ${ids.join(", ")}.` : "",
     entry.id === "createMembership"
       ? "people_find searches only a project's members and an issue's people, so it does not find a user who is not a member yet."
       : "",
     entry.id === "getIssue"
       ? "With include journals, the oldest journals that do not fit in the result budget are left out: journals_omitted counts them, and issue_context with journals_before returns them."
       : "",
-    ...version,
-    entry.docsUrl ? `Docs: ${entry.docsUrl}` : "",
   ];
-  const join = (parts: readonly string[]) => parts.filter((part) => part !== "").join(" ");
-  // The spec's own description gets what room the rest leaves, so a longer one upstream drops sentences.
-  const room = DESCRIPTION_LIMIT - join([...head, ...tail]).length - 1;
-  return join([...head, clip(entry.description, Math.min(300, room)), ...tail]);
+  const spec = sentences(entry.description).filter((sentence) => !restates(sentence, entry.title));
+  // Read in this order, kept in priority order while they fit: the spec's own sentences come before what
+  // the catalog already shows elsewhere (the output fields, where ids come from, the docs link).
+  const parts: { text: string; rank: number }[] = [
+    { text: `${entry.title}.`, rank: 0 },
+    { text: adminOnly === undefined ? "" : `Needs an admin key. ${adminOnly}`.trimEnd(), rank: 0 },
+    ...spec.map((text, i) => ({ text, rank: 3 + i / spec.length })),
+    { text: effect, rank: 1 },
+    { text: returns, rank: 4 },
+    ...notes.map((text) => ({ text, rank: 2 })),
+    {
+      text: output.kind === "list" ? "A large page may end before limit; follow next_offset." : "",
+      rank: 6,
+    },
+    { text: ids.length > 0 ? `Ids, not names: ${ids.join(", ")}.` : "", rank: 5 },
+    ...version.map((text) => ({ text, rank: 1 })),
+    { text: entry.docsUrl ? `Docs: ${entry.docsUrl}` : "", rank: 7 },
+  ].filter((part) => part.text !== "");
+  const kept = new Set<(typeof parts)[number]>();
+  let length = -1;
+  for (const part of [...parts].sort((a, b) => a.rank - b.rank)) {
+    if (length + 1 + part.text.length > DESCRIPTION_LIMIT) continue;
+    kept.add(part);
+    length += 1 + part.text.length;
+  }
+  const text = parts.filter((part) => kept.has(part)).map((part) => part.text);
+  return text.length > 0 ? text.join(" ") : `${entry.title}.`.slice(0, DESCRIPTION_LIMIT);
 }
 
-function clip(text: string, max: number): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  if (flat.length <= max) return flat;
-  const cut = flat.slice(0, max);
-  const sentence = cut.lastIndexOf(". ");
-  if (sentence > 0) return cut.slice(0, sentence + 1);
-  return max > 3 ? `${cut.slice(0, max - 3).trimEnd()}...` : "";
+function sentences(text: string): string[] {
+  return text
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(/(?<=\.) (?=[A-Z`])/)
+    .filter((sentence) => sentence !== "");
+}
+
+/** A sentence that adds at most one word to the title, such as "Lists visible issues." under "List issues". */
+function restates(sentence: string, title: string): boolean {
+  const stem = (word: string) => word.toLowerCase().replace(/s$/, "");
+  const said = new Set(title.split(/\W+/).map(stem));
+  const words = sentence.split(/\W+/).filter((word) => word !== "");
+  return words.filter((word) => !said.has(stem(word))).length <= 1;
 }
 
 export function toolName(entry: Pick<CatalogEntry, "namespace" | "verb">): string {
