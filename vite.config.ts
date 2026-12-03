@@ -16,7 +16,6 @@ export default defineConfig({
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",
       "typescript/no-unsafe-type-assertion": "off",
-      "typescript/no-unsafe-call": "off",
       "typescript/no-non-null-assertion": "off",
       "quality/no-unsafe-dictionary-type": "off",
       "unicorn/consistent-function-scoping": "off",
@@ -34,7 +33,7 @@ export default defineConfig({
     overrides: [
       {
         files: ["packages/*/tests/**"],
-        rules: { "import-x/no-namespace": "off" },
+        rules: { "import-x/no-namespace": "off", "typescript/no-unsafe-call": "off" },
       },
       {
         files: [
@@ -44,6 +43,18 @@ export default defineConfig({
           "packages/mcp/src/cli.ts",
         ],
         rules: { "no-console": "off" },
+      },
+      {
+        files: [
+          "packages/sdk/examples/access.ts",
+          "packages/sdk/examples/architecture.ts",
+          "packages/sdk/examples/versions.ts",
+        ],
+        rules: { "typescript/no-unsafe-call": "off" },
+      },
+      {
+        files: ["scripts/redmine-env.ts"],
+        rules: { "typescript/no-unsafe-call": "off" },
       },
     ],
     options: { typeAware: true, typeCheck: true },
