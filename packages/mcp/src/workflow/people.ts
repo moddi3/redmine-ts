@@ -1,14 +1,14 @@
 import { RedmineError } from "@redmine-ts/sdk";
-import type { IdName, Membership, User } from "@redmine-ts/sdk";
+import type { IdName, User } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { defineTool, invalidInput } from "./define.ts";
-import { MAX_MEMBERS, projectMembers } from "./lookups.ts";
+import { MAX_MEMBERS, MEMBER_PAGE_SIZE, membersUntilFailure } from "./lookups.ts";
 
 export const MAX_MATCHES = 10;
 
-const MEMBER_PAGES = MAX_MEMBERS / 100;
+const MEMBER_PAGES = MAX_MEMBERS / MEMBER_PAGE_SIZE;
 
 const LOOKUP_CALLS = 2 * MAX_MATCHES;
 
@@ -136,24 +136,17 @@ async function findPeople(
     people.set(ref.id, person);
   };
   const readMembers = async (project: number | string): Promise<void> => {
-    const read: Membership[] = [];
-    let members = read;
-    try {
-      const result = await projectMembers(rm, project, read);
-      members = result.members;
-      if (result.more) {
-        unavailable.push(
-          `members: only the first ${MAX_MEMBERS} were searched; memberships_list pages through all of them`,
-        );
-      }
-    } catch (error) {
-      if (!(error instanceof RedmineError) || (read.length === 0 && issue_id === undefined)) {
-        throw error;
-      }
+    const { members, more, failure } = await membersUntilFailure(rm, project);
+    if (failure !== undefined) {
+      if (members.length === 0 && issue_id === undefined) throw failure;
       unavailable.push(
-        read.length === 0
-          ? `members: ${error.message}`
-          : `members: only the first ${read.length} were searched, because the page after them failed: ${error.message}`,
+        members.length === 0
+          ? `members: ${failure.message}`
+          : `members: only the first ${members.length} were searched, because the page after them failed: ${failure.message}`,
+      );
+    } else if (more) {
+      unavailable.push(
+        `members: only the first ${MAX_MEMBERS} were searched; memberships_list pages through all of them`,
       );
     }
     for (const { user, group } of members) {

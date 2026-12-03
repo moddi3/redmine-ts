@@ -1,3 +1,4 @@
+import { RedmineError } from "@redmine-ts/sdk";
 import type {
   CustomField,
   IssuePriority,
@@ -45,17 +46,41 @@ export function createLookups(rm: Client): Lookups {
 
 export const MAX_MEMBERS = 500;
 
+export const MEMBER_PAGE_SIZE = 100;
+
+export interface MembersRead {
+  members: Membership[];
+  more: boolean;
+  total: number;
+}
+
 export async function projectMembers(
   rm: Client,
   project_id: number | string,
-  members: Membership[] = [],
-): Promise<{ members: Membership[]; more: boolean; total: number }> {
-  for await (const page of rm.memberships.list({ project_id }).pages()) {
-    members.push(...page.items);
-    if (members.length >= MAX_MEMBERS) {
-      const total = Math.max(members.length, page.total_count ?? 0);
-      return { members: members.slice(0, MAX_MEMBERS), more: total > MAX_MEMBERS, total };
+): Promise<MembersRead> {
+  const { failure, ...read } = await membersUntilFailure(rm, project_id);
+  if (failure !== undefined) throw failure;
+  return read;
+}
+
+export async function membersUntilFailure(
+  rm: Client,
+  project_id: number | string,
+): Promise<MembersRead & { failure?: RedmineError }> {
+  const members: Membership[] = [];
+  try {
+    for await (const page of rm.memberships
+      .list({ project_id, pageSize: MEMBER_PAGE_SIZE })
+      .pages()) {
+      members.push(...page.items);
+      if (members.length >= MAX_MEMBERS) {
+        const total = Math.max(members.length, page.total_count ?? 0);
+        return { members: members.slice(0, MAX_MEMBERS), more: total > MAX_MEMBERS, total };
+      }
     }
+  } catch (error) {
+    if (!(error instanceof RedmineError)) throw error;
+    return { members, more: false, total: members.length, failure: error };
   }
   return { members, more: false, total: members.length };
 }

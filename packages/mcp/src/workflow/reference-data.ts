@@ -7,6 +7,7 @@ import type { ResultBudget } from "../result-budget.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { defineTool } from "./define.ts";
 import { LOOKUP_TTL_MS, MAX_MEMBERS, projectMembers } from "./lookups.ts";
+import type { MembersRead } from "./lookups.ts";
 import type { Lookups } from "./lookups.ts";
 
 const IdName = z.object({ id: z.int(), name: z.string() });
@@ -266,7 +267,7 @@ const MEMBER_CALLS =
   "memberships_list returns every member and group with roles; people_find finds a person by name";
 
 function memberFields(
-  read: Awaited<ReturnType<typeof projectMembers>> | null,
+  read: MembersRead | null,
 ): Pick<Project, "members" | "members_total" | "members_note"> {
   if (read === null) return { members: null };
   if (read.more) {
