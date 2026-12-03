@@ -266,7 +266,7 @@ export const issueContextTool: ToolSpec = defineTool({
       .array(z.int().positive())
       .default([])
       .describe(
-        "Ids of journals to return unclipped, even if older than the newest `journals`. The page takes in those just before its oldest journal. An older one still counts in journals_omitted and comes again on its own page. With journals 0, as a clip marker names, returns the issue as {id, updated_on} only.",
+        "Ids of journals to return unclipped, even if older than the newest `journals`. The page takes in those just before its oldest journal. One that the page does not reach still counts in journals_omitted and comes again on its own page. With journals 0, as a clip marker names, returns the issue as {id, updated_on} only.",
       ),
   }),
   output: IssueContextSchema,
