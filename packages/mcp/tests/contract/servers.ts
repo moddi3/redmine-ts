@@ -74,7 +74,7 @@ export async function expectAdminToolsHidden(
   const needing = everything
     .filter((tool) => tool.description?.includes("Needs an admin key"))
     .map((tool) => tool.name);
-  expect(needing).toHaveLength(adminToolCount(server.version));
+  expect(needing).toHaveLength(adminToolCount("full", server.version));
   expect((await asUser.listTools()).tools.map((tool) => tool.name)).toEqual(
     everything.map((tool) => tool.name).filter((name) => !needing.includes(name)),
   );

@@ -6,8 +6,11 @@ const LISTED: Record<RedmineVersion, Record<Access, number>> = {
   "7.0": { full: 98, "no-delete": 79, "read-only": 45 },
 };
 
-/** How many of a full server's tools need an admin key, and so are hidden from a key that is not an admin's. */
-const ADMIN_ONLY: Record<RedmineVersion, number> = { "6.1": 13, "7.0": 14 };
+/** How many of the listed tools need an admin key, and so are hidden from a key that is not an admin's. */
+const ADMIN_ONLY: Record<RedmineVersion, Record<Access, number>> = {
+  "6.1": { full: 13, "no-delete": 10, "read-only": 3 },
+  "7.0": { full: 14, "no-delete": 10, "read-only": 3 },
+};
 
 const LATEST: LatestVersion = "7.0";
 
@@ -15,11 +18,14 @@ export function toolCount(access: Access, version: RedmineVersion = LATEST): num
   return LISTED[version][access];
 }
 
-export function adminToolCount(version: RedmineVersion = LATEST): number {
-  return ADMIN_ONLY[version];
+export function adminToolCount(access: Access = "full", version: RedmineVersion = LATEST): number {
+  return ADMIN_ONLY[version][access];
 }
 
-/** What a full server lists to a key that is not an admin's. */
-export function nonAdminToolCount(version: RedmineVersion = LATEST): number {
-  return toolCount("full", version) - adminToolCount(version);
+/** What a server lists to a key that is not an admin's. */
+export function nonAdminToolCount(
+  access: Access = "full",
+  version: RedmineVersion = LATEST,
+): number {
+  return toolCount(access, version) - adminToolCount(access, version);
 }

@@ -440,7 +440,7 @@ describe("built-in authorization server", () => {
     });
     const listing = await list.text();
     expect(listing).not.toContain("Needs an admin key");
-    expect(listing.match(/"name":"/g)?.length).toBe(45 - 3);
+    expect(listing.match(/"name":"/g)?.length).toBe(nonAdminToolCount("read-only"));
     const bearer = { Authorization: `Bearer ${read.access_token}` };
     const posted = await callTool(setupped.handle, bearer, "raw_request", {
       method: "POST",
