@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { RedmineError } from "../../src/index.ts";
+import { RedmineError, type Issue } from "../../src/index.ts";
 import { clientFor, cleanups, describeServers, freshProject, sorted, unique } from "./helpers.ts";
 
 const ALWAYS_SET = ["project", "tracker", "status", "priority", "author"] as const;
@@ -54,14 +54,18 @@ describeServers("issues", (server) => {
       include: ["journals", "allowed_statuses", "attachments", "watchers"],
     });
 
-    expect(issue.journals).toEqual([]);
-    expect(issue.attachments).toEqual([]);
-    expect(issue.watchers).toEqual([{ id: me.id, name: "Redmine Admin" }]);
-    expect(issue.allowed_statuses.length).toBeGreaterThan(0);
-    for (const status of issue.allowed_statuses) {
+    const journals: NonNullable<Issue["journals"]> = issue.journals;
+    const attachments: NonNullable<Issue["attachments"]> = issue.attachments;
+    const watchers: NonNullable<Issue["watchers"]> = issue.watchers;
+    const statuses: NonNullable<Issue["allowed_statuses"]> = issue.allowed_statuses;
+    expect(journals).toEqual([]);
+    expect(attachments).toEqual([]);
+    expect(watchers).toEqual([{ id: me.id, name: "Redmine Admin" }]);
+    expect(statuses.length).toBeGreaterThan(0);
+    for (const status of statuses) {
       expect(status).toMatchObject({ id: expect.any(Number), name: expect.any(String) });
     }
-    expect(issue.allowed_statuses.map((s) => s.id)).toContain(issue.status.id);
+    expect(statuses.map((s) => s.id)).toContain(issue.status.id);
   });
 
   it("get and list send project, tracker, status, priority and author on every issue, and parent with its id, also after the author is deleted", async () => {
