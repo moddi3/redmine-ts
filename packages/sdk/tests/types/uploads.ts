@@ -6,7 +6,7 @@ import {
   type UploadEntry,
   type UploadRef,
 } from "../../src/index.ts";
-import { inlineUploadsFitAccess, type WritesWithoutPost } from "../../src/redmine.ts";
+import { everyPutOrPatchModeAllowsPost, type WritesWithoutPost } from "../../src/redmine.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -85,7 +85,7 @@ export const inline: InlineUpload = { file: bytes, filename: "a" };
 // @ts-expect-error an InlineUpload never carries a token
 export const tokened: InlineUpload = { file: bytes, filename: "a", token: "7.aa" };
 
-export const accessFits: true = inlineUploadsFitAccess;
+export const accessFits: true = everyPutOrPatchModeAllowsPost;
 export const putWithoutPost = equal<WritesWithoutPost<{ odd: "GET" | "PUT"; ok: "POST" }>, "odd">(
   true,
 );

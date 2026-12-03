@@ -28,7 +28,7 @@ export interface Extras {
   attachments: AttachmentFiles;
 }
 
-type ExtraHttpMethods = Classified<
+type ExtraHttpMethods = HttpMethodOfEvery<
   Extras,
   {
     issues: { transition: "PUT" };
@@ -36,7 +36,7 @@ type ExtraHttpMethods = Classified<
   }
 >;
 
-type Classified<T, M extends { [N in keyof T]: { [K in keyof T[N]]: HttpMethod } }> = M;
+type HttpMethodOfEvery<T, M extends { [N in keyof T]: { [K in keyof T[N]]: HttpMethod } }> = M;
 
 export type WritesWithoutPost<T> = {
   [A in keyof T]: [Extract<T[A], "PUT" | "PATCH">] extends [never]
@@ -45,7 +45,7 @@ export type WritesWithoutPost<T> = {
       ? never
       : A;
 }[keyof T];
-export const inlineUploadsFitAccess: [WritesWithoutPost<AllowedMethods>] extends [never]
+export const everyPutOrPatchModeAllowsPost: [WritesWithoutPost<AllowedMethods>] extends [never]
   ? true
   : never = true;
 
@@ -145,16 +145,13 @@ export function createRedmine<
       request: async (raw, options) => engine.call(rawOp(raw), rawInput(raw), merge(options)),
       version: config.version,
     };
-    return Object.freeze({ ...namespaces, ...core }) as unknown as Redmine<V, A>;
+    return Object.freeze({ ...namespaces, ...core }) as Redmine<V, A>;
   };
 
   return build({});
 }
 
-function extraMethods(
-  engine: Engine,
-  merge: (options?: CallOptions) => CallOptions,
-): Record<string, Record<string, unknown>> {
+function extraMethods(engine: Engine, merge: (options?: CallOptions) => CallOptions): Extras {
   const transition = createIssueTransition(engine, { get: ops.getIssue, update: ops.updateIssue });
   const files = createAttachmentFiles(engine, {
     upload: ops.uploadAttachmentFile,
@@ -163,14 +160,12 @@ function extraMethods(
   });
   return {
     issues: {
-      transition: (input: never, options?: CallOptions) => transition(input, merge(options)),
+      transition: (input, options) => transition(input, merge(options)),
     },
     attachments: {
-      upload: (input: never, options?: CallOptions) => files.upload(input, merge(options)),
-      download: (attachment: never, options?: CallOptions) =>
-        files.download(attachment, merge(options)),
-      thumbnail: (attachment: never, options?: CallOptions) =>
-        files.thumbnail(attachment, merge(options)),
+      upload: (input, options) => files.upload(input, merge(options)),
+      download: (attachment, options) => files.download(attachment, merge(options)),
+      thumbnail: (attachment, options) => files.thumbnail(attachment, merge(options)),
     },
   };
 }
