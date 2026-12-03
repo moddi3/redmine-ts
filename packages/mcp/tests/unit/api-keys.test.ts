@@ -1,6 +1,7 @@
 import { createRedmine } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
-import { describe, expect, it } from "vite-plus/test";
+import { ProtocolError } from "@modelcontextprotocol/client";
+import { assert, describe, expect, it } from "vite-plus/test";
 import { hidingKeys, redactor } from "../../src/api-keys.ts";
 import { lastJson } from "../connect.ts";
 import { callError, callOk, json, serve } from "./harness.ts";
@@ -117,10 +118,12 @@ describe("API keys", () => {
     const { client } = await serve({
       "GET /issues/7.json": () => json({ user: { id: 1, api_key: KEY } }, 400),
     });
-    const { message, data } = await client.readResource({ uri: "redmine://issues/7" }).then(
+    const rejection = await client.readResource({ uri: "redmine://issues/7" }).then(
       () => expect.unreachable("resources/read should fail"),
-      (error: { message: string; data: unknown }) => error,
+      (error: unknown) => error,
     );
+    assert(rejection instanceof ProtocolError);
+    const { message, data } = rejection;
     expect(data).toMatchObject({
       kind: "http",
       status: 400,

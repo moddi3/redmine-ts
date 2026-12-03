@@ -67,10 +67,13 @@ async function readChecked(
 ): Promise<Uint8Array> {
   // O_NONBLOCK keeps a FIFO swapped in from blocking the open; it is refused as not a file below.
   const flags = constants.O_RDONLY | NO_SYMLINKS | (constants.O_NONBLOCK ?? 0);
-  const file = await open(target, flags).catch((error: NodeJS.ErrnoException) => {
-    throw ["ELOOP", "ENOENT", "ENOTDIR"].includes(error.code ?? "")
+  const file = await open(target, flags).catch((error: unknown) => {
+    const code = errnoCode(error);
+    throw ["ELOOP", "ENOENT", "ENOTDIR"].includes(code ?? "")
       ? changed(path)
-      : invalidInput(`path "${path}" could not be opened (${error.code ?? error.message})`);
+      : invalidInput(
+          `path "${path}" could not be opened (${code ?? (error instanceof Error ? error.message : String(error))})`,
+        );
   });
   try {
     const opened = await file.stat();
@@ -131,6 +134,12 @@ async function createUnique(
       }
     }
   }
+}
+
+function errnoCode(error: unknown): string | undefined {
+  return error instanceof Error && "code" in error && typeof error.code === "string"
+    ? error.code
+    : undefined;
 }
 
 function safeName(filename: string): string | undefined {
