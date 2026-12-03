@@ -241,6 +241,11 @@ describe("the files issues_update with uploads attached", () => {
       "uploads[0].token",
     ],
     [
+      "a token with more after its digest",
+      [{ token: "144.0a1b.txt", filename: "r.txt" }],
+      "uploads[0].token",
+    ],
+    [
       "the same token twice",
       [P, Q, { ...P, filename: "p2.txt" }],
       "uploads[2] repeats the token of uploads[0]",
