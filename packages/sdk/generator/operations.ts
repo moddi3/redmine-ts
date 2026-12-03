@@ -534,7 +534,9 @@ type Observable = ReturnType<typeof observable>;
 function observable(op: OpModel) {
   const d = op.descriptor;
   return {
-    input: op.fields.map((f) => [f.key, f.type, f.required]).sort(),
+    input: op.fields
+      .map((f) => `${f.key}${f.required ? "" : "?"}: ${f.type}`)
+      .sort((a, b) => a.localeCompare(b)),
     filters: [d.filters, d.customFieldFilters],
     includes: d.includes,
     versions: [d.since, d.until],

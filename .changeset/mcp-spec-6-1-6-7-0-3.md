@@ -20,4 +20,4 @@ Input schemas change with the SDK:
 
 Outputs: journal `notes` can be `null`, and `news_list` and `news_list_by_project` items have no `attachments` or `comments`.
 
-Tool descriptions stay under 1,000 characters. When a description has no room for everything, it keeps the spec's sentences first, then the result shape, where ids come from, and the docs link, and it drops a spec sentence that only repeats the title.
+Tool descriptions stay under 1,000 characters. When a description has no room for everything, it keeps, in this order while they fit: the title and the admin note, what the call changes and the version it needs, notes such as the journal an update returns, the spec's own sentences, the result shape, where ids come from, the note on large pages, and the docs link. A spec sentence that only repeats the title is dropped, so `issues_list` now says that without a saved query or status filter only open issues are returned.

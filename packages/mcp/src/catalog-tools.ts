@@ -555,15 +555,6 @@ export function describeTool(entry: CatalogEntry, adminOnly: string | undefined)
     entry.since !== VERSIONS[0] ? `Needs Redmine ${entry.since} or newer.` : "",
     entry.until !== null ? `Removed after Redmine ${entry.until}.` : "",
   ];
-  const notes = [
-    entry.id === "updateIssue" ? RETURNS_JOURNAL : "",
-    entry.id === "createMembership"
-      ? "people_find searches only a project's members and an issue's people, so it does not find a user who is not a member yet."
-      : "",
-    entry.id === "getIssue"
-      ? "With include journals, the oldest journals that do not fit in the result budget are left out: journals_omitted counts them, and issue_context with journals_before returns them."
-      : "",
-  ];
   const spec = sentences(entry.description).filter((sentence) => !restates(sentence, entry.title));
   // Read in this order, kept in priority order while they fit: the spec's own sentences come before what
   // the catalog already shows elsewhere (the output fields, where ids come from, the docs link).
@@ -573,12 +564,26 @@ export function describeTool(entry: CatalogEntry, adminOnly: string | undefined)
     ...spec.map((text, i) => ({ text, rank: 3 + i / spec.length })),
     { text: effect, rank: 1 },
     { text: returns, rank: 4 },
-    ...notes.map((text) => ({ text, rank: 2 })),
+    { text: entry.id === "updateIssue" ? RETURNS_JOURNAL : "", rank: 2 },
     {
       text: output.kind === "list" ? "A large page may end before limit; follow next_offset." : "",
       rank: 6,
     },
     { text: ids.length > 0 ? `Ids, not names: ${ids.join(", ")}.` : "", rank: 5 },
+    {
+      text:
+        entry.id === "createMembership"
+          ? "people_find searches only a project's members and an issue's people, so it does not find a user who is not a member yet."
+          : "",
+      rank: 2,
+    },
+    {
+      text:
+        entry.id === "getIssue"
+          ? "With include journals, the oldest journals that do not fit in the result budget are left out: journals_omitted counts them, and issue_context with journals_before returns them."
+          : "",
+      rank: 2,
+    },
     ...version.map((text) => ({ text, rank: 1 })),
     { text: entry.docsUrl ? `Docs: ${entry.docsUrl}` : "", rank: 7 },
   ].filter((part) => part.text !== "");

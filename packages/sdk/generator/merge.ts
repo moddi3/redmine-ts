@@ -186,7 +186,7 @@ function structure(s: Schema, doc: OpenApi, seen: readonly string[] = []): unkno
     s.type ?? null,
     s.format ?? null,
     Boolean(s.nullable),
-    s.enum ? [...s.enum].sort() : null,
+    s.enum ? s.enum.map((v) => JSON.stringify(v)).sort((a, b) => a.localeCompare(b)) : null,
     s.minimum ?? null,
     s.maximum ?? null,
     [...(s.required ?? [])].sort(),
