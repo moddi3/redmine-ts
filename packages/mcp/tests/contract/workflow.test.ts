@@ -539,6 +539,140 @@ describeServers("workflow tools", (server) => {
     ]);
   });
 
+  it("returns the files issues_update attached by the ids in their tokens, and the uploads Redmine dropped", async () => {
+    const issue = await sdk.issues.create({
+      project_id: server.projectIdentifier,
+      subject: `MCP attached files ${marker}`,
+    });
+    cleanup.push(() => sdk.issues.delete({ issue_id: issue.id }));
+    // A token starts with the attachment's id, and Redmine keeps an upload no issue takes.
+    const idOf = (ref: { token: string }) => Number(ref.token.split(".")[0]);
+    const upload = async (filename: string, content_text: string, description?: string) => {
+      const ref = await value("attachments_upload", {
+        filename,
+        content_text,
+        ...(description === undefined ? {} : { description }),
+      });
+      cleanup.push(() => sdk.attachments.delete({ attachment_id: idOf(ref as { token: string }) }));
+      return ref as { token: string; filename: string };
+    };
+    const file = (
+      ref: { token: string },
+      filename: string,
+      filesize: number,
+      description?: string,
+    ) => ({
+      id: idOf(ref),
+      filename,
+      filesize,
+      content_type: expect.any(String),
+      ...(description === undefined ? {} : { description }),
+    });
+
+    const [a, b] = [await upload("a.log", "aaa", "First run"), await upload("we:ird.txt", "bb")];
+    const withNotes = await value("issues_update", {
+      issue_id: issue.id,
+      notes: "Logs attached.",
+      uploads: [a, b],
+    });
+    const [c, d] = [await upload("c.txt", "c"), await upload("d.txt", "dddd")];
+    const reversed = await value("issues_update", { issue_id: issue.id, uploads: [d, c] });
+    const e = await upload("e.txt", "eeeee");
+    // Redmine puts the files in a journal of their own, before the private notes.
+    const privately = await value("issues_update", {
+      issue_id: issue.id,
+      notes: "Private.",
+      private_notes: true,
+      uploads: [e],
+    });
+    // Redmine answers 204 and drops a file whose new filename is over 255 characters or only a path.
+    // It skips a blank filename and attaches the file under the name it was uploaded with.
+    const [long, path, f, described, blank] = [
+      await upload("k.txt", "kkk"),
+      await upload("g.txt", "g"),
+      await upload("f.txt", "f"),
+      await upload("i.txt", "ii"),
+      await upload("l.txt", "llllll"),
+    ];
+    const dropped = await value("issues_update", {
+      issue_id: issue.id,
+      uploads: [
+        { ...long, filename: "😀".repeat(256) },
+        { ...path, filename: "logs/" },
+        f,
+        { ...described, description: "d".repeat(255) },
+        { ...blank, filename: " ".repeat(300) },
+      ],
+    });
+    // Sent again without filename, each dropped upload attaches under the name it was uploaded with.
+    const resent = await value("issues_update", {
+      issue_id: issue.id,
+      uploads: [{ token: long.token }, { token: path.token }],
+    });
+    // Redmine drops a file whose description is over 255 characters, so the tool refuses it.
+    const tooLong = await client.callTool({
+      name: "issues_update",
+      arguments: {
+        issue_id: issue.id,
+        notes: "Not added.",
+        uploads: [{ ...(await upload("j.txt", "j")), description: "d".repeat(300) }],
+      },
+    });
+    // A token Redmine cannot find, here one already attached, refuses the whole update.
+    const refused = await client.callTool({
+      name: "issues_update",
+      arguments: {
+        issue_id: issue.id,
+        notes: "Not added.",
+        uploads: [await upload("h.txt", "h"), a],
+      },
+    });
+
+    expect([withNotes, reversed, privately, dropped, resent]).toEqual([
+      {
+        ok: true,
+        journal: { id: expect.any(Number), note: 1 },
+        attachments: [file(a, "a.log", 3, "First run"), file(b, "we_ird.txt", 2)],
+        warning: expect.any(String),
+      },
+      { ok: true, attachments: [file(d, "d.txt", 4), file(c, "c.txt", 1)] },
+      {
+        ok: true,
+        journal: { id: expect.any(Number), note: 4 },
+        attachments: [file(e, "e.txt", 5)],
+      },
+      {
+        ok: true,
+        attachments: [
+          file(f, "f.txt", 1),
+          file(described, "i.txt", 2, "d".repeat(255)),
+          file(blank, "l.txt", 6),
+        ],
+        not_attached: [0, 1],
+        warning: expect.any(String),
+      },
+      { ok: true, attachments: [file(long, "k.txt", 3), file(path, "g.txt", 1)] },
+    ]);
+    expect(idOf(d)).toBeGreaterThan(idOf(c));
+    expect(tooLong.isError).toBe(true);
+    expect(lastJson(tooLong)).toMatchObject({
+      kind: "invalid_input",
+      detail: expect.stringContaining("uploads[0].description is 300 characters"),
+    });
+    expect(refused.isError).toBe(true);
+    expect(lastJson(refused)).toMatchObject({ status: 422 });
+
+    const context = await value("issue_context", { issue_id: issue.id });
+    const listed = new Map(
+      context.attachments.map((entry: { id: number }) => [entry.id, entry] as const),
+    );
+    for (const result of [withNotes, reversed, privately, dropped, resent]) {
+      for (const entry of result.attachments) expect(listed.get(entry.id)).toEqual(entry);
+    }
+    expect(context.attachments_total).toBe(10);
+    expect(context.journals_total).toBe(6);
+  });
+
   it("labels a subtask added and removed as Subtask on the parent, in issue_context and the resource", async () => {
     const parent = await value("issues_create", {
       project_id: server.projectIdentifier,

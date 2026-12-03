@@ -10,7 +10,12 @@ import { portable } from "./portable.ts";
 import { fitJournals, fitPage } from "./result-budget.ts";
 import type { Annotations, Client, Schema, Tier, ToolSpec } from "./tools.ts";
 import { allowWarning } from "./user-text.ts";
-import { AddedJournal, RETURNS_JOURNAL, writeAndFindJournal } from "./workflow/added-journal.ts";
+import {
+  Added,
+  RETURNS_ATTACHMENTS,
+  RETURNS_JOURNAL,
+  writeAndReadBack,
+} from "./workflow/added-journal.ts";
 import { invalidInput, jsonSchema } from "./workflow/define.ts";
 
 const DRAFT = "https://json-schema.org/draft/2020-12/schema";
@@ -318,15 +323,19 @@ function toolFor(entry: CatalogEntry): ToolSpec {
             ...OK,
             properties: {
               ...OK.properties,
-              journal: withoutDraft(jsonSchema(AddedJournal, "output")),
+              ...jsonSchema(Added, "output").properties,
             },
           },
           run: async (rm, input, context) => {
-            const { issue_id, notes } = input as { issue_id: number; notes?: string };
-            const journal = await writeAndFindJournal(rm, context, issue_id, notes, async () =>
+            const { issue_id, ...sent } = input as {
+              issue_id: number;
+              notes?: string;
+              uploads?: { token?: string; filename?: string; description?: string }[];
+            };
+            const added = await writeAndReadBack(rm, context, issue_id, sent, async () =>
               call(rm, input),
             );
-            return { structured: { ok: true, ...(journal === undefined ? {} : { journal }) } };
+            return { structured: { ok: true, ...added } };
           },
         };
       }
@@ -569,6 +578,7 @@ export function describeTool(entry: CatalogEntry, adminOnly: string | undefined)
     { text: effect, rank: 1 },
     { text: returns, rank: 4 },
     { text: entry.id === "updateIssue" ? RETURNS_JOURNAL : "", rank: 2 },
+    { text: entry.id === "updateIssue" ? RETURNS_ATTACHMENTS : "", rank: 2 },
     {
       text: output.kind === "list" ? "A large page may end before limit; follow next_offset." : "",
       rank: 6,
