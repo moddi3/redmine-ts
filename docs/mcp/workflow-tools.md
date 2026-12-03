@@ -1,6 +1,6 @@
 # Workflow tools in detail
 
-Some behavior of the hand-written tools needs more than their descriptions. This page covers journal paging and diffs in `issue_context`, name matching in `people_find`, local files, and the issue resource.
+Some behavior of the hand-written tools needs more than their descriptions. This page covers journal paging and diffs in `issue_context`, what `reference_data` leaves out, name matching in `people_find`, local files, and the issue resource.
 
 ## Read an issue with `issue_context`
 
@@ -44,6 +44,32 @@ A description's marker names `issues_get`. A journal's marker names `issue_conte
 ### Link to a note
 
 Each journal's `note` is its N in the issue page's `#note-N`, and the issue resource puts `#note-N` in each journal heading. Redmine numbers all journals of an issue before it hides some of them. It hides other users' private notes from a user who may not view them. It also hides a journal without notes when the user may not see any of its changes. Such a change can be a relation to an issue that the user cannot see or that someone deleted later, or a custom field the user cannot see. After a hidden journal, `note` is lower than Redmine's number. A relation to a deleted issue lowers `note` for an admin key too.
+
+## Map names to ids with `reference_data`
+
+`reference_data` returns the names an agent maps to ids before it writes: issue statuses, trackers, priorities, time entry activities, the current user, and, for an admin key, every custom field definition. With `project_id`, it adds `project`, with the project's trackers, issue categories, versions, members with their roles, issue custom fields, and enabled modules.
+
+`project.versions` holds the open versions, because Redmine 6.1 and 7.0 refuse a closed or locked version as an issue's target version with a 422. `versions_not_open` counts the closed and locked versions left out. Pass `all_versions: true` to get them too. `versions` is `null` when the key may not read the versions, with the reason in `project.unavailable`, and then `versions_not_open` is absent.
+
+`project.members` holds every member with their roles, or none. A part of the member list would not answer a lookup by name, so the tool never returns a part. `members` is `null` with `members_total` and `members_note` in two cases. The first is a project with more than 500 members, more than the tool reads. The second is a member list that does not fit the [result budget](tools.md#result-size), as the next paragraphs describe. `members_note` names `memberships_list`, which pages through every member and group with their roles, and `people_find`, which finds a person's id and login by name. `people_find` also searches only the first 500 members. When the key may not read the members, `members` is `null` with the reason in `project.unavailable`.
+
+The result comes whole while it fits the budget. Otherwise the tool sets every list in the table below to its least. The members become `members_total` and `members_note`, and any other list becomes none with an `_omitted` count. Then each list takes back what fits, the smallest list first. A list comes back whole if it fits, without its count. Otherwise it takes back as many entries as fit, with an `_omitted` count of the rest. The members come back whole or not at all. A list that does not fit stays cut, or none with its count, even when a larger list after it comes back whole in the bytes left. More than one list can be left cut or replaced by a count. With an admin key and a budget of 8,000 bytes, a project with 500 members, 300 open versions, and 60 categories gets its members as a count and its versions cut.
+
+A list's size is the bytes its entries add to the result, counted as the budget counts them. Lists of the same size take back their entries in the order of this table, so the members, first in it, come back before a list of the same size. The same input always gives the same result.
+
+| List                          | Entries kept                                                                                 | Count of the rest                            | Call that returns the rest                             |
+| ----------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------ |
+| `project.members`             | All or none                                                                                  | `project.members_total`, with `members_note` | `memberships_list`, or `people_find` for one person    |
+| `project.issue_custom_fields` | The first, in Redmine's order                                                                | `project.issue_custom_fields_omitted`        | `projects_get` with `include: ["issue_custom_fields"]` |
+| `project.issue_categories`    | The first, in Redmine's order                                                                | `project.issue_categories_omitted`           | `issue_categories_list`                                |
+| `project.versions`            | The newest, the last in Redmine's order                                                      | `project.versions_omitted`                   | `versions_list`                                        |
+| `custom_fields`               | Each field that fits, in Redmine's order. A field too large to fit is skipped, not the rest. | `custom_fields_omitted`                      | `custom_fields_list`                                   |
+
+Redmine 6.1 and 7.0 list a project's versions by id, oldest first, a version shared from another project among them, which a contract test checks. A cut version list keeps the last of them, as `issue_context` keeps the newest journals and files, because a new issue usually targets a coming release. A custom field with thousands of possible values can take more bytes than every other field together, so the tool skips a field that does not fit and keeps the fields after it that do. Categories and issue custom fields have no age that matters to a write, so they keep the order Redmine gives them.
+
+Each `_omitted` field appears only when the tool cuts its list. It comes right after its list, except that the version counts both follow `versions`, as `versions_not_open` and then `versions_omitted`. `members_total` and `members_note` come right after `members`. The fields keep the order of the output schema whatever the tool cuts. `versions_omitted` counts the versions left out of `versions` for the budget: open versions without `all_versions`, and versions of every status with it. `versions_not_open` counts the closed and locked versions left out without `all_versions`, whatever the budget.
+
+The tool sets a list to its least only when that makes the result smaller. A short member list stays when `members_total` and `members_note` would take as many bytes as the members or more, and a list stays whole when its `_omitted` count would take as many bytes as its entries or more. The statuses, trackers, priorities, time entry activities, current user, notes, and the project's own trackers and modules are never cut. So a budget smaller than those fields is passed, and the result is then as small as the tool can make it. On the contract-test servers 6.1 and 7.0 on 2026-12-03, a key that is not an admin's got 1,616 bytes for a project with two members and no open versions at the 1,000-byte minimum. The tool cut its two issue custom fields and kept the members, because their count and note would take more bytes.
 
 ## Find people
 
