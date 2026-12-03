@@ -12,8 +12,7 @@ export type Rest = string | undefined;
 /**
  * `text` cut to its first `cap` characters, never inside a surrogate pair, and marked. It comes whole
  * when it fits, and when the marked text would be no smaller than the whole, so that a clip never
- * adds to the result. With `budget`, sizes are the bytes it counts, API keys hidden, and otherwise
- * characters.
+ * adds to the result. With `budget`, sizes are the bytes it counts, and otherwise characters.
  */
 export function clip(text: string, cap: number, rest: Rest, budget?: ResultBudget): string {
   if (rest === undefined || text.length <= cap) return text;
