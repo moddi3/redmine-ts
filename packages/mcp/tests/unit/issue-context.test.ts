@@ -1575,6 +1575,20 @@ describe("journals under the result budget", () => {
       expect(next).toMatchObject({ journals_omitted: 0, journals_before: null });
     });
 
+    it("takes in a journal in full that is the oldest of the issue, and leaves none out", async () => {
+      const { client } = await serve(withJournals(SIXTY.slice(0, 3)));
+      const page = await context(client, { journals: 2, full: [1] });
+      expect(ids(page)).toEqual([1, 2, 3]);
+      expect(page).toMatchObject({ journals_omitted: 0, journals_before: null });
+    });
+
+    it("takes in a journal in full that is the first after journals_after, and leaves none out", async () => {
+      const { client } = await serve(withJournals(SIXTY.slice(0, 5)));
+      const page = await context(client, { journals: 2, journals_after: 2, full: [3] });
+      expect(ids(page)).toEqual([3, 4, 5]);
+      expect(page).toMatchObject({ journals_omitted: 0, journals_before: null });
+    });
+
     it("returns the longest page that fits the budget, to the byte, when it ends at journals in full", async () => {
       const routes = six("d".repeat(900));
       const fitting = await context((await serve(routes)).client, {
