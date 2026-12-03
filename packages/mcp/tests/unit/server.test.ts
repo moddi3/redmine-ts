@@ -361,10 +361,18 @@ describe("tools/list", () => {
     expect(describeTool(entry, ADMIN_ONLY[entry.id])).toBe(
       `${head} ${tail} Docs: https://www.redmine.org/projects/redmine/wiki/Rest_Groups`,
     );
-    const said = Array.from({ length: 80 }, (_, i) => `S${i} ${"x".repeat(10)}.`).join(" ");
-    expect(describeTool({ ...entry, description: said }, ADMIN_ONLY[entry.id])).toMatch(
-      /^Remove users from group\. Needs an admin key\. (S\d+ x{10}\. )+Deletes permanently\. Redmine has no undo\. Needs Redmine 7\.0 or newer\.$/,
+    const sentences = Array.from({ length: 80 }, (_, i) => `S${i} ${"x".repeat(10)}.`);
+    const described = describeTool(
+      { ...entry, description: sentences.join(" ") },
+      ADMIN_ONLY[entry.id],
     );
+    const before = `${head} `;
+    const after = " Deletes permanently. Redmine has no undo. Needs Redmine 7.0 or newer.";
+    expect(described.startsWith(before) && described.endsWith(after), described).toBe(true);
+    const kept = described.slice(before.length, -after.length).match(/S\d+ x/g)?.length ?? 0;
+    expect(kept).toBeGreaterThan(0);
+    expect(kept).toBeLessThan(sentences.length);
+    expect(described).toBe(`${before}${sentences.slice(0, kept).join(" ")}${after}`);
   });
 
   it("fits a description under the cap when the title and the admin note alone pass it", () => {
