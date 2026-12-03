@@ -10,7 +10,12 @@ import { portable } from "./portable.ts";
 import { fitJournals, fitPage } from "./result-budget.ts";
 import type { Annotations, Client, Schema, Tier, ToolSpec } from "./tools.ts";
 import { allowWarning } from "./user-text.ts";
-import { AddedJournal, RETURNS_JOURNAL, writeAndFindJournal } from "./workflow/added-journal.ts";
+import {
+  Added,
+  RETURNS_ATTACHMENTS,
+  RETURNS_JOURNAL,
+  writeAndReadBack,
+} from "./workflow/added-journal.ts";
 import { invalidInput, jsonSchema } from "./workflow/define.ts";
 
 const DRAFT = "https://json-schema.org/draft/2020-12/schema";
@@ -315,15 +320,19 @@ function toolFor(entry: CatalogEntry): ToolSpec {
             ...OK,
             properties: {
               ...OK.properties,
-              journal: withoutDraft(jsonSchema(AddedJournal, "output")),
+              ...jsonSchema(Added, "output").properties,
             },
           },
           run: async (rm, input, context) => {
-            const { issue_id, notes } = input as { issue_id: number; notes?: string };
-            const journal = await writeAndFindJournal(rm, context, issue_id, notes, async () =>
+            const { issue_id, ...sent } = input as {
+              issue_id: number;
+              notes?: string;
+              uploads?: unknown[];
+            };
+            const added = await writeAndReadBack(rm, context, issue_id, sent, async () =>
               call(rm, input),
             );
-            return { structured: { ok: true, ...(journal === undefined ? {} : { journal }) } };
+            return { structured: { ok: true, ...added } };
           },
         };
       }
@@ -558,7 +567,7 @@ function describeTool(entry: CatalogEntry, adminOnly: string | undefined): strin
     clip(entry.description, 300),
     effect,
     returns,
-    entry.id === "updateIssue" ? RETURNS_JOURNAL : "",
+    entry.id === "updateIssue" ? `${RETURNS_JOURNAL} ${RETURNS_ATTACHMENTS}` : "",
     output.kind === "list" ? "A large page may end before limit; follow next_offset." : "",
     ids.length > 0 ? `Ids, not names: ${ids.join(", ")}.` : "",
     entry.id === "createMembership"

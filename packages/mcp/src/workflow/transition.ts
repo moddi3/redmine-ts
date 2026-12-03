@@ -7,7 +7,7 @@ import { catalog } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import type { Client, ToolSpec } from "../tools.ts";
-import { AddedJournal, RETURNS_JOURNAL, writeAndFindJournal } from "./added-journal.ts";
+import { AddedJournal, RETURNS_JOURNAL, writeAndReadBack } from "./added-journal.ts";
 import { bestEffort, defineTool, ToolError } from "./define.ts";
 import type { Lookups } from "./lookups.ts";
 
@@ -51,7 +51,7 @@ export function transitionTool(access: Access): ToolSpec {
         typeof status === "number"
           ? { id: status, name: null }
           : await statusNamed(rm, access, issue_id, status);
-      const journal = await writeAndFindJournal(rm, context, issue_id, notes, async () => {
+      const { journal } = await writeAndReadBack(rm, context, issue_id, { notes }, async () => {
         try {
           await rm.issues.transition({
             issue_id,
