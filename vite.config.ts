@@ -34,7 +34,6 @@ export default defineConfig({
       "quality/no-object-parameters": "off",
       "no-empty": ["error", { allowEmptyCatch: true }],
       "no-undef": "off",
-      "@typescript-eslint/no-misused-promises": "off",
       "typescript/switch-exhaustiveness-check": "off",
     },
     overrides: [

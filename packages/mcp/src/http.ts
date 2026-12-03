@@ -702,7 +702,7 @@ async function dispatchOrRefuseKey(
       async pull() {
         if (reader === undefined) {
           reader = source.getReader();
-          timer = setTimeout(ask, UNAUTHENTICATED_BODY_WAIT_MS);
+          timer = setTimeout(() => void ask(), UNAUTHENTICATED_BODY_WAIT_MS);
         }
         const chunk = await reader.read();
         if (!chunk.done) {
