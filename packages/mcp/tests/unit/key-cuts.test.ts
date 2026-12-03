@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
+import { TEXT_CAP } from "../../src/workflow/clip.ts";
 import { lastJson } from "../connect.ts";
 import { callError, callOk, json, serve } from "./harness.ts";
 import type { Route } from "./harness.ts";
@@ -62,40 +63,67 @@ function routes(fields: Record<string, unknown>): Record<string, Route> {
   };
 }
 
+const PAST_TEXT_CAP = TEXT_CAP + 2_000;
+const ROOM_FOR_CLIPPED_TEXT = TEXT_CAP + 1_000;
+
 async function issueContext(fields: Record<string, unknown>, args: Record<string, unknown>) {
-  const { client } = await serve(routes(fields), { auth }, { maxResultBytes: 5_000 });
+  const { client } = await serve(
+    routes(fields),
+    { auth },
+    { maxResultBytes: ROOM_FOR_CLIPPED_TEXT },
+  );
   return JSON.stringify(await callOk(client, "issue_context", { issue_id: 7, ...args }));
 }
 
 const descriptionEdit = (from: string, to: string) =>
   journal(1, "", [{ property: "attr", name: "description", old_value: from, new_value: to }]);
 
+const REMOVED_LINES = 40;
+const LINE_LENGTH = 100;
+const NUMBER_WIDTH = 2;
+const LINE_CUT_BY_CHANGE_CAP = 9;
+const CHANGE_CAP_CUTS_THAT_LINE_AT = 57;
+
+function removedLinesWithKey(at: number): string {
+  const numbered = (n: number, rest: string) => `${String(n).padStart(NUMBER_WIDTH, "0")}${rest}`;
+  const lines = Array.from({ length: REMOVED_LINES }, (_, n) =>
+    numbered(n, "z".repeat(LINE_LENGTH - NUMBER_WIDTH)),
+  );
+  lines[LINE_CUT_BY_CHANGE_CAP] = numbered(
+    LINE_CUT_BY_CHANGE_CAP,
+    keyAt(at - NUMBER_WIDTH, LINE_LENGTH - NUMBER_WIDTH),
+  );
+  return lines.join("\n");
+}
+
+const CHANGE_AT = 340;
+const EXCERPT_LEAD = 40;
+const RAW_RESPONSE_KEPT = 562;
+
 describe("the server's own key across a cut", () => {
-  it.each(across(4_000))(
+  it.each(across(TEXT_CAP))(
     "is hidden whole in a description clipped at 4000, key at %i",
     async (at) => {
-      const sent = await issueContext({ description: keyAt(at, 6_000) }, { journals: 0 });
+      const sent = await issueContext({ description: keyAt(at, PAST_TEXT_CAP) }, { journals: 0 });
       expect(sent).toContain("[clipped:");
       expect(keyParts(sent)).toEqual([]);
     },
   );
 
-  it.each(across(4_000))("is hidden whole in a note clipped at 4000, key at %i", async (at) => {
-    const sent = await issueContext({ journals: [journal(1, keyAt(at, 6_000))] }, { journals: 1 });
+  it.each(across(TEXT_CAP))("is hidden whole in a note clipped at 4000, key at %i", async (at) => {
+    const sent = await issueContext(
+      { journals: [journal(1, keyAt(at, PAST_TEXT_CAP))] },
+      { journals: 1 },
+    );
     expect(sent).toContain("[clipped:");
     expect(keyParts(sent)).toEqual([]);
   });
 
-  it.each(across(57))(
+  it.each(across(CHANGE_CAP_CUTS_THAT_LINE_AT))(
     "is hidden whole in a journal's diff stopped at 1000 characters, key at %i of the line it cuts",
     async (at) => {
-      const lines = Array.from(
-        { length: 40 },
-        (_, n) => `${String(n).padStart(2, "0")}${"z".repeat(98)}`,
-      );
-      lines[9] = `09${keyAt(at - 2, 98)}`;
       const sent = await issueContext(
-        { journals: [descriptionEdit(lines.join("\n"), "")] },
+        { journals: [descriptionEdit(removedLinesWithKey(at), "")] },
         { journals: 1 },
       );
       expect(sent).toContain("[clipped:");
@@ -103,20 +131,15 @@ describe("the server's own key across a cut", () => {
     },
   );
 
-  it.each(across(57))(
+  it.each(across(CHANGE_CAP_CUTS_THAT_LINE_AT))(
     "is hidden whole in a custom field's diff stopped at 1000 characters, key at %i of the line it cuts",
     async (at) => {
-      const lines = Array.from(
-        { length: 40 },
-        (_, n) => `${String(n).padStart(2, "0")}${"z".repeat(98)}`,
-      );
-      lines[9] = `09${keyAt(at - 2, 98)}`;
       const sent = await issueContext(
         {
           custom_fields: [{ id: 5, name: "Steps", value: "" }],
           journals: [
             journal(1, "", [
-              { property: "cf", name: "5", old_value: lines.join("\n"), new_value: "" },
+              { property: "cf", name: "5", old_value: removedLinesWithKey(at), new_value: "" },
             ]),
           ],
         },
@@ -128,11 +151,11 @@ describe("the server's own key across a cut", () => {
     },
   );
 
-  it.each(across(300))(
+  it.each(across(CHANGE_AT - EXCERPT_LEAD))(
     "is hidden whole in the excerpt of a long line, cut 40 characters before its change, key at %i",
     async (at) => {
       const old = keyAt(at, 700, "y");
-      const edited = `${old.slice(0, 340)}CHANGED${old.slice(340)}`;
+      const edited = `${old.slice(0, CHANGE_AT)}CHANGED${old.slice(CHANGE_AT)}`;
       const sent = await issueContext(
         { journals: [descriptionEdit(old, edited)] },
         { journals: 1 },
@@ -154,18 +177,18 @@ describe("the server's own key across a cut", () => {
     },
   );
 
-  it.each(across(4_000))("is hidden whole in the issue resource, key at %i", async (at) => {
-    const { client } = await serve(routes({ description: keyAt(at, 6_000) }), { auth });
+  it.each(across(TEXT_CAP))("is hidden whole in the issue resource, key at %i", async (at) => {
+    const { client } = await serve(routes({ description: keyAt(at, PAST_TEXT_CAP) }), { auth });
     const read = await client.readResource({ uri: "redmine://issues/7" });
     const text = JSON.stringify(read);
     expect(text).toContain("[clipped:");
     expect(keyParts(text)).toEqual([]);
   });
 
-  it.each(across(4_000))(
+  it.each(across(TEXT_CAP))(
     "is hidden whole in a note in the issue resource, key at %i",
     async (at) => {
-      const { client } = await serve(routes({ journals: [journal(1, keyAt(at, 6_000))] }), {
+      const { client } = await serve(routes({ journals: [journal(1, keyAt(at, PAST_TEXT_CAP))] }), {
         auth,
       });
       const text = JSON.stringify(await client.readResource({ uri: "redmine://issues/7" }));
@@ -174,7 +197,7 @@ describe("the server's own key across a cut", () => {
     },
   );
 
-  it.each(across(553))(
+  it.each(across(RAW_RESPONSE_KEPT - '{"text":"'.length))(
     "is hidden whole in the start of a raw_request response over the budget, key at %i",
     async (at) => {
       const { client } = await serve(
