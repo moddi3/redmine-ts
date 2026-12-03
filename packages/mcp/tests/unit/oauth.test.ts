@@ -2981,7 +2981,7 @@ describe("admin rights in the grant", () => {
   it("lists every tool for a token sealed before admin rights were recorded", async () => {
     const shared = secret();
     const { handle } = setup({}, { secret: shared }, fakeRedmine({ user: "jsmith" }));
-    const sealer = createSealer([shared], PUBLIC_URL);
+    const sealer = createSealer({ current: shared }, PUBLIC_URL);
     const older = await sealer.seal(
       "access",
       {

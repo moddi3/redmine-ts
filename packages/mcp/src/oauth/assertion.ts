@@ -1,6 +1,6 @@
 import { createLocalJWKSet, decodeJwt, decodeProtectedHeader, errors, jwtVerify } from "jose";
 import type { JSONWebKeySet, JWTPayload } from "jose";
-import { now } from "./seal.ts";
+import { nowSeconds } from "./seal.ts";
 
 export const JWT_BEARER = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
@@ -49,7 +49,7 @@ export async function verifyAssertion(
   } catch (error) {
     return { refused: failure(error) };
   }
-  const at = now();
+  const at = nowSeconds();
   const exp = payload.exp!;
   if (exp > at + MAX_LIFETIME + CLOCK_TOLERANCE) {
     return { refused: "the client_assertion's exp is more than an hour away" };

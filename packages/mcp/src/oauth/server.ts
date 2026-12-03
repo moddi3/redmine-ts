@@ -9,7 +9,15 @@ import type { Client, ClientAuthentication } from "./clients.ts";
 import { consentPage, errorPage } from "./pages.ts";
 import { grantedScopes, redmineScope, scopeNames, scopesFor } from "./scopes.ts";
 import type { Scope } from "./scopes.ts";
-import { createSealer, isStrongSecret, now, randomToken, SECRET_RULE, sha256 } from "./seal.ts";
+import {
+  createSealer,
+  isStrongSecret,
+  nowSeconds,
+  randomToken,
+  SECRET_RULE,
+  sha256,
+} from "./seal.ts";
+import type { SealerSecrets } from "./seal.ts";
 import { failingClosed, memoryGrantStore, StoreUnavailable } from "./store.ts";
 import type { GrantStore } from "./store.ts";
 import {
@@ -212,8 +220,14 @@ export function createAuthorizationServer(
 ): AuthorizationServer {
   // Called unbound, never as context.fetch(): Workers refuse their fetch called as a method.
   const { paths, redmineUrl, fetch: send, version, access, onError } = context;
-  const secrets = [options.secret, ...(options.previousSecret ? [options.previousSecret] : [])];
-  if (!secrets.every(isStrongSecret)) {
+  const secrets: SealerSecrets = {
+    current: options.secret,
+    previous: options.previousSecret || undefined,
+  };
+  if (
+    !isStrongSecret(secrets.current) ||
+    (secrets.previous !== undefined && !isStrongSecret(secrets.previous))
+  ) {
     throw new TypeError(`oauth.secret and oauth.previousSecret ${SECRET_RULE}`);
   }
   const app = options.redmineApp;
@@ -443,7 +457,7 @@ export function createAuthorizationServer(
         return errorPage(400, `This server refuses the client: ${client}.`);
       }
       const next: ConsentPayload = { ...consent, id: randomToken(), attempts };
-      const sealed = await sealer.seal("consent", next, consent.exp! - now());
+      const sealed = await sealer.seal("consent", next, consent.exp! - nowSeconds());
       return showConsent(client, next, sealed, { status, keyError });
     };
     if (apiKey === "") return again(consent.attempts, 400, "Paste your API key.");
@@ -490,7 +504,7 @@ export function createAuthorizationServer(
     const ours: CodePayload = {
       id: randomToken(),
       family: randomToken(),
-      ...(families === undefined ? { until: now() + REFRESH_TTL } : {}),
+      ...(families === undefined ? { until: nowSeconds() + REFRESH_TTL } : {}),
       grant: { apiKey },
       client: await sha256(consent.client),
       auth: consent.auth,
@@ -773,7 +787,7 @@ export function createAuthorizationServer(
     scopes: Scope[],
     { family, until, client, auth, admin }: SignIn,
   ): Promise<TokenSet> {
-    const left = until === undefined ? REFRESH_TTL : until - now();
+    const left = until === undefined ? REFRESH_TTL : until - nowSeconds();
     const skew = Math.min(EXPIRY_SKEW, Math.floor(upstream.expiresIn / 2));
     const lifetime = Math.min(ACCESS_TTL, upstream.expiresIn - skew, left);
     const accessPayload: AccessPayload = {
