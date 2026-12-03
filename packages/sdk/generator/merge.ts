@@ -144,7 +144,7 @@ interface Ctx {
   doc(version: string): OpenApi;
 }
 
-function shape(s: Schema): string {
+function shallowShape(s: Schema): string {
   const additional =
     typeof s.additionalProperties === "object" ? "schema" : (s.additionalProperties ?? null);
   return JSON.stringify([
@@ -158,15 +158,15 @@ function shape(s: Schema): string {
   ]);
 }
 
-function structure(s: Schema, doc: OpenApi, seen: readonly string[] = []): unknown {
+function deepStructure(s: Schema, doc: OpenApi, seen: readonly string[] = []): unknown {
   if (s.$ref) {
     const name = refName(s.$ref);
     if (seen.includes(name)) return { cycle: seen.length - seen.indexOf(name) };
-    return structure(deref<Schema>(doc, s), doc, [...seen, name]);
+    return deepStructure(deref<Schema>(doc, s), doc, [...seen, name]);
   }
   const additional =
     typeof s.additionalProperties === "object"
-      ? structure(s.additionalProperties, doc, seen)
+      ? deepStructure(s.additionalProperties, doc, seen)
       : (s.additionalProperties ?? null);
   return [
     s.type ?? null,
@@ -178,9 +178,9 @@ function structure(s: Schema, doc: OpenApi, seen: readonly string[] = []): unkno
     [...(s.required ?? [])].sort(),
     Object.entries(s.properties ?? {})
       .sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([key, p]) => [key, structure(p, doc, seen)]),
-    s.items ? structure(s.items, doc, seen) : null,
-    (s.oneOf ?? []).map((o) => structure(o, doc, seen)),
+      .map(([key, p]) => [key, deepStructure(p, doc, seen)]),
+    s.items ? deepStructure(s.items, doc, seen) : null,
+    (s.oneOf ?? []).map((o) => deepStructure(o, doc, seen)),
     additional,
   ];
 }
@@ -213,9 +213,9 @@ function mergeSchema(pointer: string, nodes: At<Schema>[], ctx: Ctx, describe = 
   const at = nodes.at(-1)!;
   const latest = at.node;
   if (nodes.some(({ node }) => node.$ref !== latest.$ref)) {
-    const want = JSON.stringify(structure(latest, ctx.doc(at.version)));
+    const want = JSON.stringify(deepStructure(latest, ctx.doc(at.version)));
     for (const { version, node } of nodes.slice(0, -1)) {
-      if (JSON.stringify(structure(node, ctx.doc(version))) !== want) {
+      if (JSON.stringify(deepStructure(node, ctx.doc(version))) !== want) {
         const name = (s: Schema) => (s.$ref ? refName(s.$ref) : "an inline schema");
         ctx.conflict(pointer, `${version} ${name(node)} holds another shape than ${name(latest)}`);
       }
@@ -223,8 +223,8 @@ function mergeSchema(pointer: string, nodes: At<Schema>[], ctx: Ctx, describe = 
     return { ...latest };
   }
   for (const { version, node } of nodes.slice(0, -1)) {
-    if (shape(node) !== shape(latest))
-      ctx.conflict(pointer, `${version} ${shape(node)} became ${shape(latest)}`);
+    if (shallowShape(node) !== shallowShape(latest))
+      ctx.conflict(pointer, `${version} ${shallowShape(node)} became ${shallowShape(latest)}`);
   }
   const out: Schema = { ...latest };
   const notes = [
