@@ -620,7 +620,11 @@ function checkOverlay(ops: OpModel[], doc: OpenApi, overlay: Overlay): void {
       }
     }
   }
-  for (const id of Object.keys(overlay.shadowedSiblings)) need("shadowedSiblings", id);
+  for (const id of Object.keys(overlay.shadowedSiblings)) {
+    if (need("shadowedSiblings", id).descriptor.body?.kind !== "json") {
+      throw new Error(`overlay.shadowedSiblings.${id}: the operation has no JSON request body`);
+    }
+  }
   for (const [id, param] of Object.entries(overlay.keyset)) {
     const op = need("keyset", id);
     if (op.descriptor.response.kind !== "list" || !op.descriptor.response.paged) {

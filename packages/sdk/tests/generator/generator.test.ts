@@ -751,6 +751,14 @@ describe("operation descriptors", () => {
     await expect(
       generate(specs, { ...overlay, shadowedSiblings: { updateIssue: ["subject"] } }),
     ).rejects.toThrow("updateIssue: overlay.shadowedSiblings: the body has no top-level subject");
+    for (const id of ["getIssue", "uploadAttachmentFile"]) {
+      await expect(
+        generate(specs, {
+          ...overlay,
+          shadowedSiblings: { ...overlay.shadowedSiblings, [id]: ["user_id"] },
+        }),
+      ).rejects.toThrow(`overlay.shadowedSiblings.${id}: the operation has no JSON request body`);
+    }
     const unshadowed = withSpecs((v) => {
       delete v["7.0"]!.components.schemas.add_watcher!.properties!.user_id;
       const inline = v["6.1"]!.paths["/issues/{issue_id}/watchers.{format}"]!.post!.requestBody as {
