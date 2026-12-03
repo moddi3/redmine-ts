@@ -392,7 +392,18 @@ describe("operation descriptors", () => {
         aliases: { ...overlay.aliases, updateIssueViaPatch: "downloadAttachmentById" },
       }),
     ).rejects.toThrow(
-      "overlay.aliases.updateIssueViaPatch: downloadAttachmentById is hidden too (replaced by a hand-written extra)",
+      "overlay.aliases.updateIssueViaPatch: downloadAttachmentById is hidden too (covered by the extra that replaces downloadAttachmentFile)",
+    );
+  });
+
+  test("an operation covered by an extra names an operation an extra replaces", async () => {
+    await expect(
+      generate(specs, {
+        ...overlay,
+        coveredByExtras: { downloadAttachmentById: "updateIssue" },
+      }),
+    ).rejects.toThrow(
+      "overlay.coveredByExtras.downloadAttachmentById: no extra replaces updateIssue",
     );
   });
 

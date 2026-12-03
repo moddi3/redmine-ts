@@ -8,6 +8,7 @@ export interface Overlay {
   aliases: Readonly<Record<string, string>>;
   shadowedSiblings: Readonly<Record<string, readonly string[]>>;
   extras: readonly string[];
+  coveredByExtras: Readonly<Record<string, string>>;
   keyset: Readonly<Record<string, string>>;
   /**
    * Filters whose `=` and `!` read only the first value and split it on commas, where Redmine's short syntax
@@ -146,12 +147,8 @@ export const overlay: Overlay = {
   // without `watcher`, on 6.1 and 7.0.
   shadowedSiblings: { addWatcher: ["user_id"], addWatchers: ["user_id"] },
   inlineUploads: "uploads",
-  extras: [
-    "uploadAttachmentFile",
-    "downloadAttachmentFile",
-    "downloadAttachmentById",
-    "downloadThumbnail",
-  ],
+  extras: ["uploadAttachmentFile", "downloadAttachmentFile", "downloadThumbnail"],
+  coveredByExtras: { downloadAttachmentById: "downloadAttachmentFile" },
   keyset: { getIssues: "issue_id" },
   clearAsEmpty: { updateIssue: ["assigned_to_id"] },
   commaLists: [

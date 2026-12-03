@@ -410,7 +410,9 @@ function analyze(
       ? `alias of ${overlay.aliases[id]}`
       : overlay.extras.includes(id)
         ? "replaced by a hand-written extra"
-        : null;
+        : overlay.coveredByExtras[id]
+          ? `covered by the extra that replaces ${overlay.coveredByExtras[id]}`
+          : null;
   const namespace = overlay.namespaces[tag.name] ?? camel(tag.name);
 
   return {
@@ -618,6 +620,11 @@ function checkOverlay(ops: OpModel[], doc: OpenApi, overlay: Overlay): void {
     throw new Error(`overlay.inlineUploads: no request body uses ${overlay.inlineUploads}`);
   }
   for (const id of overlay.extras) need("extras", id);
+  for (const [id, replaced] of Object.entries(overlay.coveredByExtras)) {
+    need("coveredByExtras", id);
+    if (!overlay.extras.includes(replaced))
+      throw new Error(`overlay.coveredByExtras.${id}: no extra replaces ${replaced}`);
+  }
   for (const [id, sibling] of Object.entries(overlay.aliases)) {
     const a = need("aliases", id);
     const s = need("aliases", sibling);
