@@ -1,6 +1,6 @@
 # Workflow tools in detail
 
-Some behavior of the hand-written tools needs more than their descriptions. This page covers journal paging and diffs in `issue_context`, name matching in `people_find`, local files, and the issue resource.
+Some behavior of the hand-written tools needs more than their descriptions. This page covers journal paging and diffs in `issue_context`, what `reference_data` leaves out, name matching in `people_find`, local files, and the issue resource.
 
 ## Read an issue with `issue_context`
 
@@ -44,6 +44,23 @@ A description's marker names `issues_get`. A journal's marker names `issue_conte
 ### Link to a note
 
 Each journal's `note` is its N in the issue page's `#note-N`, and the issue resource puts `#note-N` in each journal heading. Redmine numbers all journals of an issue before it hides some of them. It hides other users' private notes from a user who may not view them. It also hides a journal without notes when the user may not see any of its changes. Such a change can be a relation to an issue that the user cannot see or that someone deleted later, or a custom field the user cannot see. After a hidden journal, `note` is lower than Redmine's number. A relation to a deleted issue lowers `note` for an admin key too.
+
+## Map names to ids with `reference_data`
+
+`reference_data` returns the names an agent maps to ids before it writes: issue statuses, trackers, priorities, time entry activities, the current user, and, for an admin key, every custom field definition. With `project_id`, it adds `project`, with the project's trackers, issue categories, versions, members with their roles, issue custom fields, and enabled modules.
+
+`project.versions` holds the open versions, because Redmine 6.1 and 7.0 refuse a closed or locked version as an issue's target version with a 422. `versions_omitted` counts the versions left out. Pass `all_versions: true` to get the closed and locked versions too.
+
+The result keeps to the [result budget](tools.md#result-size). It comes whole while it fits. Otherwise, `members` becomes `null`, `members_total` counts the members, and `members_note` names `people_find`, which returns a person's id and login by name. A part of the member list would not answer a lookup by name, so the tool returns all of it or none of it. If the result still does not fit, the tool cuts these lists in this order, each to as many entries as fit, down to none, until it fits:
+
+| Order | List                          | Count of the rest                     | Call that returns the rest                             |
+| ----- | ----------------------------- | ------------------------------------- | ------------------------------------------------------ |
+| 1     | `custom_fields`               | `custom_fields_omitted`               | `custom_fields_list`                                   |
+| 2     | `project.versions`            | `project.versions_omitted`            | `versions_list`                                        |
+| 3     | `project.issue_categories`    | `project.issue_categories_omitted`    | `issue_categories_list`                                |
+| 4     | `project.issue_custom_fields` | `project.issue_custom_fields_omitted` | `projects_get` with `include: ["issue_custom_fields"]` |
+
+A later list loses entries only when every list before it is empty. The `_omitted` fields other than `versions_omitted` appear only when the tool cuts their list. The statuses, trackers, priorities, time entry activities, current user, notes, and the project's own trackers and modules are never cut. A budget smaller than those fields alone is passed. In a unit test, a key that is not an admin's needed 1,072 bytes for them, over the 1,000-byte minimum. A project with 500 members, 300 open versions, and 60 categories came to 54,091 bytes in a unit test. Under the default budget, the result took 17,276 bytes, with `members_total` in place of the members and every other list whole.
 
 ## Find people
 
