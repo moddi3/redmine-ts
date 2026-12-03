@@ -255,6 +255,11 @@ describe("the files issues_update with uploads attached", () => {
       [P, Q, { ...P, filename: "p2.txt" }],
       "uploads[2] repeats the token of uploads[0]",
     ],
+    [
+      "the same token twice, first used after index 0",
+      [Q, P, { ...P, filename: "p2.txt" }],
+      "uploads[2] repeats the token of uploads[1]",
+    ],
   ])("refuse an entry with %s before anything is sent", async (_, uploads, message) => {
     const { routes } = redmine();
     const { client, seen } = await serve(routes);
