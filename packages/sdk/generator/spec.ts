@@ -48,9 +48,14 @@ export interface Operation {
   description?: string;
   externalDocs?: { url: string };
   parameters?: (Param | Ref)[];
-  requestBody?: RequestBody;
+  requestBody?: RequestBody | Ref;
   responses: Record<string, Response | Ref>;
 }
+
+export type ResolvedOperation = Omit<Operation, "parameters" | "requestBody"> & {
+  parameters: Param[];
+  requestBody?: RequestBody;
+};
 
 /** Parameters on the path item apply to every operation under it, unless the operation names the same one. */
 export type PathItem = { parameters?: (Param | Ref)[] } & Partial<
@@ -176,21 +181,24 @@ export const HTTP_METHODS = ["get", "post", "put", "patch", "delete"] as const;
 
 export function* operations(
   doc: OpenApi,
-): Generator<{ path: string; method: string; op: Operation }> {
+): Generator<{ path: string; method: string; op: ResolvedOperation }> {
   for (const [path, item] of Object.entries(doc.paths)) {
     for (const method of HTTP_METHODS) {
-      const op = item[method];
-      if (!op) continue;
-      const own = (op.parameters ?? []).map((p) => deref<Param>(doc, p));
+      const raw = item[method];
+      if (!raw) continue;
+      const { parameters, requestBody, ...op } = raw;
+      const own = (parameters ?? []).map((p) => deref<Param>(doc, p));
       const shared = (item.parameters ?? [])
         .map((p) => deref<Param>(doc, p))
         .filter((p) => !own.some((q) => q.name === p.name && q.in === p.in));
-      const requestBody =
-        op.requestBody && deref<RequestBody>(doc, op.requestBody as RequestBody | Ref);
       yield {
         path,
         method,
-        op: { ...op, parameters: [...shared, ...own], ...(requestBody ? { requestBody } : {}) },
+        op: {
+          ...op,
+          parameters: [...shared, ...own],
+          ...(requestBody ? { requestBody: deref<RequestBody>(doc, requestBody) } : {}),
+        },
       };
     }
   }

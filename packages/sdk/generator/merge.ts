@@ -5,8 +5,8 @@ import {
   refName,
   type Content,
   type OpenApi,
-  type Operation,
   type Param,
+  type ResolvedOperation,
   type Response,
   type Schema,
   type SpecFile,
@@ -25,7 +25,7 @@ export interface Drift {
 export interface MergedOp {
   path: string;
   method: string;
-  op: Operation;
+  op: ResolvedOperation;
   since: string;
   until: string | null;
 }
@@ -81,16 +81,12 @@ export function mergeSpecs(specs: SpecFile[], resolved: Readonly<Record<string, 
     }
   }
 
-  const byId = new Map<string, At<{ path: string; method: string; op: Operation }>[]>();
+  const byId = new Map<string, At<{ path: string; method: string; op: ResolvedOperation }>[]>();
   for (const s of specs) {
     for (const entry of operations(s.doc)) {
-      const op = {
-        ...entry.op,
-        parameters: (entry.op.parameters ?? []).map((p) => deref<Param>(s.doc, p)),
-      };
-      const list = byId.get(op.operationId) ?? [];
-      list.push({ version: s.version, node: { ...entry, op } });
-      byId.set(op.operationId, list);
+      const list = byId.get(entry.op.operationId) ?? [];
+      list.push({ version: s.version, node: entry });
+      byId.set(entry.op.operationId, list);
     }
   }
 
@@ -314,10 +310,10 @@ function present<T>(nodes: At<Schema>[], pick: (s: Schema) => T | undefined): At
 }
 
 function mergeOperation(
-  having: At<{ path: string; method: string; op: Operation }>[],
+  having: At<{ path: string; method: string; op: ResolvedOperation }>[],
   specs: SpecFile[],
   ctx: Ctx,
-): Operation {
+): ResolvedOperation {
   const last = having.at(-1)!.node;
   const pointer = `#/paths/${escapePointer(last.path)}/${last.method}`;
   for (const { version, node } of having.slice(0, -1)) {
@@ -327,12 +323,10 @@ function mergeOperation(
   }
   const docOf = (version: string) => specs.find((s) => s.version === version)!.doc;
 
-  const params = (last.op.parameters as Param[]).map((param) => {
+  const params = last.op.parameters.map((param) => {
     const at = `${pointer}/parameters/${escapePointer(param.name)}`;
     const versions = having.flatMap(({ version, node }) => {
-      const p = (node.op.parameters as Param[]).find(
-        (q) => q.name === param.name && q.in === param.in,
-      );
+      const p = node.op.parameters.find((q) => q.name === param.name && q.in === param.in);
       return p ? [{ version, node: p }] : [];
     });
     const merged: Param = {
@@ -351,7 +345,7 @@ function mergeOperation(
     return merged;
   });
   for (const { version, node } of having) {
-    for (const p of node.op.parameters as Param[]) {
+    for (const p of node.op.parameters) {
       if (!params.some((q) => q.name === p.name && q.in === p.in)) {
         ctx.conflict(
           `${pointer}/parameters/${escapePointer(p.name)}`,
@@ -362,7 +356,7 @@ function mergeOperation(
   }
 
   const contents = (
-    pick: (op: Operation, doc: OpenApi) => Record<string, Content> | undefined,
+    pick: (op: ResolvedOperation, doc: OpenApi) => Record<string, Content> | undefined,
     at: string,
   ) => {
     const latestContent = pick(last.op, docOf(having.at(-1)!.version)) ?? {};
@@ -389,7 +383,8 @@ function mergeOperation(
     return out;
   };
 
-  const success = (op: Operation) => Object.keys(op.responses).filter((c) => c.startsWith("2"));
+  const success = (op: ResolvedOperation) =>
+    Object.keys(op.responses).filter((c) => c.startsWith("2"));
   const responses: Record<string, Response> = {};
   for (const code of success(last.op)) {
     const at = `${pointer}/responses/${code}`;
@@ -409,7 +404,7 @@ function mergeOperation(
     }
   }
 
-  const op: Operation = { ...last.op, parameters: params, responses };
+  const op: ResolvedOperation = { ...last.op, parameters: params, responses };
   if (last.op.requestBody) {
     op.requestBody = { content: contents((o) => o.requestBody?.content, `${pointer}/requestBody`) };
   } else if (having.some(({ node }) => node.op.requestBody)) {
