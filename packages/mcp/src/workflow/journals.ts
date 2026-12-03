@@ -218,6 +218,8 @@ async function lookup(
           bestEffort(() => rm.projects.get({ project_id: Number(id) }), undefined),
         ),
       );
+    default:
+      break;
   }
   if (project_id === undefined) {
     return [];
