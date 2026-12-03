@@ -575,7 +575,7 @@ describe("people_find", () => {
       member(n + 1, { id: 1000 + n, name: `Member ${n}` }),
     );
     const tries = new Map<string, number>();
-    const busy =
+    const answers503Twice =
       (route: Route): Route =>
       (request) => {
         const key = `${request.url.pathname}${request.url.search}`;
@@ -583,12 +583,12 @@ describe("people_find", () => {
         return tries.get(key)! <= 2 ? json({}, 503) : route(request);
       };
     const routes: Record<string, Route> = {
-      "GET /issues/7.json": busy(issueWith({ author: jane, watchers })),
-      "GET /projects/1/memberships.json": busy(memberships(many)),
+      "GET /issues/7.json": answers503Twice(issueWith({ author: jane, watchers })),
+      "GET /projects/1/memberships.json": answers503Twice(memberships(many)),
     };
     for (const { id, name } of watchers) {
-      routes[`GET /users/${id}.json`] = busy(() => json({}, 404));
-      routes[`GET /groups/${id}.json`] = busy(() =>
+      routes[`GET /users/${id}.json`] = answers503Twice(() => json({}, 404));
+      routes[`GET /groups/${id}.json`] = answers503Twice(() =>
         id % 2 === 0 ? json({ group: { id, name } }) : json({}, 404),
       );
     }

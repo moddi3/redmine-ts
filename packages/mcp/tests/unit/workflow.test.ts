@@ -5,10 +5,13 @@ import type { Client } from "@modelcontextprotocol/client";
 import type { Access } from "@redmine-ts/sdk";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { workflowTools } from "../../src/workflow/index.ts";
+import { DEFAULT_RESULT_BYTES, MIN_RESULT_BYTES } from "../../src/result-budget.ts";
 import { UNTRUSTED } from "../../src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
 import type { Route } from "./harness.ts";
+
+const ROOM_FOR_EVERYTHING = 400_000;
 
 const WORKFLOW = [
   "issue_context",
@@ -487,13 +490,16 @@ describe("reference_data", () => {
     expect(scoped).not.toHaveProperty("versions_omitted");
   });
 
-  it.each([32_000, 1_000])(
+  it.each([DEFAULT_RESULT_BYTES, 1_000])(
     "returns no members of a project with more than it reads, at a budget of %i bytes",
     async (maxResultBytes) => {
       const { client } = await serve(
         { ...GLOBAL, "GET /users/current.json": user(false), ...largeProject({ members: 640 }) },
         {},
-        { maxResultBytes: maxResultBytes === 32_000 ? 400_000 : maxResultBytes },
+        {
+          maxResultBytes:
+            maxResultBytes === DEFAULT_RESULT_BYTES ? ROOM_FOR_EVERYTHING : maxResultBytes,
+        },
       );
       const scoped = await project(client, {});
       expect(scoped.members).toBeNull();
@@ -531,7 +537,7 @@ describe("reference_data", () => {
     });
     const result = await callOk(client, "reference_data", { project_id: "big" });
     const data = result.structuredContent as Record<string, any>;
-    expect(size(data)).toBeLessThanOrEqual(32_000);
+    expect(size(data)).toBeLessThanOrEqual(DEFAULT_RESULT_BYTES);
     expect(data.custom_fields).toHaveLength(2);
     expect(data).not.toHaveProperty("custom_fields_omitted");
     expect(data.project.members).toHaveLength(30);
@@ -551,7 +557,7 @@ describe("reference_data", () => {
     });
     const result = await callOk(client, "reference_data", { project_id: "big" });
     const data = result.structuredContent as Record<string, any>;
-    expect(size(data)).toBeLessThanOrEqual(32_000);
+    expect(size(data)).toBeLessThanOrEqual(DEFAULT_RESULT_BYTES);
     expect(data.project.members).toBeNull();
     expect(data.project.members_total).toBe(500);
     expect(data.custom_fields).toHaveLength(2);
@@ -568,7 +574,7 @@ describe("reference_data", () => {
     });
     const result = await callOk(client, "reference_data", { project_id: "big" });
     const data = result.structuredContent as Record<string, any>;
-    expect(size(data)).toBeLessThanOrEqual(32_000);
+    expect(size(data)).toBeLessThanOrEqual(DEFAULT_RESULT_BYTES);
     expect(data.project.members).toBeNull();
     expect(data.project.members_total).toBe(500);
     expect(data.custom_fields).toHaveLength(2);
@@ -598,7 +604,7 @@ describe("reference_data", () => {
         "GET /users/current.json": user(false),
         ...largeProject({ members: 10, categories: ["c".repeat(pad - extra)] }),
       };
-      const { client: whole } = await serve(routes, {}, { maxResultBytes: 400_000 });
+      const { client: whole } = await serve(routes, {}, { maxResultBytes: ROOM_FOR_EVERYTHING });
       const full = size(
         (await callOk(whole, "reference_data", { project_id: "big" })).structuredContent,
       );
@@ -636,14 +642,16 @@ describe("reference_data", () => {
       string,
       any
     >;
-    expect(size(data)).toBeLessThanOrEqual(32_000);
+    expect(size(data)).toBeLessThanOrEqual(DEFAULT_RESULT_BYTES);
     expect(data.custom_fields.map(({ id }: { id: number }) => id)).toEqual([
       2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
     ]);
     expect(data.custom_fields_omitted).toBe(1);
   });
 
-  it.each([1_000, 1_100])(
+  const SMALLEST_RESULT_BYTES = 1_032;
+  const ROOM_FOR_SMALLEST_RESULT_ONLY = 1_100;
+  it.each([MIN_RESULT_BYTES, ROOM_FOR_SMALLEST_RESULT_ONLY])(
     "keeps a short list as it is when leaving it out would make the result larger, at a budget of %i bytes",
     async (maxResultBytes) => {
       const { client } = await serve(
@@ -670,7 +678,7 @@ describe("reference_data", () => {
       expect(scoped).not.toHaveProperty("issue_categories_omitted");
       expect(scoped.issue_custom_fields).toEqual([{ id: 3, name: "Severity" }]);
       expect(scoped).not.toHaveProperty("issue_custom_fields_omitted");
-      if (maxResultBytes > 1_032)
+      if (maxResultBytes > SMALLEST_RESULT_BYTES)
         expect(size(result.structuredContent)).toBeLessThanOrEqual(maxResultBytes);
     },
   );
@@ -800,7 +808,7 @@ describe("reference_data", () => {
       "GET /users/current.json": user(false),
       ...largeProject({ categories: 40, versions: Array(300).fill("open") }),
     };
-    const { client: whole } = await serve(routes, {}, { maxResultBytes: 400_000 });
+    const { client: whole } = await serve(routes, {}, { maxResultBytes: ROOM_FOR_EVERYTHING });
     const full = (await callOk(whole, "reference_data", { project_id: "big" }))
       .structuredContent as { project: Record<string, any> };
     const least = {
@@ -823,7 +831,7 @@ describe("reference_data", () => {
       "GET /users/current.json": user(true),
       ...largeProject({ members: 14 }),
     };
-    const { client: whole } = await serve(routes, {}, { maxResultBytes: 400_000 });
+    const { client: whole } = await serve(routes, {}, { maxResultBytes: ROOM_FOR_EVERYTHING });
     const full = (await callOk(whole, "reference_data", { project_id: "big" }))
       .structuredContent as Record<string, any>;
     const expected = { ...full, custom_fields: [], custom_fields_omitted: 1 };
@@ -846,7 +854,7 @@ describe("reference_data", () => {
         ],
       }),
     };
-    const { client: whole } = await serve(routes, {}, { maxResultBytes: 400_000 });
+    const { client: whole } = await serve(routes, {}, { maxResultBytes: ROOM_FOR_EVERYTHING });
     const full = (await callOk(whole, "reference_data", { project_id: "big" }))
       .structuredContent as { project: Record<string, any> };
     const expected = {
@@ -875,7 +883,7 @@ describe("reference_data", () => {
     });
     const data = (await callOk(client, "reference_data", { project_id: "big" }))
       .structuredContent as Record<string, any>;
-    expect(size(data)).toBeLessThanOrEqual(32_000);
+    expect(size(data)).toBeLessThanOrEqual(DEFAULT_RESULT_BYTES);
     expect(data.custom_fields).toHaveLength(20);
     expect(data).not.toHaveProperty("custom_fields_omitted");
     expect(data.project.members).toHaveLength(30);
@@ -893,14 +901,15 @@ describe("reference_data", () => {
         versions_omitted: data.project.versions_omitted - 1,
       },
     };
-    expect(size(oneMore)).toBeGreaterThan(32_000);
+    expect(size(oneMore)).toBeGreaterThan(DEFAULT_RESULT_BYTES);
   });
 
+  const ROOM_FOR_SOME_VERSIONS = 8_000;
   it.each([
-    [32_000, true, true, [2, 300, 60, 1]],
-    [8_000, true, true, [2, "cut", 60, 1]],
-    [1_000, true, true, [0, 0, 0, 1]],
-    [1_000, false, false, [0, 0, 0, 1]],
+    [DEFAULT_RESULT_BYTES, true, true, [2, 300, 60, 1]],
+    [ROOM_FOR_SOME_VERSIONS, true, true, [2, "cut", 60, 1]],
+    [MIN_RESULT_BYTES, true, true, [0, 0, 0, 1]],
+    [MIN_RESULT_BYTES, false, false, [0, 0, 0, 1]],
   ] as const)(
     "keeps a project with 500 members and 300 open versions within a budget of %i bytes, admin key %s",
     async (maxResultBytes, admin, fits, lengths) => {
@@ -937,7 +946,7 @@ describe("reference_data", () => {
   );
 
   it.each([
-    [400_000, ["members"]],
+    [ROOM_FOR_EVERYTHING, ["members"]],
     [
       1_000,
       ["custom_fields_omitted", "issue_categories_omitted", "versions_omitted", "members_total"],
