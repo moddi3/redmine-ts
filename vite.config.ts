@@ -22,7 +22,6 @@ export default defineConfig({
       "unicorn/consistent-function-scoping": "off",
       "quality/no-conditional-empty-object-spread": "off",
       "quality/no-known-value-widening": "off",
-      "no-console": "off",
       "quality/no-unknown-returns": "off",
       "no-promise-executor-return": "off",
       "quality/no-chained-type-assertions": "off",
@@ -38,6 +37,15 @@ export default defineConfig({
       {
         files: ["packages/*/tests/**"],
         rules: { "import-x/no-namespace": "off" },
+      },
+      {
+        files: [
+          "scripts/**",
+          "packages/sdk/generator/**",
+          "packages/*/examples/**",
+          "packages/mcp/src/cli.ts",
+        ],
+        rules: { "no-console": "off" },
       },
     ],
     options: { typeAware: true, typeCheck: true },
