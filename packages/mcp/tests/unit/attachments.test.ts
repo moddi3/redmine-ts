@@ -125,16 +125,20 @@ describe("attachments_upload", () => {
   });
 
   it("says how to show an uploaded image in notes in either text format", async () => {
-    const { client } = await serve(ROUTES);
+    const filesDir = mkdtempSync(join(tmpdir(), "redmine-mcp-hint-"));
+    const { client } = await serve(ROUTES, {}, { filesDir });
     const tool = (await client.listTools()).tools.find((t) => t.name === "attachments_upload");
     expect(tool?.description).toContain(
-      "write ![](shot.png) where Redmine renders CommonMark, its default, or !shot.png! where it renders Textile.",
+      "write ![](shot.png) where Redmine renders CommonMark or !shot.png! where it renders Textile.",
     );
     expect(tool?.description).toContain(
-      "Copy the syntax that the issue's notes or description use",
+      "Copy the syntax that the issue's notes or description use, and use CommonMark when they have no formatting.",
     );
-    expect(tool?.description).toContain("write a space in a filename as %20");
+    expect(tool?.description).toContain(
+      "In a filename, write a space as %20, ( as %28 and ) as %29.",
+    );
     expect(tool?.description?.length).toBeLessThan(1000);
+    rmSync(filesDir, { recursive: true });
   });
 
   it.each([
