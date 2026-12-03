@@ -105,8 +105,8 @@ const CODE_TTL = 60;
 const FLOW_TTL = 600;
 const ACCESS_TTL = 3600;
 const REFRESH_TTL = 30 * 24 * 3600;
-const REUSE_WINDOW = 30;
-const EXPIRY_SKEW = 60;
+const RACE_WINDOW = 30;
+const MAX_EXPIRY_MARGIN = 60;
 const REDMINE_TIMEOUT_MS = 8000;
 const FORM_MAX_BYTES = 16 * 1024;
 const STATE_MAX_LENGTH = 1024;
@@ -135,10 +135,16 @@ const S256_CHALLENGE = /^[\w-]{43}$/;
 
 type KeyBound = Exclude<ClientAuthentication["method"], "none">;
 
+type BrowserNonce = string;
+
+type ClientIdHash = string & { readonly brand: "ClientIdHash" };
+
+type EpochSeconds = number;
+
 interface ConsentPayload {
   id: string;
   attempts: number;
-  n: string;
+  n: BrowserNonce;
   client: string;
   redirect: string;
   challenge: string;
@@ -149,8 +155,8 @@ interface ConsentPayload {
 
 interface StatePayload {
   id: string;
-  n: string;
-  client: string;
+  n: BrowserNonce;
+  client: ClientIdHash;
   redirect: string;
   challenge: string;
   scopes: Scope[];
@@ -165,8 +171,8 @@ type RefreshGrant = { redmineRefresh: string } | { apiKey: string };
 
 interface SignIn {
   family: string;
-  until?: number;
-  client: string;
+  until?: EpochSeconds;
+  client: ClientIdHash;
   auth?: KeyBound;
   admin?: boolean;
 }
@@ -184,7 +190,7 @@ interface AccessPayload {
   credential: BearerGrant["credential"];
   admin?: boolean;
   scopes: Scope[];
-  client: string;
+  client: ClientIdHash;
   audience: string;
 }
 
@@ -208,9 +214,9 @@ const RedmineTokens = z.object({
 
 type TokenError = { status: number; error: string; description: string; retryAfter?: number };
 
-interface Caller {
+interface ClaimedCaller {
   id: string;
-  hash: string;
+  hash: ClientIdHash;
   assertion: string | undefined;
 }
 
@@ -256,11 +262,10 @@ export function createAuthorizationServer(
     audiences: [issuer, paths.origin + paths.token],
   });
   const callbackUrl = paths.origin + paths.callback;
-  const shared = options.store && failingClosed(options.store);
-  const once = shared ?? memoryGrantStore();
-  const families = shared;
+  const sharedStore = options.store && failingClosed(options.store);
+  const once = sharedStore ?? memoryGrantStore();
   const end = async (family: string) => {
-    await families?.consume(`family:${family}`, REFRESH_TTL);
+    await sharedStore?.consume(`family:${family}`, REFRESH_TTL);
   };
   const keyChecks = new Set<{ until: number }>();
   const metadata = {
@@ -285,7 +290,7 @@ export function createAuthorizationServer(
   const back = (redirectUri: string, params: Record<string, string | undefined>, status = 302) =>
     redirect(redirectUri, { ...params, iss: issuer }, status);
 
-  async function browserNonce(request: Request): Promise<string | undefined> {
+  async function browserNonce(request: Request): Promise<BrowserNonce | undefined> {
     const sealed = cookie(request, BROWSER_COOKIE);
     return sealed === undefined
       ? undefined
@@ -317,29 +322,29 @@ export function createAuthorizationServer(
     if (!allowsRedirect(client, redirectUri)) {
       return errorPage(400, "The redirect_uri is not one the client registered.");
     }
-    const refuse = (reason: string) =>
+    const refuseWithoutRedirect = (reason: string) =>
       errorPage(
         400,
         `The client's sign-in request is invalid: ${reason}. Start again from your client.`,
       );
     const state = params.get("state") ?? undefined;
     if (state !== undefined && state.length > STATE_MAX_LENGTH) {
-      return refuse(`state is longer than ${STATE_MAX_LENGTH} characters`);
+      return refuseWithoutRedirect(`state is longer than ${STATE_MAX_LENGTH} characters`);
     }
     if (params.get("response_type") !== "code") {
-      return refuse("only response_type=code is supported");
+      return refuseWithoutRedirect("only response_type=code is supported");
     }
     const challenge = params.get("code_challenge") ?? "";
     if (params.get("code_challenge_method") !== "S256" || !S256_CHALLENGE.test(challenge)) {
-      return refuse("PKCE with code_challenge_method=S256 is required");
+      return refuseWithoutRedirect("PKCE with code_challenge_method=S256 is required");
     }
     const resource = params.get("resource");
     if (resource !== null && !sameResource(resource, issuer)) {
-      return refuse(`this server issues tokens only for ${issuer}`);
+      return refuseWithoutRedirect(`this server issues tokens only for ${issuer}`);
     }
     const scopes = grantedScopes(params.get("scope"), access);
     if (scopes === undefined) {
-      return refuse(`the scope names none of ${scopesFor(access).join(", ")}`);
+      return refuseWithoutRedirect(`the scope names none of ${scopesFor(access).join(", ")}`);
     }
     const nonce = (await browserNonce(request)) ?? randomToken();
     const consent: ConsentPayload = {
@@ -419,7 +424,7 @@ export function createAuthorizationServer(
     const state: StatePayload = {
       id: randomToken(),
       n: consent.n,
-      client: await sha256(consent.client),
+      client: await hashClientId(consent.client),
       redirect: consent.redirect,
       challenge: consent.challenge,
       scopes: consent.scopes,
@@ -463,7 +468,10 @@ export function createAuthorizationServer(
     };
     if (apiKey === "") return again(consent.attempts, 400, "Paste your API key.");
     const failures = `keyfail:${consent.n}`;
-    if (families !== undefined && (await families.has(`${failures}:${KEY_FAILURES_PER_HOUR}`))) {
+    if (
+      sharedStore !== undefined &&
+      (await sharedStore.has(`${failures}:${KEY_FAILURES_PER_HOUR}`))
+    ) {
       return errorPage(
         429,
         "Too many keys were tried from this browser in the last hour. Try again later.",
@@ -487,7 +495,7 @@ export function createAuthorizationServer(
       keyChecks.delete(lease);
     }
     if (check.kind !== "ok") {
-      if (families !== undefined) await countFailure(families, failures);
+      if (sharedStore !== undefined) await countFailure(sharedStore, failures);
       const attempts = consent.attempts + 1;
       const unanswered = check.kind === "unreachable";
       if (attempts >= KEY_ATTEMPTS) {
@@ -505,9 +513,9 @@ export function createAuthorizationServer(
     const ours: CodePayload = {
       id: randomToken(),
       family: randomToken(),
-      ...(families === undefined ? { until: nowSeconds() + REFRESH_TTL } : {}),
+      ...(sharedStore === undefined ? { until: nowSeconds() + REFRESH_TTL } : {}),
       grant: { apiKey },
-      client: await sha256(consent.client),
+      client: await hashClientId(consent.client),
       auth: consent.auth,
       redirect: consent.redirect,
       challenge: consent.challenge,
@@ -599,7 +607,7 @@ export function createAuthorizationServer(
         description: `This server issues tokens only for ${issuer}`,
       });
     }
-    const caller = await identify(form);
+    const caller = await claimedCaller(form);
     if ("error" in caller) return tokenError(caller);
     const grantType = form.get("grant_type");
     const result =
@@ -619,12 +627,12 @@ export function createAuthorizationServer(
    * The client a token request names: its client_id, or the sub of its client_assertion, which RFC
    * 7521 makes client_id optional for.
    */
-  async function identify(form: URLSearchParams): Promise<Caller | TokenError> {
+  async function claimedCaller(form: URLSearchParams): Promise<ClaimedCaller | TokenError> {
     const sent = form.get("client_id") || undefined;
     const assertion = form.get("client_assertion") ?? undefined;
     if (assertion === undefined && !form.has("client_assertion_type")) {
       if (sent === undefined) return invalidClient("Send client_id");
-      return { id: sent, hash: await sha256(sent), assertion };
+      return { id: sent, hash: await hashClientId(sent), assertion };
     }
     if (assertion === undefined || form.get("client_assertion_type") !== JWT_BEARER) {
       return invalidClient(`Send client_assertion with client_assertion_type ${JWT_BEARER}`);
@@ -636,14 +644,14 @@ export function createAuthorizationServer(
     if (sent !== undefined && sent !== claimed) {
       return invalidClient("client_id differs from the sub of the client_assertion");
     }
-    return { id: claimed, hash: await sha256(claimed), assertion };
+    return { id: claimed, hash: await hashClientId(claimed), assertion };
   }
 
   /**
    * A grant bound to a key needs a client_assertion that verifies, once; any other grant must come
    * without one, as RFC 6749 allows one authentication method per request.
    */
-  async function authenticate(caller: Caller, auth: KeyBound | undefined) {
+  async function authenticate(caller: ClaimedCaller, auth: KeyBound | undefined) {
     if (auth === undefined) {
       return caller.assertion === undefined
         ? undefined
@@ -673,7 +681,7 @@ export function createAuthorizationServer(
     return undefined;
   }
 
-  async function redeemCode(form: URLSearchParams, caller: Caller) {
+  async function redeemCode(form: URLSearchParams, caller: ClaimedCaller) {
     const code = await sealer.open<CodePayload>("code", form.get("code") ?? "");
     if (code === undefined) return invalidGrant("The code is invalid or has expired");
     if (code.client !== caller.hash) return invalidGrant("The code was issued to another client");
@@ -687,20 +695,28 @@ export function createAuthorizationServer(
     if (!PKCE_VERIFIER.test(verifier) || (await sha256(verifier)) !== code.challenge) {
       return invalidGrant("code_verifier does not match the code_challenge");
     }
-    const used = `code:${code.id}`;
-    const again = "The code was already used";
-    if (await once.has(used)) return usedAgain(once, code.id, code.family, again);
-    const upstream = await redeemUpstream(code.grant);
+    const upstream = await redeemOnce(
+      once,
+      { key: `code:${code.id}`, id: code.id, family: code.family, ttl: CODE_TTL },
+      "The code was already used",
+      () => redeemUpstream(code.grant),
+    );
     if ("error" in upstream) return upstream;
-    if (!(await spend(once, used, code.id, CODE_TTL))) {
-      return usedAgain(once, code.id, code.family, again);
-    }
     return issue(upstream, code.scopes, code);
   }
 
-  async function spend(store: GrantStore, key: string, id: string, ttl: number): Promise<boolean> {
-    await store.consume(`recent:${id}`, REUSE_WINDOW);
-    return store.consume(key, ttl);
+  async function redeemOnce(
+    store: GrantStore,
+    { key, id, family, ttl }: { key: string; id: string; family: string; ttl: number },
+    again: string,
+    atRedmine: () => Promise<Upstream | TokenError>,
+  ): Promise<Upstream | TokenError> {
+    if (await store.has(key)) return usedAgain(store, id, family, again);
+    const upstream = await atRedmine();
+    if ("error" in upstream) return upstream;
+    await store.consume(`recent:${id}`, RACE_WINDOW);
+    if (!(await store.consume(key, ttl))) return usedAgain(store, id, family, again);
+    return upstream;
   }
 
   async function usedAgain(
@@ -714,7 +730,7 @@ export function createAuthorizationServer(
   }
 
   async function reused(family: string, description: string): Promise<TokenError> {
-    if (families === undefined) return invalidGrant(description);
+    if (sharedStore === undefined) return invalidGrant(description);
     await end(family);
     return invalidGrant(`${description}; every token from this sign-in is ended`);
   }
@@ -743,7 +759,7 @@ export function createAuthorizationServer(
     return redmineToken(app, { grant_type: "refresh_token", refresh_token: grant.redmineRefresh });
   }
 
-  async function refresh(form: URLSearchParams, caller: Caller) {
+  async function refresh(form: URLSearchParams, caller: ClaimedCaller) {
     const old = await sealer.open<RefreshPayload>("refresh", form.get("refresh_token") ?? "");
     if (old === undefined) return invalidGrant("The refresh token is invalid or has expired");
     if (old.client !== caller.hash) {
@@ -763,19 +779,19 @@ export function createAuthorizationServer(
       requested.length === 0
         ? old.scopes.length - 1
         : old.scopes.findLastIndex((scope) => requested.includes(scope));
-    const used = `refresh:${old.id}`;
-    const again = "The refresh token was already used";
-    if (families !== undefined) {
-      if (await families.has(`family:${old.family}`)) {
-        return invalidGrant("This sign-in was ended. Sign in again.");
-      }
-      if (await families.has(used)) return usedAgain(families, old.id, old.family, again);
+    if (sharedStore !== undefined && (await sharedStore.has(`family:${old.family}`))) {
+      return invalidGrant("This sign-in was ended. Sign in again.");
     }
-    const upstream = await refreshUpstream(old.grant);
+    const upstream =
+      sharedStore === undefined
+        ? await refreshUpstream(old.grant)
+        : await redeemOnce(
+            sharedStore,
+            { key: `refresh:${old.id}`, id: old.id, family: old.family, ttl: REFRESH_TTL },
+            "The refresh token was already used",
+            () => refreshUpstream(old.grant),
+          );
     if ("error" in upstream) return upstream;
-    if (families !== undefined && !(await spend(families, used, old.id, REFRESH_TTL))) {
-      return usedAgain(families, old.id, old.family, again);
-    }
     return issue(upstream, old.scopes.slice(0, top + 1), old);
   }
 
@@ -789,8 +805,8 @@ export function createAuthorizationServer(
     { family, until, client, auth, admin }: SignIn,
   ): Promise<TokenSet> {
     const left = until === undefined ? REFRESH_TTL : until - nowSeconds();
-    const skew = Math.min(EXPIRY_SKEW, Math.floor(upstream.expiresIn / 2));
-    const lifetime = Math.min(ACCESS_TTL, upstream.expiresIn - skew, left);
+    const margin = Math.min(MAX_EXPIRY_MARGIN, Math.floor(upstream.expiresIn / 2));
+    const lifetime = Math.min(ACCESS_TTL, upstream.expiresIn - margin, left);
     const accessPayload: AccessPayload = {
       family,
       credential: upstream.credential,
@@ -912,7 +928,7 @@ export function createAuthorizationServer(
       async verify(value) {
         const payload = await sealer.open<AccessPayload>("access", value);
         if (payload === undefined) return undefined;
-        if (families !== undefined && (await families.has(`family:${payload.family}`))) {
+        if (sharedStore !== undefined && (await sharedStore.has(`family:${payload.family}`))) {
           return undefined;
         }
         return {
@@ -994,6 +1010,10 @@ async function readForm(request: Request): Promise<URLSearchParams | undefined> 
   if (!type.toLowerCase().startsWith("application/x-www-form-urlencoded")) return undefined;
   const text = await readText(request, FORM_MAX_BYTES);
   return text === undefined ? undefined : new URLSearchParams(text);
+}
+
+async function hashClientId(clientId: string): Promise<ClientIdHash> {
+  return (await sha256(clientId)) as ClientIdHash;
 }
 
 function cookie(request: Request, name: string): string | undefined {
