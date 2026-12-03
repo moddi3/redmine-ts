@@ -555,7 +555,11 @@ export function describeTool(entry: CatalogEntry, adminOnly: string | undefined)
     entry.since !== VERSIONS[0] ? `Needs Redmine ${entry.since} or newer.` : "",
     entry.until !== null ? `Removed after Redmine ${entry.until}.` : "",
   ];
-  const spec = sentences(entry.description).filter((sentence) => !restates(sentence, entry.title));
+  // The admin note says what the spec's "Requires an administrator." says.
+  const said = adminOnly === undefined ? [entry.title] : [entry.title, "Requires an administrator"];
+  const spec = sentences(entry.description).filter(
+    (sentence) => !said.some((text) => restates(sentence, text)),
+  );
   // Read in this order, kept in priority order while they fit: the spec's own sentences come before what
   // the catalog already shows elsewhere (the output fields, where ids come from, the docs link).
   const parts: { text: string; rank: number }[] = [
@@ -606,10 +610,10 @@ function sentences(text: string): string[] {
     .filter((sentence) => sentence !== "");
 }
 
-/** A sentence that adds at most one word to the title, such as "Lists visible issues." under "List issues". */
-function restates(sentence: string, title: string): boolean {
+/** A sentence that adds at most one word to `text`, such as "Lists visible issues." to the title "List issues". */
+function restates(sentence: string, text: string): boolean {
   const stem = (word: string) => word.toLowerCase().replace(/s$/, "");
-  const said = new Set(title.split(/\W+/).map(stem));
+  const said = new Set(text.split(/\W+/).map(stem));
   const words = sentence.split(/\W+/).filter((word) => word !== "");
   return words.filter((word) => !said.has(stem(word))).length <= 1;
 }
