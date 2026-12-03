@@ -2,7 +2,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
 import type { Client, Tool } from "@modelcontextprotocol/client";
 import { createRedmine } from "@redmine-ts/sdk";
-import { beforeAll, expect, it } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { lastJson, texts } from "../connect.ts";
 import { connectTo, describeServers } from "./servers.ts";
 
@@ -113,5 +113,62 @@ describeServers("API keys", (server) => {
       arguments: { method: "GET", path: "users/current.xml" },
     });
     expect(keysIn(result)).toEqual([]);
+  });
+
+  describe("the key's own text across a cut", () => {
+    let issue_id: number | undefined;
+    /** 3,990 characters, the user's key across character 4000, and more after it. */
+    const text = () => `${"z".repeat(3_990)}${server.userKey}${"z".repeat(4_000)}`;
+    const keyParts = (value: string) =>
+      Array.from({ length: server.userKey.length - 3 }, (_, n) =>
+        server.userKey.slice(n, n + 4),
+      ).filter((part) => value.includes(part));
+
+    beforeAll(async () => {
+      const created = await asAdminSdk.issues.create({
+        project_id: server.projectIdentifier,
+        subject: `MCP key across a cut ${Date.now()}`,
+        description: text(),
+      });
+      issue_id = created.id;
+      await asAdminSdk.issues.update({ issue_id, notes: text() });
+    });
+
+    afterAll(async () => {
+      if (issue_id !== undefined) await asAdminSdk.issues.delete({ issue_id }).catch(() => {});
+    });
+
+    it("issue_context cuts the description and the note after the key is hidden", async () => {
+      const client = await connectTo(server, "full", {
+        apiKey: server.userKey,
+        maxResultBytes: 7_000,
+      });
+      for (const journals of [0, 1]) {
+        const result = await client.callTool({
+          name: "issue_context",
+          arguments: { issue_id, journals },
+        });
+        expect(result.isError, texts(result).join("\n")).toBeFalsy();
+        const context = result.structuredContent as {
+          issue: { description: string };
+          journals: { notes: string }[];
+        };
+        const cut = [context.issue.description, ...context.journals.map(({ notes }) => notes)];
+        expect(
+          cut.some((value) => value.includes("[clipped:")),
+          `journals ${journals}`,
+        ).toBe(true);
+        for (const value of cut) expect(keyParts(value)).toEqual([]);
+      }
+    });
+
+    it("the issue resource cuts the description and the note after the key is hidden", async () => {
+      const read = await asUser.readResource({ uri: `redmine://issues/${issue_id}` });
+      const markdown = (read.contents[0] as { text: string }).text;
+      const cut = markdown.split("\n").filter((line) => line.includes("zzzz"));
+      expect(cut).toHaveLength(2);
+      for (const line of cut) expect(keyParts(line)).toEqual([]);
+      expect(markdown.match(/\[clipped:/g)).toHaveLength(2);
+    });
   });
 });

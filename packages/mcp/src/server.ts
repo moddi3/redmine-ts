@@ -11,7 +11,7 @@ import type { CallToolResult, JsonSchemaType, Tool } from "@modelcontextprotocol
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig, RedmineVersion } from "@redmine-ts/sdk";
 import pkg from "../package.json" with { type: "json" };
-import { redactor } from "./api-keys.ts";
+import { hidingKeys, redactor } from "./api-keys.ts";
 import type { Redact } from "./api-keys.ts";
 import {
   BY_METHOD,
@@ -125,21 +125,23 @@ export function createRedmineMcpServer(
   } = options;
   checkResultBytes(maxResultBytes);
   const access = config.access ?? "full";
+  const reveal = dangerouslyRevealApiKeys === true;
+  const redact = redactor(config.auth, reveal);
+  const send =
+    observe === undefined
+      ? withUserAgent(config.fetch)
+      : observed(withUserAgent(config.fetch), observe);
   const rm = createRedmine({
     ...config,
     // The tools' output, such as journals oldest first, relies on the SDK's response fixes.
     normalize: true,
-    fetch:
-      observe === undefined
-        ? withUserAgent(config.fetch)
-        : observed(withUserAgent(config.fetch), observe),
+    fetch: reveal ? send : hidingKeys(send, redact),
   });
-  const redact = redactor(config.auth, dangerouslyRevealApiKeys === true);
   const context: ToolContext = {
     access,
     lookups: createLookups(rm),
     files,
-    budget: resultBudget(maxResultBytes, redact),
+    budget: resultBudget(maxResultBytes),
   };
   const tools = [...workflowTools(access, files?.dir), ...catalogTools];
   const byName = new Map(tools.map((tool) => [tool.name, tool]));
@@ -222,6 +224,8 @@ async function call(
     throw error;
   }
   const { extra = [] } = result;
+  // Responses arrive with keys hidden. This covers the text of a downloaded file, which arrives as
+  // stored, and messages that no response carried.
   const redacted = redact(result.structured) as ToolResult["structured"];
   const structured = tool.reusedAsInput ? redacted : withWarning(redacted);
   // Clients validate structuredContent against outputSchema, so a mismatch is reported here, by name.

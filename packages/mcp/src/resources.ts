@@ -38,7 +38,7 @@ export async function readIssue(
   }
   try {
     const text = await issueMarkdown(rm, lookups, Number(id));
-    return { contents: [{ uri, mimeType: "text/markdown", text: redact(text) }] };
+    return { contents: [{ uri, mimeType: "text/markdown", text }] };
   } catch (error) {
     if (RedmineError.is(error, "not_found") || RedmineError.is(error, "forbidden")) {
       throw new ResourceNotFoundError(
