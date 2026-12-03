@@ -247,6 +247,7 @@ export const catalogTools: ReadonlyArray<ToolSpec> = catalog
 function toolFor(entry: CatalogEntry): ToolSpec {
   const { tier, annotations } = BY_METHOD[entry.method];
   const call = (rm: Client, input: Record<string, unknown>): unknown => {
+    // oxlint-disable-next-line quality/no-chained-type-assertions
     const namespaces = rm as unknown as Record<string, Record<string, Method>>;
     return namespaces[entry.namespace]![entry.verb]!(input);
   };

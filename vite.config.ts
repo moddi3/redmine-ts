@@ -22,7 +22,6 @@ export default defineConfig({
       "quality/no-conditional-empty-object-spread": "off",
       "quality/no-known-value-widening": "off",
       "quality/no-unknown-returns": "off",
-      "quality/no-chained-type-assertions": "off",
       "@nkzw/no-instanceof": "off",
       "quality/no-array-filter-map": "off",
       "no-empty": ["error", { allowEmptyCatch: true }],
@@ -35,6 +34,7 @@ export default defineConfig({
           "typescript/no-unsafe-call": "off",
           "typescript/no-unsafe-return": "off",
           "typescript/no-unsafe-assignment": "off",
+          "quality/no-chained-type-assertions": "off",
         },
       },
       {
