@@ -509,30 +509,36 @@ describeServers("workflow tools", (server) => {
       private_notes: true,
       uploads: [e],
     });
-    // Redmine drops a file whose name is only a path, which it stores as empty, and still answers 204.
-    const [f, path, described] = [
-      await upload("f.txt", "f"),
+    // Redmine answers 204 and drops a file whose new filename is over 255 characters or only a path.
+    const [long, path, f, described] = [
+      await upload("k.txt", "kkk"),
       await upload("g.txt", "g"),
+      await upload("f.txt", "f"),
       await upload("i.txt", "ii"),
     ];
     const dropped = await value("issues_update", {
       issue_id: issue.id,
-      uploads: [f, { ...path, filename: "logs/" }, { ...described, description: "d".repeat(255) }],
+      uploads: [
+        { ...long, filename: "😀".repeat(256) },
+        { ...path, filename: "logs/" },
+        f,
+        { ...described, description: "d".repeat(255) },
+      ],
     });
-    // Redmine drops a file whose filename or description is over 255 characters, so the tool refuses it.
-    const tooLong = [];
-    for (const entry of [{ description: "d".repeat(300) }, { filename: "😀".repeat(256) }]) {
-      tooLong.push(
-        await client.callTool({
-          name: "issues_update",
-          arguments: {
-            issue_id: issue.id,
-            notes: "Not added.",
-            uploads: [{ ...(await upload("j.txt", "j")), ...entry }],
-          },
-        }),
-      );
-    }
+    // Sent again without filename, each dropped upload attaches under the name it was uploaded with.
+    const resent = await value("issues_update", {
+      issue_id: issue.id,
+      uploads: [{ token: long.token }, { token: path.token }],
+    });
+    // Redmine drops a file whose description is over 255 characters, so the tool refuses it.
+    const tooLong = await client.callTool({
+      name: "issues_update",
+      arguments: {
+        issue_id: issue.id,
+        notes: "Not added.",
+        uploads: [{ ...(await upload("j.txt", "j")), description: "d".repeat(300) }],
+      },
+    });
     // A token Redmine cannot find, here one already attached, refuses the whole update.
     const refused = await client.callTool({
       name: "issues_update",
@@ -543,7 +549,7 @@ describeServers("workflow tools", (server) => {
       },
     });
 
-    expect([withNotes, reversed, privately, dropped]).toEqual([
+    expect([withNotes, reversed, privately, dropped, resent]).toEqual([
       {
         ok: true,
         journal: { id: expect.any(Number), note: 1 },
@@ -559,25 +565,17 @@ describeServers("workflow tools", (server) => {
       {
         ok: true,
         attachments: [file(f, "f.txt", 1), file(described, "i.txt", 2, "d".repeat(255))],
-        not_attached: [1],
+        not_attached: [0, 1],
         warning: expect.any(String),
       },
+      { ok: true, attachments: [file(long, "k.txt", 3), file(path, "g.txt", 1)] },
     ]);
     expect(idOf(d)).toBeGreaterThan(idOf(c));
-    expect(tooLong.map((result) => [result.isError, lastJson(result)])).toEqual([
-      [
-        true,
-        expect.objectContaining({
-          detail: expect.stringContaining("uploads[0].description is 300 characters"),
-        }),
-      ],
-      [
-        true,
-        expect.objectContaining({
-          detail: expect.stringContaining("uploads[0].filename is 256 characters"),
-        }),
-      ],
-    ]);
+    expect(tooLong.isError).toBe(true);
+    expect(lastJson(tooLong)).toMatchObject({
+      kind: "invalid_input",
+      detail: expect.stringContaining("uploads[0].description is 300 characters"),
+    });
     expect(refused.isError).toBe(true);
     expect(lastJson(refused)).toMatchObject({ status: 422 });
 
@@ -585,11 +583,11 @@ describeServers("workflow tools", (server) => {
     const listed = new Map(
       context.attachments.map((entry: { id: number }) => [entry.id, entry] as const),
     );
-    for (const result of [withNotes, reversed, privately, dropped]) {
+    for (const result of [withNotes, reversed, privately, dropped, resent]) {
       for (const entry of result.attachments) expect(listed.get(entry.id)).toEqual(entry);
     }
-    expect(context.attachments_total).toBe(7);
-    expect(context.journals_total).toBe(5);
+    expect(context.attachments_total).toBe(9);
+    expect(context.journals_total).toBe(6);
   });
 
   it("labels a subtask added and removed as Subtask on the parent, in issue_context and the resource", async () => {
