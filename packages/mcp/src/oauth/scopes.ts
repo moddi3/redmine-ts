@@ -6,9 +6,9 @@ import type { Access, RedmineVersion } from "@redmine-ts/sdk";
 import { ACCESS_ORDER, allows } from "../tools.ts";
 import type { Tier } from "../tools.ts";
 
-export const SCOPES = ["redmine:read", "redmine:write", "redmine:delete"] as const;
+export const SCOPES_LEAST_TO_MOST = ["redmine:read", "redmine:write", "redmine:delete"] as const;
 
-export type Scope = (typeof SCOPES)[number];
+export type Scope = (typeof SCOPES_LEAST_TO_MOST)[number];
 
 const MODE: Readonly<Record<Scope, Access>> = {
   "redmine:read": "read-only",
@@ -17,18 +17,18 @@ const MODE: Readonly<Record<Scope, Access>> = {
 };
 
 export function scopesFor(access: Access): Scope[] {
-  return SCOPES.filter(
+  return SCOPES_LEAST_TO_MOST.filter(
     (scope) => ACCESS_ORDER.indexOf(MODE[scope]) >= ACCESS_ORDER.indexOf(access),
   );
 }
 
 export function scopesNeeded(tier: Tier): [Scope, ...Scope[]] {
-  const at = SCOPES.findIndex((scope) => allows(MODE[scope], tier));
-  return SCOPES.slice(0, at + 1) as [Scope, ...Scope[]];
+  const at = SCOPES_LEAST_TO_MOST.findIndex((scope) => allows(MODE[scope], tier));
+  return SCOPES_LEAST_TO_MOST.slice(0, at + 1) as [Scope, ...Scope[]];
 }
 
 export function accessFor(scopes: readonly string[]): Access | undefined {
-  const top = SCOPES.findLast((scope) => scopes.includes(scope));
+  const top = SCOPES_LEAST_TO_MOST.findLast((scope) => scopes.includes(scope));
   return top === undefined ? undefined : MODE[top];
 }
 
@@ -36,7 +36,7 @@ export function grantedScopes(requested: string | null, access: Access): Scope[]
   const offered = scopesFor(access);
   const names = scopeNames(requested);
   if (names.length === 0) return offered;
-  const top = SCOPES.findLastIndex((scope) => names.includes(scope));
+  const top = SCOPES_LEAST_TO_MOST.findLastIndex((scope) => names.includes(scope));
   return top === -1 ? undefined : offered.slice(0, top + 1);
 }
 
