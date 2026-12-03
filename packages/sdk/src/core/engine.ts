@@ -1,5 +1,5 @@
 import { VERSIONS } from "../generated/versions.ts";
-import { ACCESS_METHODS, DEFAULT_RETRY, resolveRetry, timerMs } from "./config.ts";
+import { allows, DEFAULT_RETRY, resolveRetry, timerMs } from "./config.ts";
 import type { CallOptions, ResolvedConfig, RetryPolicy, SdkEvent } from "./config.ts";
 import { RedmineError } from "./errors.ts";
 import { markSent, toDownload } from "./files.ts";
@@ -43,7 +43,7 @@ export function createEngine(config: ResolvedConfig): Engine {
 
   function refusal(op: Op): RedmineError | undefined {
     const { access, version } = config;
-    if (access !== "full" && !ACCESS_METHODS[access].includes(op.method)) {
+    if (access !== "full" && !allows(access, op.method)) {
       return new RedmineError({ kind: "access_denied", access, method: op.method }, { op: op.id });
     }
     if (version === undefined || isAvailable(version, op.since, op.until)) return undefined;

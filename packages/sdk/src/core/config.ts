@@ -92,15 +92,18 @@ function toBase64(bytes: Uint8Array): string {
  */
 export type Access = "full" | "no-delete" | "read-only";
 
-export const ACCESS_METHODS: Readonly<Record<Exclude<Access, "full">, readonly HttpMethod[]>> = {
+const ACCESS_METHODS = {
   "read-only": ["GET"],
   "no-delete": ["GET", "POST", "PUT", "PATCH"],
+} as const;
+
+export type AllowedMethods = { full: HttpMethod } & {
+  [A in Exclude<Access, "full">]: (typeof ACCESS_METHODS)[A][number];
 };
 
-export interface AllowedMethods {
-  full: HttpMethod;
-  "no-delete": "GET" | "POST" | "PUT" | "PATCH";
-  "read-only": "GET";
+export function allows(access: Exclude<Access, "full">, method: HttpMethod): boolean {
+  const methods: readonly HttpMethod[] = ACCESS_METHODS[access];
+  return methods.includes(method);
 }
 
 export interface RetryPolicy {
