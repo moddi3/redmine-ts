@@ -9,6 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import type * as fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -18,7 +19,7 @@ const afterOpen: { run?: () => void } = {};
 const afterRealpath: { run?: () => void } = {};
 
 vi.mock("node:fs/promises", async (importOriginal) => {
-  const real = await importOriginal<typeof import("node:fs/promises")>();
+  const real = await importOriginal<typeof fsPromises>();
   return {
     ...real,
     open: async (...args: Parameters<typeof real.open>) => {

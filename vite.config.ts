@@ -15,6 +15,7 @@ export default defineConfig({
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",
+      "import-x/no-namespace": "off",
       "typescript/no-unsafe-type-assertion": "off",
       "typescript/no-unsafe-call": "off",
       "typescript/no-non-null-assertion": "off",
@@ -32,8 +33,6 @@ export default defineConfig({
       "typescript/no-unsafe-assignment": "off",
       "typescript/no-unsafe-member-access": "off",
       "quality/no-object-parameters": "off",
-      "import-x/no-namespace": "off",
-      "typescript/consistent-type-imports": "off",
       "typescript/no-explicit-any": "off",
       "no-empty": "off",
       "unicorn/prefer-top-level-await": "off",
