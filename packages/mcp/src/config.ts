@@ -397,7 +397,7 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
   const publicHost = REDMINE_MCP_PUBLIC_URL && new URL(REDMINE_MCP_PUBLIC_URL).hostname;
   if (publicHost && !hostnames.includes(publicHost)) hostnames.push(publicHost);
   for (const name of proxyHosts) if (!hostnames.includes(name)) hostnames.push(name);
-  const knowsEveryHost = loopback || proxyHosts.length > 0;
+  const guardDnsRebinding = loopback || proxyHosts.length > 0;
   const oauth = oauthOptions(settings);
   return {
     kind: "http",
@@ -408,7 +408,7 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
       ...(REDMINE_VERSION === undefined ? {} : { version: REDMINE_VERSION }),
       access: requestedAccess(REDMINE_MCP_ACCESS, flags),
       allowedOrigins,
-      ...(knowsEveryHost ? { allowedHosts: hostnames } : {}),
+      ...(guardDnsRebinding ? { allowedHosts: hostnames } : {}),
       ...(REDMINE_MCP_PUBLIC_URL === undefined ? {} : { publicUrl: REDMINE_MCP_PUBLIC_URL }),
       ...(oauth === undefined ? {} : { oauth }),
       ...(REDMINE_MCP_MAX_RESULT_BYTES === undefined
@@ -438,15 +438,10 @@ function oauthOptions(settings: z.infer<typeof HttpSettings>): RedmineOAuthOptio
     fetchClientMetadata: publicFetch,
     store: memoryGrantStore(),
   };
-  return settings["--api-key-login"]
-    ? { ...shared, apiKeyLogin: true }
-    : {
-        ...shared,
-        redmineApp: {
-          clientId: settings.REDMINE_OAUTH_CLIENT_ID!,
-          clientSecret: settings.REDMINE_OAUTH_CLIENT_SECRET!,
-        },
-      };
+  const { REDMINE_OAUTH_CLIENT_ID: clientId, REDMINE_OAUTH_CLIENT_SECRET: clientSecret } = settings;
+  return clientId !== undefined && clientSecret !== undefined
+    ? { ...shared, redmineApp: { clientId, clientSecret } }
+    : { ...shared, apiKeyLogin: true };
 }
 
 function requestedAccess(fromEnv: Access | undefined, flags: Flags): Access {
