@@ -1,10 +1,10 @@
 // `node scripts/catalog-diff.ts [base]` lists what changed in the SDK catalog since `base` (origin/main by default):
 // operations added or removed, and for each operation every input or output field whose type, enum, or
-// requiredness changed. Descriptions are left out. The catalog holds each method's input and returned item as
+// requiredness changed, including schemas under `patternProperties` and `additionalProperties`. Descriptions are left out. The catalog holds each method's input and returned item as
 // JSON Schema, and the MCP server builds one tool per entry from it, so the list covers both packages.
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -25,8 +25,12 @@ async function load(ref: string | null): Promise<Entry[]> {
     ref === null ? null : execFileSync("git", ["show", `${ref}:${file}`], { encoding: "utf8" });
   if (text === null) return (await import(join(process.cwd(), file))).CATALOG;
   const dir = mkdtempSync(join(tmpdir(), "catalog-"));
-  writeFileSync(join(dir, "catalog.ts"), text);
-  return (await import(join(dir, "catalog.ts"))).CATALOG;
+  try {
+    writeFileSync(join(dir, "catalog.ts"), text);
+    return (await import(join(dir, "catalog.ts"))).CATALOG;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** Path -> what a payload at that path may hold. */
@@ -49,14 +53,14 @@ function flatten(
     ...own
   } = s as Record<string, never>;
   const alternatives = anyOf as Schema[] | undefined;
-  const patterns = Object.keys((patternProperties ?? {}) as Schema);
+  const patterns = (patternProperties ?? {}) as Record<string, Schema>;
   out.set(
     path,
     JSON.stringify({
       ...own,
       ...(required ? { required } : {}),
       ...(alternatives ? { anyOf: alternatives.length } : {}),
-      ...(patterns.length > 0 ? { patternProperties: patterns } : {}),
+      ...(typeof additionalProperties === "boolean" ? { additionalProperties } : {}),
     }),
   );
   for (const [key, p] of Object.entries((properties ?? {}) as Record<string, Schema>)) {
@@ -64,6 +68,7 @@ function flatten(
   }
   if (items) flatten(items, `${path}[]`, out);
   alternatives?.forEach((a, i) => flatten(a, `${path}|${i}`, out));
+  for (const [pattern, p] of Object.entries(patterns)) flatten(p, `${path}{/${pattern}/}`, out);
   if (typeof additionalProperties === "object") flatten(additionalProperties, `${path}{}`, out);
 }
 

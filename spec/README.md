@@ -16,4 +16,5 @@ Upstream revisions can contain breaking fixes, so always pin an exact tag, never
 1. Run `spec/fetch.sh <tag>`, for example `spec/fetch.sh 7.1.0-r1`. To replace a revision of a version already vendored, delete the old file in the same change.
 2. Refresh the license if upstream changed it: `curl -sfL -o spec/redmine-openapi/LICENSE https://raw.githubusercontent.com/d-yoshi/redmine-openapi/<tag>/LICENSE`.
 3. In `packages/sdk`, run `vp run gen` and read the drift report it prints.
-4. Update the table above.
+4. From the repository root, run `node scripts/catalog-diff.ts origin/main`. It lists every operation added or removed and every input or output field whose type, enum or requiredness changed. Write the changesets for `@redmine-ts/sdk` and `@redmine-ts/mcp` from that list, and leave nothing in it out. Descriptions are not in the list, so add any description that changes what a caller gets.
+5. Update the table above.
