@@ -44,11 +44,13 @@ const scopeChallenge = (scopes: string, needed: string) =>
  * Like Redmine 6.1 and 7.0, it answers 401 to my/page.js and my/page.JSON for any credential,
  * because neither is a path of its API.
  */
+const REDMINE_LATENCY_MS = 5;
+
 function fakeRedmine() {
   const seen: (string | null)[] = [];
   const requests: string[] = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await new Promise((resolve) => setTimeout(resolve, REDMINE_LATENCY_MS));
     const request = new Request(input, init);
     const authorization = request.headers.get("authorization");
     const path = new URL(request.url).pathname;

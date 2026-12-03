@@ -93,8 +93,10 @@ async function refusal(response: Response) {
   };
 }
 
-function later(ms: number): void {
-  const now = Date.now() + ms;
+const STALL_MS = 5_000;
+
+function advanceClockPastStall(): void {
+  const now = Date.now() + STALL_MS + 1_000;
   vi.spyOn(Date, "now").mockReturnValue(now);
 }
 
@@ -127,7 +129,7 @@ describe("the budget for request bodies in flight", () => {
     const dropped = handle(stalled.request);
     stalled.send(head + "x".repeat(200 * KiB));
     await sleep(50);
-    later(6000);
+    advanceClockPastStall();
     const arriving = await handle(whole(toolsList(250 * KiB)));
     expect(arriving.status).toBe(200);
     expect(await refusal(await dropped)).toMatchObject({
@@ -144,7 +146,7 @@ describe("the budget for request bodies in flight", () => {
     const served = handle(moving.request);
     moving.send(head + "x".repeat(200 * KiB));
     await sleep(50);
-    later(6000);
+    advanceClockPastStall();
     moving.send("x".repeat(130 * KiB));
     await sleep(20);
     expect(await refusal(await handle(whole(toolsList(100 * KiB))))).toMatchObject({

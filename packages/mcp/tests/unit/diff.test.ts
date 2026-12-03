@@ -99,7 +99,7 @@ function texts(random: () => number): Case {
   return joined(random, old, next);
 }
 
-function rows(random: () => number): Case {
+function linesSharingAllButTwoWords(random: () => number): Case {
   const int = (n: number) => Math.floor(random() * n);
   const token = () =>
     Array.from({ length: 3 + int(6) }, () => String.fromCharCode(97 + int(26))).join("");
@@ -210,7 +210,7 @@ function read(
 
 const MIN_CUT = 2;
 
-function cuts(shown: string, text: string): Set<number> {
+function possibleCutCounts(shown: string, text: string): Set<number> {
   const pieces = shown.split("…");
   const reach = (ends: Map<number, Set<number>>, end: number, count: number) =>
     ends.set(end, (ends.get(end) ?? new Set()).add(count));
@@ -228,10 +228,10 @@ function cuts(shown: string, text: string): Set<number> {
           if (text.length - at >= MIN_CUT) reach(next, text.length, count + 1);
           continue;
         }
-        const sought = piece === "" ? "…" : piece;
-        for (let found = text.indexOf(sought, at + MIN_CUT); found >= 0;) {
+        const pieceOrNextEllipsis = piece === "" ? "…" : piece;
+        for (let found = text.indexOf(pieceOrNextEllipsis, at + MIN_CUT); found >= 0;) {
           reach(next, found + piece.length, count + 1);
-          found = text.indexOf(sought, found + 1);
+          found = text.indexOf(pieceOrNextEllipsis, found + 1);
         }
       }
     }
@@ -290,7 +290,7 @@ function check({ old, next, from, to, edited }: Case): string[] {
     }
     tally.cut++;
     if (row.shown.length > row.budget) fail(`${row.sign} line ${row.line} is past its room`);
-    const counts = cuts(row.shown, row.text);
+    const counts = possibleCutCounts(row.shown, row.text);
     if (counts.size === 0) fail(`${row.sign} line ${row.line} is not its text with …`);
     added = new Set([...added].flatMap((sum) => [...counts].map((count) => sum + count)));
   }
@@ -345,7 +345,7 @@ describe("lineDiff against a reference LCS", () => {
     const random = mulberry32(53);
     const cases = [
       ...Array.from({ length: 2000 }, () => texts(random)),
-      ...Array.from({ length: 1000 }, () => rows(random)),
+      ...Array.from({ length: 1000 }, () => linesSharingAllButTwoWords(random)),
     ];
     const failed = cases
       .map((c) => ({ problems: check(c), from: c.from, to: c.to }))

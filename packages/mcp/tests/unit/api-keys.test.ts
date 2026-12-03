@@ -291,7 +291,7 @@ describe("hidingKeys", () => {
     expect(response.headers.get("content-type")).toBe("application/json");
   });
 
-  const file = new Uint8Array([
+  const nonUtf8AroundKey = new Uint8Array([
     0xff,
     0xfe,
     ...new TextEncoder().encode(`api_key ${CREDENTIAL}`),
@@ -305,7 +305,7 @@ describe("hidingKeys", () => {
       const rm = createRedmine({
         baseUrl: "http://redmine.test",
         auth: { apiKey: CREDENTIAL },
-        fetch: hidingKeys(async () => new Response(file), redact),
+        fetch: hidingKeys(async () => new Response(nonUtf8AroundKey), redact),
       });
       const call = (
         rm as unknown as Record<
@@ -314,7 +314,7 @@ describe("hidingKeys", () => {
         >
       )[entry.namespace]![entry.verb]!;
       const download = await call({ id: 30, filename: "settings.json" });
-      expect(await download.bytes()).toEqual(file);
+      expect(await download.bytes()).toEqual(nonUtf8AroundKey);
     },
   );
 

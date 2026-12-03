@@ -53,9 +53,15 @@ const credentials = {
   bearer: { authorization: "Bearer alice" },
 };
 
+interface Pause {
+  pauseMs: number;
+}
+
+const pause = (pauseMs: number): Pause => ({ pauseMs });
+
 function post(
   headers: Record<string, string>,
-  parts: (string | number)[],
+  parts: (string | Pause)[],
   { end = true } = {},
 ): Request {
   const encoder = new TextEncoder();
@@ -71,8 +77,8 @@ function post(
     body: new ReadableStream({
       async start(controller) {
         for (const part of parts) {
-          if (typeof part === "number") await sleep(part);
-          else controller.enqueue(encoder.encode(part));
+          if (typeof part === "string") controller.enqueue(encoder.encode(part));
+          else await sleep(part.pauseMs);
         }
         if (end) controller.close();
       },
@@ -125,7 +131,7 @@ describe("a request body that does not arrive in time", () => {
 
   it("gets 408 for a body that keeps trickling past the limit", async () => {
     const { handle } = handler({ bodyTimeoutMs: 300 });
-    const trickle = [stalledUpload, ...Array.from({ length: 20 }, () => [50, "A"]).flat()];
+    const trickle = [stalledUpload, ...Array.from({ length: 20 }, () => [pause(50), "A"]).flat()];
     const response = await handle(post(credentials.key, trickle, { end: false }));
     expect(response.status).toBe(408);
   });
@@ -154,9 +160,9 @@ describe("a request body that arrives in time", () => {
     const response = await handle(
       post(credentials.key, [
         toolsList.slice(0, 30),
-        700,
+        pause(700),
         toolsList.slice(30, 50),
-        700,
+        pause(700),
         toolsList.slice(50),
       ]),
     );
