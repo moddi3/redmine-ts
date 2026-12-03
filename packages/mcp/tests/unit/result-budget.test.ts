@@ -203,7 +203,7 @@ describe("anthropic/maxResultSizeChars", () => {
     const { tools } = await client.listTools();
     const budgeted = tools.filter(
       (tool) =>
-        ["issue_context", "issues_get", "raw_request"].includes(tool.name) ||
+        ["issue_context", "reference_data", "issues_get", "raw_request"].includes(tool.name) ||
         Object.hasOwn(tool.outputSchema?.properties ?? {}, "next_offset"),
     );
     return { tools, budgeted };
@@ -226,6 +226,7 @@ describe("anthropic/maxResultSizeChars", () => {
       expect(budgeted.map((tool) => tool.name)).toEqual(
         expect.arrayContaining([
           "issue_context",
+          "reference_data",
           "issues_get",
           "raw_request",
           "issues_list",

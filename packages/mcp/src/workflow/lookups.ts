@@ -53,22 +53,20 @@ export const MAX_MEMBERS = 500;
 
 /**
  * Each page goes into `members` as it comes, so a caller that passes its own array keeps the pages
- * read before one that fails.
+ * read before one that fails. `total` counts every membership, those past the cut too.
  */
 export async function projectMembers(
   rm: Client,
   project_id: number | string,
   members: Membership[] = [],
-): Promise<{ members: Membership[]; more: boolean }> {
+): Promise<{ members: Membership[]; more: boolean; total: number }> {
   for await (const page of rm.memberships.list({ project_id }).pages()) {
     members.push(...page.items);
     // total_count tells whether more follow, so a larger project costs no sixth page.
     if (members.length >= MAX_MEMBERS) {
-      return {
-        members: members.slice(0, MAX_MEMBERS),
-        more: members.length > MAX_MEMBERS || (page.total_count ?? 0) > MAX_MEMBERS,
-      };
+      const total = Math.max(members.length, page.total_count ?? 0);
+      return { members: members.slice(0, MAX_MEMBERS), more: total > MAX_MEMBERS, total };
     }
   }
-  return { members, more: false };
+  return { members, more: false, total: members.length };
 }
