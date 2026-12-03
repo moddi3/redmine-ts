@@ -32,7 +32,7 @@ describeServers("stdio", (server) => {
   it("lists a key that is not an admin's no tool that needs an admin key", async () => {
     const [asAdmin, asUser] = await Promise.all([
       launch(server, { REDMINE_API_KEY: server.adminKey }),
-      launch(server, { REDMINE_API_KEY: server.userKey }),
+      launch(server, { REDMINE_API_KEY: server.jsmithKey }),
     ]);
     await expectAdminToolsHidden(server, asAdmin, asUser);
   });
@@ -40,7 +40,7 @@ describeServers("stdio", (server) => {
   it("lists every tool when Redmine does not answer", async () => {
     const asAdmin = await launch(server, { REDMINE_API_KEY: server.adminKey });
     const down = await launch(server, {
-      REDMINE_API_KEY: server.userKey,
+      REDMINE_API_KEY: server.jsmithKey,
       REDMINE_URL: "http://127.0.0.1:9/",
     });
     expect((await down.listTools()).tools.map((tool) => tool.name)).toEqual(

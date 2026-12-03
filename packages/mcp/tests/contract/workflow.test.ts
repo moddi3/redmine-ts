@@ -104,7 +104,7 @@ describeServers("workflow tools", (server) => {
       expect.arrayContaining([{ id: server.customFields.Severity, name: "Severity" }]),
     );
 
-    const user = await connectTo(server, "full", { apiKey: server.userKey });
+    const user = await connectTo(server, "full", { apiKey: server.jsmithKey });
     const plain = (await ok("reference_data", {}, user)).structuredContent as Record<
       string,
       unknown
@@ -113,7 +113,7 @@ describeServers("workflow tools", (server) => {
       current_user: { login: "jsmith", admin: false },
       custom_fields: null,
     });
-    expect(JSON.stringify(plain)).not.toContain(server.userKey);
+    expect(JSON.stringify(plain)).not.toContain(server.jsmithKey);
   });
 
   it("lists only the open versions that Redmine takes as a target version, and every one with all_versions", async () => {
@@ -179,11 +179,11 @@ describeServers("workflow tools", (server) => {
     const listed = await sdk.versions.list({ project_id: child.id }).all();
     expect(listed.map(({ id }) => id)).toEqual([older.id, shared.id, newer.id]);
 
-    const user = await connectTo(server, "full", { apiKey: server.userKey });
+    const user = await connectTo(server, "full", { apiKey: server.jsmithKey });
     const whole = await ok("reference_data", { project_id: child.id }, user);
     const bytes = new TextEncoder().encode(JSON.stringify(whole.structuredContent)).length;
     const tight = await connectTo(server, "full", {
-      apiKey: server.userKey,
+      apiKey: server.jsmithKey,
       maxResultBytes: bytes - 1,
     });
     const cut = (await ok("reference_data", { project_id: child.id }, tight)).structuredContent as {
@@ -292,6 +292,7 @@ describeServers("workflow tools", (server) => {
     expect(notes(raw.response.issue.journals)).toEqual(written);
   });
 
+  const HISTORY_JOURNALS = 30;
   let longHistory: Promise<{ issue_id: number; ids: number[] }> | undefined;
   const history = () =>
     (longHistory ??= (async () => {
@@ -300,7 +301,7 @@ describeServers("workflow tools", (server) => {
         subject: `MCP long history ${marker}`,
       });
       cleanup.push(() => sdk.issues.delete({ issue_id: issue.id }));
-      for (let n = 1; n <= 30; n += 1) {
+      for (let n = 1; n <= HISTORY_JOURNALS; n += 1) {
         await sdk.issues.update({
           issue_id: issue.id,
           notes: `Заметка ${n}: ${"проверка истории ".repeat(90)}`,
@@ -321,7 +322,7 @@ describeServers("workflow tools", (server) => {
 
   it("pages the journals of a long history with journals_before, each page under 32,000 bytes and the issue only on the first", async () => {
     const { issue_id, ids } = await history();
-    expect(ids).toHaveLength(30);
+    expect(ids).toHaveLength(HISTORY_JOURNALS);
 
     const pages: Page[] = [];
     let before: number | null | undefined;
@@ -336,7 +337,7 @@ describeServers("workflow tools", (server) => {
       expect(page.journals.length).toBeGreaterThan(0);
       const oldest = ids.indexOf(page.journals[0]!.id);
       expect(page).toMatchObject({
-        journals_total: 30,
+        journals_total: HISTORY_JOURNALS,
         journals_omitted: oldest,
         journals_before: oldest > 0 ? ids[oldest] : null,
       });
@@ -348,7 +349,7 @@ describeServers("workflow tools", (server) => {
       }
       pages.push(page);
       before = page.journals_before;
-    } while (before !== null && pages.length < 30);
+    } while (before !== null && pages.length < HISTORY_JOURNALS);
     expect(before).toBeNull();
     expect(pages.length).toBeGreaterThan(1);
     const read = pages.toReversed().flatMap((page) => page.journals.map((journal) => journal.id));
@@ -377,12 +378,15 @@ describeServers("workflow tools", (server) => {
     const record = (await value("issues_get", { issue_id, include: ["journals"] })) as Page;
     expect(bytes(record)).toBeLessThanOrEqual(32_000);
     const kept = record.journals.map((journal) => journal.id);
-    expect(kept).toEqual(ids.slice(30 - kept.length));
-    expect(record).toMatchObject({ journals_omitted: 30 - kept.length, journals_before: kept[0] });
+    expect(kept).toEqual(ids.slice(HISTORY_JOURNALS - kept.length));
+    expect(record).toMatchObject({
+      journals_omitted: HISTORY_JOURNALS - kept.length,
+      journals_before: kept[0],
+    });
 
     const read = [...kept];
     let before = record.journals_before;
-    while (before !== null && read.length < 30) {
+    while (before !== null && read.length < HISTORY_JOURNALS) {
       const page = (await value("issue_context", {
         issue_id,
         journals: 100,

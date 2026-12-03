@@ -11,7 +11,7 @@ export interface ContractServer {
   version: "6.1" | "7.0";
   baseUrl: string;
   adminKey: string;
-  userKey: string;
+  jsmithKey: string;
   projectIdentifier: string;
   customFields: Record<string, number>;
 }
@@ -25,11 +25,13 @@ function contractServers(): ContractServer[] {
     }
     return [];
   }
-  const env: Record<string, Omit<ContractServer, "name" | "version">> = JSON.parse(
-    readFileSync(envFile, "utf8"),
-  );
-  return Object.entries(env).map(([name, server]) => ({
+  const env: Record<
+    string,
+    Omit<ContractServer, "name" | "version" | "jsmithKey"> & { userKey: string }
+  > = JSON.parse(readFileSync(envFile, "utf8"));
+  return Object.entries(env).map(([name, { userKey, ...server }]) => ({
     ...server,
+    jsmithKey: userKey,
     name,
     version: name.startsWith("6.1") ? "6.1" : "7.0",
   }));

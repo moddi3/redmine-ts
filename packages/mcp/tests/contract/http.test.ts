@@ -90,7 +90,7 @@ describeServers("Streamable HTTP", (server) => {
     async (era) => {
       const [asAdmin, asUser] = await Promise.all([
         connect(full.url, server.adminKey, era),
-        connect(full.url, server.userKey, era),
+        connect(full.url, server.jsmithKey, era),
       ]);
       await expectAdminToolsHidden(server, asAdmin, asUser);
       const hidden = await asUser.callTool({ name: "users_list", arguments: {} });
@@ -129,9 +129,9 @@ describeServers("Streamable HTTP", (server) => {
   });
 
   it("answers 401 with id null to a wrong key whose body is over 64 KiB", async () => {
-    const running = await start(server);
+    const unreadBodyServer = await start(server);
     try {
-      const response = await fetch(running.url, {
+      const response = await fetch(unreadBodyServer.url, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -151,13 +151,13 @@ describeServers("Streamable HTTP", (server) => {
         error: { message: expect.stringContaining("does not accept the API key") },
       });
     } finally {
-      running.child.kill();
-      await once(running.child, "exit");
+      unreadBodyServer.child.kill();
+      await once(unreadBodyServer.child, "exit");
     }
   });
 
   it("attaches a 5 MiB file uploaded over HTTP with a user's key", async () => {
-    const client = await connect(full.url, server.userKey, "modern");
+    const client = await connect(full.url, server.jsmithKey, "modern");
     const file = Buffer.alloc(5 * 1024 * 1024, "redmine");
     const upload = await client.callTool({
       name: "attachments_upload",

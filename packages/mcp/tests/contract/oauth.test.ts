@@ -315,7 +315,7 @@ describeServers("OAuth through Redmine", (server) => {
     await expectAdminToolsHidden(
       server,
       await signIn("admin", server.adminKey),
-      await signIn("jsmith", server.userKey),
+      await signIn("jsmith", server.jsmithKey),
     );
   });
 

@@ -28,7 +28,15 @@ function outputChecker(tools: readonly Tool[]) {
   };
 }
 
-const SHORT = ["id", "project", "tracker", "status", "assigned_to", "subject", "updated_on"];
+const ISSUES_LIST_DEFAULT_KEYS = [
+  "id",
+  "project",
+  "tracker",
+  "status",
+  "assigned_to",
+  "subject",
+  "updated_on",
+];
 
 describeServers("generated tools", (server) => {
   let client: Client;
@@ -184,7 +192,8 @@ describeServers("generated tools", (server) => {
 
   it("cuts a list page at a small result budget and pages through the rest with next_offset", async () => {
     const marker = `mcp-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    for (const n of [1, 2, 3, 4, 5]) {
+    const issueCount = 5;
+    for (let n = 1; n <= issueCount; n += 1) {
       const issue = await ok("issues_create", {
         project_id: server.projectIdentifier,
         subject: `MCP budget ${n} ${marker} ${"ш".repeat(200)}`,
@@ -193,13 +202,13 @@ describeServers("generated tools", (server) => {
     }
     const where = { project_id: server.projectIdentifier, subject: { contains: marker } };
     const whole = await ok("issues_list", { where, limit: 100 });
-    expect(whole).toMatchObject({ total_count: 5, next_offset: null });
+    expect(whole).toMatchObject({ total_count: issueCount, next_offset: null });
     const ids = (whole.items as { id: number }[]).map((item) => item.id);
 
     const small = await connectTo(server, "full", { maxResultBytes: 2_000 });
     const read: number[] = [];
     let offset: number | null = 0;
-    while (offset !== null && read.length < 5) {
+    while (offset !== null && read.length < issueCount) {
       const result = await small.callTool({
         name: "issues_list",
         arguments: { where, limit: 100, offset },
@@ -213,10 +222,10 @@ describeServers("generated tools", (server) => {
       };
       expect(new TextEncoder().encode(JSON.stringify(page)).length).toBeLessThanOrEqual(2_000);
       expect(page.items.length).toBeGreaterThan(0);
-      expect(page.items.length).toBeLessThan(5);
-      expect(page.total_count).toBe(5);
+      expect(page.items.length).toBeLessThan(issueCount);
+      expect(page.total_count).toBe(issueCount);
       const end = offset + page.items.length;
-      expect(page.next_offset).toBe(end < 5 ? end : null);
+      expect(page.next_offset).toBe(end < issueCount ? end : null);
       read.push(...page.items.map((item) => item.id));
       offset = page.next_offset;
     }
@@ -257,7 +266,9 @@ describeServers("generated tools", (server) => {
       expect(entries.items).toEqual([expect.objectContaining({ id: time_entry_id, hours: 0.33 })]);
 
       // A project's default assignee would assign the issue.
-      const carried = SHORT.filter((key) => key !== "assigned_to" || "assigned_to" in issue);
+      const carried = ISSUES_LIST_DEFAULT_KEYS.filter(
+        (key) => key !== "assigned_to" || "assigned_to" in issue,
+      );
       const where = { issue_id, status_id: "any" };
       const short = await ok("issues_list", { where });
       const [item] = short.items as Record<string, unknown>[];
@@ -322,7 +333,7 @@ describeServers("generated tools", (server) => {
   });
 
   it("answers a key that is not an admin's with 403 exactly on the lists that need an admin key, and says so", async () => {
-    const jsmith = await connectTo(server, "read-only", { apiKey: server.userKey });
+    const jsmith = await connectTo(server, "read-only", { apiKey: server.jsmithKey });
     const lists = (await jsmith.listTools()).tools.filter(
       (tool) => tool.name.includes("_list") && (tool.inputSchema.required ?? []).length === 0,
     );

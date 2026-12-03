@@ -3,6 +3,7 @@ import addFormatsModule from "ajv-formats";
 import type { Client, Tool } from "@modelcontextprotocol/client";
 import { createRedmine } from "@redmine-ts/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { TEXT_CAP } from "../../src/workflow/clip.ts";
 import { lastJson, texts } from "../connect.ts";
 import { connectTo, describeServers } from "./servers.ts";
 
@@ -31,7 +32,7 @@ function apiKeyPaths(value: unknown, at = "$"): string[] {
 
 describeServers("API keys", (server) => {
   const asAdminSdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });
-  const asUserSdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.userKey } });
+  const asUserSdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.jsmithKey } });
   const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true });
   addFormats(ajv);
   let asAdmin: Client;
@@ -42,7 +43,9 @@ describeServers("API keys", (server) => {
 
   function keysIn(result: Awaited<ReturnType<Client["callTool"]>>): string[] {
     const sent = JSON.stringify(result);
-    return [server.adminKey, server.userKey].filter((key) => sent.includes(key)).map(() => "a key");
+    return [server.adminKey, server.jsmithKey]
+      .filter((key) => sent.includes(key))
+      .map(() => "a key");
   }
 
   async function returned(on: Client, name: string, args: Record<string, unknown>) {
@@ -61,7 +64,7 @@ describeServers("API keys", (server) => {
 
   beforeAll(async () => {
     asAdmin = await connectTo(server);
-    asUser = await connectTo(server, "full", { apiKey: server.userKey });
+    asUser = await connectTo(server, "full", { apiKey: server.jsmithKey });
     tools = (await asAdmin.listTools()).tools;
     adminId = (await asAdminSdk.users.current()).id;
     userId = (await asUserSdk.users.current()).id;
@@ -105,9 +108,9 @@ describeServers("API keys", (server) => {
 
   it("returns no key from raw_request on users/current.xml, which carries the key as XML", async () => {
     const xml = await fetch(`${server.baseUrl}/users/current.xml`, {
-      headers: { "X-Redmine-API-Key": server.userKey },
+      headers: { "X-Redmine-API-Key": server.jsmithKey },
     }).then((response) => response.text());
-    expect(xml.includes(server.userKey), "Redmine sends the key in XML").toBe(true);
+    expect(xml.includes(server.jsmithKey), "Redmine sends the key in XML").toBe(true);
     const result = await asUser.callTool({
       name: "raw_request",
       arguments: { method: "GET", path: "users/current.xml" },
@@ -117,10 +120,10 @@ describeServers("API keys", (server) => {
 
   describe("the key's own text across a cut", () => {
     let issue_id: number | undefined;
-    const text = () => `${"z".repeat(3_990)}${server.userKey}${"z".repeat(4_000)}`;
+    const text = () => `${"z".repeat(TEXT_CAP - 10)}${server.jsmithKey}${"z".repeat(TEXT_CAP)}`;
     const keyParts = (value: string) =>
-      Array.from({ length: server.userKey.length - 3 }, (_, n) =>
-        server.userKey.slice(n, n + 4),
+      Array.from({ length: server.jsmithKey.length - 3 }, (_, n) =>
+        server.jsmithKey.slice(n, n + 4),
       ).filter((part) => value.includes(part));
 
     beforeAll(async () => {
@@ -139,7 +142,7 @@ describeServers("API keys", (server) => {
 
     it("issue_context cuts the description and the note after the key is hidden", async () => {
       const client = await connectTo(server, "full", {
-        apiKey: server.userKey,
+        apiKey: server.jsmithKey,
         maxResultBytes: 7_000,
       });
       for (const journals of [0, 1]) {
