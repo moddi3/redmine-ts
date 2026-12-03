@@ -19,6 +19,7 @@ import {
   DEFAULT_LIMIT,
   HEAVY_KEYS,
   MAX_LIMIT,
+  patternFilterName,
   SHORT_ISSUE,
 } from "./catalog-tools.ts";
 import { ISSUE_TEMPLATE, readIssue } from "./resources.ts";
@@ -268,7 +269,7 @@ async function explainFilters(schema: Schema, where: unknown): Promise<string | 
     if (filter === undefined) {
       const known = [
         ...Object.keys(filters.properties ?? {}),
-        ...(patterns.length > 0 ? ["cf_<id>"] : []),
+        ...patterns.map(([pattern]) => patternFilterName(pattern)),
       ];
       return `unknown filter "${key}", known filters: ${known.join(", ")}`;
     }
@@ -328,13 +329,15 @@ function redmineFailure(tool: ToolSpec, error: RedmineError, redact: Redact): Ca
       case "forbidden":
         return tool.adminOnly === undefined
           ? `Redmine answered 403 for ${tool.name}: the key's user lacks the permission, or the REST API is disabled.`
-          : `Redmine answered 403 for ${tool.name}: it needs an admin key, or the REST API is disabled. ${tool.adminOnly}`.trimEnd();
+          : `Redmine answered 403 for ${tool.name}: it needs an admin key, or the REST API is disabled. ${tool.adminOnly.withoutAdminKey ?? ""}`.trimEnd();
       default:
         return error.message;
     }
   })();
   return failure(redact, message, error);
 }
+
+export const INSTRUCTIONS_KEPT_BY_EVERY_CLIENT = 512;
 
 function instructions(
   access: Access,

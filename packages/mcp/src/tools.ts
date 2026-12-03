@@ -51,6 +51,10 @@ export interface ToolResult {
   readonly extra?: readonly ContentBlock[];
 }
 
+export interface AdminOnly {
+  readonly withoutAdminKey?: string;
+}
+
 export interface ToolSpec {
   readonly name: string;
   readonly title: string;
@@ -62,7 +66,7 @@ export interface ToolSpec {
   readonly tier: Tier;
   readonly since: RedmineVersion;
   readonly until: RedmineVersion | null;
-  readonly adminOnly?: string;
+  readonly adminOnly?: AdminOnly;
   readonly budgeted?: boolean;
   readonly reusedAsInput?: boolean;
   readonly run: (
@@ -78,11 +82,11 @@ const TIERS: Readonly<Record<Access, readonly Tier[]>> = {
   "read-only": ["read"],
 };
 
-export const ACCESS_ORDER: readonly Access[] = ["full", "no-delete", "read-only"];
+export const LEAST_TO_MOST_STRICT: readonly Access[] = ["full", "no-delete", "read-only"];
 
 export function strictest(...modes: readonly Access[]): Access {
-  const at = Math.max(...modes.map((mode) => ACCESS_ORDER.indexOf(mode)));
-  return ACCESS_ORDER[at] ?? "read-only";
+  const at = Math.max(...modes.map((mode) => LEAST_TO_MOST_STRICT.indexOf(mode)));
+  return LEAST_TO_MOST_STRICT[at] ?? "read-only";
 }
 
 export function allows(access: Access, tier: Tier): boolean {

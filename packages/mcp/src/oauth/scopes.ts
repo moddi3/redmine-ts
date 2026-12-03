@@ -3,7 +3,7 @@
 
 import { VERSIONS } from "@redmine-ts/sdk";
 import type { Access, RedmineVersion } from "@redmine-ts/sdk";
-import { ACCESS_ORDER, allows } from "../tools.ts";
+import { LEAST_TO_MOST_STRICT, allows } from "../tools.ts";
 import type { Tier } from "../tools.ts";
 
 export const SCOPES_LEAST_TO_MOST = ["redmine:read", "redmine:write", "redmine:delete"] as const;
@@ -18,7 +18,7 @@ const MODE: Readonly<Record<Scope, Access>> = {
 
 export function scopesFor(access: Access): Scope[] {
   return SCOPES_LEAST_TO_MOST.filter(
-    (scope) => ACCESS_ORDER.indexOf(MODE[scope]) >= ACCESS_ORDER.indexOf(access),
+    (scope) => LEAST_TO_MOST_STRICT.indexOf(MODE[scope]) >= LEAST_TO_MOST_STRICT.indexOf(access),
   );
 }
 

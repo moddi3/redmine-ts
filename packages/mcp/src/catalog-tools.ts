@@ -5,7 +5,7 @@ import type { CatalogEntry, JsonSchema } from "@redmine-ts/sdk/catalog";
 import { roundHours } from "./hours.ts";
 import { portable } from "./portable.ts";
 import { fitJournals, fitPage } from "./result-budget.ts";
-import type { Annotations, Client, Schema, Tier, ToolSpec } from "./tools.ts";
+import type { AdminOnly, Annotations, Client, Schema, Tier, ToolSpec } from "./tools.ts";
 import { allowWarning } from "./user-text.ts";
 import {
   Added,
@@ -101,27 +101,45 @@ export const BY_METHOD: Readonly<
 
 const DESCRIPTION_LIMIT = 999;
 
+const PRIORITY = {
+  identity: 0,
+  effect: 1,
+  toolNote: 2,
+  spec: 3,
+  returns: 4,
+  ids: 5,
+  paging: 6,
+  docs: 7,
+} as const;
+
 /**
  * Catalog entries whose Redmine action is behind `before_action :require_admin` in UsersController,
  * GroupsController, CustomFieldsController and ProjectsController on 6.1-stable and 7.0-stable, so
  * Redmine answers 403 to every other key.
  */
-export const ADMIN_ONLY: Readonly<Record<string, string>> = {
-  getUsers:
-    "To find a user's id and login by name without one, call people_find, or memberships_list and then users_get.",
-  createUser: "",
-  updateUser: "my_account_update changes the key's own account.",
-  deleteUser: "",
-  getGroups: "memberships_list lists the groups in a project, and groups_get reads one by id.",
-  createGroup: "",
-  updateGroup: "",
-  deleteGroup: "",
-  addUserToGroup: "",
-  removeUsersFromGroup: "",
-  removeUserFromGroup: "",
-  getCustomFields: "reference_data with project_id names the project's issue custom fields.",
-  archiveProject: "",
-  unarchiveProject: "",
+export const ADMIN_ONLY: Readonly<Record<string, AdminOnly>> = {
+  getUsers: {
+    withoutAdminKey:
+      "To find a user's id and login by name without one, call people_find, or memberships_list and then users_get.",
+  },
+  createUser: {},
+  updateUser: { withoutAdminKey: "my_account_update changes the key's own account." },
+  deleteUser: {},
+  getGroups: {
+    withoutAdminKey:
+      "memberships_list lists the groups in a project, and groups_get reads one by id.",
+  },
+  createGroup: {},
+  updateGroup: {},
+  deleteGroup: {},
+  addUserToGroup: {},
+  removeUsersFromGroup: {},
+  removeUserFromGroup: {},
+  getCustomFields: {
+    withoutAdminKey: "reference_data with project_id names the project's issue custom fields.",
+  },
+  archiveProject: {},
+  unarchiveProject: {},
 };
 
 export const ID_SOURCES: Readonly<Record<string, string>> = {
@@ -203,7 +221,7 @@ const SHORT_PAGING: Readonly<Record<string, Schema>> = {
 
 type Method = (input: Record<string, unknown>) => unknown;
 
-const CONDITION: JsonSchema = {
+const LISTED_FILTER_CONDITION: JsonSchema = {
   anyOf: [
     { type: ["string", "number"] },
     { type: "array", items: { type: ["string", "number"] }, minItems: 1 },
@@ -433,7 +451,7 @@ function withFilterTable(schema: JsonSchema, where: JsonSchema): JsonSchema {
   const filters = [
     ...Object.entries(where.properties ?? {}),
     ...Object.entries(where.patternProperties ?? {}).map(
-      ([pattern, filter]) => [pattern.slice(1, -1).replace("\\d+", "<id>"), filter] as const,
+      ([pattern, filter]) => [patternFilterName(pattern), filter] as const,
     ),
   ];
   const rows = filters.map(([name, filter]) => ({
@@ -453,10 +471,14 @@ function withFilterTable(schema: JsonSchema, where: JsonSchema): JsonSchema {
       where: {
         description: [legend, ...table].join("\n"),
         type: "object",
-        additionalProperties: CONDITION,
+        additionalProperties: LISTED_FILTER_CONDITION,
       },
     },
   };
+}
+
+export function patternFilterName(pattern: string): string {
+  return pattern.slice(1, -1).replace("\\d+", "<id>");
 }
 
 function filterLine(name: string, description: string): string {
@@ -479,7 +501,7 @@ function operatorsOf(filter: JsonSchema): string[] {
     .filter((name) => name !== "raw");
 }
 
-export function describeTool(entry: CatalogEntry, adminOnly: string | undefined): string {
+export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefined): string {
   const { output } = entry;
   const fields = (schema: JsonSchema, omit: readonly string[] = []): string => {
     const keys = Object.keys(schema.properties ?? {}).filter((key) => !omit.includes(key));
@@ -531,39 +553,45 @@ export function describeTool(entry: CatalogEntry, adminOnly: string | undefined)
   const spec = sentences(entry.description).filter(
     (sentence) => !said.some((text) => restates(sentence, text)),
   );
-  const parts: { text: string; rank: number }[] = [
-    { text: `${entry.title}.`, rank: 0 },
-    { text: adminOnly === undefined ? "" : `Needs an admin key. ${adminOnly}`.trimEnd(), rank: 0 },
-    ...spec.map((text, i) => ({ text, rank: 3 + i / spec.length })),
-    { text: effect, rank: 1 },
-    { text: returns, rank: 4 },
-    { text: entry.id === "updateIssue" ? RETURNS_JOURNAL : "", rank: 2 },
-    { text: entry.id === "updateIssue" ? RETURNS_ATTACHMENTS : "", rank: 2 },
+  const parts: { text: string; priority: number }[] = [
+    { text: `${entry.title}.`, priority: PRIORITY.identity },
+    {
+      text:
+        adminOnly === undefined
+          ? ""
+          : `Needs an admin key. ${adminOnly.withoutAdminKey ?? ""}`.trimEnd(),
+      priority: PRIORITY.identity,
+    },
+    ...spec.map((text) => ({ text, priority: PRIORITY.spec })),
+    { text: effect, priority: PRIORITY.effect },
+    { text: returns, priority: PRIORITY.returns },
+    { text: entry.id === "updateIssue" ? RETURNS_JOURNAL : "", priority: PRIORITY.toolNote },
+    { text: entry.id === "updateIssue" ? RETURNS_ATTACHMENTS : "", priority: PRIORITY.toolNote },
     {
       text: output.kind === "list" ? "A large page may end before limit; follow next_offset." : "",
-      rank: 6,
+      priority: PRIORITY.paging,
     },
-    { text: ids.length > 0 ? `Ids, not names: ${ids.join(", ")}.` : "", rank: 5 },
+    { text: ids.length > 0 ? `Ids, not names: ${ids.join(", ")}.` : "", priority: PRIORITY.ids },
     {
       text:
         entry.id === "createMembership"
           ? "people_find searches only a project's members and an issue's people, so it does not find a user who is not a member yet."
           : "",
-      rank: 2,
+      priority: PRIORITY.toolNote,
     },
     {
       text:
         entry.id === "getIssue"
           ? "With include journals, the oldest journals that do not fit in the result budget are left out: journals_omitted counts them, and issue_context with journals_before returns them."
           : "",
-      rank: 2,
+      priority: PRIORITY.toolNote,
     },
-    ...version.map((text) => ({ text, rank: 1 })),
-    { text: entry.docsUrl ? `Docs: ${entry.docsUrl}` : "", rank: 7 },
+    ...version.map((text) => ({ text, priority: PRIORITY.effect })),
+    { text: entry.docsUrl ? `Docs: ${entry.docsUrl}` : "", priority: PRIORITY.docs },
   ].filter((part) => part.text !== "");
   const kept = new Set<(typeof parts)[number]>();
   let length = -1;
-  for (const part of [...parts].sort((a, b) => a.rank - b.rank)) {
+  for (const part of [...parts].sort((a, b) => a.priority - b.priority)) {
     if (length + 1 + part.text.length > DESCRIPTION_LIMIT) continue;
     kept.add(part);
     length += 1 + part.text.length;

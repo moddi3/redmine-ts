@@ -13,7 +13,7 @@ import type { RedmineOAuthOptions } from "./oauth/server.ts";
 import { memoryGrantStore } from "./oauth/store.ts";
 import { publicFetch } from "./public-fetch.ts";
 import { DEFAULT_RESULT_BYTES, MAX_RESULT_BYTES, MIN_RESULT_BYTES } from "./result-budget.ts";
-import { ACCESS_ORDER, strictest } from "./tools.ts";
+import { LEAST_TO_MOST_STRICT, strictest } from "./tools.ts";
 
 export type CliCommand =
   | {
@@ -133,7 +133,9 @@ const Env = z.object({
   ),
   REDMINE_MCP_ACCESS: z.preprocess(
     blankToUndefined,
-    z.enum(ACCESS_ORDER, { error: `must be one of ${ACCESS_ORDER.join(", ")}` }).optional(),
+    z
+      .enum(LEAST_TO_MOST_STRICT, { error: `must be one of ${LEAST_TO_MOST_STRICT.join(", ")}` })
+      .optional(),
   ),
   REDMINE_MCP_FILES_DIR: z.preprocess(
     blankToUndefined,

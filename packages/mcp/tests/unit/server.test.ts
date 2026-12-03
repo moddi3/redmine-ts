@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { ADMIN_ONLY, catalogTools, describeTool, toolName } from "../../src/catalog-tools.ts";
+import { INSTRUCTIONS_KEPT_BY_EVERY_CLIENT } from "../../src/server.ts";
 import { connect, lastJson, texts } from "../connect.ts";
 import { toolCount } from "../tool-counts.ts";
 
@@ -376,7 +377,10 @@ describe("tools/list", () => {
 
   it("fits a description under the cap when the title and the admin note alone pass it", () => {
     const entry = catalog.find((candidate) => candidate.id === "getIssues")!;
-    const long = describeTool({ ...entry, title: "T".repeat(600) }, "A".repeat(600));
+    const long = describeTool(
+      { ...entry, title: "T".repeat(600) },
+      { withoutAdminKey: "A".repeat(600) },
+    );
     expect(long.length).toBeLessThan(1000);
     expect(long).toMatch(/^T{600}\. /);
   });
@@ -387,7 +391,7 @@ describe("instructions", () => {
     "state the %s access mode, the first calls and the untrusted text rule within 512 characters",
     async (access) => {
       const { client } = await server({ access });
-      const head = client.getInstructions()!.slice(0, 512);
+      const head = client.getInstructions()!.slice(0, INSTRUCTIONS_KEPT_BY_EVERY_CLIENT);
       expect(head).toContain(`Access: ${access}`);
       expect(head).toContain("issue_context first");
       expect(head).toContain("reference_data");
