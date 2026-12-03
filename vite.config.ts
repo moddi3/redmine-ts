@@ -37,7 +37,6 @@ export default defineConfig({
       "unicorn/prefer-top-level-await": "off",
       "typescript/use-unknown-in-catch-callback-variable": "off",
       "typescript/no-unsafe-argument": "off",
-      "no-regex-spaces": "off",
       "no-undef": "off",
       "@typescript-eslint/no-misused-promises": "off",
       "typescript/switch-exhaustiveness-check": "off",

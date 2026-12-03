@@ -922,7 +922,7 @@ describe("journal changes to long or multi-line text", () => {
       diff: string;
     }>;
     expect(change!.diff).toMatch(
-      /^@@ line 5 @@\n  line 5\n- line 6\n\+ line 6 edited\n  line 7\n@@ line 13 @@\n  line 13\n- line 14\n\+ line 14 edited\n/,
+      /^@@ line 5 @@\n {2}line 5\n- line 6\n\+ line 6 edited\n {2}line 7\n@@ line 13 @@\n {2}line 13\n- line 14\n\+ line 14 edited\n/,
     );
   });
 
