@@ -95,7 +95,10 @@ export interface RedmineMcpHandlerOptions extends Omit<RedmineConfig, "auth"> {
    * `*` throws when the handler is created, as `--allow-host` refuses it.
    */
   allowedHosts?: readonly string[];
-  /** Requests the MCP SDK rejects and failures outside a tool result. None of them carries the key. */
+  /**
+   * Requests the MCP SDK rejects and failures outside a tool result. A failed key check arrives with
+   * the key hidden. An error that `fetch`, `verifier` or `oauth.store` throws arrives as thrown.
+   */
   onError?: (error: Error) => void;
   /**
    * The public URL of the MCP endpoint, such as `https://mcp.example.com/mcp` or
