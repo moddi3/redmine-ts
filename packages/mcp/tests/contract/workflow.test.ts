@@ -510,11 +510,13 @@ describeServers("workflow tools", (server) => {
       uploads: [e],
     });
     // Redmine answers 204 and drops a file whose new filename is over 255 characters or only a path.
-    const [long, path, f, described] = [
+    // It skips a blank filename and attaches the file under the name it was uploaded with.
+    const [long, path, f, described, blank] = [
       await upload("k.txt", "kkk"),
       await upload("g.txt", "g"),
       await upload("f.txt", "f"),
       await upload("i.txt", "ii"),
+      await upload("l.txt", "llllll"),
     ];
     const dropped = await value("issues_update", {
       issue_id: issue.id,
@@ -523,6 +525,7 @@ describeServers("workflow tools", (server) => {
         { ...path, filename: "logs/" },
         f,
         { ...described, description: "d".repeat(255) },
+        { ...blank, filename: " ".repeat(300) },
       ],
     });
     // Sent again without filename, each dropped upload attaches under the name it was uploaded with.
@@ -564,7 +567,11 @@ describeServers("workflow tools", (server) => {
       },
       {
         ok: true,
-        attachments: [file(f, "f.txt", 1), file(described, "i.txt", 2, "d".repeat(255))],
+        attachments: [
+          file(f, "f.txt", 1),
+          file(described, "i.txt", 2, "d".repeat(255)),
+          file(blank, "l.txt", 6),
+        ],
         not_attached: [0, 1],
         warning: expect.any(String),
       },
@@ -586,7 +593,7 @@ describeServers("workflow tools", (server) => {
     for (const result of [withNotes, reversed, privately, dropped, resent]) {
       for (const entry of result.attachments) expect(listed.get(entry.id)).toEqual(entry);
     }
-    expect(context.attachments_total).toBe(9);
+    expect(context.attachments_total).toBe(10);
     expect(context.journals_total).toBe(6);
   });
 

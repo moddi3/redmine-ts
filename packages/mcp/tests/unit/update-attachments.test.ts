@@ -42,9 +42,13 @@ const listed = ({ id, filename, filesize, content_type, description }: File) => 
 
 const OLDER = file(30, "older.log");
 
+/** The name each upload in these tests was uploaded with, by the id its token starts with. */
+const UPLOADED: Record<number, string> = { 144: "p.txt", 145: "q.txt" };
+
 /**
- * A Redmine whose PUT attaches each upload that `attach` keeps, by the id its token starts with, and
- * whose attachment list comes ordered by id, as Redmine orders it.
+ * A Redmine whose PUT attaches each upload that `attach` keeps, by the id its token starts with,
+ * under the filename sent or, when that is blank, the name it was uploaded with, and whose
+ * attachment list comes ordered by id, as Redmine orders it.
  */
 function redmine({
   attach = () => true,
@@ -98,7 +102,8 @@ function redmine({
       }
       for (const upload of issue.uploads ?? []) {
         const id = Number(upload.token!.split(".")[0]);
-        if (attach(upload)) files.push(file(id, upload.filename!, upload.description));
+        const filename = upload.filename?.trim() ? upload.filename : UPLOADED[id]!;
+        if (attach(upload)) files.push(file(id, filename, upload.description));
       }
       written = true;
       return response;
@@ -305,7 +310,6 @@ describe("the files issues_update with uploads attached", () => {
   it.each([
     ["over 255 characters", "😀".repeat(256)],
     ["that is only a path", "logs/"],
-    ["that is blank", " ".repeat(300)],
   ])("send a filename %s as given, and report it if Redmine drops it", async (_, filename) => {
     const { routes } = redmine({ attach: (upload) => upload.filename !== filename });
     const { client, seen } = await serve(routes);
@@ -313,6 +317,18 @@ describe("the files issues_update with uploads attached", () => {
     const result = await callOk(client, "issues_update", { issue_id: 7, uploads: [entry] });
     expect(seen[0]?.body).toEqual({ issue: { uploads: [entry] } });
     expect(result.structuredContent).toEqual({ ok: true, attachments: [], not_attached: [0] });
+  });
+
+  it("include a file sent with a blank filename, under the name it was uploaded with", async () => {
+    const { routes } = redmine();
+    const { client, seen } = await serve(routes);
+    const entry = { ...P, filename: " ".repeat(300) };
+    const result = await callOk(client, "issues_update", { issue_id: 7, uploads: [entry] });
+    expect(seen[0]?.body).toEqual({ issue: { uploads: [entry] } });
+    expect(result.structuredContent).toEqual({
+      ok: true,
+      attachments: [listed(file(144, "p.txt"))],
+    });
   });
 
   it("are not looked for without uploads", async () => {
