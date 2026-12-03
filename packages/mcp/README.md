@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/@redmine-ts/mcp)](https://www.npmjs.com/package/@redmine-ts/mcp)
 
-This MCP server lets Claude, ChatGPT, and coding agents work in your Redmine as you. It has a tool for each of the 86 SDK operations and workflow tools for the common jobs, served over stdio or Streamable HTTP. Each call runs with your Redmine permissions, and Redmine records each change under your name.
+This MCP server lets Claude, ChatGPT, and coding agents work in your Redmine as you. It has a tool for each of the 91 SDK operations and workflow tools for the common jobs, served over stdio or Streamable HTTP. Each call runs with your Redmine permissions, and Redmine records each change under your name.
 
 ## Quick start
 

@@ -86,11 +86,12 @@ In a full-access listing of 200K characters, output schemas take 80K and descrip
 
 ### Spec gaps the generator covers
 
-The SDK vendors the spec tags `6.1.3-r3` and `7.0.2-r2`. Where those specs are wrong or silent, the generator covers the gap. Each entry below should go once upstream fixes it.
+The SDK vendors the spec tags `6.1.6-r6` and `7.0.3-r7`. Where those specs are wrong or silent, the generator covers the gap. Each entry below should go once upstream fixes it.
 
-- **Issue children on 6.1.** `6.1.3-r3` still describes them inline, and `7.0.2-r2` uses the recursive `issue_child`. `overlay.resolved` takes the 7.0 shape, because Redmine 6.1 renders the same fields.
-- **Stable operations.** The tag descriptions in `7.0.2-r2` no longer mark operations as stable. `overlay.stableTags` keeps the list from `7.0.1-r1`.
-- **`updateJournal` on older releases.** `7.0.2-r2` says that a journal left with empty notes is kept, which is true only from 6.1.4 and 7.0.1. `overlay.descriptions` gives text that holds for both versions.
+- **Stable operations.** The tag descriptions no longer mark operations as stable. `overlay.stableTags` keeps the list from `7.0.1-r1`.
+- **`updateJournal` on older releases.** Both specs say that a journal left with empty notes is kept, which is true only from 6.1.4 and 7.0.1. `overlay.descriptions` gives text that holds for every patch release.
+- **`updateMembership` with an empty `role_ids`.** Both specs dropped the warning that Redmine answers 422 and still deletes the membership. `overlay.descriptions` restores it, and a contract test shows it on 6.1 and 7.0.
+- **Filter syntax in prose.** Both specs describe the nine relation filters, `project_id` on issues and time entries, and `issue.parent_id` without an `Operators:` line. `overlay.filterSyntax` gives the syntax, so those filters stay under `where`. The specs also describe `project_id` as one project with no operator, while `where.project_id` takes several ids, `{not}`, `mine`, and `bookmarks` through the long filter form.
 - **Timestamps in user and project filters.** The specs document UTC timestamps only for the issue filters `created_on`, `updated_on` and `closed_on`. `TIMESTAMPS` in `packages/sdk/generator/filters.ts` names `created_on`, `updated_on` and `last_login_on` for the user and project lists too.
 
 ### Curated triage toolset

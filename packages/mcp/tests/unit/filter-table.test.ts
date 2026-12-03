@@ -132,14 +132,16 @@ describe("the filter table in where", () => {
     expect(row("is_private")).toBe(
       "is_private | `1` for private, `0` for not private | private flag",
     );
-    expect(row("assigned_to_id")).toBe("assigned_to_id | id, `me` for current user | assignee");
+    expect(row("assigned_to_id")).toBe(
+      "assigned_to_id | id, `me` for current user and their groups | assignee",
+    );
     expect(row("updated_by")).toBe(
       "updated_by | id, `me` for current user | user who updated the issue",
     );
     expect(row("last_updated_by")).toBe(
       "last_updated_by | id, `me` for current user | user who last updated the issue",
     );
-    expect(row("duplicated")).toBe('duplicated | issue id | "duplicated by" relation');
+    expect(row("duplicated")).toBe("duplicated | issue id | `duplicated by` relation");
     expect(row("member_of_group")).toBe("member_of_group | group id | assignee's group membership");
     expect(row("assigned_to_role")).toBe("assigned_to_role | role id | assignee's role");
     expect(row("category_id")).toBe("category_id | id | Needs one project_id");
@@ -227,7 +229,7 @@ describe("calls with where", () => {
     const refuse = async (filters: Record<string, unknown>) =>
       texts(await client.callTool({ name: "issues_list", arguments: { where: filters } }))[0];
     expect(await refuse({ assigned_to_id: { gte: 3 } })).toBe(
-      'Invalid input for issues_list: where.assigned_to_id does not take that form. Filter by assignee. Value: id, `me` for current user. Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date. Nothing was sent.',
+      'Invalid input for issues_list: where.assigned_to_id does not take that form. Filter by assignee. Value: id, `me` for current user and their groups. Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date. Nothing was sent.',
     );
     expect(await refuse({ cf_12: { between: [1] } })).toContain(
       "where.cf_12 does not take that form. Custom field by id",

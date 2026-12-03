@@ -104,6 +104,9 @@ export const BY_METHOD: Readonly<
   },
 };
 
+/** Every tool description stays shorter than this many characters. */
+const DESCRIPTION_LIMIT = 999;
+
 /**
  * Catalog entries whose Redmine action is behind `before_action :require_admin` in UsersController,
  * GroupsController, CustomFieldsController and ProjectsController on 6.1-stable and 7.0-stable, so
@@ -468,7 +471,7 @@ function withFilterTable(schema: JsonSchema, where: JsonSchema): JsonSchema {
     `Takes ${operators}:`,
     ...section.map((row) => row.line),
   ]);
-  const legend = `${where.description} Each line below is name | value | what it filters, under the operators the filter takes.`;
+  const legend = `${where.description} Each line is name | value | what it filters, under the operators it takes.`;
   return {
     ...schema,
     properties: {
@@ -552,10 +555,11 @@ function describeTool(entry: CatalogEntry, adminOnly: string | undefined): strin
     entry.since !== VERSIONS[0] ? `Needs Redmine ${entry.since} or newer.` : "",
     entry.until !== null ? `Removed after Redmine ${entry.until}.` : "",
   ];
-  return [
+  const head = [
     `${entry.title}.`,
     adminOnly === undefined ? "" : `Needs an admin key. ${adminOnly}`.trimEnd(),
-    clip(entry.description, 300),
+  ];
+  const tail = [
     effect,
     returns,
     entry.id === "updateIssue" ? RETURNS_JOURNAL : "",
@@ -569,9 +573,11 @@ function describeTool(entry: CatalogEntry, adminOnly: string | undefined): strin
       : "",
     ...version,
     entry.docsUrl ? `Docs: ${entry.docsUrl}` : "",
-  ]
-    .filter((part) => part !== "")
-    .join(" ");
+  ];
+  const join = (parts: readonly string[]) => parts.filter((part) => part !== "").join(" ");
+  // The spec's own description gets what room the rest leaves, so a longer one upstream drops sentences.
+  const room = DESCRIPTION_LIMIT - join([...head, ...tail]).length - 1;
+  return join([...head, clip(entry.description, Math.min(300, room)), ...tail]);
 }
 
 function clip(text: string, max: number): string {
@@ -579,7 +585,8 @@ function clip(text: string, max: number): string {
   if (flat.length <= max) return flat;
   const cut = flat.slice(0, max);
   const sentence = cut.lastIndexOf(". ");
-  return sentence > 0 ? cut.slice(0, sentence + 1) : `${cut.trimEnd()}...`;
+  if (sentence > 0) return cut.slice(0, sentence + 1);
+  return max > 3 ? `${cut.slice(0, max - 3).trimEnd()}...` : "";
 }
 
 export function toolName(entry: Pick<CatalogEntry, "namespace" | "verb">): string {

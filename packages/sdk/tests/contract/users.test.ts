@@ -72,6 +72,20 @@ describeServers("users", (server) => {
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });
 
+  it("mail_notification only_my_watches is a 7.0 option that 6.1 refuses", async () => {
+    const created = await newUser();
+
+    const result = await admin.users
+      .update({ user_id: created.id, mail_notification: "only_my_watches" })
+      .catch((e: unknown) => e);
+
+    if (server.version === "6.1") {
+      expect(RedmineError.is(result, "validation")).toBe(true);
+    } else {
+      expect(result).toBeUndefined();
+    }
+  });
+
   it("users.current is the key's owner: admin sees admin rights, jsmith does not", async () => {
     const asAdmin = await admin.users.current();
     const asJsmith = await jsmith.users.current({ include: ["memberships"] });

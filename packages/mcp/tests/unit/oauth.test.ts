@@ -439,7 +439,7 @@ describe("built-in authorization server", () => {
     });
     const listing = await list.text();
     expect(listing).not.toContain("Needs an admin key");
-    expect(listing.match(/"name":"/g)?.length).toBe(44 - 3);
+    expect(listing.match(/"name":"/g)?.length).toBe(45 - 3);
     const bearer = { Authorization: `Bearer ${read.access_token}` };
     const posted = await callTool(setupped.handle, bearer, "raw_request", {
       method: "POST",
@@ -2980,7 +2980,7 @@ describe("admin rights in the grant", () => {
       const setupped = setup({}, {}, fakeRedmine({ user }));
       const issued = await tokens(setupped);
       const first = await listed(setupped.handle, issued.access_token);
-      expect(first.count).toBe(79);
+      expect(first.count).toBe(84);
       expect(first.instructions).not.toContain(ADMIN_SENTENCE);
       const renewed = (await (
         await form(setupped.handle, TOKEN, {
@@ -2989,14 +2989,14 @@ describe("admin rights in the grant", () => {
           client_id: CLAUDE,
         })
       ).json()) as Issued;
-      expect((await listed(setupped.handle, renewed.access_token)).count).toBe(79);
+      expect((await listed(setupped.handle, renewed.access_token)).count).toBe(84);
       expect(setupped.redmine.apiCalls).toEqual([]);
     },
   );
 
   it.each([
-    ["jsmith-api-key", 79],
-    ["admin-api-key", 93],
+    ["jsmith-api-key", 84],
+    ["admin-api-key", 98],
   ])(
     "lists %s, signed in with the key, %i tools, from the check at consent",
     async (key, count) => {
@@ -3052,7 +3052,7 @@ describe("admin rights in the grant", () => {
       3600,
     );
     const { count, instructions } = await listed(handle, older);
-    expect(count).toBe(93);
+    expect(count).toBe(98);
     expect(instructions).toContain(ADMIN_SENTENCE);
   });
 });

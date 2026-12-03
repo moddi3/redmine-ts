@@ -50,8 +50,19 @@ export interface Operation {
   description?: string;
   externalDocs?: { url: string };
   parameters?: (Param | Ref)[];
-  requestBody?: { content: Record<string, Content> };
+  /** A reference in the document; `operations()` yields it resolved. */
+  requestBody?: RequestBody;
   responses: Record<string, Response | Ref>;
+}
+
+/** Parameters on the path item apply to every operation under it, unless the operation names the same one. */
+export type PathItem = { parameters?: (Param | Ref)[] } & Partial<
+  Record<(typeof HTTP_METHODS)[number], Operation>
+>;
+
+export interface RequestBody {
+  required?: boolean;
+  content: Record<string, Content>;
 }
 
 export interface Tag {
@@ -63,10 +74,11 @@ export interface Tag {
 export interface OpenApi {
   openapi: string;
   tags: Tag[];
-  paths: Record<string, Record<string, Operation>>;
+  paths: Record<string, PathItem>;
   components: {
     parameters: Record<string, Param>;
     responses: Record<string, Response>;
+    requestBodies: Record<string, RequestBody>;
     schemas: Record<string, Schema>;
   };
 }
@@ -115,7 +127,25 @@ export function parseSpec(file: string, text: string): OpenApi {
   ) {
     throw new Error(`${file}: not an OpenAPI 3.0 document`);
   }
-  return doc as OpenApi;
+  return refsWithDescriptions(doc) as OpenApi;
+}
+
+/**
+ * OpenAPI 3.0 ignores siblings of `$ref`, so a property documents a referenced type as `allOf: [{$ref}]` beside its
+ * `description`. That is the reference itself.
+ */
+function refsWithDescriptions(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(refsWithDescriptions);
+  if (typeof node !== "object" || node === null) return node;
+  const out = Object.fromEntries(
+    Object.entries(node).map(([k, v]) => [k, refsWithDescriptions(v)]),
+  ) as Record<string, unknown>;
+  const all = out.allOf;
+  if (Array.isArray(all) && all.length === 1 && isRef(all[0] as object)) {
+    const { allOf: _, ...rest } = out;
+    return { ...rest, $ref: (all[0] as Ref).$ref };
+  }
+  return out;
 }
 
 export function compareVersions(a: string, b: string): number {
@@ -132,13 +162,16 @@ export function refName(ref: string): string {
   return ref.slice(ref.lastIndexOf("/") + 1);
 }
 
-/** Resolves `#/components/<kind>/<name>` references. */
+/** Resolves `#/components/<kind>/<name>` references, following a reference to another reference. */
 export function deref<T>(doc: OpenApi, x: T | Ref): T {
-  if (!isRef(x as object)) return x as T;
-  const [, , kind, name] = (x as Ref).$ref.split("/");
-  const found = (doc.components as Record<string, Record<string, unknown>>)[kind!]?.[name!];
-  if (!found) throw new Error(`unresolved $ref ${(x as Ref).$ref}`);
-  return found as T;
+  let node: unknown = x;
+  while (isRef(node as object)) {
+    const { $ref } = node as Ref;
+    const [, , kind, name] = $ref.split("/");
+    node = (doc.components as Record<string, Record<string, unknown>>)[kind!]?.[name!];
+    if (!node) throw new Error(`unresolved $ref ${$ref}`);
+  }
+  return node as T;
 }
 
 export function escapePointer(segment: string): string {
@@ -153,7 +186,18 @@ export function* operations(
   for (const [path, item] of Object.entries(doc.paths)) {
     for (const method of HTTP_METHODS) {
       const op = item[method];
-      if (op) yield { path, method, op };
+      if (!op) continue;
+      const own = (op.parameters ?? []).map((p) => deref<Param>(doc, p));
+      const shared = (item.parameters ?? [])
+        .map((p) => deref<Param>(doc, p))
+        .filter((p) => !own.some((q) => q.name === p.name && q.in === p.in));
+      const requestBody =
+        op.requestBody && deref<RequestBody>(doc, op.requestBody as RequestBody | Ref);
+      yield {
+        path,
+        method,
+        op: { ...op, parameters: [...shared, ...own], ...(requestBody ? { requestBody } : {}) },
+      };
     }
   }
 }

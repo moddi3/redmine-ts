@@ -53,6 +53,8 @@ describe("tools that need an admin key", () => {
       "time_entries_list",
       "time_entries_update",
       "users_get",
+      "watchers_add",
+      "watchers_remove",
     ]);
     expect(
       tools
@@ -76,9 +78,9 @@ describe("tools that need an admin key", () => {
   });
 
   it.each([
-    [true, 93],
-    [undefined, 93],
-    [false, 79],
+    [true, 98],
+    [undefined, 98],
+    [false, 84],
   ])(
     "are listed with admin %s in %i tools, and the instructions mention them only then",
     async (admin, count) => {

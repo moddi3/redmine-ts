@@ -12,12 +12,18 @@ import type {
   IdName,
   Issue,
   IssueSummary,
+  User,
   WikiPage,
 } from "../../src/generated/schemas.ts";
 
 const root = resolve(import.meta.dirname, "../..");
 const specs = loadSpecs(resolve(root, "../../spec/redmine-openapi"));
 const generated = await generate(specs);
+
+/** The `issue` envelope of updateIssue, which the specs share through components/requestBodies. */
+const issueBody = (doc: SpecFile["doc"]) =>
+  doc.components.requestBodies.update_issue!.content["application/json"]!.schema!.properties!
+    .issue!;
 
 const withSpecs = (edit: (byVersion: Record<string, SpecFile["doc"]>) => void): SpecFile[] => {
   const copy = structuredClone(specs);
@@ -26,11 +32,16 @@ const withSpecs = (edit: (byVersion: Record<string, SpecFile["doc"]>) => void): 
 };
 
 describe("drift between vendored versions", () => {
-  test("is one added operation, one added schema and five added properties, with the child shape resolved", () => {
+  test("is one added operation, four schemas 7.0 named and five added properties", () => {
     expect(generated.report.drift).toEqual({
       addedOps: [{ id: "removeUsersFromGroup", since: "7.0" }],
       removedOps: [],
-      addedSchemas: [{ name: "issue_child", since: "7.0" }],
+      addedSchemas: [
+        { name: "custom_field_response_value_type", since: "7.0" },
+        { name: "custom_field_request_value_type", since: "7.0" },
+        { name: "add_watcher", since: "7.0" },
+        { name: "create_membership", since: "7.0" },
+      ],
       addedProperties: expect.arrayContaining([
         { pointer: "#/components/schemas/custom_field/properties/is_for_all", since: "7.0" },
         {
@@ -105,10 +116,7 @@ test("committed output matches the generator", () => {
 describe("canonical inputs", () => {
   test("a body field named like a path param fails generation with the operation id", async () => {
     const colliding = withSpecs((v) => {
-      const body =
-        v["7.0"]!.paths["/issues/{issue_id}.{format}"]!.put!.requestBody!.content[
-          "application/json"
-        ]!.schema!.properties!.issue!;
+      const body = issueBody(v["7.0"]!);
       body.properties!.issue_id = { type: "integer" };
     });
     await expect(generate(colliding)).rejects.toThrow(
@@ -122,17 +130,17 @@ describe("canonical inputs", () => {
   });
 
   test("hiding a scoped variant requires the sibling to take the scope", async () => {
-    const { getNewsListByProject: _, ...verbs } = overlay.verbs;
+    const { getSearchByProject: _, ...verbs } = overlay.verbs;
     await expect(
       generate(specs, {
         ...overlay,
         verbs,
         scopedDuplicates: {
           ...overlay.scopedDuplicates,
-          getNewsListByProject: { sibling: "getNewsList", key: "project_id" },
+          getSearchByProject: { sibling: "getSearch", key: "project_id" },
         },
       }),
-    ).rejects.toThrow('getNewsList takes no "project_id"');
+    ).rejects.toThrow('getSearch takes no "project_id"');
   });
 });
 
@@ -173,13 +181,42 @@ describe("operation descriptors", () => {
   });
 
   test("single scalar bodies have no envelope", () => {
-    for (const [op, key] of [
-      [ops.addWatcher, "user_id"],
-      [ops.addUserToGroup, "user_id"],
-      [ops.addRelatedIssue, "issue_id"],
+    for (const [op, keys] of [
+      [ops.addUserToGroup, ["user_id", "user_ids"]],
+      [ops.addRelatedIssue, ["issue_id"]],
     ] as const) {
-      expect(op.body, op.id).toEqual({ kind: "json", envelope: null, siblings: [key] });
+      expect(op.body, op.id).toEqual({ kind: "json", envelope: null, siblings: keys });
     }
+  });
+
+  test("a watcher body sends the watcher envelope, which Redmine reads before a top-level user_id", () => {
+    expect(ops.addWatcher.body).toEqual({ kind: "json", envelope: "watcher", siblings: [] });
+    expect(ops.addWatchers.body).toEqual({
+      kind: "json",
+      envelope: "watcher",
+      siblings: ["object_type", "object_id"],
+    });
+  });
+
+  test("a required referenced object is the envelope when the body has no inline one", () => {
+    expect(ops.createMembership.body).toEqual({
+      kind: "json",
+      envelope: "membership",
+      siblings: [],
+    });
+  });
+
+  test("an alias hides behind its sibling and must take the same input", async () => {
+    expect(generated.report.hidden).toContainEqual({
+      id: "updateIssueViaPatch",
+      reason: "alias of updateIssue",
+    });
+    await expect(
+      generate(specs, {
+        ...overlay,
+        aliases: { ...overlay.aliases, updateIssueViaPatch: "updateProject" },
+      }),
+    ).rejects.toThrow("overlay.aliases.updateIssueViaPatch: its input or response differs");
   });
 
   test("user bodies carry send_information and pref beside the envelope", () => {
@@ -320,25 +357,24 @@ describe("operation descriptors", () => {
   });
 
   describe("inline uploads", () => {
-    const issueBody = (doc: SpecFile["doc"]) =>
-      doc.paths["/issues/{issue_id}.{format}"]!.put!.requestBody!.content["application/json"]!
-        .schema!.properties!.issue!.properties!;
-
     test("mark every body that references the uploads component, and nothing else", () => {
       const marked = Object.values(ops).flatMap((op) => {
         const key = uploadKey(op);
         return key === undefined ? [] : [`${op.id}.${key}`];
       });
-      const six = [
+      const nine = [
         "createIssue",
         "createIssueUnderProject",
         "updateIssue",
+        "updateIssueViaPatch",
         "createNews",
         "updateNews",
+        "updateNewsViaPatch",
         "updateWikiPage",
+        "updateWikiPageViaPatch",
       ];
-      expect(marked.toSorted()).toEqual(six.map((id) => `${id}.uploads`).toSorted());
-      expect(generated.report.inlineUploads.toSorted()).toEqual(six.toSorted());
+      expect(marked.toSorted()).toEqual(nine.map((id) => `${id}.uploads`).toSorted());
+      expect(generated.report.inlineUploads.toSorted()).toEqual(nine.toSorted());
       expect(uploadKey(ops.createFile)).toBeUndefined();
     });
 
@@ -362,7 +398,7 @@ describe("operation descriptors", () => {
     test("a top-level uploads field that stops referencing the component fails generation", async () => {
       const inline = withSpecs((v) => {
         for (const doc of Object.values(v)) {
-          issueBody(doc).uploads = {
+          issueBody(doc).properties!.uploads = {
             type: "array",
             items: { type: "object", properties: { token: { type: "string" } } },
           };
@@ -376,7 +412,7 @@ describe("operation descriptors", () => {
     test("the component below the top of the body fails generation", async () => {
       const nested = withSpecs((v) => {
         for (const doc of Object.values(v)) {
-          const body = issueBody(doc);
+          const body = issueBody(doc).properties!;
           body.attachments = {
             type: "object",
             properties: { list: { $ref: "#/components/schemas/uploads" } },
@@ -388,6 +424,48 @@ describe("operation descriptors", () => {
         "updateIssue: uploads is referenced below the top of the body",
       );
     });
+  });
+
+  test("overlay.filterSyntax keeps a filter whose spec lost its Operators line", async () => {
+    expect(ops.getIssues.filters.relates?.ops).toEqual([
+      "=",
+      "!",
+      "=p",
+      "=!p",
+      "!p",
+      "*o",
+      "!o",
+      "*",
+      "!*",
+    ]);
+    expect(ops.getIssues.filters.project_id?.ops).toEqual(["=", "!"]);
+    expect(ops.getTimeEntries.filters["issue.parent_id"]?.ops).toEqual(["=", "~", "*", "!*"]);
+    expect(ops.getNewsList.query).toMatchObject({ project_id: "scalar" });
+
+    const listed = withSpecs((v) => {
+      for (const doc of Object.values(v)) {
+        const param = doc.paths["/issues.{format}"]!.get!.parameters!.find(
+          (p) => "name" in p && p.name === "project_id",
+        ) as { description: string };
+        param.description = "Filter by project.\nOperators: `=`, `!`";
+      }
+    });
+    await expect(generate(listed)).rejects.toThrow(
+      "overlay.filterSyntax: getIssues project_id is no filter without its own Operators line",
+    );
+  });
+
+  test("a top-level field the envelope shadows must leave a field of that name in the input", async () => {
+    await expect(
+      generate(specs, {
+        ...overlay,
+        shadowedSiblings: { ...overlay.shadowedSiblings, addUserToGroup: ["user_id"] },
+      }),
+    ).rejects.toThrow("overlay.shadowedSiblings.addUserToGroup: the envelope has no user_id");
+  });
+
+  test("a described reference written as allOf of one $ref is that reference", () => {
+    expectTypeOf<User["auth_source"]>().toEqualTypeOf<IdName | undefined>();
   });
 
   test("time entry from/to are plain query params, not filters", () => {
@@ -426,7 +504,7 @@ describe("requiredness across versions", () => {
 
   test("required lists that grew between spec revisions stay required", () => {
     expectTypeOf<Pick<Journal, "notes" | "details">>().toEqualTypeOf<{
-      notes: string;
+      notes: string | null;
       details: Detail[];
     }>();
     expectTypeOf<Pick<Detail, "old_value">>().toEqualTypeOf<{ old_value: string | null }>();

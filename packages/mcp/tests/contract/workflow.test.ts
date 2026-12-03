@@ -195,7 +195,8 @@ describeServers("workflow tools", (server) => {
     const written = ["Note 1", "Note 2", "Note 3", "Note 4", "Note 5"];
     for (const notes of written) await sdk.issues.update({ issue_id: issue.id, notes });
 
-    const notes = (journals: { notes: string }[]) => journals.map((journal) => journal.notes);
+    const notes = (journals: { notes: string | null }[]) =>
+      journals.map((journal) => journal.notes);
     const read = (normalize: boolean) =>
       createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: apiKey! }, normalize }).issues.get({
         issue_id: issue.id,

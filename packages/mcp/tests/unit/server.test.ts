@@ -129,12 +129,12 @@ async function toolNames(access: Access, version?: RedmineVersion): Promise<stri
 
 describe("tools/list", () => {
   it.each([
-    ["full", undefined, 93],
-    ["no-delete", undefined, 77],
-    ["read-only", undefined, 44],
-    ["full", "6.1", 92],
-    ["no-delete", "6.1", 77],
-    ["read-only", "6.1", 44],
+    ["full", undefined, 98],
+    ["no-delete", undefined, 79],
+    ["read-only", undefined, 45],
+    ["full", "6.1", 97],
+    ["no-delete", "6.1", 79],
+    ["read-only", "6.1", 45],
   ] as const)("lists the tools %s access allows on version %s", async (access, version, count) => {
     expect(await toolNames(access, version)).toHaveLength(count);
   });

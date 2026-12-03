@@ -63,6 +63,17 @@ describeServers("wiki pages and URL encoding", (server) => {
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });
 
+  it("getStartPage reads the page the wiki starts at, Wiki by default", async () => {
+    const project = await freshProject(admin, cleanup, "wiki");
+    const text = unique("start");
+    await admin.wiki.update({ project_id: project.id, wiki_page_title: "Wiki", text });
+
+    expect(await admin.wiki.getStartPage({ project_id: project.id })).toMatchObject({
+      title: "Wiki",
+      text,
+    });
+  });
+
   it("filter values with reserved URL characters reach the server intact", async () => {
     const project = await freshProject(admin, cleanup, "enc");
     const subject = `a&b +c#d ü ${unique("q")}`;

@@ -28,8 +28,11 @@ function uploadList(field: Member): Member {
   return { ...field, type: "UploadEntry[]", doc: jsDoc(text, sinceTag(field.schema["x-since"])) };
 }
 
-/** Params the transport and the pager own. They never appear in an input. */
-const TRANSPORT_QUERY = new Set(["offset", "limit", "nometa", "format"]);
+/**
+ * Params the transport, the pager and `where` own. They never appear in an input: the pager sends `offset`, which
+ * Redmine prefers to `page`, and `where` compiles to the long filter form `f[]`, `op[k]`, `v[k][]`.
+ */
+const TRANSPORT_QUERY = new Set(["offset", "limit", "nometa", "format", "page", "f[]", "op", "v"]);
 
 /** Keys ListInput contributes to every list input. The spec's own `sort` param is ListInput.sort. */
 const LIST_KEYS = ["where", "sort", "pageSize", "paging"];
@@ -124,8 +127,15 @@ export function analyzeOperations(merged: Merged, overlay: Overlay): Operations 
     );
   }
   const includeMisses: string[] = [];
-  const ops = merged.ops.map((m) => analyze(m, doc, overlay, includeMisses));
+  const syntaxUsed = new Set<string>();
+  const ops = merged.ops.map((m) => analyze(m, doc, overlay, includeMisses, syntaxUsed));
   checkOverlay(ops, doc, overlay);
+  for (const { ops: ids, filters } of overlay.filterSyntax) {
+    for (const key of ids.flatMap((id) => Object.keys(filters).map((name) => `${id} ${name}`))) {
+      if (!syntaxUsed.has(key))
+        throw new Error(`overlay.filterSyntax: ${key} is no filter without its own Operators line`);
+    }
+  }
   const slots = new Map<string, string>();
   for (const op of ops) {
     if (!op.verb) continue;
@@ -140,7 +150,33 @@ export function analyzeOperations(merged: Merged, overlay: Overlay): Operations 
   return { ops, includeMisses };
 }
 
-function analyze(m: MergedOp, doc: OpenApi, overlay: Overlay, includeMisses: string[]): OpModel {
+/**
+ * A filter's description in the spec's format. Where the spec gives no `Operators:` line, overlay.filterSyntax
+ * supplies the description, and a referenced schema's description (`relation_filter`) follows it.
+ */
+function filterDescription(
+  id: string,
+  p: Param,
+  overlay: Overlay,
+  resolve: (s: Schema) => Schema,
+  used: Set<string>,
+): string {
+  const own = p.description ?? "";
+  const syntax = overlay.filterSyntax.find((g) => g.ops.includes(id) && p.name in g.filters)
+    ?.filters[p.name];
+  if (syntax === undefined || /^Operators: /m.test(own)) return own;
+  used.add(`${id} ${p.name}`);
+  const typed = p.schema.$ref ? resolve(p.schema).description : undefined;
+  return [syntax, typed].filter(Boolean).join("\n");
+}
+
+function analyze(
+  m: MergedOp,
+  doc: OpenApi,
+  overlay: Overlay,
+  includeMisses: string[],
+  syntaxUsed: Set<string>,
+): OpModel {
   const { op } = m;
   const id = op.operationId;
   const fail = (msg: string): never => {
@@ -149,11 +185,12 @@ function analyze(m: MergedOp, doc: OpenApi, overlay: Overlay, includeMisses: str
   const description = (): string | undefined => {
     const replaced = overlay.descriptions[id];
     if (replaced === undefined) return op.description;
-    if (op.description?.trim() !== replaced.replaces) {
+    if ((op.description?.trim() ?? "") !== replaced.replaces) {
       fail("the spec's description is not what overlay.descriptions replaces; re-read it");
     }
     return replaced.text;
   };
+  const resolve = (s: Schema): Schema => deref<Schema>(doc, s);
   const params = op.parameters as Param[];
   const fields: Member[] = [];
   const field = (p: Param, key: string, type: string, schema: Schema = p.schema) =>
@@ -177,7 +214,8 @@ function analyze(m: MergedOp, doc: OpenApi, overlay: Overlay, includeMisses: str
   let customFieldFilters = false;
   let includes: string[] = [];
   for (const p of params.filter((q) => q.in === "query" && !TRANSPORT_QUERY.has(q.name))) {
-    const operators = /^Operators: (.*)$/m.exec(p.description ?? "")?.[1];
+    const description = filterDescription(id, p, overlay, resolve, syntaxUsed);
+    const operators = /^Operators: (.*)$/m.exec(description)?.[1];
     if (p.name === "cf_x" && p.schema.type === "object") {
       customFieldFilters = true;
     } else if (operators) {
@@ -201,7 +239,7 @@ function analyze(m: MergedOp, doc: OpenApi, overlay: Overlay, includeMisses: str
         id,
         p.name,
         spec,
-        p.description ?? "",
+        description,
         overlay,
         pathParams.some((q) => q.name === "project_id"),
       );
@@ -246,9 +284,21 @@ function analyze(m: MergedOp, doc: OpenApi, overlay: Overlay, includeMisses: str
       description: undefined,
     });
   } else if (content["application/json"]) {
-    const schema = content["application/json"].schema ?? fail("json body without a schema");
-    const top = Object.entries(schema.properties ?? {});
-    const envelopes = top.filter(([, s]) => s.type === "object" && s.properties);
+    const schema = resolve(
+      content["application/json"].schema ?? fail("json body without a schema"),
+    );
+    const shadowed = overlay.shadowedSiblings[id] ?? [];
+    const top = Object.entries(schema.properties ?? {}).filter(([k]) => !shadowed.includes(k));
+    // An inline object is the envelope. A referenced object is a typed sibling (`pref` beside `user`), unless the
+    // body has no inline object and requires it (`membership: create_membership`).
+    const isObject = (s: Schema) => s.type === "object" && s.properties !== undefined;
+    const inline = top.filter(([, s]) => isObject(s));
+    const envelopes =
+      inline.length > 0
+        ? inline
+        : top
+            .filter(([k, s]) => s.$ref && schema.required?.includes(k) && isObject(resolve(s)))
+            .map(([k, s]) => [k, resolve(s)] as const);
     if (envelopes.length > 1)
       fail(`ambiguous body envelope ${envelopes.map(([k]) => k).join(", ")}`);
     const envelope = envelopes[0];
@@ -299,9 +349,11 @@ function analyze(m: MergedOp, doc: OpenApi, overlay: Overlay, includeMisses: str
   const method = m.method.toUpperCase() as HttpMethod;
   const hidden = overlay.scopedDuplicates[id]
     ? `scoped duplicate of ${overlay.scopedDuplicates[id].sibling}`
-    : overlay.extras.includes(id)
-      ? "replaced by a hand-written extra"
-      : null;
+    : overlay.aliases[id]
+      ? `alias of ${overlay.aliases[id]}`
+      : overlay.extras.includes(id)
+        ? "replaced by a hand-written extra"
+        : null;
   const namespace = overlay.namespaces[tag.name] ?? camel(tag.name);
 
   return {
@@ -491,6 +543,27 @@ function checkOverlay(ops: OpModel[], doc: OpenApi, overlay: Overlay): void {
     throw new Error(`overlay.inlineUploads: no request body uses ${overlay.inlineUploads}`);
   }
   for (const id of overlay.extras) need("extras", id);
+  for (const [id, sibling] of Object.entries(overlay.aliases)) {
+    const a = need("aliases", id);
+    const s = need("aliases", sibling);
+    if (overlay.aliases[sibling])
+      throw new Error(`overlay.aliases.${id}: ${sibling} is an alias too`);
+    const keys = (o: OpModel) =>
+      o.fields
+        .map((f) => `${f.key}:${f.type}`)
+        .sort()
+        .join();
+    if (keys(a) !== keys(s) || a.descriptor.response.kind !== s.descriptor.response.kind) {
+      throw new Error(`overlay.aliases.${id}: its input or response differs from ${sibling}`);
+    }
+  }
+  for (const [id, keys] of Object.entries(overlay.shadowedSiblings)) {
+    const op = need("shadowedSiblings", id);
+    for (const key of keys) {
+      if (!op.fields.some((f) => f.key === key))
+        throw new Error(`overlay.shadowedSiblings.${id}: the envelope has no ${key}`);
+    }
+  }
   for (const [id, param] of Object.entries(overlay.keyset)) {
     const op = need("keyset", id);
     if (op.descriptor.response.kind !== "list" || !op.descriptor.response.paged) {
