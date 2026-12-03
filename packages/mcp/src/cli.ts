@@ -49,11 +49,11 @@ switch (command.kind) {
       }
     });
     const signals = ["SIGINT", "SIGTERM"] as const;
-    const stop = () => {
-      for (const signal of signals) process.off(signal, stop);
+    const closeAndRestoreDefaultSignals = () => {
+      for (const signal of signals) process.off(signal, closeAndRestoreDefaultSignals);
       server.close();
     };
-    for (const signal of signals) process.on(signal, stop);
+    for (const signal of signals) process.on(signal, closeAndRestoreDefaultSignals);
     break;
   }
   case "serve": {

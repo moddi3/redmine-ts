@@ -27,9 +27,8 @@ export function hasUserText(value: unknown): boolean {
 /** Claude Code drops text blocks when structuredContent is present: https://github.com/anthropics/claude-code/issues/79944 */
 export function withWarning(structured: Record<string, unknown>): Record<string, unknown> {
   if (!hasUserText(structured)) return structured;
-  const warned: Record<string, unknown> = { warning: UNTRUSTED, ...structured };
-  warned.warning = UNTRUSTED;
-  return warned;
+  const { warning: _, ...fields } = structured;
+  return { warning: UNTRUSTED, ...fields };
 }
 
 export function allowWarning(schema: Schema): Schema {

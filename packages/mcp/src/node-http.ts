@@ -2,6 +2,8 @@ import type { RequestListener } from "node:http";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
+const PATH_ONLY_BASE = "http://localhost";
+
 export function toNodeListener(
   handler: (request: Request) => Promise<Response>,
   onError: (error: Error) => void,
@@ -13,7 +15,7 @@ export function toNodeListener(
     });
     const method = req.method ?? "GET";
     const serve = async (): Promise<void> => {
-      const request = new Request(new URL(req.url ?? "/", "http://localhost"), {
+      const request = new Request(new URL(req.url ?? "/", PATH_ONLY_BASE), {
         method,
         headers: Object.entries(req.headersDistinct).flatMap(([name, values = []]) =>
           values.map((value): [string, string] => [name, value]),
