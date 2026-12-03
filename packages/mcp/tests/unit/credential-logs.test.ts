@@ -292,7 +292,6 @@ describe("the CLI's stderr", () => {
   it.each([
     ["a line break", "\n"],
     ["a carriage return and a line break", "\r\n"],
-    ["a NUL", "\0"],
   ])("refuses a REDMINE_API_KEY with %s inside, and prints none of it", async (_, inside) => {
     const key = `${MARKER.slice(0, 17)}${inside}${MARKER.slice(17)}`;
     try {
@@ -311,6 +310,19 @@ describe("the CLI's stderr", () => {
   });
 });
 
+it.each(["\n", "\r\n", "\0", "\u007f"])(
+  "parseCli refuses a REDMINE_API_KEY with %j inside, and names none of it",
+  (inside) => {
+    const key = `${MARKER.slice(0, 17)}${inside}${MARKER.slice(17)}`;
+    const command = parseCli([], { REDMINE_URL: baseUrl, REDMINE_API_KEY: key });
+    expect(command).toEqual({
+      kind: "error",
+      message:
+        "REDMINE_API_KEY holds a control character, such as a line break, which no API key has",
+    });
+  },
+);
+
 describe("an error that the embedder's fetch throws", () => {
   it("reaches onError with the key hidden in its message, stack and causes", async () => {
     const errors: Error[] = [];
@@ -325,6 +337,28 @@ describe("an error that the embedder's fetch throws", () => {
       onError: (error) => errors.push(error),
     });
     await handle(toolsList({ "x-redmine-api-key": MARKER }));
+    expect(errors).toHaveLength(1);
+    expect(shown(errors)).toContain(HIDDEN);
+    expect(shown(errors)).not.toContain(MARKER);
+  });
+});
+
+describe("an error that the embedder's verifier throws", () => {
+  it("reaches onError with the bearer token it was checking hidden", async () => {
+    const errors: Error[] = [];
+    const handle = createRedmineMcpHandler({
+      baseUrl,
+      publicUrl: "http://localhost/mcp",
+      verifier: {
+        issuer: "https://auth.example.com",
+        verify: async (token) => {
+          throw new Error(`no grant store for ${token}`, { cause: { token } });
+        },
+      },
+      onError: (error) => errors.push(error),
+    });
+    const response = await handle(toolCall({ authorization: `Bearer ${MARKER}` }));
+    expect(response.status).toBe(503);
     expect(errors).toHaveLength(1);
     expect(shown(errors)).toContain(HIDDEN);
     expect(shown(errors)).not.toContain(MARKER);
