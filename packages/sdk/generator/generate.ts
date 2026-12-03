@@ -10,6 +10,7 @@ import {
   isRef,
   operations,
   refName,
+  replaceSentences,
   type Response,
   type Schema,
   type SpecFile,
@@ -48,7 +49,7 @@ export async function generate(
   specs: SpecFile[],
   overlay: Overlay = defaultOverlay,
 ): Promise<Generated> {
-  const merged = mergeSpecs(specs, overlay.resolved);
+  const merged = mergeSpecs(replaceSentences(specs, overlay.sentences), overlay.resolved);
   const { ops, includeMisses } = analyzeOperations(merged, overlay);
   const schemas = schemaTypes(merged, ops);
   const raw: Record<string, string> = {

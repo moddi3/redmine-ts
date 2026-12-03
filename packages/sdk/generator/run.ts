@@ -42,6 +42,8 @@ if (process.argv.includes("--check")) {
     console.log(`  added schema ${name} since ${since}`);
   for (const { pointer, since } of drift.addedProperties)
     console.log(`  added ${pointer} since ${since}`);
+  for (const { pointer, value, since } of drift.addedValues)
+    console.log(`  added ${JSON.stringify(value)} to ${pointer} since ${since}`);
   for (const { pointer, reason } of drift.resolved) console.log(`  resolved ${pointer}: ${reason}`);
   console.log(`  conflicts: ${drift.conflicts.length}`);
   for (const miss of report.includeMisses) console.log(`warning: ${miss}`);

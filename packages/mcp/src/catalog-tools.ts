@@ -104,6 +104,9 @@ export const BY_METHOD: Readonly<
   },
 };
 
+/** Every tool description stays shorter than this many characters. */
+const DESCRIPTION_LIMIT = 999;
+
 /**
  * Catalog entries whose Redmine action is behind `before_action :require_admin` in UsersController,
  * GroupsController, CustomFieldsController and ProjectsController on 6.1-stable and 7.0-stable, so
@@ -468,7 +471,7 @@ function withFilterTable(schema: JsonSchema, where: JsonSchema): JsonSchema {
     `Takes ${operators}:`,
     ...section.map((row) => row.line),
   ]);
-  const legend = `${where.description} Each line below is name | value | what it filters, under the operators the filter takes.`;
+  const legend = `${where.description} Each line is name | value | what it filters, under the operators it takes.`;
   return {
     ...schema,
     properties: {
@@ -504,7 +507,7 @@ function operatorsOf(filter: JsonSchema): string[] {
     .filter((name) => name !== "raw");
 }
 
-function describeTool(entry: CatalogEntry, adminOnly: string | undefined): string {
+export function describeTool(entry: CatalogEntry, adminOnly: string | undefined): string {
   const { output } = entry;
   const fields = (schema: JsonSchema, omit: readonly string[] = []): string => {
     const keys = Object.keys(schema.properties ?? {}).filter((key) => !omit.includes(key));
@@ -552,34 +555,67 @@ function describeTool(entry: CatalogEntry, adminOnly: string | undefined): strin
     entry.since !== VERSIONS[0] ? `Needs Redmine ${entry.since} or newer.` : "",
     entry.until !== null ? `Removed after Redmine ${entry.until}.` : "",
   ];
-  return [
-    `${entry.title}.`,
-    adminOnly === undefined ? "" : `Needs an admin key. ${adminOnly}`.trimEnd(),
-    clip(entry.description, 300),
-    effect,
-    returns,
-    entry.id === "updateIssue" ? RETURNS_JOURNAL : "",
-    output.kind === "list" ? "A large page may end before limit; follow next_offset." : "",
-    ids.length > 0 ? `Ids, not names: ${ids.join(", ")}.` : "",
-    entry.id === "createMembership"
-      ? "people_find searches only a project's members and an issue's people, so it does not find a user who is not a member yet."
-      : "",
-    entry.id === "getIssue"
-      ? "With include journals, the oldest journals that do not fit in the result budget are left out: journals_omitted counts them, and issue_context with journals_before returns them."
-      : "",
-    ...version,
-    entry.docsUrl ? `Docs: ${entry.docsUrl}` : "",
-  ]
-    .filter((part) => part !== "")
-    .join(" ");
+  // The admin note says what the spec's "Requires an administrator." says.
+  const said = adminOnly === undefined ? [entry.title] : [entry.title, "Requires an administrator"];
+  const spec = sentences(entry.description).filter(
+    (sentence) => !said.some((text) => restates(sentence, text)),
+  );
+  // Read in this order, kept in priority order while they fit: the spec's own sentences come before what
+  // the catalog already shows elsewhere (the output fields, where ids come from, the docs link).
+  const parts: { text: string; rank: number }[] = [
+    { text: `${entry.title}.`, rank: 0 },
+    { text: adminOnly === undefined ? "" : `Needs an admin key. ${adminOnly}`.trimEnd(), rank: 0 },
+    ...spec.map((text, i) => ({ text, rank: 3 + i / spec.length })),
+    { text: effect, rank: 1 },
+    { text: returns, rank: 4 },
+    { text: entry.id === "updateIssue" ? RETURNS_JOURNAL : "", rank: 2 },
+    {
+      text: output.kind === "list" ? "A large page may end before limit; follow next_offset." : "",
+      rank: 6,
+    },
+    { text: ids.length > 0 ? `Ids, not names: ${ids.join(", ")}.` : "", rank: 5 },
+    {
+      text:
+        entry.id === "createMembership"
+          ? "people_find searches only a project's members and an issue's people, so it does not find a user who is not a member yet."
+          : "",
+      rank: 2,
+    },
+    {
+      text:
+        entry.id === "getIssue"
+          ? "With include journals, the oldest journals that do not fit in the result budget are left out: journals_omitted counts them, and issue_context with journals_before returns them."
+          : "",
+      rank: 2,
+    },
+    ...version.map((text) => ({ text, rank: 1 })),
+    { text: entry.docsUrl ? `Docs: ${entry.docsUrl}` : "", rank: 7 },
+  ].filter((part) => part.text !== "");
+  const kept = new Set<(typeof parts)[number]>();
+  let length = -1;
+  for (const part of [...parts].sort((a, b) => a.rank - b.rank)) {
+    if (length + 1 + part.text.length > DESCRIPTION_LIMIT) continue;
+    kept.add(part);
+    length += 1 + part.text.length;
+  }
+  const text = parts.filter((part) => kept.has(part)).map((part) => part.text);
+  return text.length > 0 ? text.join(" ") : `${entry.title}.`.slice(0, DESCRIPTION_LIMIT);
 }
 
-function clip(text: string, max: number): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  if (flat.length <= max) return flat;
-  const cut = flat.slice(0, max);
-  const sentence = cut.lastIndexOf(". ");
-  return sentence > 0 ? cut.slice(0, sentence + 1) : `${cut.trimEnd()}...`;
+function sentences(text: string): string[] {
+  return text
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(/(?<=\.) (?=[A-Z`])/)
+    .filter((sentence) => sentence !== "");
+}
+
+/** A sentence that adds at most one word to `text`, such as "Lists visible issues." to the title "List issues". */
+function restates(sentence: string, text: string): boolean {
+  const stem = (word: string) => word.toLowerCase().replace(/s$/, "");
+  const said = new Set(text.split(/\W+/).map(stem));
+  const words = sentence.split(/\W+/).filter((word) => word !== "");
+  return words.filter((word) => !said.has(stem(word))).length <= 1;
 }
 
 export function toolName(entry: Pick<CatalogEntry, "namespace" | "verb">): string {

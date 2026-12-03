@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
+import { ops } from "../../src/generated/ops.ts";
 import { SLOTS } from "../../src/generated/slots.ts";
 import { createRedmine, VERSIONS } from "../../src/index.ts";
 
@@ -54,6 +55,15 @@ describe("SDK documentation", () => {
     const start = page.indexOf("| Namespace");
     expect(start).toBeGreaterThan(-1);
     expect(page.slice(start, page.indexOf("\n\n", start))).toBe(table);
+  });
+
+  test("states the spec's operation and schema counts", () => {
+    const operations = Object.keys(ops).length;
+    const schemas = read("packages/sdk/src/generated/schemas.ts").match(
+      /^export (interface|type) /gm,
+    )!.length;
+    expect(read("README.md")).toContain(`${operations} operations and ${schemas} schemas`);
+    expect(read("docs/architecture.md")).toContain(`all ${operations} operations`);
   });
 });
 

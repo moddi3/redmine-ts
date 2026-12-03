@@ -6,8 +6,8 @@ This page lists the Redmine versions, runtimes, and MCP clients that each packag
 
 | Redmine       | SDK                                      | MCP server              | Checked by                                          |
 | ------------- | ---------------------------------------- | ----------------------- | --------------------------------------------------- |
-| 7.0           | Every operation                          | 93 tools in `full` mode | CI contract tests, at the root and under `/redmine` |
-| 6.1           | Every operation but `groups.removeUsers` | 92 tools in `full` mode | CI contract tests                                   |
+| 7.0           | Every operation                          | 98 tools in `full` mode | CI contract tests, at the root and under `/redmine` |
+| 6.1           | Every operation but `groups.removeUsers` | 97 tools in `full` mode | CI contract tests                                   |
 | 6.0 and older | Not supported                            | Not supported           | Not checked. The vendored spec has no 6.0 tag.      |
 | 7.1           | Planned                                  | Planned                 | [Roadmap](roadmap.md#redmine-71)                    |
 

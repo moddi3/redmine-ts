@@ -1,5 +1,13 @@
 // Generated from spec/redmine-openapi/*.yaml by `vp run gen`. Do not edit.
 
+/**
+ * Relation filter expression.
+ * For `=` (default) and `!`, provide comma-separated issue IDs; pipes do not form an equality list.
+ * Use `=pPROJECT_ID` for a relation to an issue in that project, `=!pPROJECT_ID` for a relation to an issue outside that project, or `!pPROJECT_ID` for no relation to an issue in that project.
+ * Use `*o` for a relation to an open issue, `!o` for no relation to an open issue, `*` for any relation, or `!*` for none.
+ */
+export type RelationFilter = string;
+
 export interface IdName {
   id: number;
   name: string;
@@ -11,11 +19,13 @@ export interface IssueStatusSummary {
   is_closed: boolean;
 }
 
+export type CustomFieldResponseValueType = string | null | string[];
+
 export interface CustomFieldValue {
   id: number;
   name: string;
   multiple?: boolean;
-  value: string | null | string[];
+  value: CustomFieldResponseValueType;
 }
 
 export interface Attachment {
@@ -68,23 +78,40 @@ export interface IssueSummary {
   is_private: boolean;
   estimated_hours: number | null;
   total_estimated_hours: number | null;
+  /**
+   * Returned when the current user can view spent time in the project.
+   */
   spent_hours?: number;
+  /**
+   * Returned when the current user can view spent time in the project.
+   */
   total_spent_hours?: number;
+  /**
+   * Visible custom-field values. Omitted when no custom fields are visible.
+   */
   custom_fields?: CustomFieldValue[];
   created_on: string;
   updated_on: string;
   closed_on: string | null;
   attachments?: Attachment[];
+  /**
+   * Included with `include=relations`.
+   */
   relations?: IssueRelation[];
 }
 
+export type CustomFieldRequestValueType = string | null | string[];
+
 export type CustomFields = {
   id: number;
-  value?: string | null | string[];
+  value?: CustomFieldRequestValueType;
 }[];
 
-export type CustomFieldValues = Record<string, string | null | string[]>;
+export type CustomFieldValues = Record<string, CustomFieldRequestValueType>;
 
+/**
+ * To display an attached image inline, reference its filename using the server's [configured text format](https://www.redmine.org/projects/redmine/wiki/RedmineTextFormatting).
+ */
 export type Uploads = {
   token?: string;
   filename?: string;
@@ -120,29 +147,62 @@ export interface Issue {
   is_private: boolean;
   estimated_hours: number | null;
   total_estimated_hours: number | null;
+  /**
+   * Returned when the current user can view spent time in the project.
+   */
   spent_hours?: number;
+  /**
+   * Returned when the current user can view spent time in the project.
+   */
   total_spent_hours?: number;
+  /**
+   * Visible custom-field values. Omitted when no custom fields are visible.
+   */
   custom_fields?: CustomFieldValue[];
   created_on: string;
   updated_on: string;
   closed_on: string | null;
+  /**
+   * Ordered by commit time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.
+   */
   changesets?: {
     revision: string;
     user?: IdName;
     comments: string;
     committed_on: string;
   }[];
+  /**
+   * Included with `include=children` when descendants exist. Contains only visible descendants; an empty array is possible when all descendants are hidden.
+   */
   children?: IssueChild[];
   attachments?: Attachment[];
+  /**
+   * Included with `include=relations` when at least one relation to a visible issue exists.
+   */
   relations?: IssueRelation[];
+  /**
+   * Included with `include=journals`. Private journals are visible to their author and users with the View private notes permission.
+   * Redmine omits journals with no notes and no changes visible to the current user.
+   * Ordered by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.
+   */
   journals?: {
+    /**
+     * Use this ID when updating a journal. Redmine counts hidden journals when numbering `#note-N` anchors on the issue page, so the displayed number can differ from the journal's position in this array.
+     */
     id: number;
-    user?: IdName;
-    notes: string;
+    user: IdName;
+    notes: string | null;
     created_on: string;
     updated_on: string;
     updated_by?: IdName;
     private_notes: boolean;
+    /**
+     * For attachment changes, `property` is `attachment` and `name` is the attachment ID as a string.
+     * The filename appears in `new_value` for additions and in `old_value` for removals.
+     *
+     * On the parent issue, a subtask change has `property` set to `attr` and `name` set to `child_id`.
+     * The subtask ID appears as a string in `new_value` for additions and in `old_value` for removals.
+     */
     details: {
       property: string;
       name: string;
@@ -150,8 +210,25 @@ export interface Issue {
       new_value: string | null;
     }[];
   }[];
+  /**
+   * Users and regular groups watching the issue. Included with `include=watchers` when the current user can view issue watchers.
+   */
   watchers?: IdName[];
   allowed_statuses?: IssueStatusSummary[];
+}
+
+export interface AddWatcher {
+  /**
+   * User or regular group ID. Ignored when `watcher` is present.
+   */
+  user_id?: number;
+  /**
+   * Provide `user_id` for one user or regular group, or `user_ids` for several.
+   */
+  watcher?: {
+    user_id?: number;
+    user_ids?: number[];
+  };
 }
 
 export interface ProjectSummary {
@@ -164,9 +241,18 @@ export interface ProjectSummary {
   status: number;
   is_public: boolean;
   inherit_members: boolean;
+  /**
+   * Visible custom-field values. Omitted when no custom fields are visible.
+   */
   custom_fields?: CustomFieldValue[];
   trackers?: IdName[];
+  /**
+   * Included when requested and the current user can view issues.
+   */
   issue_categories?: IdName[];
+  /**
+   * Included when requested and the current user can view time entries.
+   */
   time_entry_activities?: IdName[];
   enabled_modules?: IdName[];
   issue_custom_fields?: IdName[];
@@ -186,9 +272,18 @@ export interface Project {
   inherit_members: boolean;
   default_version?: IdName;
   default_assignee?: IdName;
+  /**
+   * Visible custom-field values. Omitted when no custom fields are visible.
+   */
   custom_fields?: CustomFieldValue[];
   trackers?: IdName[];
+  /**
+   * Included when requested and the current user can view issues.
+   */
   issue_categories?: IdName[];
+  /**
+   * Included when requested and the current user can view time entries.
+   */
   time_entry_activities?: IdName[];
   enabled_modules?: IdName[];
   issue_custom_fields?: IdName[];
@@ -214,6 +309,24 @@ export interface Membership {
   user?: IdName;
   group?: IdName;
   roles: MembershipRole[];
+  /**
+   * Anonymous users, represented by the built-in Anonymous group.
+   */
+  group_anonymous?: IdName;
+  /**
+   * Logged-in users who are not project members, represented by the built-in Non member group.
+   */
+  group_non_member?: IdName;
+}
+
+/**
+ * Provide `user_id` for one user or group, or `user_ids` for several users or groups. Batch creation returns the first membership. If creating another membership fails, memberships already created can remain.
+ * @stability alpha
+ */
+export interface CreateMembership {
+  user_id?: number;
+  role_ids: number[];
+  user_ids?: number[];
 }
 
 export interface UserSummary {
@@ -227,10 +340,19 @@ export interface UserSummary {
   updated_on: string;
   last_login_on: string | null;
   passwd_changed_on: string | null;
+  /**
+   * Returned when Gravatar icons are enabled.
+   */
   avatar_url?: string;
   twofa_scheme: string | null;
   status: number;
+  /**
+   * Included when requested and this user has an external authentication source.
+   */
   auth_source?: IdName;
+  /**
+   * Visible custom-field values. Omitted when no custom fields are visible.
+   */
   custom_fields?: CustomFieldValue[];
 }
 
@@ -238,7 +360,10 @@ export interface Pref {
   hide_mail?: boolean;
   time_zone?: string | null;
   comments_sorting?: "asc" | "desc";
-  warn_on_leaving_unsaved?: boolean;
+  /**
+   * Show a warning when leaving unsaved changes. Only the string `0` disables the warning; the string `1` enables it.
+   */
+  warn_on_leaving_unsaved?: "0" | "1";
   no_self_notified?: boolean;
   notify_about_high_priority_issues?: boolean;
   textarea_font?: "monospace" | "proportional" | null;
@@ -253,26 +378,56 @@ export interface Pref {
   toolbar_language_options?: string;
   default_issue_query?: number | null;
   default_project_query?: number | null;
-  auto_watch_on?: ("issue_created" | "issue_contributed_to")[];
+  /**
+   * `issue_assigned_to_me` needs Redmine 7.0 or newer.
+   */
+  auto_watch_on?: ("issue_created" | "issue_contributed_to" | "issue_assigned_to_me")[];
 }
 
 export interface User {
   id: number;
   login: string;
+  /**
+   * Returned when the current user is an administrator or is viewing their own record.
+   */
   admin?: boolean;
   firstname: string;
   lastname: string;
+  /**
+   * Returned when the current user is an administrator or the user represented by this record has not hidden their email address.
+   */
   mail?: string;
   created_on: string;
   updated_on: string;
   last_login_on: string | null;
   passwd_changed_on: string | null;
+  /**
+   * Returned when Gravatar icons are enabled.
+   */
   avatar_url?: string;
+  /**
+   * Returned when the current user is an administrator or is viewing their own record.
+   */
   twofa_scheme?: string | null;
+  /**
+   * Returned when the current user is an administrator, or is viewing their own record without OAuth authentication.
+   */
   api_key?: string;
+  /**
+   * Returned to administrators.
+   */
   status?: number;
+  /**
+   * Visible custom-field values. Omitted when no custom fields are visible.
+   */
   custom_fields?: CustomFieldValue[];
+  /**
+   * Included for administrators when requested and this user has an external authentication source.
+   */
   auth_source?: IdName;
+  /**
+   * Included for administrators when requested.
+   */
   groups?: IdName[];
   /**
    * Project memberships visible to the current user. Memberships in archived projects are excluded.
@@ -301,7 +456,20 @@ export interface TimeEntry {
   spent_on: string;
   created_on: string;
   updated_on: string;
+  /**
+   * Visible custom-field values. Omitted when no custom fields are visible.
+   */
   custom_fields?: CustomFieldValue[];
+}
+
+export interface NewsSummary {
+  id: number;
+  project: IdName;
+  author: IdName;
+  title: string;
+  summary: string | null;
+  description: string;
+  created_on: string;
 }
 
 export interface NewsComment {
@@ -313,12 +481,15 @@ export interface NewsComment {
 export interface News {
   id: number;
   project: IdName;
-  author?: IdName;
+  author: IdName;
   title: string;
   summary?: string;
   description: string;
   created_on: string;
   attachments?: Attachment[];
+  /**
+   * Ordered by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.
+   */
   comments?: NewsComment[];
 }
 
@@ -334,6 +505,9 @@ export interface VersionSummary {
   due_date: string | null;
   sharing: "none" | "descendants" | "hierarchy" | "tree" | "system";
   wiki_page_title: string | null;
+  /**
+   * Visible custom-field values. Omitted when no custom fields are visible.
+   */
   custom_fields?: CustomFieldValue[];
   created_on: string;
   updated_on: string;
@@ -351,8 +525,17 @@ export interface Version {
   due_date: string | null;
   sharing: "none" | "descendants" | "hierarchy" | "tree" | "system";
   wiki_page_title: string | null;
+  /**
+   * Returned when the current user can view spent time in the version's project.
+   */
   estimated_hours?: number;
+  /**
+   * Returned when the current user can view spent time in the version's project.
+   */
   spent_hours?: number;
+  /**
+   * Visible custom-field values. Omitted when no custom fields are visible.
+   */
   custom_fields?: CustomFieldValue[];
   created_on: string;
   updated_on: string;
@@ -385,7 +568,7 @@ export interface WikiPage {
   };
   text: string;
   version: number;
-  author?: IdName;
+  author: IdName;
   comments: string | null;
   /**
    * @since 7.0
@@ -445,6 +628,9 @@ export interface IssuePriority {
   name: string;
   is_default: boolean;
   active: boolean;
+  /**
+   * Visible custom-field values. Omitted when no custom fields are visible.
+   */
   custom_fields?: CustomFieldValue[];
 }
 
@@ -456,6 +642,9 @@ export interface TimeEntryActivity {
   name: string;
   is_default: boolean;
   active: boolean;
+  /**
+   * Visible custom-field values. Omitted when no custom fields are visible.
+   */
   custom_fields?: CustomFieldValue[];
 }
 
@@ -467,6 +656,9 @@ export interface DocumentCategory {
   name: string;
   is_default: boolean;
   active: boolean;
+  /**
+   * Visible custom-field values. Omitted when no custom fields are visible.
+   */
   custom_fields?: CustomFieldValue[];
 }
 
@@ -490,6 +682,9 @@ export interface GroupSummary {
   id: number;
   name: string;
   builtin?: string;
+  /**
+   * Visible custom-field values. Omitted when no custom fields are visible.
+   */
   custom_fields?: CustomFieldValue[];
 }
 
@@ -500,7 +695,13 @@ export interface Group {
   id: number;
   name: string;
   builtin?: string;
+  /**
+   * Visible custom-field values. Omitted when no custom fields are visible.
+   */
   custom_fields?: CustomFieldValue[];
+  /**
+   * Included when requested, except for the built-in Anonymous and Non member groups.
+   */
   users?: IdName[];
   /**
    * Project memberships visible to the current user. Memberships in archived projects are excluded.
@@ -519,7 +720,7 @@ export interface CustomField {
   id: number;
   name: string;
   description: string | null;
-  customized_type?:
+  customized_type:
     | "issue"
     | "time_entry"
     | "project"
@@ -564,11 +765,21 @@ export interface CustomField {
   visible: boolean;
   editable: boolean;
   /**
+   * Returned for issue custom fields.
    * @since 7.0
    */
   projects?: IdName[];
+  /**
+   * Returned for issue custom fields.
+   */
   trackers?: IdName[];
+  /**
+   * Returned for issue, time-entry, project and version custom fields.
+   */
   roles?: IdName[];
+  /**
+   * Returned when the field format exposes a nonempty list of possible values.
+   */
   possible_values?: {
     value: string;
     label: string;
