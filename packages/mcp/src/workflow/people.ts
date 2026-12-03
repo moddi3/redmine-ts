@@ -20,8 +20,15 @@ const LOCKED = 3;
 const FOUND_AS = ["member", "author", "assignee", "watcher", "journal"] as const;
 type FoundAs = (typeof FOUND_AS)[number];
 
-const KINDS = ["exact", "exact", "prefix", "partial"] as const;
-const PARTIAL = KINDS.indexOf("partial");
+const RANK = { sameWords: 0, wholeWords: 1, wordStarts: 2, partial: 3 } as const;
+type Rank = (typeof RANK)[keyof typeof RANK];
+
+const MATCH_OF: Readonly<Record<Rank, People["matches"][number]["match"]>> = {
+  [RANK.sameWords]: "exact",
+  [RANK.wholeWords]: "exact",
+  [RANK.wordStarts]: "prefix",
+  [RANK.partial]: "partial",
+};
 
 const PeopleSchema = z.object({
   matches: z
@@ -192,7 +199,7 @@ async function findPeople(
       id: person.id,
       name: person.name,
       login: null,
-      match: KINDS[rank]!,
+      match: MATCH_OF[rank],
       found_as: FOUND_AS.filter((as) => person.found_as.has(as)),
     };
     if (user === "hidden") {
@@ -234,7 +241,7 @@ async function findPeople(
 
 interface Candidate {
   person: Person;
-  rank: number;
+  rank: Rank;
 }
 
 async function lookUpBest(
@@ -242,17 +249,17 @@ async function lookUpBest(
   ranked: readonly Candidate[],
 ): Promise<{ shown: (Candidate & { user: Exclude<Found, "group"> })[]; left: number }> {
   const shown: (Candidate & { user: Exclude<Found, "group"> })[] = [];
-  const userAbovePartial = (): boolean => shown.some(({ rank }) => rank < PARTIAL);
+  const userAbovePartial = (): boolean => shown.some(({ rank }) => rank < RANK.partial);
   let next = 0;
   let calls = 0;
   while (shown.length < MAX_MATCHES && next < ranked.length) {
-    const partial = ranked[next]!.rank === PARTIAL;
+    const partial = ranked[next]!.rank === RANK.partial;
     if (partial && userAbovePartial()) break;
     const wave: Candidate[] = [];
     let cost = calls;
     for (const candidate of ranked.slice(next, next + MAX_MATCHES - shown.length)) {
       cost += mayBeGroup(candidate.person) ? 2 : 1;
-      if ((candidate.rank === PARTIAL && !partial) || cost > LOOKUP_CALLS) break;
+      if ((candidate.rank === RANK.partial && !partial) || cost > LOOKUP_CALLS) break;
       wave.push(candidate);
     }
     if (wave.length === 0) break;
@@ -265,7 +272,7 @@ async function lookUpBest(
   }
   const left = ranked
     .slice(next)
-    .filter(({ rank }) => rank < PARTIAL || !userAbovePartial()).length;
+    .filter(({ rank }) => rank < RANK.partial || !userAbovePartial()).length;
   return { shown, left };
 }
 
@@ -328,21 +335,25 @@ export function nameWords(text: string): string[] {
   );
 }
 
-export function nameMatch(query: readonly string[], name: readonly string[]): number | undefined {
+export function nameMatch(query: readonly string[], name: readonly string[]): Rank | undefined {
   if (query.length === 0 || name.length === 0) return undefined;
   const same = (a: string, b: string): boolean => a === b;
   const starts = (a: string, b: string): boolean => b.startsWith(a);
-  if (pairs(query, name, same)) return query.length === name.length ? 0 : 1;
-  if (pairs(query, name, starts)) return 2;
+  if (eachTakesADifferent(query, name, same)) {
+    return query.length === name.length ? RANK.sameWords : RANK.wholeWords;
+  }
+  if (eachTakesADifferent(query, name, starts)) return RANK.wordStarts;
   if (!name.some((word) => word.length > 1)) return undefined;
   const initial = (b: string, a: string): boolean => b === a || (b.length === 1 && a.startsWith(b));
-  if (pairs(name, query, initial)) return 3;
+  if (eachTakesADifferent(name, query, initial)) return RANK.partial;
   const either = (b: string, a: string): boolean => initial(b, a) || b.startsWith(a);
-  if (name.length === query.length && pairs(name, query, either)) return 3;
+  if (name.length === query.length && eachTakesADifferent(name, query, either)) {
+    return RANK.partial;
+  }
   return undefined;
 }
 
-function pairs(
+function eachTakesADifferent(
   from: readonly string[],
   to: readonly string[],
   fits: (a: string, b: string) => boolean,
