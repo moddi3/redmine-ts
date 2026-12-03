@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { inspect } from "node:util";
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -3055,5 +3056,75 @@ describe("admin rights in the grant", () => {
     const { count, instructions } = await listed(handle, older);
     expect(count).toBe(toolCount("full"));
     expect(instructions).toContain(ADMIN_SENTENCE);
+  });
+});
+
+describe("credentials in onError", () => {
+  const MARKER = "SYNTHETIC-KEY-0123456789abcdef0123";
+  const shown = (errors: readonly Error[]) =>
+    errors.map((error) => inspect(error, { depth: 10 })).join("\n");
+
+  it("hides the key of an API key sign-in when Redmine repeats it in a failed key check", async () => {
+    const redmine = fakeRedmine();
+    const echoing: typeof fetch = async (input, init) => {
+      const request = new Request(input, init);
+      if (!request.url.endsWith("/users/current.json")) return redmine.fetch(input, init);
+      const key = request.headers.get("x-redmine-api-key");
+      return Response.json({ errors: [`Key ${key} is invalid`] }, { status: 422 });
+    };
+    const { handle, errors } = setup({ fetch: echoing }, {
+      redmineApp: undefined,
+      apiKeyLogin: true,
+    } as never);
+    const person = browser(handle, ORIGIN, redmine);
+    const page = await person.send(
+      authorizeUrl({
+        response_type: "code",
+        client_id: CLAUDE,
+        redirect_uri: CLAUDE_REDIRECT,
+        code_challenge: pkce().challenge,
+        code_challenge_method: "S256",
+      }),
+    );
+    const answer = await person.send(new URL(AUTHORIZE), {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        consent: consentValue(await page.text()),
+        api_key: MARKER,
+        decision: "allow",
+      }),
+    });
+    expect(answer.status).toBe(503);
+    expect(errors).toHaveLength(1);
+    expect(shown(errors)).toContain("[hidden by @redmine-ts/mcp]");
+    expect(shown(errors)).not.toContain(MARKER);
+  });
+
+  it("logs no client secret when Redmine's token endpoint repeats it as the error", async () => {
+    const redmine = fakeRedmine();
+    const echoing: typeof fetch = async (input, init) => {
+      const request = new Request(input, init);
+      if (!request.url.endsWith("/oauth/token")) return redmine.fetch(input, init);
+      const sent = new URLSearchParams(await request.text());
+      return Response.json({ error: sent.get("client_secret") }, { status: 401 });
+    };
+    const setupped = setup(
+      { fetch: echoing },
+      {
+        redmineApp: { clientId: REDMINE_APP.clientId, clientSecret: MARKER },
+      },
+    );
+    const { landed, verifier } = await signIn({ ...setupped, redmine });
+    const exchange = await form(setupped.handle, TOKEN, {
+      grant_type: "authorization_code",
+      code: landed.searchParams.get("code")!,
+      client_id: CLAUDE,
+      code_verifier: verifier,
+    });
+    expect(exchange.status).toBe(502);
+    expect(setupped.errors).toHaveLength(1);
+    expect(shown(setupped.errors)).toContain("answered 401");
+    expect(shown(setupped.errors)).not.toContain(MARKER);
   });
 });
