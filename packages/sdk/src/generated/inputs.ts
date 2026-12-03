@@ -691,7 +691,7 @@ export interface UpdateIssueInput {
   category_id?: number | null;
   fixed_version_id?: number | null;
   /**
-   * Assignee ID. Use `me` to assign the issue to the current user or `""` to clear the assignee. The value `null` leaves the assignee unchanged.
+   * Assignee ID. Use `me` to assign the issue to the current user or `""` to clear the assignee. `null` also clears it, because the client sends `""` in its place.
    */
   assigned_to_id?: number | null | "me" | "";
   /**
@@ -1206,6 +1206,7 @@ export interface CreateUserInput {
   /**
    * Email notification preference.
    * Values: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things the user watches or is involved in), `only_assigned` (only for things assigned to the user), `only_owner` (only for things owned by the user), `only_my_watches` (only for issues the user watches), `none` (no events)
+   * `only_my_watches` needs Redmine 7.0 or newer.
    */
   mail_notification?:
     | "all"
@@ -1267,6 +1268,7 @@ export interface UpdateUserInput {
   /**
    * Email notification preference.
    * Values: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things the user watches or is involved in), `only_assigned` (only for things assigned to the user), `only_owner` (only for things owned by the user), `only_my_watches` (only for issues the user watches), `none` (no events)
+   * `only_my_watches` needs Redmine 7.0 or newer.
    */
   mail_notification?:
     | "all"
@@ -2117,6 +2119,9 @@ export interface UpdateMyAccountInput {
    * Administrator-only. Ignored for non-administrator users.
    */
   auth_source_id?: number | null;
+  /**
+   * `only_my_watches` needs Redmine 7.0 or newer.
+   */
   mail_notification?:
     | "all"
     | "selected"

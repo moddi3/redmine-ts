@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, expectTypeOf, test } from "vite-plus/test";
 import { generate } from "../../generator/generate.ts";
+import { mergeSpecs } from "../../generator/merge.ts";
+import { analyzeOperations } from "../../generator/operations.ts";
 import { overlay } from "../../generator/overlay.ts";
 import { loadSpecs, type SpecFile } from "../../generator/spec.ts";
 import { uploadKey } from "../../src/core/op.ts";
@@ -52,6 +54,7 @@ describe("drift between vendored versions", () => {
         { pointer: "#/components/schemas/wiki_page.summary/properties/project", since: "7.0" },
         { pointer: "#/components/schemas/wiki_page/properties/project", since: "7.0" },
       ]),
+      addedValues: expect.any(Array),
       conflicts: [],
       resolved: Object.entries(overlay.resolved).map(([pointer, reason]) => ({ pointer, reason })),
     });
@@ -97,6 +100,60 @@ describe("drift between vendored versions", () => {
     });
     await expect(generate(removed)).rejects.toThrow(
       "#/components/schemas/issue/properties/legacy_flag",
+    );
+  });
+
+  test("an enum value a later spec adds is an addition whose description names the version it needs", () => {
+    const user = (path: string, method: string) =>
+      `#/paths/${path}/${method}/requestBody/content/application~1json/schema/properties/user/properties/mail_notification`;
+    expect(generated.report.drift.addedValues).toEqual([
+      {
+        pointer: "#/components/schemas/pref/properties/auto_watch_on/items",
+        value: "issue_assigned_to_me",
+        since: "7.0",
+      },
+      { pointer: user("~1users.{format}", "post"), value: "only_my_watches", since: "7.0" },
+      {
+        pointer: user("~1users~1{user_id}.{format}", "put"),
+        value: "only_my_watches",
+        since: "7.0",
+      },
+      {
+        pointer: user("~1users~1{user_id}.{format}", "patch"),
+        value: "only_my_watches",
+        since: "7.0",
+      },
+      { pointer: user("~1my~1account.{format}", "put"), value: "only_my_watches", since: "7.0" },
+    ]);
+    const note = "`only_my_watches` needs Redmine 7.0 or newer.";
+    for (const id of ["createUser", "updateUser", "updateMyAccount"]) {
+      const field = CATALOG.find((e) => e.id === id)!.inputSchema.properties!.mail_notification!;
+      expect(field.description, id).toContain(note);
+    }
+    expect(generated.files["src/generated/schemas.ts"]).toMatch(
+      /`issue_assigned_to_me` needs Redmine 7\.0 or newer\.\n {3}\*\/\n {2}auto_watch_on\?/,
+    );
+  });
+
+  test("an enum value removed by a later spec fails generation", async () => {
+    const removed = withSpecs((v) => {
+      const pref = v["6.1"]!.components.schemas.pref!.properties!.auto_watch_on!.items!;
+      pref.enum = [...pref.enum!, "issue_retired"];
+    });
+    await expect(generate(removed)).rejects.toThrow(
+      '#/components/schemas/pref/properties/auto_watch_on/items: enum value "issue_retired" removed after 6.1',
+    );
+  });
+
+  test("a shape that moved into a component passes only while the component holds the same shape", async () => {
+    const pointer =
+      "#/paths/~1issues~1{issue_id}~1watchers.{format}/post/requestBody/content/application~1json/schema";
+    expect(generated.report.drift.resolved.map((r) => r.pointer)).not.toContain(pointer);
+    const widened = withSpecs((v) => {
+      v["7.0"]!.components.schemas.add_watcher!.properties!.user_id = { type: "string" };
+    });
+    await expect(generate(widened)).rejects.toThrow(
+      `${pointer}: 6.1 an inline schema holds another shape than add_watcher`,
     );
   });
 
@@ -216,7 +273,37 @@ describe("operation descriptors", () => {
         ...overlay,
         aliases: { ...overlay.aliases, updateIssueViaPatch: "updateProject" },
       }),
-    ).rejects.toThrow("overlay.aliases.updateIssueViaPatch: its input or response differs");
+    ).rejects.toThrow("overlay.aliases.updateIssueViaPatch: its input differs from updateProject");
+  });
+
+  test("an alias must match its target in requiredness and versions, and not point at a hidden operation", async () => {
+    const required = withSpecs((v) => {
+      for (const doc of Object.values(v)) {
+        const issue = { ...issueBody(doc), required: ["subject"] };
+        doc.paths["/issues/{issue_id}.{format}"]!.patch!.requestBody = {
+          content: { "application/json": { schema: { type: "object", properties: { issue } } } },
+        };
+      }
+    });
+    await expect(generate(required)).rejects.toThrow(
+      "overlay.aliases.updateIssueViaPatch: its input differs from updateIssue",
+    );
+
+    const later = withSpecs((v) => {
+      delete v["6.1"]!.paths["/issues/{issue_id}.{format}"]!.patch;
+    });
+    await expect(generate(later)).rejects.toThrow(
+      "overlay.aliases.updateIssueViaPatch: its versions differs from updateIssue",
+    );
+
+    await expect(
+      generate(specs, {
+        ...overlay,
+        aliases: { ...overlay.aliases, updateIssueViaPatch: "downloadAttachmentById" },
+      }),
+    ).rejects.toThrow(
+      "overlay.aliases.updateIssueViaPatch: downloadAttachmentById is hidden too (replaced by a hand-written extra)",
+    );
   });
 
   test("user bodies carry send_information and pref beside the envelope", () => {
@@ -349,6 +436,29 @@ describe("operation descriptors", () => {
     });
   });
 
+  test("a field cleared as empty says null clears it, whatever the spec says of null", async () => {
+    const description = (o: typeof overlay, files: SpecFile[] = specs) =>
+      analyzeOperations(mergeSpecs(files, o.resolved), o)
+        .ops.find((op) => op.descriptor.id === "updateIssue")!
+        .fields.find((f) => f.key === "category_id")!.description;
+    const clears = { ...overlay, clearAsEmpty: { updateIssue: ["assigned_to_id", "category_id"] } };
+    const ignored = withSpecs((v) => {
+      for (const doc of Object.values(v))
+        issueBody(doc).properties!.category_id!.description =
+          "Category ID. The value `null` leaves the category unchanged.";
+    });
+    expect(description(overlay, ignored)).toContain("leaves the category unchanged");
+    expect(description(clears, ignored)).toBe(
+      'Category ID. `null` also clears it, because the client sends `""` in its place.',
+    );
+    const assignee = CATALOG.find((e) => e.id === "updateIssue")!.inputSchema.properties!
+      .assigned_to_id!.description;
+    expect(assignee).toContain(
+      '`null` also clears it, because the client sends `""` in its place.',
+    );
+    expect(assignee).not.toContain("unchanged");
+  });
+
   test("the overlay refuses a clear field that is not nullable and a comma list without =", async () => {
     const bad = { ...overlay, clearAsEmpty: { updateIssue: ["subject"] } };
     await expect(generate(specs, bad)).rejects.toThrow(/updateIssue: subject is not a nullable/);
@@ -455,13 +565,26 @@ describe("operation descriptors", () => {
     );
   });
 
-  test("a top-level field the envelope shadows must leave a field of that name in the input", async () => {
+  test("a shadowed sibling must be a top-level field and a field of the envelope", async () => {
     await expect(
       generate(specs, {
         ...overlay,
         shadowedSiblings: { ...overlay.shadowedSiblings, addUserToGroup: ["user_id"] },
       }),
-    ).rejects.toThrow("overlay.shadowedSiblings.addUserToGroup: the envelope has no user_id");
+    ).rejects.toThrow("addUserToGroup: overlay.shadowedSiblings: the envelope has no user_id");
+    await expect(
+      generate(specs, { ...overlay, shadowedSiblings: { updateIssue: ["subject"] } }),
+    ).rejects.toThrow("updateIssue: overlay.shadowedSiblings: the body has no top-level subject");
+    const unshadowed = withSpecs((v) => {
+      delete v["7.0"]!.components.schemas.add_watcher!.properties!.user_id;
+      const inline = v["6.1"]!.paths["/issues/{issue_id}/watchers.{format}"]!.post!.requestBody as {
+        content: Record<string, { schema: { properties: Record<string, unknown> } }>;
+      };
+      delete inline.content["application/json"]!.schema.properties.user_id;
+    });
+    await expect(generate(unshadowed)).rejects.toThrow(
+      "addWatcher: overlay.shadowedSiblings: the body has no top-level user_id",
+    );
   });
 
   test("a described reference written as allOf of one $ref is that reference", () => {

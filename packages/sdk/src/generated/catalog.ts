@@ -601,6 +601,7 @@ const inPref: JsonSchema = {
     default_issue_query: { type: ["integer", "null"] },
     default_project_query: { type: ["integer", "null"] },
     auto_watch_on: {
+      description: "`issue_assigned_to_me` needs Redmine 7.0 or newer.",
       type: "array",
       items: {
         type: "string",
@@ -2193,7 +2194,7 @@ export const CATALOG: readonly CatalogEntry[] = [
         fixed_version_id: { type: ["integer", "null"] },
         assigned_to_id: {
           description:
-            'Assignee ID. Use `me` to assign the issue to the current user or `""` to clear the assignee. The value `null` leaves the assignee unchanged.',
+            'Assignee ID. Use `me` to assign the issue to the current user or `""` to clear the assignee. `null` also clears it, because the client sends `""` in its place.',
           anyOf: [{ type: ["integer", "null"] }, { type: "string", enum: ["me", ""] }],
         },
         parent_issue_id: {
@@ -3257,7 +3258,7 @@ export const CATALOG: readonly CatalogEntry[] = [
         },
         mail_notification: {
           description:
-            "Email notification preference.\nValues: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things the user watches or is involved in), `only_assigned` (only for things assigned to the user), `only_owner` (only for things owned by the user), `only_my_watches` (only for issues the user watches), `none` (no events)",
+            "Email notification preference.\nValues: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things the user watches or is involved in), `only_assigned` (only for things assigned to the user), `only_owner` (only for things owned by the user), `only_my_watches` (only for issues the user watches), `none` (no events)\n`only_my_watches` needs Redmine 7.0 or newer.",
           type: "string",
           enum: [
             "all",
@@ -3364,7 +3365,7 @@ export const CATALOG: readonly CatalogEntry[] = [
         },
         mail_notification: {
           description:
-            "Email notification preference.\nValues: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things the user watches or is involved in), `only_assigned` (only for things assigned to the user), `only_owner` (only for things owned by the user), `only_my_watches` (only for issues the user watches), `none` (no events)",
+            "Email notification preference.\nValues: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things the user watches or is involved in), `only_assigned` (only for things assigned to the user), `only_owner` (only for things owned by the user), `only_my_watches` (only for issues the user watches), `none` (no events)\n`only_my_watches` needs Redmine 7.0 or newer.",
           type: "string",
           enum: [
             "all",
@@ -5503,6 +5504,7 @@ export const CATALOG: readonly CatalogEntry[] = [
           type: ["integer", "null"],
         },
         mail_notification: {
+          description: "`only_my_watches` needs Redmine 7.0 or newer.",
           type: "string",
           enum: [
             "all",

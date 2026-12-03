@@ -378,6 +378,9 @@ export interface Pref {
   toolbar_language_options?: string;
   default_issue_query?: number | null;
   default_project_query?: number | null;
+  /**
+   * `issue_assigned_to_me` needs Redmine 7.0 or newer.
+   */
   auto_watch_on?: ("issue_created" | "issue_contributed_to" | "issue_assigned_to_me")[];
 }
 

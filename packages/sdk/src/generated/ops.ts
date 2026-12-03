@@ -897,6 +897,7 @@ export interface UpdateUserViaPatchInput {
   /**
    * Email notification preference.
    * Values: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things the user watches or is involved in), `only_assigned` (only for things assigned to the user), `only_owner` (only for things owned by the user), `only_my_watches` (only for issues the user watches), `none` (no events)
+   * `only_my_watches` needs Redmine 7.0 or newer.
    */
   mail_notification?:
     | "all"

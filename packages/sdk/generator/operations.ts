@@ -302,12 +302,18 @@ function analyze(
     if (envelopes.length > 1)
       fail(`ambiguous body envelope ${envelopes.map(([k]) => k).join(", ")}`);
     const envelope = envelopes[0];
+    for (const key of shadowed) {
+      if (!schema.properties?.[key])
+        fail(`overlay.shadowedSiblings: the body has no top-level ${key}`);
+      if (!envelope?.[1].properties?.[key])
+        fail(`overlay.shadowedSiblings: the envelope has no ${key}`);
+    }
     const siblings = top.filter(([k]) => k !== envelope?.[0]).map(([k]) => k);
     const clear = overlay.clearAsEmpty[id];
     const bodyFields = [
       ...(envelope ? members(envelope[1]) : []),
       ...members(schema).filter((f) => siblings.includes(f.key)),
-    ];
+    ].map((f) => (clear?.includes(f.key) ? clearedByNull(f) : f));
     const uploads = uploadListKey(schema, bodyFields, doc, overlay.inlineUploads, fail);
     body = {
       kind: "json",
@@ -393,6 +399,20 @@ function analyze(
     description: description(),
     docsUrl: op.externalDocs?.url,
   };
+}
+
+/**
+ * A field of overlay.clearAsEmpty, where the client sends `""` for `null`. The spec describes what Redmine does
+ * with `null`, which is not what this client does, so its sentences about `null` give way to this one.
+ */
+const CLEARED_BY_NULL = '`null` also clears it, because the client sends `""` in its place.';
+
+function clearedByNull(field: Member): Member {
+  const kept = (field.description ?? "")
+    .split(/(?<=\.)\s+/)
+    .filter((sentence) => sentence !== "" && !/\bnull\b/.test(sentence));
+  const description = [...kept, CLEARED_BY_NULL].join(" ");
+  return { ...field, description, doc: jsDoc(description, sinceTag(field.schema["x-since"])) };
 }
 
 /**
@@ -508,6 +528,20 @@ function deriveVerb(id: string, method: HttpMethod, list: boolean, tag: string):
   return id.replace(new RegExp(`(To|From|Of|For)?${noun}s?$`), "") || id;
 }
 
+type Observable = ReturnType<typeof observable>;
+
+/** What a caller of an operation can tell apart: what it takes, what it returns and where it works. */
+function observable(op: OpModel) {
+  const d = op.descriptor;
+  return {
+    input: op.fields.map((f) => [f.key, f.type, f.required]).sort(),
+    filters: [d.filters, d.customFieldFilters],
+    includes: d.includes,
+    versions: [d.since, d.until],
+    response: [d.response, op.item, op.maybeEmpty, op.narrows],
+  };
+}
+
 function checkOverlay(ops: OpModel[], doc: OpenApi, overlay: Overlay): void {
   const byId = new Map(ops.map((o) => [o.descriptor.id, o]));
   const need = (where: string, id: string): OpModel => {
@@ -546,24 +580,14 @@ function checkOverlay(ops: OpModel[], doc: OpenApi, overlay: Overlay): void {
   for (const [id, sibling] of Object.entries(overlay.aliases)) {
     const a = need("aliases", id);
     const s = need("aliases", sibling);
-    if (overlay.aliases[sibling])
-      throw new Error(`overlay.aliases.${id}: ${sibling} is an alias too`);
-    const keys = (o: OpModel) =>
-      o.fields
-        .map((f) => `${f.key}:${f.type}`)
-        .sort()
-        .join();
-    if (keys(a) !== keys(s) || a.descriptor.response.kind !== s.descriptor.response.kind) {
-      throw new Error(`overlay.aliases.${id}: its input or response differs from ${sibling}`);
+    if (!s.verb) throw new Error(`overlay.aliases.${id}: ${sibling} is hidden too (${s.hidden})`);
+    for (const [what, value] of Object.entries(observable(a))) {
+      if (JSON.stringify(value) !== JSON.stringify(observable(s)[what as keyof Observable])) {
+        throw new Error(`overlay.aliases.${id}: its ${what} differs from ${sibling}`);
+      }
     }
   }
-  for (const [id, keys] of Object.entries(overlay.shadowedSiblings)) {
-    const op = need("shadowedSiblings", id);
-    for (const key of keys) {
-      if (!op.fields.some((f) => f.key === key))
-        throw new Error(`overlay.shadowedSiblings.${id}: the envelope has no ${key}`);
-    }
-  }
+  for (const id of Object.keys(overlay.shadowedSiblings)) need("shadowedSiblings", id);
   for (const [id, param] of Object.entries(overlay.keyset)) {
     const op = need("keyset", id);
     if (op.descriptor.response.kind !== "list" || !op.descriptor.response.paged) {

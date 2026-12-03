@@ -98,12 +98,6 @@ export interface Overlay {
 const PROJECT_ID_NOTE =
   "One id or identifier also matches subprojects by default; two or more ids do not, and {not: id} excludes only that project. An identifier works only alone.";
 
-const MOVED_TO_COMPONENT =
-  "The 7.0.3 spec moved this inline shape into a named component with the same structure, and the 6.1.6 spec keeps it inline, so the shape holds for both versions.";
-
-const ONLY_MY_WATCHES =
-  "Redmine 7.0 added only_my_watches. Redmine 6.1 answers it with 422 and `Email notifications is not included in the list`.";
-
 /** Relation filter -> the relation it names, as the 6.1.3 and 7.0.2 specs worded it, in backticks that JSON keeps unescaped. */
 const RELATIONS: Readonly<Record<string, string>> = {
   relates: "relates to",
@@ -270,7 +264,7 @@ export const overlay: Overlay = {
       replaces: "",
       text: "Warning: an empty `role_ids` answers 422 but still deletes the membership. Redmine saves the role assignments at once and removes a member left without roles.",
       reason:
-        "Member#set_editable_role_ids assigns role_ids before the save that answers 422, and MemberRole#remove_member_if_empty destroys the member, on 6.1 and 7.0: tests/contract/memberships.test.ts. The 6.1.3 and 7.0.2 specs said so, and the 6.1.6 and 7.0.3 specs dropped it.",
+        "Member#set_editable_role_ids assigns role_ids before the save that answers 422, and MemberRole#remove_member_if_empty destroys the member, on 6.1 and 7.0: tests/contract/memberships.test.ts. The 6.1.3 and 7.0.2 specs said so in the operation's description. The 6.1.6 and 7.0.3 specs moved it to membership.role_ids, where an MCP tool description does not show it.",
     },
     updateJournal: {
       replaces: "",
@@ -281,34 +275,7 @@ export const overlay: Overlay = {
   },
   stableTags: ["Issues", "Projects", "Users", "Time Entries", "News"],
   resolved: {
-    "#/components/schemas/custom_field_value/properties/value": MOVED_TO_COMPONENT,
-    "#/components/schemas/custom_fields/items/properties/value": MOVED_TO_COMPONENT,
-    "#/components/schemas/custom_field_values/additionalProperties": MOVED_TO_COMPONENT,
-    "#/components/schemas/pref/properties/auto_watch_on/items":
-      "Redmine 7.0 added issue_assigned_to_me to UserPreference::AUTO_WATCH_ON_OPTIONS. Redmine 6.1 never returns it.",
-    "#/paths/~1issues~1{issue_id}~1watchers.{format}/post/requestBody/content/application~1json/schema":
-      MOVED_TO_COMPONENT,
-    "#/paths/~1issues~1{issue_id}~1watchers.{format}/post/requestBody/content/application~1json/schema/properties/user_id":
-      MOVED_TO_COMPONENT,
-    "#/paths/~1issues~1{issue_id}~1watchers.{format}/post/requestBody/content/application~1json/schema/properties/watcher":
-      MOVED_TO_COMPONENT,
-    "#/paths/~1projects~1{project_id}~1memberships.{format}/post/requestBody/content/application~1json/schema/properties/membership":
-      MOVED_TO_COMPONENT,
-    "#/paths/~1projects~1{project_id}~1memberships.{format}/post/requestBody/content/application~1json/schema/properties/membership/properties/user_id":
-      MOVED_TO_COMPONENT,
-    "#/paths/~1projects~1{project_id}~1memberships.{format}/post/requestBody/content/application~1json/schema/properties/membership/properties/role_ids":
-      MOVED_TO_COMPONENT,
-    "#/paths/~1projects~1{project_id}~1memberships.{format}/post/requestBody/content/application~1json/schema/properties/membership/properties/user_ids":
-      MOVED_TO_COMPONENT,
-    "#/paths/~1users.{format}/post/requestBody/content/application~1json/schema/properties/user/properties/mail_notification":
-      ONLY_MY_WATCHES,
-    "#/paths/~1users~1{user_id}.{format}/put/requestBody/content/application~1json/schema/properties/user/properties/mail_notification":
-      ONLY_MY_WATCHES,
-    "#/paths/~1users~1{user_id}.{format}/patch/requestBody/content/application~1json/schema/properties/user/properties/mail_notification":
-      ONLY_MY_WATCHES,
     "#/paths/~1attachments~1thumbnail~1{attachment_id}/get/responses/200":
       "Redmine 6.1 makes thumbnails only of images and PDFs and serves a PDF's as image/png (Attachment#thumbnailable?, AttachmentsController#detect_content_type), so image/* holds for both versions.",
-    "#/paths/~1my~1account.{format}/put/requestBody/content/application~1json/schema/properties/user/properties/mail_notification":
-      ONLY_MY_WATCHES,
   },
 };

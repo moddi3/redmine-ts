@@ -6,6 +6,7 @@ import {
   deref,
   escapePointer,
   operations,
+  refName,
   type Content,
   type OpenApi,
   type Operation,
@@ -21,6 +22,8 @@ export interface Drift {
   addedSchemas: { name: string; since: string }[];
   /** JSON pointers into the latest spec. */
   addedProperties: { pointer: string; since: string }[];
+  /** Enum values a later spec lists. The schema's description names the version each needs. */
+  addedValues: { pointer: string; value: string | number | boolean; since: string }[];
   conflicts: string[];
   resolved: { pointer: string; reason: string }[];
 }
@@ -55,6 +58,7 @@ export function mergeSpecs(specs: SpecFile[], resolved: Readonly<Record<string, 
     removedOps: [],
     addedSchemas: [],
     addedProperties: [],
+    addedValues: [],
     conflicts: [],
     resolved: [],
   };
@@ -62,6 +66,8 @@ export function mergeSpecs(specs: SpecFile[], resolved: Readonly<Record<string, 
   const ctx: Ctx = {
     conflict: (pointer, detail) => conflicts.push({ pointer, detail }),
     added: (pointer, since) => drift.addedProperties.push({ pointer, since }),
+    addedValue: (pointer, value, since) => drift.addedValues.push({ pointer, value, since }),
+    doc: (version) => specs.find((s) => s.version === version)!.doc,
   };
 
   const schemas: Record<string, Schema> = {};
@@ -146,8 +152,11 @@ export function mergeSpecs(specs: SpecFile[], resolved: Readonly<Record<string, 
 interface Ctx {
   conflict(pointer: string, detail: string): void;
   added(pointer: string, since: string): void;
+  addedValue(pointer: string, value: string | number | boolean, since: string): void;
+  doc(version: string): OpenApi;
 }
 
+/** Enum values are compared on their own, because a later spec may add one. */
 function shape(s: Schema): string {
   const additional =
     typeof s.additionalProperties === "object" ? "schema" : (s.additionalProperties ?? null);
@@ -156,20 +165,106 @@ function shape(s: Schema): string {
     s.type,
     s.format,
     Boolean(s.nullable),
-    s.enum,
+    s.enum !== undefined,
     s.oneOf?.length,
     additional,
   ]);
 }
 
-/** `nodes` holds the same logical schema in every version that has it, oldest first. */
-function mergeSchema(pointer: string, nodes: At<Schema>[], ctx: Ctx): Schema {
-  const latest = nodes.at(-1)!.node;
+/** What a payload can hold, with references followed and descriptions left out. */
+function structure(s: Schema, doc: OpenApi, seen: readonly string[] = []): unknown {
+  if (s.$ref) {
+    const name = refName(s.$ref);
+    if (seen.includes(name)) return { cycle: seen.length - seen.indexOf(name) };
+    return structure(deref<Schema>(doc, s), doc, [...seen, name]);
+  }
+  const additional =
+    typeof s.additionalProperties === "object"
+      ? structure(s.additionalProperties, doc, seen)
+      : (s.additionalProperties ?? null);
+  return [
+    s.type ?? null,
+    s.format ?? null,
+    Boolean(s.nullable),
+    s.enum ? [...s.enum].sort() : null,
+    s.minimum ?? null,
+    s.maximum ?? null,
+    [...(s.required ?? [])].sort(),
+    Object.entries(s.properties ?? {})
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([key, p]) => [key, structure(p, doc, seen)]),
+    s.items ? structure(s.items, doc, seen) : null,
+    (s.oneOf ?? []).map((o) => structure(o, doc, seen)),
+    additional,
+  ];
+}
+
+/**
+ * Values each version's enum adds, oldest first. A removed value, or one that leaves and comes back, is a
+ * conflict. Returns the sentences that name the version each added value needs.
+ */
+function mergeEnum(pointer: string, nodes: At<Schema>[], ctx: Ctx): string[] {
+  const latest = nodes.at(-1)!.node.enum;
+  if (!latest) return [];
+  const notes: string[] = [];
+  for (const value of latest) {
+    const first = nodes.findIndex((n) => n.node.enum?.includes(value));
+    if (nodes.slice(first).some((n) => !n.node.enum?.includes(value))) {
+      ctx.conflict(pointer, `enum value ${JSON.stringify(value)} disappears and comes back`);
+    }
+    if (first > 0) {
+      const since = nodes[first]!.version;
+      ctx.addedValue(pointer, value, since);
+      notes.push(`\`${String(value)}\` needs Redmine ${since} or newer.`);
+    }
+  }
+  for (const { version, node } of nodes) {
+    for (const value of node.enum ?? []) {
+      if (!latest.includes(value))
+        ctx.conflict(pointer, `enum value ${JSON.stringify(value)} removed after ${version}`);
+    }
+  }
+  return notes;
+}
+
+/**
+ * `nodes` holds the same logical schema in every version that has it, oldest first. The sentences that name
+ * the version an added enum value needs join the description of the schema a caller reads: the array, not its
+ * items.
+ */
+function mergeSchema(pointer: string, nodes: At<Schema>[], ctx: Ctx, describe = true): Schema {
+  const at = nodes.at(-1)!;
+  const latest = at.node;
+  if (nodes.some(({ node }) => node.$ref !== latest.$ref)) {
+    // A shape moved into or out of a component, or to another one: the same payload unless the structure
+    // behind the references differs.
+    const want = JSON.stringify(structure(latest, ctx.doc(at.version)));
+    for (const { version, node } of nodes.slice(0, -1)) {
+      if (JSON.stringify(structure(node, ctx.doc(version))) !== want) {
+        const name = (s: Schema) => (s.$ref ? refName(s.$ref) : "an inline schema");
+        ctx.conflict(pointer, `${version} ${name(node)} holds another shape than ${name(latest)}`);
+      }
+    }
+    return { ...latest };
+  }
   for (const { version, node } of nodes.slice(0, -1)) {
     if (shape(node) !== shape(latest))
       ctx.conflict(pointer, `${version} ${shape(node)} became ${shape(latest)}`);
   }
   const out: Schema = { ...latest };
+  // An array's items leave their enum to the array, which describes it.
+  const notes = [
+    ...(describe ? mergeEnum(pointer, nodes, ctx) : []),
+    ...(latest.items
+      ? mergeEnum(
+          `${pointer}/items`,
+          present(nodes, (n) => n.items),
+          ctx,
+        )
+      : []),
+  ];
+  if (notes.length > 0)
+    out.description = [latest.description?.trim(), ...notes].filter(Boolean).join("\n");
   if (latest.properties) {
     out.properties = {};
     for (const key of Object.keys(latest.properties)) {
@@ -209,6 +304,7 @@ function mergeSchema(pointer: string, nodes: At<Schema>[], ctx: Ctx): Schema {
       `${pointer}/items`,
       present(nodes, (n) => n.items),
       ctx,
+      false,
     );
   }
   if (latest.oneOf) {
