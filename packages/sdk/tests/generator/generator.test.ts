@@ -749,6 +749,15 @@ describe("operation descriptors", () => {
     await expect(generate(prose)).rejects.toThrow(
       "getProjects: query parameter sort names operators without an Operators line",
     );
+    const words = withSpecs((v) => {
+      const param = v["7.0"]!.paths["/projects.{format}"]!.get!.parameters!.find(
+        (p) => "name" in p && p.name === "sort",
+      ) as { description: string };
+      param.description += " The not operator reverses a field.";
+    });
+    await expect(generate(words)).rejects.toThrow(
+      "getProjects: query parameter sort names operators without an Operators line",
+    );
     await expect(
       generate(specs, {
         ...overlay,
