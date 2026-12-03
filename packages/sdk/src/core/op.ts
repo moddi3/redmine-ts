@@ -66,7 +66,6 @@ export interface Op<Id extends string = string, In = unknown, Ret = unknown> {
   readonly [phantom]?: { readonly in: In; readonly ret: Ret };
 }
 
-export type AnyOp = Op<string, any, any>;
 export type InputOf<O> = O extends Op<string, infer I, unknown> ? I : never;
 export type ReturnOf<O> = O extends Op<string, infer _In, infer R> ? R : never;
 
@@ -74,7 +73,7 @@ export function uploadKey(op: { readonly body: RequestBody }): string | undefine
   return op.body?.kind === "json" ? op.body.uploads : undefined;
 }
 
-export type SlotTable = Readonly<Record<string, Readonly<Record<string, AnyOp>>>>;
+export type SlotTable = Readonly<Record<string, Readonly<Record<string, Op>>>>;
 
 /** `include` narrowing: the included properties become required on the result. */
 export type Included<T, I extends string> = T & Required<Pick<T, Extract<I, keyof T>>>;

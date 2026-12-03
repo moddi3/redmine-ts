@@ -2,7 +2,7 @@ import type { Uploads } from "../generated/schemas.ts";
 import type { CallOptions } from "./config.ts";
 import type { Engine } from "./engine.ts";
 import { RedmineError } from "./errors.ts";
-import { uploadKey, type AnyOp } from "./op.ts";
+import { uploadKey, type Op } from "./op.ts";
 import { invalidInput, isRecord } from "./util.ts";
 import { planRequest } from "./wire.ts";
 
@@ -60,9 +60,9 @@ export interface AttachmentFiles {
 }
 
 export interface AttachmentOps {
-  upload: AnyOp;
-  download: AnyOp;
-  thumbnail: AnyOp;
+  upload: Op;
+  download: Op<string, { attachment_id: number; filename: string }, Promise<Download>>;
+  thumbnail: Op<string, { attachment_id: number; size?: number }, Promise<Download>>;
 }
 
 export function createAttachmentFiles(
@@ -88,14 +88,10 @@ export function markSent(body: RequestInit["body"]): void {
 
 type Uploader = (file: Omit<InlineUpload, "token">, options?: CallOptions) => Promise<UploadRef>;
 
-function createUploader(engine: Engine, upload: AnyOp): Uploader {
+function createUploader(engine: Engine, upload: Op): Uploader {
   const fileKey = binaryKey(upload);
   return async ({ file, filename, content_type, description }, options) => {
-    const created: unknown = await engine.call(
-      upload,
-      { [fileKey]: file, filename, content_type },
-      options,
-    );
+    const created = await engine.call(upload, { [fileKey]: file, filename, content_type }, options);
     if (!isRecord(created) || typeof created.token !== "string") {
       throw new RedmineError(
         { kind: "protocol", reason: "bad_json", hint: "the upload response carries no token" },
@@ -118,16 +114,16 @@ function refOf(
   };
 }
 
-function binaryKey(upload: AnyOp): string {
+function binaryKey(upload: Op): string {
   if (upload.body?.kind !== "binary") {
     throw new Error(`${upload.id} must have a binary request body`);
   }
   return upload.body.key;
 }
 
-export type UploadingCall = (op: AnyOp, input: unknown, options: CallOptions) => Promise<unknown>;
+export type UploadingCall = (op: Op, input: unknown, options: CallOptions) => Promise<unknown>;
 
-export function createUploadingCall(engine: Engine, upload: AnyOp): UploadingCall {
+export function createUploadingCall(engine: Engine, upload: Op): UploadingCall {
   const send = createUploader(engine, upload);
   const fileKey = binaryKey(upload);
   return async (op, input, options) => {

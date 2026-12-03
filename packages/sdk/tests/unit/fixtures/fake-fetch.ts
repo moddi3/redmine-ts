@@ -1,5 +1,5 @@
 import type { Listing } from "../../../src/core/listing.ts";
-import type { AnyOp } from "../../../src/core/op.ts";
+import type { Op } from "../../../src/core/op.ts";
 import { createEngine, type Engine } from "../../../src/core/engine.ts";
 import { RedmineError } from "../../../src/core/errors.ts";
 import { resolveConfig, type CallOptions, type RedmineConfig } from "../../../src/core/config.ts";
@@ -87,12 +87,12 @@ export const BASE_URL = "https://tracker.example.com/redmine";
 export interface TestEngine extends Fake {
   readonly engine: Engine;
   readonly call: (
-    op: AnyOp,
+    op: Op<string, unknown, Promise<unknown>>,
     input: Record<string, unknown>,
     options?: CallOptions,
   ) => Promise<unknown>;
   readonly list: (
-    op: AnyOp,
+    op: Op<string, unknown, Listing<unknown>>,
     input?: Record<string, unknown>,
     options?: CallOptions,
   ) => Listing<unknown>;

@@ -6,7 +6,7 @@ import { markSent, toDownload } from "./files.ts";
 import { createAdminGuard, currentUserOp } from "./impersonation.ts";
 import { createListing } from "./listing.ts";
 import type { FetchPage, ListInput } from "./listing.ts";
-import type { AnyOp, InputOf, ReturnOf } from "./op.ts";
+import type { Op, InputOf, ReturnOf } from "./op.ts";
 import { invalidInput, isRecord } from "./util.ts";
 import { isAvailable } from "./version.ts";
 import { decode, decodePage, deletedBy, interpret, planRequest, retryDecision } from "./wire.ts";
@@ -14,14 +14,10 @@ import type { Plan } from "./wire.ts";
 
 export interface Engine {
   readonly config: ResolvedConfig;
-  call<O extends AnyOp>(op: O, input: InputOf<O>, options?: CallOptions): ReturnOf<O>;
-  send(
-    op: AnyOp,
-    input: Readonly<Record<string, unknown>>,
-    options?: CallOptions,
-  ): Promise<Response>;
-  refusal(op: AnyOp): RedmineError | undefined;
-  checkDeletion(op: AnyOp, plan: Plan, options: CallOptions): Promise<RedmineError | undefined>;
+  call<O extends Op>(op: O, input: InputOf<O>, options?: CallOptions): ReturnOf<O>;
+  send(op: Op, input: Readonly<Record<string, unknown>>, options?: CallOptions): Promise<Response>;
+  refusal(op: Op): RedmineError | undefined;
+  checkDeletion(op: Op, plan: Plan, options: CallOptions): Promise<RedmineError | undefined>;
 }
 
 interface Delivered {
@@ -45,7 +41,7 @@ export function createEngine(config: ResolvedConfig): Engine {
     notifyObserver(() => config.onEvent?.(event));
   }
 
-  function refusal(op: AnyOp): RedmineError | undefined {
+  function refusal(op: Op): RedmineError | undefined {
     const { access, version } = config;
     if (access !== "full" && !ACCESS_METHODS[access].includes(op.method)) {
       return new RedmineError({ kind: "access_denied", access, method: op.method }, { op: op.id });
@@ -58,7 +54,7 @@ export function createEngine(config: ResolvedConfig): Engine {
   }
 
   async function checkDeletion(
-    op: AnyOp,
+    op: Op,
     plan: Plan,
     options: CallOptions,
   ): Promise<RedmineError | undefined> {
@@ -77,13 +73,13 @@ export function createEngine(config: ResolvedConfig): Engine {
     );
   }
 
-  function fail(op: AnyOp, error: RedmineError): never {
+  function fail(op: Op, error: RedmineError): never {
     emit({ type: "error", op: op.id, error });
     throw error;
   }
 
   async function attempt(
-    op: AnyOp,
+    op: Op,
     plan: Plan,
     options: CallOptions,
     timeoutMs: number,
@@ -153,7 +149,7 @@ export function createEngine(config: ResolvedConfig): Engine {
   }
 
   async function run(
-    op: AnyOp,
+    op: Op,
     input: Readonly<Record<string, unknown>>,
     options: CallOptions,
     query: Readonly<Record<string, string>> | undefined,
@@ -226,7 +222,7 @@ export function createEngine(config: ResolvedConfig): Engine {
     return resolveRetry({ ...(config.retry ?? DEFAULT_RETRY), ...options.retry });
   }
 
-  function withHint(op: AnyOp, error: RedmineError): RedmineError {
+  function withHint(op: Op, error: RedmineError): RedmineError {
     const { data } = error;
     const newerThanOldest = VERSIONS.indexOf(op.since) > 0;
     if (data.kind !== "not_found" || config.version !== undefined || !newerThanOldest) return error;
@@ -242,7 +238,7 @@ export function createEngine(config: ResolvedConfig): Engine {
   }
 
   async function execute(
-    op: AnyOp,
+    op: Op,
     input: Readonly<Record<string, unknown>>,
     options: CallOptions,
     query?: Readonly<Record<string, string>>,
@@ -265,7 +261,7 @@ export function createEngine(config: ResolvedConfig): Engine {
     return { controls: { where: request.where, sort, pageSize, paging }, request };
   }
 
-  function dispatch(op: AnyOp, input: unknown, options: CallOptions): unknown {
+  function dispatch(op: Op, input: unknown, options: CallOptions): unknown {
     const refused = refusal(op);
     const asRecord = (): Readonly<Record<string, unknown>> => {
       if (input === undefined || input === null) return {};
@@ -304,7 +300,7 @@ export function createEngine(config: ResolvedConfig): Engine {
   }
 
   async function send(
-    op: AnyOp,
+    op: Op,
     input: Readonly<Record<string, unknown>>,
     options: CallOptions = {},
   ): Promise<Response> {
@@ -315,7 +311,7 @@ export function createEngine(config: ResolvedConfig): Engine {
 
   return {
     config,
-    call: <O extends AnyOp>(op: O, input: InputOf<O>, options: CallOptions = {}): ReturnOf<O> =>
+    call: <O extends Op>(op: O, input: InputOf<O>, options: CallOptions = {}): ReturnOf<O> =>
       dispatch(op, input, options) as ReturnOf<O>,
     send,
     refusal,
@@ -330,7 +326,7 @@ function notifyObserver(observe: () => void): void {
 }
 
 function classify(
-  op: AnyOp,
+  op: Op,
   cause: unknown,
   caller: AbortSignal | undefined,
   timeout: AbortSignal,

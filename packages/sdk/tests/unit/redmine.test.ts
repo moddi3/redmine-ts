@@ -95,7 +95,7 @@ describe("access", () => {
     "read-only": ["GET"],
   };
   const tiers = Object.keys(allowed) as Access[];
-  const calls: Record<string, (rm: any) => Promise<unknown>> = {
+  const calls: Record<string, (rm: ReturnType<typeof client>["rm"]) => Promise<unknown>> = {
     GET: (rm) => rm.issues.get({ issue_id: 1 }),
     POST: (rm) => rm.users.create({ login: "x" }),
     PUT: (rm) => rm.issues.update({ issue_id: 1, notes: "n" }),

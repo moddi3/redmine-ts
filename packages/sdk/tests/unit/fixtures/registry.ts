@@ -1,4 +1,5 @@
-import type { AnyOp, SlotTable } from "../../../src/core/op.ts";
+import type { Listing } from "../../../src/core/listing.ts";
+import type { Op, ResponseShape, SlotTable } from "../../../src/core/op.ts";
 
 const defaults = {
   pathParams: [],
@@ -13,7 +14,15 @@ const defaults = {
   stability: "stable",
 } as const;
 
-function op(fields: Pick<AnyOp, "id" | "method" | "path" | "response"> & Partial<AnyOp>): AnyOp {
+export type FixtureOp<R extends ResponseShape = ResponseShape> = Op<
+  string,
+  Readonly<Record<string, unknown>>,
+  R extends { kind: "list" } ? Listing<unknown> : Promise<unknown>
+>;
+
+function op<const R extends ResponseShape>(
+  fields: Pick<Op, "id" | "method" | "path"> & { response: R } & Partial<FixtureOp<R>>,
+): FixtureOp<R> {
   return { ...defaults, ...fields };
 }
 
@@ -230,7 +239,7 @@ export const sendValue = op({
   safety: "write",
 });
 
-export const ops: Readonly<Record<string, AnyOp>> = {
+export const ops = {
   getIssue,
   getIssues,
   getIssueStatuses,
@@ -252,7 +261,7 @@ export const ops: Readonly<Record<string, AnyOp>> = {
   downloadThumbnail,
   updateAttachment,
   sendValue,
-};
+} satisfies Readonly<Record<string, Op>>;
 
 export const SLOTS: SlotTable = {
   issues: {

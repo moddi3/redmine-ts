@@ -5,7 +5,7 @@ import type { Engine } from "./core/engine.ts";
 import { RedmineError } from "./core/errors.ts";
 import { createAttachmentFiles, createUploadingCall } from "./core/files.ts";
 import type { AttachmentFiles } from "./core/files.ts";
-import { uploadKey, type AnyOp, type HttpMethod } from "./core/op.ts";
+import { uploadKey, type Op, type HttpMethod } from "./core/op.ts";
 import { invalidInput, isRecord, own } from "./core/util.ts";
 import { ops } from "./generated/ops.ts";
 import type { HttpMethods, Resources } from "./generated/resources.ts";
@@ -175,19 +175,19 @@ function extraMethods(
   };
 }
 
+interface TransitionOps {
+  get: Op<string, { issue_id: number; include?: readonly string[] }, Promise<unknown>>;
+  update: Op<string, { issue_id: number; status_id?: number; notes?: string }, Promise<void>>;
+}
+
 export function createIssueTransition(
   engine: Engine,
-  { get, update }: { get: AnyOp; update: AnyOp },
+  { get, update }: TransitionOps,
 ): Extras["issues"]["transition"] {
-  const call = (
-    op: AnyOp,
-    input: Record<string, unknown>,
-    options?: CallOptions,
-  ): Promise<unknown> => engine.call(op, input, options);
   return async ({ issue_id, status_id, notes }, options) => {
     const refused = engine.refusal(update);
     if (refused) throw refused;
-    const issue = await call(get, { issue_id, include: ["allowed_statuses"] }, options);
+    const issue = await engine.call(get, { issue_id, include: ["allowed_statuses"] }, options);
     const { current, allowed } = readStatuses(issue, get.id);
     const hasNotes = notes !== undefined && notes !== "";
     if (current === status_id && !hasNotes) return;
@@ -197,7 +197,7 @@ export function createIssueTransition(
         { op: update.id },
       );
     }
-    await call(update, { issue_id, status_id, ...(hasNotes ? { notes } : {}) }, options);
+    await engine.call(update, { issue_id, status_id, ...(hasNotes ? { notes } : {}) }, options);
   };
 }
 
@@ -220,7 +220,7 @@ function readStatuses(
   };
 }
 
-function rawOp(raw: RawRequest): AnyOp {
+function rawOp(raw: RawRequest): Op {
   if (raw.body !== undefined && raw.method === "GET") {
     throw invalidInput("a GET request cannot carry a body");
   }

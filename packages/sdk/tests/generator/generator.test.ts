@@ -14,7 +14,8 @@ import {
   type SpecFile,
 } from "../../generator/spec.ts";
 import { RedmineError } from "../../src/core/errors.ts";
-import { uploadKey, type AnyOp } from "../../src/core/op.ts";
+import type { Listing } from "../../src/core/listing.ts";
+import { uploadKey, type Op } from "../../src/core/op.ts";
 import { CATALOG } from "../../src/generated/catalog.ts";
 import { ops } from "../../src/generated/ops.ts";
 import type {
@@ -841,7 +842,7 @@ describe("operation descriptors", () => {
         .sort(),
     );
     for (const [id, description] of notes) {
-      const op: AnyOp = ops[id as keyof typeof ops];
+      const op = ops[id as keyof typeof ops] as Op<string, unknown, Listing<unknown>>;
       const note = /Next to it, ([^;.]*)/.exec(description)?.[1] ?? "";
       const send = async (where: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
         const items = op.response.kind === "list" ? op.response.items : "";

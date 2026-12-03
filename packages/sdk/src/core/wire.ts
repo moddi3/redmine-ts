@@ -2,7 +2,7 @@ import { VERSIONS } from "../generated/versions.ts";
 import type { RetryPolicy } from "./config.ts";
 import { RedmineError, type RedmineErrorData } from "./errors.ts";
 import { checkScope, type Compiled, compileWhere, longForm, type Page } from "./listing.ts";
-import type { AnyOp, QueryStyle } from "./op.ts";
+import type { Op, QueryStyle } from "./op.ts";
 import { normalizeResponse } from "./quirks.ts";
 import { invalidInput, isRecord, unsendable } from "./util.ts";
 
@@ -17,7 +17,7 @@ export interface Plan {
 
 export function planRequest(
   base: URL,
-  op: AnyOp,
+  op: Op,
   input: Readonly<Record<string, unknown>>,
   extra: { as?: string; query?: Readonly<Record<string, string>> },
 ): Plan {
@@ -128,7 +128,7 @@ export interface Deletion {
 }
 
 interface Unless {
-  readonly read: AnyOp;
+  readonly read: Op;
   readonly keeps: (record: unknown) => boolean;
 }
 
@@ -225,7 +225,7 @@ export function deletedBy(base: URL, plan: Plan): Deletion | undefined {
 }
 
 /** JSON.stringify would silently drop a function or a symbol, and write an undefined array item as null. */
-function jsonText(op: AnyOp, value: unknown): string {
+function jsonText(op: Op, value: unknown): string {
   let text: string | undefined;
   try {
     text = JSON.stringify(value, function (this: unknown, _key, v: unknown) {
@@ -248,7 +248,7 @@ function jsonText(op: AnyOp, value: unknown): string {
   return text;
 }
 
-function fillPath(op: AnyOp, input: Readonly<Record<string, unknown>>): string {
+function fillPath(op: Op, input: Readonly<Record<string, unknown>>): string {
   let path = op.path;
   for (const key of op.pathParams) {
     const value = input[key];
@@ -268,7 +268,7 @@ function fillPath(op: AnyOp, input: Readonly<Record<string, unknown>>): string {
 
 function appendQuery(
   params: URLSearchParams,
-  op: AnyOp,
+  op: Op,
   key: string,
   style: QueryStyle,
   value: unknown,
@@ -294,7 +294,7 @@ function appendQuery(
   }
 }
 
-function queryText(op: AnyOp, key: string, value: unknown): string {
+function queryText(op: Op, key: string, value: unknown): string {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     const refused = unsendable(value);
     if (refused !== undefined) throw invalidInput(`query parameter \`${key}\`: ${refused}`, op.id);
@@ -304,7 +304,7 @@ function queryText(op: AnyOp, key: string, value: unknown): string {
 }
 
 function rejectLeftovers(
-  op: AnyOp,
+  op: Op,
   input: Readonly<Record<string, unknown>>,
   owned: ReadonlySet<string>,
 ): void {
@@ -333,7 +333,7 @@ export type Outcome = { type: "ok"; value: unknown } | { type: "fail"; error: Re
 const BODY_LIMIT = 2048;
 
 export function interpret(
-  op: AnyOp,
+  op: Op,
   response: {
     status: number;
     contentType: string | null;
@@ -422,7 +422,7 @@ function truncate(text: string): string {
 }
 
 export function retryDecision(
-  op: AnyOp,
+  op: Op,
   error: RedmineError,
   attempt: number,
   policy: RetryPolicy,
@@ -434,7 +434,7 @@ export function retryDecision(
   return { retry: true, delayMs: Math.min(policy.maxMs, retryAfterMs ?? jitter) };
 }
 
-function isRetryable(op: AnyOp, error: RedmineError): boolean {
+function isRetryable(op: Op, error: RedmineError): boolean {
   const { data } = error;
   if (data.kind === "http" && data.status === 429) return true;
   const transient =
@@ -444,7 +444,7 @@ function isRetryable(op: AnyOp, error: RedmineError): boolean {
   return transient && op.safety !== "write";
 }
 
-export function decode(op: AnyOp, value: unknown, normalize: boolean): unknown {
+export function decode(op: Op, value: unknown, normalize: boolean): unknown {
   const { response } = op;
   switch (response.kind) {
     case "item": {
@@ -463,7 +463,7 @@ export function decode(op: AnyOp, value: unknown, normalize: boolean): unknown {
   }
 }
 
-export function decodePage(op: AnyOp, value: unknown, normalize: boolean): Page<unknown> {
+export function decodePage(op: Op, value: unknown, normalize: boolean): Page<unknown> {
   const { response } = op;
   if (response.kind !== "list") throw invalidInput(`${op.id} is not a list operation`, op.id);
   const wire = normalize ? normalizeResponse(value) : value;

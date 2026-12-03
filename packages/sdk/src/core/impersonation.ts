@@ -2,10 +2,10 @@
 // and runs the request as the key's own user, so a write is silently misattributed.
 
 import { VERSIONS } from "../generated/versions.ts";
-import type { AnyOp } from "./op.ts";
+import type { Op } from "./op.ts";
 import { isRecord } from "./util.ts";
 
-export const currentUserOp: AnyOp = {
+export const currentUserOp: Op = {
   id: "getCurrentUser",
   method: "GET",
   path: "users/current.json",

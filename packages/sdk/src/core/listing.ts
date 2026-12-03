@@ -1,5 +1,5 @@
 import { RedmineError } from "./errors.ts";
-import type { AnyOp, FilterSpec } from "./op.ts";
+import type { Op, FilterSpec } from "./op.ts";
 import { nonNegativeInteger, positiveInteger } from "./config.ts";
 import { invalidInput, isRecord, own, unsendable } from "./util.ts";
 
@@ -54,7 +54,7 @@ export interface Compiled {
 
 /** Redmine silently ignores an unknown filter key or an undocumented operator and returns everything. */
 export function compileWhere(
-  op: AnyOp,
+  op: Op,
   where: Readonly<Record<string, unknown>>,
 ): Record<string, Compiled> {
   const query: Record<string, Compiled> = {};
@@ -87,7 +87,7 @@ const PROJECT_WORDS: ReadonlySet<string> = new Set(["mine", "bookmarks"]);
  * leaves that param unset, and Redmine ignores every short-form filter once `f[]` is present.
  */
 export function longForm(
-  op: AnyOp,
+  op: Op,
   where: Readonly<Record<string, Compiled>>,
   query: Readonly<Record<string, string>>,
 ): [string, string][] | undefined {
@@ -117,7 +117,7 @@ function isOneProject(wire: string): boolean {
 }
 
 export function checkScope(
-  op: AnyOp,
+  op: Op,
   where: Readonly<Record<string, Compiled>>,
   queryId: boolean,
 ): void {
@@ -148,7 +148,7 @@ export function checkScope(
   }
 }
 
-function checkProjects(op: AnyOp, values: readonly string[]): void {
+function checkProjects(op: Op, values: readonly string[]): void {
   const stray = values.find((v) => !/^\d+$/.test(v) && !PROJECT_WORDS.has(v));
   if (stray !== undefined) {
     throw invalidInput(
@@ -159,7 +159,7 @@ function checkProjects(op: AnyOp, values: readonly string[]): void {
 }
 
 function longCondition(
-  op: AnyOp,
+  op: Op,
   key: string,
   { code, wire }: Compiled,
 ): { operator: string; values: string[] } {
@@ -332,7 +332,7 @@ const PAGE_CAP = 10_000;
 const DEFAULT_PAGE_SIZE = 100;
 
 export function createListing<T>(
-  op: AnyOp,
+  op: Op,
   input: ListInput<unknown>,
   fetchPage: FetchPage<T>,
 ): Listing<T> {
