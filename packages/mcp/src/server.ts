@@ -73,8 +73,8 @@ export interface RedmineMcpOptions {
    */
   dangerouslyRevealApiKeys?: boolean;
   /**
-   * UTF-8 bytes of compact JSON at which list tools, issue_context, issues_get and raw_request stop
-   * filling a result. A list page then ends early, with next_offset at the first item left out,
+   * UTF-8 bytes of compact JSON at which list tools, issue_context, reference_data, issues_get and
+   * raw_request stop filling a result. A list page then ends early, with next_offset at the first item left out,
    * issue_context and issues_get return journals_before for the older journals, and raw_request
    * returns the start of the response. Each result carries its JSON twice, and the budget counts one
    * copy, because most clients read one. Default 32,000, under Codex's default of about 48,000

@@ -347,7 +347,7 @@ describe("reference_data", () => {
       trackers: [{ id: 1, name: "Bug" }],
       issue_categories: [{ id: 4, name: "Backend" }],
       versions: [{ id: 3, name: "1.0", status: "open" }],
-      versions_omitted: 1,
+      versions_not_open: 1,
       members: null,
       issue_custom_fields: [{ id: 3, name: "Severity" }],
       enabled_modules: ["issue_tracking"],
@@ -422,8 +422,8 @@ describe("reference_data", () => {
     expect(sent(seen).filter((request) => request === "GET /trackers.json")).toHaveLength(2);
   });
 
-  // Fails if closed and locked versions come back by default, if versions_omitted miscounts them, or
-  // if all_versions does not return them.
+  // Fails if closed and locked versions come back by default, if versions_not_open miscounts them,
+  // if a count of budget cuts appears with nothing cut, or if all_versions does not return them.
   it("leaves closed and locked versions out and counts them, and all_versions returns every one", async () => {
     const routes = {
       ...GLOBAL,
@@ -436,7 +436,8 @@ describe("reference_data", () => {
       { id: 1, name: "Release 1", status: "open" },
       { id: 4, name: "Release 4", status: "open" },
     ]);
-    expect(open.versions_omitted).toBe(3);
+    expect(open.versions_not_open).toBe(3);
+    expect(open).not.toHaveProperty("versions_omitted");
     const all = await project(client, { all_versions: true });
     expect(all.versions.map((version: { status: string }) => version.status)).toEqual([
       "open",
@@ -445,7 +446,23 @@ describe("reference_data", () => {
       "open",
       "closed",
     ]);
-    expect(all.versions_omitted).toBe(0);
+    expect(all).not.toHaveProperty("versions_not_open");
+    expect(all).not.toHaveProperty("versions_omitted");
+  });
+
+  // Fails if either count says 0 for versions the key could not read.
+  it("gives no version counts when the key may not read the versions", async () => {
+    const { client } = await serve({
+      ...GLOBAL,
+      "GET /users/current.json": user(false),
+      ...largeProject({}),
+      "GET /projects/7/versions.json": () => json({}, 403),
+    });
+    const scoped = await project(client, {});
+    expect(scoped.versions).toBeNull();
+    expect(scoped).not.toHaveProperty("versions_not_open");
+    expect(scoped).not.toHaveProperty("versions_omitted");
+    expect(scoped.unavailable).toEqual([expect.stringMatching(/^versions: Redmine answered 403/)]);
   });
 
   // Fails if a member list that fits is cut or replaced by its count.
@@ -461,25 +478,185 @@ describe("reference_data", () => {
     expect(scoped).not.toHaveProperty("members_note");
   });
 
-  // Fails if the tool is not budgeted, or if it keeps part of a member list that does not fit.
-  it("replaces a member list that takes the result over the budget with members_total and a pointer to people_find", async () => {
+  // Fails if the tool is not budgeted, if it keeps part of a member list that does not fit, or if the
+  // note names only people_find.
+  it("replaces a member list that does not fit with members_total and the calls that return members", async () => {
     const { client } = await serve({
       ...GLOBAL,
       "GET /users/current.json": user(false),
-      ...largeProject({ members: 500, total: 640, versions: Array(300).fill("open") }),
+      ...largeProject({ members: 500, versions: Array(300).fill("open") }),
     });
     const scoped = await project(client, {});
     expect(scoped.members).toBeNull();
-    expect(scoped.members_total).toBe(640);
-    expect(scoped.members_note).toContain("people_find");
+    expect(scoped.members_total).toBe(500);
+    expect(scoped.members_note).toMatch(/memberships_list.*people_find/s);
     expect(scoped.versions).toHaveLength(300);
-    expect(scoped.versions_omitted).toBe(0);
+    expect(scoped).not.toHaveProperty("versions_omitted");
   });
 
-  // Fails if any list is left unbounded, if a cut list has no count of the rest, or if a later list
-  // is cut while an earlier one in the order still has entries. A key that is not an admin's gets
-  // custom_fields_note, and the lists that are never cut pass 1,000 bytes with it, so that case
-  // checks every list that can be cut is empty instead.
+  // Fails if more members than the tool reads come back as a partial list, if the total is not the
+  // real one, or if `unavailable` claims a part of them was returned.
+  it.each([32_000, 1_000])(
+    "returns no members of a project with more than it reads, at a budget of %i bytes",
+    async (maxResultBytes) => {
+      const { client } = await serve(
+        { ...GLOBAL, "GET /users/current.json": user(false), ...largeProject({ members: 640 }) },
+        {},
+        { maxResultBytes: maxResultBytes === 32_000 ? 400_000 : maxResultBytes },
+      );
+      const scoped = await project(client, {});
+      expect(scoped.members).toBeNull();
+      expect(scoped.members_total).toBe(640);
+      expect(scoped.members_note).toContain("memberships_list");
+      expect(scoped).not.toHaveProperty("unavailable");
+    },
+  );
+
+  // Fails if members stay out once the lists cut before them make room.
+  it("puts the members back when they fit beside the lists that remain", async () => {
+    const { client } = await serve({
+      ...GLOBAL,
+      "GET /users/current.json": user(false),
+      ...largeProject({
+        members: 3,
+        versions: [{ id: 1, status: "open", name: "v".repeat(40_000) }],
+      }),
+    });
+    const scoped = await project(client, {});
+    expect(scoped.versions).toEqual([]);
+    expect(scoped.versions_omitted).toBe(1);
+    expect(scoped.members).toHaveLength(3);
+    expect(scoped).not.toHaveProperty("members_total");
+    expect(scoped).not.toHaveProperty("members_note");
+  });
+
+  // Fails if a replacement or a cut that adds bytes is taken: a short member list replaced by its
+  // count, or a one-entry list emptied beside a count of 1. The smallest result here is 1,032 bytes:
+  // at 1,000 nothing fits, and taking any of those steps passes 1,100.
+  it.each([1_000, 1_100])(
+    "keeps a short list as it is when leaving it out would make the result larger, at a budget of %i bytes",
+    async (maxResultBytes) => {
+      const { client } = await serve(
+        {
+          ...GLOBAL,
+          "GET /users/current.json": user(false),
+          ...largeProject({
+            members: 1,
+            categories: 1,
+            versions: [{ id: 1, status: "open", name: "v".repeat(2_000) }],
+          }),
+        },
+        {},
+        { maxResultBytes: maxResultBytes },
+      );
+      const result = await callOk(client, "reference_data", { project_id: "big" });
+      const scoped = (result.structuredContent as { project: Record<string, any> }).project;
+      expect(scoped.versions).toEqual([]);
+      expect(scoped.members).toEqual([
+        { type: "user", id: 100, name: "Member Number 100", roles: ["Developer"] },
+      ]);
+      expect(scoped).not.toHaveProperty("members_total");
+      expect(scoped.issue_categories).toEqual([{ id: 1, name: "Category 1" }]);
+      expect(scoped).not.toHaveProperty("issue_categories_omitted");
+      expect(scoped.issue_custom_fields).toEqual([{ id: 3, name: "Severity" }]);
+      expect(scoped).not.toHaveProperty("issue_custom_fields_omitted");
+      if (maxResultBytes > 1_032)
+        expect(size(result.structuredContent)).toBeLessThanOrEqual(maxResultBytes);
+    },
+  );
+
+  // Fails if `[]` stands for a project with no members over the budget, as an over-budget result
+  // once replaced it with a count of 0 and a pointer to people_find.
+  it("keeps an empty member list over the budget", async () => {
+    const { client } = await serve(
+      {
+        ...GLOBAL,
+        "GET /users/current.json": user(false),
+        ...largeProject({ versions: [{ id: 1, status: "open", name: "v".repeat(2_000) }] }),
+      },
+      {},
+      { maxResultBytes: 1_000 },
+    );
+    const scoped = await project(client, {});
+    expect(scoped.members).toEqual([]);
+    expect(scoped).not.toHaveProperty("members_total");
+    expect(scoped).not.toHaveProperty("members_note");
+  });
+
+  // Fails if a cut version list keeps the oldest versions instead of the newest by id, if it drops
+  // the count of versions that are not open, if it empties the list or keeps fewer than fit, or if
+  // it keeps the last entries in Redmine's order, where a shared version from a parent comes first.
+  it("keeps the newest open versions that fit and counts both kinds of versions left out", async () => {
+    const versions = [
+      { id: 900, status: "open" },
+      ...Array.from({ length: 50 }, (_, at) => ({ id: at + 1, status: "closed" })),
+      ...Array.from({ length: 300 }, (_, at) => ({ id: at + 51, status: "open" })),
+    ];
+    const budget = 8_000;
+    const { client } = await serve(
+      { ...GLOBAL, "GET /users/current.json": user(false), ...largeProject({ versions }) },
+      {},
+      { maxResultBytes: budget },
+    );
+    const result = await callOk(client, "reference_data", { project_id: "big" });
+    const data = result.structuredContent as { project: Record<string, any> };
+    const kept: { id: number }[] = data.project.versions;
+    expect(kept.length).toBeGreaterThan(1);
+    expect(data.project.versions_not_open).toBe(50);
+    expect(data.project.versions_omitted).toBe(301 - kept.length);
+    const newest = [900, ...Array.from({ length: kept.length - 1 }, (_, at) => 350 - at)];
+    expect(kept.map(({ id }) => id).sort((a, b) => b - a)).toEqual(newest);
+    expect(kept[0]!.id).toBe(900);
+    expect(size(data)).toBeLessThanOrEqual(budget);
+    const next = 350 - (kept.length - 1);
+    const oneMore = {
+      ...data,
+      project: {
+        ...data.project,
+        versions: [...kept, { id: next, name: `Release ${next}`, status: "open" }],
+        versions_omitted: data.project.versions_omitted - 1,
+      },
+    };
+    expect(size(oneMore)).toBeGreaterThan(budget);
+  });
+
+  // Fails if a cut category list keeps its last entries, empties itself, or keeps fewer than fit.
+  it("keeps the first categories that fit, in Redmine's order", async () => {
+    const budget = 4_000;
+    const { client } = await serve(
+      {
+        ...GLOBAL,
+        "GET /users/current.json": user(false),
+        ...largeProject({ members: 500, categories: 300 }),
+      },
+      {},
+      { maxResultBytes: budget },
+    );
+    const result = await callOk(client, "reference_data", { project_id: "big" });
+    const data = result.structuredContent as { project: Record<string, any> };
+    const kept: { id: number; name: string }[] = data.project.issue_categories;
+    expect(kept.length).toBeGreaterThan(1);
+    expect(kept.map(({ id }) => id)).toEqual(
+      Array.from({ length: kept.length }, (_, at) => at + 1),
+    );
+    expect(data.project.issue_categories_omitted).toBe(300 - kept.length);
+    expect(size(data)).toBeLessThanOrEqual(budget);
+    const next = kept.length + 1;
+    const oneMore = {
+      ...data,
+      project: {
+        ...data.project,
+        issue_categories: [...kept, { id: next, name: `Category ${next}` }],
+        issue_categories_omitted: data.project.issue_categories_omitted - 1,
+      },
+    };
+    expect(size(oneMore)).toBeGreaterThan(budget);
+  });
+
+  // Fails if any list is left unbounded, if a cut list has no count of the rest, if a later list is
+  // cut while an earlier one in the order still has entries, or if a cut adds bytes. A key that is
+  // not an admin's gets custom_fields_note, and the lists that are never cut pass 1,000 bytes with
+  // it, so that case checks that every list whose cut shrinks the result is empty instead.
   it.each([
     [32_000, true, true],
     [8_000, true, true],
@@ -499,14 +676,13 @@ describe("reference_data", () => {
       );
       const result = await callOk(client, "reference_data", { project_id: "big" });
       const data = result.structuredContent as Record<string, any>;
-      const size = new TextEncoder().encode(JSON.stringify(data)).length;
-      if (fits) expect(size).toBeLessThanOrEqual(maxResultBytes);
+      if (fits) expect(size(data)).toBeLessThanOrEqual(maxResultBytes);
       const { project } = data;
       expect(project.members).toBeNull();
       expect(project.members_total).toBe(500);
       const lists = [
         [data.custom_fields ?? [], data.custom_fields_omitted ?? 0, admin ? 2 : 0],
-        [project.versions, project.versions_omitted, 300],
+        [project.versions, project.versions_omitted ?? 0, 300],
         [project.issue_categories, project.issue_categories_omitted ?? 0, 60],
         [project.issue_custom_fields, project.issue_custom_fields_omitted ?? 0, 1],
       ] as const;
@@ -516,10 +692,17 @@ describe("reference_data", () => {
           for (const [earlier] of lists.slice(0, at)) expect(earlier).toEqual([]);
         }
       });
-      if (!fits) expect(lists.map(([list]) => list.length)).toEqual([0, 0, 0, 0]);
+      // Leaving out the one issue custom field would add "issue_custom_fields_omitted":1, more
+      // bytes than the entry takes.
+      if (!fits) expect(lists.map(([list]) => list.length)).toEqual([0, 0, 0, 1]);
     },
   );
 });
+
+/** Bytes of a result's compact JSON, as the result budget counts them. */
+function size(value: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(value)).length;
+}
 
 /** The project fields of reference_data for project_id "big". */
 async function project(client: Client, args: Record<string, unknown>) {
@@ -527,7 +710,12 @@ async function project(client: Client, args: Record<string, unknown>) {
   return (result.structuredContent as { project: Record<string, any> }).project;
 }
 
-/** Project "big" with id 7, `members` users, one version per status in `versions`, and `categories` categories. */
+type VersionFixture = string | { id: number; status: string; name?: string };
+
+/**
+ * Project "big" with id 7, `members` users, the versions in `versions` in that order, given by status
+ * alone or with an id and name, and `categories` categories. Memberships report `total` as their count.
+ */
 function largeProject({
   members = 0,
   total = members,
@@ -536,7 +724,7 @@ function largeProject({
 }: {
   members?: number;
   total?: number;
-  versions?: readonly string[];
+  versions?: readonly VersionFixture[];
   categories?: number;
 }): Record<string, Route> {
   return {
@@ -558,18 +746,19 @@ function largeProject({
       }),
     "GET /projects/7/versions.json": () =>
       json({
-        versions: versions.map((status, at) => ({
-          id: at + 1,
-          name: `Release ${at + 1}`,
-          status,
-          sharing: "none",
-        })),
+        versions: versions.map((version, at) => {
+          const { id, status, name } =
+            typeof version === "string"
+              ? { id: at + 1, status: version, name: undefined }
+              : version;
+          return { id, name: name ?? `Release ${id}`, status, sharing: "none" };
+        }),
         total_count: versions.length,
       }),
     "GET /projects/7/memberships.json": ({ url }) => {
       const offset = Number(url.searchParams.get("offset") ?? 0);
       const limit = Number(url.searchParams.get("limit") ?? 25);
-      const ids = Array.from({ length: members }, (_, at) => at + 100).slice(
+      const ids = Array.from({ length: Math.min(members, total) }, (_, at) => at + 100).slice(
         offset,
         offset + limit,
       );

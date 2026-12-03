@@ -146,12 +146,12 @@ describeServers("workflow tools", (server) => {
 
     const open = await value("reference_data", { project_id: project.id });
     expect(open.project.versions).toEqual([{ id: ids.open, name: "open", status: "open" }]);
-    expect(open.project.versions_omitted).toBe(2);
+    expect(open.project.versions_not_open).toBe(2);
     const all = await value("reference_data", { project_id: project.id, all_versions: true });
     expect(
       all.project.versions.map((version: { status: string }) => version.status).sort(),
     ).toEqual(["closed", "locked", "open"]);
-    expect(all.project.versions_omitted).toBe(0);
+    expect(all.project).not.toHaveProperty("versions_not_open");
   });
 
   it("transitions by name, refuses an unknown name, and shows the history with names in issue_context", async () => {

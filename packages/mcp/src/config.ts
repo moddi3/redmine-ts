@@ -60,8 +60,8 @@ Environment:
                        local files. Not read over HTTP
   REDMINE_MCP_MAX_RESULT_BYTES
                        Optional: bytes of JSON at which list tools, issue_context,
-                       issues_get journals and raw_request stop filling a result,
-                       default ${DEFAULT_RESULT_BYTES}, from ${MIN_RESULT_BYTES} to ${MAX_RESULT_BYTES}
+                       reference_data, issues_get journals and raw_request stop
+                       filling a result, default ${DEFAULT_RESULT_BYTES}, from ${MIN_RESULT_BYTES} to ${MAX_RESULT_BYTES}
 
 Environment for OAuth over HTTP:
   REDMINE_MCP_PUBLIC_URL
