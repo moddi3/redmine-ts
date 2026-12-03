@@ -182,7 +182,7 @@ export const referenceDataTool: ToolSpec = defineTool({
       ...fields,
       ...(scoped && { project: scoped }),
     };
-    return { structured: fit(data, budget) };
+    return { structured: inSchemaOrder(fit(data, budget)) };
   },
 });
 
@@ -311,13 +311,25 @@ const fits = (data: Output, budget: ResultBudget) => budget.size(data) <= budget
 const inProject = (data: Output, change: (project: Project) => Partial<Project>): Output =>
   data.project ? { ...data, project: { ...data.project, ...change(data.project) } } : data;
 
-/** `data` with `change` in its project, in the same place, and the counts in `drop` left out. */
+/** `data` with `change` in its project and the counts in `drop` left out. */
 const restore = (data: Output, change: Partial<Project>, drop: readonly string[]): Output => {
-  const project: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(data.project!)) {
-    if (!drop.includes(key)) project[key] = key in change ? change[key as keyof Project] : value;
-  }
+  const project: Record<string, unknown> = { ...data.project, ...change };
+  for (const key of drop) delete project[key];
   return { ...data, project: project as Project };
+};
+
+const TOP_KEYS = Object.keys(ReferenceDataSchema.shape);
+const PROJECT_KEYS = Object.keys(ReferenceDataSchema.shape.project.unwrap().shape);
+
+const ordered = <T extends object>(value: T, keys: readonly string[]): T =>
+  Object.fromEntries(
+    keys.filter((key) => key in value).map((key) => [key, value[key as keyof T]]),
+  ) as T;
+
+/** `data` with its keys and its project's keys in the output schema's order, each count beside its list. */
+const inSchemaOrder = (data: Output): Output => {
+  const result = ordered(data, TOP_KEYS);
+  return result.project ? { ...result, project: ordered(result.project, PROJECT_KEYS) } : result;
 };
 
 type Entries = readonly { id: number; name: string }[];
