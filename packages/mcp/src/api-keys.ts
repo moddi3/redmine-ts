@@ -50,13 +50,13 @@ const FILE = "*/*";
 const API_KEY_IN_TEXT = /("api_key"\s*:\s*)"(?:[^"\\]|\\.)*"?/g;
 
 /**
- * `send` with the keys hidden in every body Redmine answers but a file's. A request is a file download
- * only when its Accept is exactly FILE, so a successful download writes as stored. Any other request,
- * an unknown one included, and any failure, is hidden.
+ * `send` with the keys hidden in every body Redmine answers but a file's. The SDK calls `fetch(url, init)`,
+ * and a request is a file download only when `init.headers` ask for exactly FILE, so a successful download
+ * writes as stored. Any other request, a `Request` input included, and any failure, is hidden.
  */
 export function hidingKeys(send: typeof fetch, redact: Redact): typeof fetch {
   return async (input, init) => {
-    const file = accept(input, init) === FILE;
+    const file = !(input instanceof Request) && new Headers(init?.headers).get("accept") === FILE;
     const response = await send(input, init);
     if (file && response.ok) return response;
     const text = await response.text();
@@ -69,12 +69,6 @@ export function hidingKeys(send: typeof fetch, redact: Redact): typeof fetch {
       headers,
     });
   };
-}
-
-/** The Accept fetch sends: `init.headers` replace the headers of a Request input. */
-function accept(input: Parameters<typeof fetch>[0], init: RequestInit | undefined): string | null {
-  if (init?.headers !== undefined) return new Headers(init.headers).get("accept");
-  return input instanceof Request ? input.headers.get("accept") : null;
 }
 
 function hide(text: string, redact: Redact): string {

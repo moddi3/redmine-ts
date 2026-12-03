@@ -224,6 +224,14 @@ describe("hidingKeys", () => {
     ],
     ["no Accept", () => [url, {}] as const],
     ["a Request with no Accept", () => [new Request(url)] as const],
+    [
+      "a Request that asks for */*",
+      () => [new Request(url, { headers: { Accept: "*/*" } })] as const,
+    ],
+    [
+      "a Request whose init asks for */*",
+      () => [new Request(url), { headers: { Accept: "*/*" } }] as const,
+    ],
   ])("hides both keys in an answer to %s", async (_, args) => {
     const [input, init] = args();
     const text = await (await hidingKeys(async () => answer(), redact)(input, init)).text();
@@ -231,17 +239,12 @@ describe("hidingKeys", () => {
     expect(text).not.toContain(CREDENTIAL);
   });
 
-  it.each([
-    ["init", () => [url, { headers: { Accept: "*/*" } }] as const],
-    ["Request", () => [new Request(url, { headers: { Accept: "*/*" } })] as const],
-  ])(
-    "passes a file through when its %s asks for */*, as the SDK does for a download",
-    async (_, args) => {
-      const [input, init] = args();
-      const response = await hidingKeys(async () => answer(), redact)(input, init);
-      expect(await response.text()).toBe(body);
-    },
-  );
+  it("passes a file through when init asks for */*, as the SDK does for a download", async () => {
+    const response = await hidingKeys(async () => answer(), redact)(url, {
+      headers: { Accept: "*/*" },
+    });
+    expect(await response.text()).toBe(body);
+  });
 
   it("drops content-encoding and content-length from an answer it rewrites", async () => {
     const response = await hidingKeys(async () => answer(), redact)(url, {
