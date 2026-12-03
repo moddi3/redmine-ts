@@ -49,18 +49,26 @@ Each journal's `note` is its N in the issue page's `#note-N`, and the issue reso
 
 `reference_data` returns the names an agent maps to ids before it writes: issue statuses, trackers, priorities, time entry activities, the current user, and, for an admin key, every custom field definition. With `project_id`, it adds `project`, with the project's trackers, issue categories, versions, members with their roles, issue custom fields, and enabled modules.
 
-`project.versions` holds the open versions, because Redmine 6.1 and 7.0 refuse a closed or locked version as an issue's target version with a 422. `versions_omitted` counts the versions left out. Pass `all_versions: true` to get the closed and locked versions too.
+`project.versions` holds the open versions, because Redmine 6.1 and 7.0 refuse a closed or locked version as an issue's target version with a 422. `versions_not_open` counts the closed and locked versions left out. Pass `all_versions: true` to get them too. `versions` is `null` when the key may not read the versions, with the reason in `project.unavailable`, and then `versions_not_open` is absent.
 
-The result keeps to the [result budget](tools.md#result-size). It comes whole while it fits. Otherwise, `members` becomes `null`, `members_total` counts the members, and `members_note` names `people_find`, which returns a person's id and login by name. A part of the member list would not answer a lookup by name, so the tool returns all of it or none of it. If the result still does not fit, the tool cuts these lists in this order, each to as many entries as fit, down to none, until it fits:
+`project.members` holds every member with their roles, or none. A part of the member list would not answer a lookup by name, so the tool never returns a part. `members` is `null` with `members_total` and `members_note` in two cases. The first is a project with more than 500 members, more than the tool reads. The second is a member list that does not fit the [result budget](tools.md#result-size) beside the rest of the result. `members_note` names `memberships_list`, which pages through every member and group with their roles, and `people_find`, which finds a person's id and login by name. `people_find` also searches only the first 500 members. When the key may not read the members, `members` is `null` with the reason in `project.unavailable`.
 
-| Order | List                          | Count of the rest                     | Call that returns the rest                             |
-| ----- | ----------------------------- | ------------------------------------- | ------------------------------------------------------ |
-| 1     | `custom_fields`               | `custom_fields_omitted`               | `custom_fields_list`                                   |
-| 2     | `project.versions`            | `project.versions_omitted`            | `versions_list`                                        |
-| 3     | `project.issue_categories`    | `project.issue_categories_omitted`    | `issue_categories_list`                                |
-| 4     | `project.issue_custom_fields` | `project.issue_custom_fields_omitted` | `projects_get` with `include: ["issue_custom_fields"]` |
+The result comes whole while it fits the budget. Otherwise the tool leaves the members out and cuts these lists in this order, each to as many entries as fit, down to none, until the result fits:
 
-A later list loses entries only when every list before it is empty. The `_omitted` fields other than `versions_omitted` appear only when the tool cuts their list. The statuses, trackers, priorities, time entry activities, current user, notes, and the project's own trackers and modules are never cut. A budget smaller than those fields alone is passed. In a unit test, a key that is not an admin's needed 1,072 bytes for them, over the 1,000-byte minimum. A project with 500 members, 300 open versions, and 60 categories came to 54,091 bytes in a unit test. Under the default budget, the result took 17,276 bytes, with `members_total` in place of the members and every other list whole.
+| Order | List                          | Entries kept                  | Count of the rest                     | Call that returns the rest                             |
+| ----- | ----------------------------- | ----------------------------- | ------------------------------------- | ------------------------------------------------------ |
+| 1     | `custom_fields`               | The first, in Redmine's order | `custom_fields_omitted`               | `custom_fields_list`                                   |
+| 2     | `project.versions`            | The newest, by id             | `project.versions_omitted`            | `versions_list`                                        |
+| 3     | `project.issue_categories`    | The first, in Redmine's order | `project.issue_categories_omitted`    | `issue_categories_list`                                |
+| 4     | `project.issue_custom_fields` | The first, in Redmine's order | `project.issue_custom_fields_omitted` | `projects_get` with `include: ["issue_custom_fields"]` |
+
+Then the members come back if they fit beside what remains. So the tool leaves the members out only when they do not fit beside the other lists as cut.
+
+A cut version list keeps the newest versions, as `issue_context` keeps the newest journals and files, because a new issue usually targets a coming release. Redmine lists versions by id, oldest first, with versions shared from other projects before the project's own, so the tool picks the highest ids and keeps them in Redmine's order. Custom fields, categories, and issue custom fields have no age that matters to a write, so they keep the order Redmine gives them.
+
+A later list loses entries only when every list before it is empty. Each `_omitted` field appears only when the tool cuts its list. `versions_omitted` counts the versions that `versions` would hold, open ones without `all_versions`, so it never counts closed or locked versions.
+
+The tool takes a step only when it makes the result smaller. A short member list stays when `members_total` and `members_note` would take more bytes than the members, and a list stays whole when its `_omitted` count would take more bytes than its entries. The statuses, trackers, priorities, time entry activities, current user, notes, and the project's own trackers and modules are never cut. So a budget smaller than those fields is passed, and the result is then as small as the tool can make it.
 
 ## Find people
 
