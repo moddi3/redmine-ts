@@ -1,0 +1,5 @@
+---
+"@redmine-ts/mcp": minor
+---
+
+`reference_data` with `project_id` now keeps to the result budget and returns only the versions an issue can target. Before, a project with 311 members and 174 versions returned 40 KB, past the 32,000 bytes other tools stop at. `project.versions` now holds only open versions, because Redmine refuses a closed or locked version as a target version, and `versions_omitted` counts the rest. Pass `all_versions: true` to get every version. The member list comes whole while the whole result fits the budget. Otherwise `members` is `null`, `members_total` counts the members, and `members_note` names `people_find`, which finds a member by name. If the result still does not fit, `custom_fields`, `project.versions`, `project.issue_categories`, and `project.issue_custom_fields` are cut in that order, each with an `_omitted` count of the rest. A caller that read closed versions or the whole member list from `reference_data` should pass `all_versions: true`, or call `versions_list` and `memberships_list`.

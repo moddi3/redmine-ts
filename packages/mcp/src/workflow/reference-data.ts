@@ -5,6 +5,8 @@ import { RedmineError } from "@redmine-ts/sdk";
 import type { CustomField } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
+import { fittingCount } from "../result-budget.ts";
+import type { ResultBudget } from "../result-budget.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { defineTool } from "./define.ts";
 import { LOOKUP_TTL_MS, MAX_MEMBERS, projectMembers } from "./lookups.ts";
@@ -42,6 +44,12 @@ const ReferenceDataSchema = z.object({
     .nullable()
     .describe("Every custom field definition, or null when the key is not an admin's."),
   custom_fields_note: z.string().optional().describe("Why custom_fields is null."),
+  custom_fields_omitted: z
+    .int()
+    .optional()
+    .describe(
+      "How many custom fields were left out to fit the result budget. custom_fields_list returns all.",
+    ),
   project: z
     .object({
       id: z.int(),
@@ -49,7 +57,23 @@ const ReferenceDataSchema = z.object({
       name: z.string(),
       trackers: z.array(IdName),
       issue_categories: z.array(IdName),
-      versions: z.array(z.object({ id: z.int(), name: z.string(), status: z.string() })).nullable(),
+      issue_categories_omitted: z
+        .int()
+        .optional()
+        .describe(
+          "How many categories were left out to fit the result budget. issue_categories_list returns all.",
+        ),
+      versions: z
+        .array(z.object({ id: z.int(), name: z.string(), status: z.string() }))
+        .nullable()
+        .describe(
+          "The open versions, the only ones Redmine takes as an issue's target version, or every version with all_versions.",
+        ),
+      versions_omitted: z
+        .int()
+        .describe(
+          "How many versions are not in versions: closed and locked ones without all_versions, and any left out to fit the result budget. versions_list returns all.",
+        ),
       members: z
         .array(
           z.object({
@@ -59,8 +83,27 @@ const ReferenceDataSchema = z.object({
             roles: z.array(z.string()),
           }),
         )
-        .nullable(),
+        .nullable()
+        .describe("Every member while the whole result fits the result budget, otherwise null."),
+      members_total: z
+        .int()
+        .optional()
+        .describe(
+          "How many members the project has, when members is null to fit the result budget.",
+        ),
+      members_note: z
+        .string()
+        .optional()
+        .describe(
+          "Why members is null to fit the result budget, and the call that finds a member.",
+        ),
       issue_custom_fields: z.array(IdName),
+      issue_custom_fields_omitted: z
+        .int()
+        .optional()
+        .describe(
+          'How many issue custom fields were left out to fit the result budget. projects_get with include ["issue_custom_fields"] returns all.',
+        ),
       enabled_modules: z.array(z.string()),
       unavailable: z
         .array(z.string())
@@ -79,8 +122,10 @@ export const referenceDataTool: ToolSpec = defineTool({
   description: [
     "Maps names to ids in one call: issue statuses with is_closed, trackers with their default status, issue priorities, time entry activities, the user the API key acts as, and every custom field definition when the key is an admin's.",
     "With project_id, also that project's trackers, issue categories, versions, members with their roles, issue custom fields and enabled modules.",
-    "Call it once before creating or updating issues, instead of the separate list tools.",
-    `The global lists are cached for ${LOOKUP_TTL_MS / 60_000} minutes.`,
+    "Versions are the open ones, the only ones an issue can target; all_versions adds closed and locked ones.",
+    "Members come whole while the result fits the result budget, otherwise only members_total; people_find finds a member by name.",
+    "Past that, custom fields, versions, categories and issue custom fields are cut in that order, each with a count of the rest.",
+    `Call it once before creating or updating issues. The global lists are cached for ${LOOKUP_TTL_MS / 60_000} minutes.`,
     "Returns {statuses, trackers, priorities, time_entry_activities, current_user, custom_fields, custom_fields_note, project}.",
   ].join(" "),
   input: z.strictObject({
@@ -88,10 +133,17 @@ export const referenceDataTool: ToolSpec = defineTool({
       .union([z.int().positive(), z.string().min(1)])
       .optional()
       .describe('The project\'s id or identifier, such as 3 or "web".'),
+    all_versions: z
+      .boolean()
+      .default(false)
+      .describe(
+        "Also return the project's closed and locked versions, which Redmine refuses as an issue's target version.",
+      ),
   }),
   output: ReferenceDataSchema,
   ...BY_METHOD.GET,
-  run: async (rm, { project_id }, { lookups }) => {
+  budgeted: true,
+  run: async (rm, { project_id, all_versions }, { lookups, budget }) => {
     const [statuses, trackers, priorities, activities, user] = await Promise.all([
       lookups.statuses(),
       lookups.trackers(),
@@ -101,33 +153,34 @@ export const referenceDataTool: ToolSpec = defineTool({
     ]);
     const admin = user.admin ?? false;
     const fields = await customFields(lookups, admin);
-    return {
-      structured: {
-        statuses: statuses.map(({ id, name, is_closed }) => ({ id, name, is_closed })),
-        trackers: trackers.map(({ id, name, default_status }) => ({
-          id,
-          name,
-          default_status: default_status
-            ? { id: default_status.id, name: default_status.name }
-            : null,
-        })),
-        priorities: priorities.map(({ id, name, is_default }) => ({ id, name, is_default })),
-        time_entry_activities: activities.map(({ id, name, is_default, active }) => ({
-          id,
-          name,
-          is_default,
-          active,
-        })),
-        current_user: {
-          id: user.id,
-          login: user.login,
-          name: `${user.firstname} ${user.lastname}`.trim(),
-          admin,
-        },
-        ...fields,
-        ...(project_id === undefined ? {} : { project: await projectData(rm, project_id) }),
+    const scoped =
+      project_id === undefined ? undefined : await projectData(rm, project_id, all_versions);
+    const data: Output = {
+      statuses: statuses.map(({ id, name, is_closed }) => ({ id, name, is_closed })),
+      trackers: trackers.map(({ id, name, default_status }) => ({
+        id,
+        name,
+        default_status: default_status
+          ? { id: default_status.id, name: default_status.name }
+          : null,
+      })),
+      priorities: priorities.map(({ id, name, is_default }) => ({ id, name, is_default })),
+      time_entry_activities: activities.map(({ id, name, is_default, active }) => ({
+        id,
+        name,
+        is_default,
+        active,
+      })),
+      current_user: {
+        id: user.id,
+        login: user.login,
+        name: `${user.firstname} ${user.lastname}`.trim(),
+        admin,
       },
+      ...fields,
+      ...(scoped && { project: scoped.project }),
     };
+    return { structured: fit(data, scoped?.membersTotal ?? 0, budget) };
   },
 });
 
@@ -171,7 +224,8 @@ function customField(field: CustomField): NonNullable<Output["custom_fields"]>[n
 async function projectData(
   rm: Client,
   project_id: number | string,
-): Promise<NonNullable<Output["project"]>> {
+  allVersions: boolean,
+): Promise<{ project: Project; membersTotal: number }> {
   const project = await rm.projects.get({
     project_id,
     include: ["trackers", "issue_categories", "enabled_modules", "issue_custom_fields"],
@@ -188,40 +242,115 @@ async function projectData(
     }
   };
   const [versions, members] = await Promise.all([
-    optional("versions", async () =>
-      (await rm.versions.list({ project_id: project.id }).all()).map(({ id, name, status }) => ({
-        id,
-        name,
-        status,
-      })),
-    ),
+    optional("versions", async () => await rm.versions.list({ project_id: project.id }).all()),
     optional("members", async () => {
-      const { members, more } = await projectMembers(rm, project.id);
+      const { members, more, total } = await projectMembers(rm, project.id);
       if (more) {
         unavailable.push(
           `members: only the first ${MAX_MEMBERS}; memberships_list pages through all of them`,
         );
       }
-      return members.flatMap(({ user, group, roles }): Member[] => {
+      const list = members.flatMap(({ user, group, roles }): Member[] => {
         const names = roles.map((role) => role.name);
         if (user) return [{ type: "user", id: user.id, name: user.name, roles: names }];
         if (group) return [{ type: "group", id: group.id, name: group.name, roles: names }];
         return [];
       });
+      return { list, total };
     }),
   ]);
+  // Redmine refuses a closed or locked version as an issue's target version.
+  const listed = versions?.filter((version) => allVersions || version.status === "open");
   const pairs = (list: readonly { id: number; name: string }[] | undefined) =>
     (list ?? []).map(({ id, name }) => ({ id, name }));
-  return {
+  const scoped: Project = {
     id: project.id,
     identifier: project.identifier,
     name: project.name,
     trackers: pairs(project.trackers),
     issue_categories: pairs(project.issue_categories),
-    versions,
-    members,
+    versions: listed?.map(({ id, name, status }) => ({ id, name, status })) ?? null,
+    versions_omitted: (versions?.length ?? 0) - (listed?.length ?? 0),
+    members: members?.list ?? null,
     issue_custom_fields: pairs(project.issue_custom_fields),
     enabled_modules: (project.enabled_modules ?? []).map(({ name }) => name),
     ...(unavailable.length === 0 ? {} : { unavailable }),
   };
+  return { project: scoped, membersTotal: members?.total ?? 0 };
+}
+
+type Project = NonNullable<Output["project"]>;
+
+/** A list cut over the budget: its length, and the result with its first `count` entries and a count of the rest. `take` needs a list of one entry at least. */
+interface Cut {
+  length(data: Output): number;
+  take(data: Output, count: number): Output;
+}
+
+const inProject = (data: Output, change: (project: Project) => Partial<Project>): Output => ({
+  ...data,
+  project: { ...data.project!, ...change(data.project!) },
+});
+
+/** The lists cut over the budget after members, in this order. */
+const CUTS: readonly Cut[] = [
+  {
+    length: (data) => data.custom_fields?.length ?? 0,
+    take: (data, count) => ({
+      ...data,
+      custom_fields: data.custom_fields!.slice(0, count),
+      custom_fields_omitted: data.custom_fields!.length - count,
+    }),
+  },
+  {
+    length: (data) => data.project?.versions?.length ?? 0,
+    take: (data, count) =>
+      inProject(data, ({ versions, versions_omitted }) => ({
+        versions: versions!.slice(0, count),
+        versions_omitted: versions_omitted + versions!.length - count,
+      })),
+  },
+  {
+    length: (data) => data.project?.issue_categories.length ?? 0,
+    take: (data, count) =>
+      inProject(data, ({ issue_categories }) => ({
+        issue_categories: issue_categories.slice(0, count),
+        issue_categories_omitted: issue_categories.length - count,
+      })),
+  },
+  {
+    length: (data) => data.project?.issue_custom_fields.length ?? 0,
+    take: (data, count) =>
+      inProject(data, ({ issue_custom_fields }) => ({
+        issue_custom_fields: issue_custom_fields.slice(0, count),
+        issue_custom_fields_omitted: issue_custom_fields.length - count,
+      })),
+  },
+];
+
+/**
+ * `data` whole when it fits the budget. Otherwise members give way to their count and a pointer to
+ * people_find, as part of a member list cannot answer a name. Then each list of CUTS keeps as many
+ * entries as fit, none at the least, until the result fits.
+ */
+function fit(data: Output, membersTotal: number, budget: ResultBudget): Output {
+  const fits = (value: Output) => budget.size(value) <= budget.bytes;
+  if (fits(data)) return data;
+  let fitted = data.project?.members
+    ? inProject(data, () => ({
+        members: null,
+        members_total: membersTotal,
+        members_note:
+          "Left out to fit the result budget. people_find finds a member's id and login by name.",
+      }))
+    : data;
+  for (const cut of CUTS) {
+    if (fits(fitted)) break;
+    if (cut.length(fitted) === 0) continue;
+    const current = fitted;
+    const build = (count: number) => cut.take(current, count);
+    const count = fittingCount(budget, cut.length(current), build);
+    fitted = build(count === 1 && !fits(build(1)) ? 0 : count);
+  }
+  return fitted;
 }

@@ -1,6 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Client } from "@modelcontextprotocol/client";
 import type { Access } from "@redmine-ts/sdk";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { workflowTools } from "../../src/workflow/index.ts";
@@ -300,6 +301,7 @@ describe("reference_data", () => {
     expect(sent(seen)).not.toContain("GET /custom_fields.json");
   });
 
+  // Fails if a small project's result changes in anything but its versions.
   it("adds the project's lists, and names a list the key cannot read", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -329,8 +331,11 @@ describe("reference_data", () => {
       },
       "GET /projects/1/versions.json": () =>
         json({
-          versions: [{ id: 3, name: "1.0", status: "open", sharing: "none" }],
-          total_count: 1,
+          versions: [
+            { id: 2, name: "0.9", status: "closed", sharing: "none" },
+            { id: 3, name: "1.0", status: "open", sharing: "none" },
+          ],
+          total_count: 2,
         }),
       "GET /projects/1/memberships.json": () => json({}, 403),
     });
@@ -342,6 +347,7 @@ describe("reference_data", () => {
       trackers: [{ id: 1, name: "Bug" }],
       issue_categories: [{ id: 4, name: "Backend" }],
       versions: [{ id: 3, name: "1.0", status: "open" }],
+      versions_omitted: 1,
       members: null,
       issue_custom_fields: [{ id: 3, name: "Severity" }],
       enabled_modules: ["issue_tracking"],
@@ -415,7 +421,172 @@ describe("reference_data", () => {
     await callOk(client, "reference_data", {});
     expect(sent(seen).filter((request) => request === "GET /trackers.json")).toHaveLength(2);
   });
+
+  // Fails if closed and locked versions come back by default, if versions_omitted miscounts them, or
+  // if all_versions does not return them.
+  it("leaves closed and locked versions out and counts them, and all_versions returns every one", async () => {
+    const routes = {
+      ...GLOBAL,
+      "GET /users/current.json": user(false),
+      ...largeProject({ versions: ["open", "closed", "locked", "open", "closed"] }),
+    };
+    const { client } = await serve(routes);
+    const open = await project(client, {});
+    expect(open.versions).toEqual([
+      { id: 1, name: "Release 1", status: "open" },
+      { id: 4, name: "Release 4", status: "open" },
+    ]);
+    expect(open.versions_omitted).toBe(3);
+    const all = await project(client, { all_versions: true });
+    expect(all.versions.map((version: { status: string }) => version.status)).toEqual([
+      "open",
+      "closed",
+      "locked",
+      "open",
+      "closed",
+    ]);
+    expect(all.versions_omitted).toBe(0);
+  });
+
+  // Fails if a member list that fits is cut or replaced by its count.
+  it("returns a member list whole while the whole result fits the budget", async () => {
+    const { client } = await serve({
+      ...GLOBAL,
+      "GET /users/current.json": user(false),
+      ...largeProject({ members: 100 }),
+    });
+    const scoped = await project(client, {});
+    expect(scoped.members).toHaveLength(100);
+    expect(scoped).not.toHaveProperty("members_total");
+    expect(scoped).not.toHaveProperty("members_note");
+  });
+
+  // Fails if the tool is not budgeted, or if it keeps part of a member list that does not fit.
+  it("replaces a member list that takes the result over the budget with members_total and a pointer to people_find", async () => {
+    const { client } = await serve({
+      ...GLOBAL,
+      "GET /users/current.json": user(false),
+      ...largeProject({ members: 500, total: 640, versions: Array(300).fill("open") }),
+    });
+    const scoped = await project(client, {});
+    expect(scoped.members).toBeNull();
+    expect(scoped.members_total).toBe(640);
+    expect(scoped.members_note).toContain("people_find");
+    expect(scoped.versions).toHaveLength(300);
+    expect(scoped.versions_omitted).toBe(0);
+  });
+
+  // Fails if any list is left unbounded, if a cut list has no count of the rest, or if a later list
+  // is cut while an earlier one in the order still has entries. A key that is not an admin's gets
+  // custom_fields_note, and the lists that are never cut pass 1,000 bytes with it, so that case
+  // checks every list that can be cut is empty instead.
+  it.each([
+    [32_000, true, true],
+    [8_000, true, true],
+    [1_000, true, true],
+    [1_000, false, false],
+  ])(
+    "keeps a project with 500 members and 300 open versions within a budget of %i bytes, admin key %s",
+    async (maxResultBytes, admin, fits) => {
+      const { client } = await serve(
+        {
+          ...GLOBAL,
+          "GET /users/current.json": user(admin),
+          ...largeProject({ members: 500, versions: Array(300).fill("open"), categories: 60 }),
+        },
+        {},
+        { maxResultBytes },
+      );
+      const result = await callOk(client, "reference_data", { project_id: "big" });
+      const data = result.structuredContent as Record<string, any>;
+      const size = new TextEncoder().encode(JSON.stringify(data)).length;
+      if (fits) expect(size).toBeLessThanOrEqual(maxResultBytes);
+      const { project } = data;
+      expect(project.members).toBeNull();
+      expect(project.members_total).toBe(500);
+      const lists = [
+        [data.custom_fields ?? [], data.custom_fields_omitted ?? 0, admin ? 2 : 0],
+        [project.versions, project.versions_omitted, 300],
+        [project.issue_categories, project.issue_categories_omitted ?? 0, 60],
+        [project.issue_custom_fields, project.issue_custom_fields_omitted ?? 0, 1],
+      ] as const;
+      lists.forEach(([list, omitted, total], at) => {
+        expect(list.length + omitted).toBe(total);
+        if (omitted > 0) {
+          for (const [earlier] of lists.slice(0, at)) expect(earlier).toEqual([]);
+        }
+      });
+      if (!fits) expect(lists.map(([list]) => list.length)).toEqual([0, 0, 0, 0]);
+    },
+  );
 });
+
+/** The project fields of reference_data for project_id "big". */
+async function project(client: Client, args: Record<string, unknown>) {
+  const result = await callOk(client, "reference_data", { project_id: "big", ...args });
+  return (result.structuredContent as { project: Record<string, any> }).project;
+}
+
+/** Project "big" with id 7, `members` users, one version per status in `versions`, and `categories` categories. */
+function largeProject({
+  members = 0,
+  total = members,
+  versions = [],
+  categories = 0,
+}: {
+  members?: number;
+  total?: number;
+  versions?: readonly string[];
+  categories?: number;
+}): Record<string, Route> {
+  return {
+    "GET /projects/big.json": () =>
+      json({
+        project: {
+          id: 7,
+          name: "Big",
+          identifier: "big",
+          status: 1,
+          trackers: [{ id: 1, name: "Bug" }],
+          issue_categories: Array.from({ length: categories }, (_, at) => ({
+            id: at + 1,
+            name: `Category ${at + 1}`,
+          })),
+          enabled_modules: [{ id: 1, name: "issue_tracking" }],
+          issue_custom_fields: [{ id: 3, name: "Severity" }],
+        },
+      }),
+    "GET /projects/7/versions.json": () =>
+      json({
+        versions: versions.map((status, at) => ({
+          id: at + 1,
+          name: `Release ${at + 1}`,
+          status,
+          sharing: "none",
+        })),
+        total_count: versions.length,
+      }),
+    "GET /projects/7/memberships.json": ({ url }) => {
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const limit = Number(url.searchParams.get("limit") ?? 25);
+      const ids = Array.from({ length: members }, (_, at) => at + 100).slice(
+        offset,
+        offset + limit,
+      );
+      return json({
+        memberships: ids.map((id) => ({
+          id,
+          project: { id: 7, name: "Big" },
+          user: { id, name: `Member Number ${id}` },
+          roles: [{ id: 4, name: "Developer" }],
+        })),
+        total_count: total,
+        offset,
+        limit,
+      });
+    },
+  };
+}
 
 describe("issues_transition", () => {
   const issue = {
