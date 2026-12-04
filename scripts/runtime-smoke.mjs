@@ -257,7 +257,9 @@ function typeNames(node) {
   const own =
     node.type === "TSTypeReference" && node.typeName.type === "Identifier"
       ? [node.typeName.name]
-      : [];
+      : node.type === "TSImportType"
+        ? [`import(${JSON.stringify(node.source.value)})`]
+        : [];
   return [...own, ...Object.values(node).flatMap(typeNames)];
 }
 
@@ -313,7 +315,9 @@ function builtTypes() {
       functions.get(name).flatMap(({ params, returnType }) => typeNames([params, returnType])),
     );
     for (const type of named) {
-      if (imported.get(type) === "@redmine-ts/toolkit") {
+      if (type.startsWith("import(")) {
+        failed.push(`${name} names a type through ${type}`);
+      } else if (imported.get(type) === "@redmine-ts/toolkit") {
         failed.push(`${name} names ${type} from @redmine-ts/toolkit`);
       } else if (types.has(type) && !exported.has(type)) {
         failed.push(`${name} names ${type}, which the entry does not export`);
@@ -328,7 +332,18 @@ function builtTypes() {
   return failed.length === 0;
 }
 
-const PROBE = `import { createRedmineMcpHandler } from "@redmine-ts/mcp";
+const PROBE = `import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+import { createRedmineMcpHandler } from "@redmine-ts/mcp";
+const here = createRequire(import.meta.url);
+const errorClassOf = async (name) => {
+  const sdk = createRequire(here.resolve(name)).resolve("@redmine-ts/sdk");
+  return (await import(pathToFileURL(sdk).href)).RedmineError;
+};
+const copies =
+  (await errorClassOf("@redmine-ts/toolkit")) === (await errorClassOf("@redmine-ts/mcp"))
+    ? "same"
+    : "different";
 const handle = createRedmineMcpHandler({
   baseUrl: "http://redmine.test",
   fetch: async (input) => {
@@ -358,7 +373,7 @@ for (const id of [7, 8]) {
   );
   answers.push(await response.text());
 }
-process.stdout.write(JSON.stringify(answers));
+process.stdout.write(JSON.stringify({ copies, answers }));
 `;
 
 const PACKAGES = new URL("../packages/", import.meta.url);
@@ -411,14 +426,23 @@ function resourceAnswers(copies) {
 }
 
 function twoSdkCopies() {
-  const one = resourceAnswers(1);
-  const two = resourceAnswers(2);
+  const one = JSON.parse(resourceAnswers(1));
+  const two = JSON.parse(resourceAnswers(2));
+  const failed = [
+    ...(one.copies === "same" ? [] : ["the one-copy install loads two SDK copies"]),
+    ...(two.copies === "different" ? [] : ["the two-copy install loads one SDK copy"]),
+    ...(JSON.stringify(one.answers) === JSON.stringify(two.answers)
+      ? []
+      : [
+          `one copy answers ${JSON.stringify(one.answers)}, two copies answer ${JSON.stringify(two.answers)}`,
+        ]),
+  ];
   console.log(
-    one === two
+    failed.length === 0
       ? `PASS two SDK copies ${runtime}: resources/read answers a 404 and a 401 as with one copy`
-      : `FAIL two SDK copies ${runtime}: one copy answers ${one}, two copies answer ${two}`,
+      : `FAIL two SDK copies ${runtime}: ${failed.join("; ")}`,
   );
-  return one === two;
+  return failed.length === 0;
 }
 
 let ok = [validatorConditions(), builtTypes(), twoSdkCopies()].every(Boolean);
