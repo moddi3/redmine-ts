@@ -1,7 +1,20 @@
 // Plain JS so `node` and `bun` run the built packages unchanged. Run `vp run -r build` and
 // `node scripts/redmine-env.ts up` first.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseSync } from "vite-plus";
 import { createRedmineMcpHandler } from "../packages/mcp/dist/index.mjs";
 import { createRedmine, RedmineError } from "../packages/sdk/dist/index.mjs";
@@ -315,7 +328,100 @@ function builtTypes() {
   return failed.length === 0;
 }
 
-let ok = [validatorConditions(), builtTypes()].every(Boolean);
+const PROBE = `import { createRedmineMcpHandler } from "@redmine-ts/mcp";
+const handle = createRedmineMcpHandler({
+  baseUrl: "http://redmine.test",
+  fetch: async (input) => {
+    const { pathname } = new URL(String(input));
+    return pathname === "/issues/8.json"
+      ? new Response("Unauthorized", { status: 401, headers: { "x-request-id": "req-8" } })
+      : new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
+  },
+});
+const answers = [];
+for (const id of [7, 8]) {
+  const response = await handle(
+    new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "X-Redmine-API-Key": "test-key",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id,
+        method: "resources/read",
+        params: { uri: \`redmine://issues/\${id}\` },
+      }),
+    }),
+  );
+  answers.push(await response.text());
+}
+process.stdout.write(JSON.stringify(answers));
+`;
+
+const PACKAGES = new URL("../packages/", import.meta.url);
+
+function install(name, target) {
+  cpSync(new URL(`${name}/dist`, PACKAGES), join(target, "dist"), { recursive: true });
+  cpSync(new URL(`${name}/package.json`, PACKAGES), join(target, "package.json"));
+}
+
+/** Installs the built packages in a new directory, with a second copy of the SDK for the toolkit when `copies` is 2. */
+function layout(copies) {
+  const root = mkdtempSync(join(tmpdir(), "redmine-ts-copies-"));
+  const modules = join(root, "node_modules");
+  for (const name of ["sdk", "toolkit", "mcp"]) {
+    install(name, join(modules, "@redmine-ts", name));
+  }
+  if (copies === 2) {
+    install("sdk", join(modules, "@redmine-ts", "toolkit", "node_modules", "@redmine-ts", "sdk"));
+  }
+  for (const name of ["toolkit", "mcp"]) {
+    const { dependencies } = JSON.parse(
+      readFileSync(new URL(`${name}/package.json`, PACKAGES), "utf8"),
+    );
+    for (const dependency of Object.keys(dependencies)) {
+      const link = join(modules, dependency);
+      if (dependency.startsWith("@redmine-ts/") || existsSync(link)) {
+        continue;
+      }
+      mkdirSync(dirname(link), { recursive: true });
+      const real = realpathSync(
+        fileURLToPath(new URL(`${name}/node_modules/${dependency}`, PACKAGES)),
+      );
+      symlinkSync(real, link, "dir");
+    }
+  }
+  writeFileSync(join(root, "probe.mjs"), PROBE);
+  return root;
+}
+
+function resourceAnswers(copies) {
+  const root = layout(copies);
+  try {
+    return execFileSync(process.execPath, [join(root, "probe.mjs")], {
+      cwd: root,
+      encoding: "utf8",
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+function twoSdkCopies() {
+  const one = resourceAnswers(1);
+  const two = resourceAnswers(2);
+  console.log(
+    one === two
+      ? `PASS two SDK copies ${runtime}: resources/read answers a 404 and a 401 as with one copy`
+      : `FAIL two SDK copies ${runtime}: one copy answers ${one}, two copies answer ${two}`,
+  );
+  return one === two;
+}
+
+let ok = [validatorConditions(), builtTypes(), twoSdkCopies()].every(Boolean);
 const env = JSON.parse(readFileSync(new URL("../.redmine/env.json", import.meta.url), "utf8"));
 for (const [name, server] of Object.entries(env)) {
   ok = (await smoke(name, server)) && ok;
