@@ -16,8 +16,9 @@ import { createRedmineMcpHandler, memoryGrantStore } from "../../src/index.ts";
 import { publicFetch } from "../../src/node.ts";
 import { clientKey, pkce, signJwt } from "../unit/oauth-fakes.ts";
 import type { ClientKey, ClientStore } from "../unit/oauth-fakes.ts";
-import { describeServers, expectAdminToolsHidden } from "./servers.ts";
-import type { ContractServer } from "./servers.ts";
+import { expectAdminToolsHidden } from "./servers.ts";
+import { describeServers } from "../../../toolkit/tests/contract/env.ts";
+import type { ContractServer } from "../../../toolkit/tests/contract/env.ts";
 import { portOf } from "../../../toolkit/tests/input.ts";
 import { z } from "zod";
 

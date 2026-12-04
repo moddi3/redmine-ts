@@ -7,8 +7,9 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { lastJson, texts } from "../connect.ts";
 import { toolCount } from "../../../toolkit/tests/tool-counts.ts";
-import { describeServers, expectAdminToolsHidden } from "./servers.ts";
-import type { ContractServer } from "./servers.ts";
+import { expectAdminToolsHidden } from "./servers.ts";
+import { describeServers } from "../../../toolkit/tests/contract/env.ts";
+import type { ContractServer } from "../../../toolkit/tests/contract/env.ts";
 import { z } from "zod";
 
 const Created = z.object({ id: z.number() });

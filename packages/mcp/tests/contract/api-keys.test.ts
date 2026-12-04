@@ -5,7 +5,8 @@ import { TEXT_CAP } from "../../../toolkit/src/workflow/clip.ts";
 import { lastJson, textContents, texts } from "../connect.ts";
 import type { ToolArgs } from "../connect.ts";
 import { checkedOutput, createAjv } from "../output.ts";
-import { connectTo, describeServers } from "./servers.ts";
+import { connectTo } from "./servers.ts";
+import { describeServers } from "../../../toolkit/tests/contract/env.ts";
 
 const HIDDEN = "[hidden by @redmine-ts/mcp]";
 

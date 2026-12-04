@@ -5,9 +5,6 @@ import { connect } from "../connect.ts";
 import { adminToolCount } from "../../../toolkit/tests/tool-counts.ts";
 import type { ContractServer } from "../../../toolkit/tests/contract/env.ts";
 
-export { describeServers } from "../../../toolkit/tests/contract/env.ts";
-export type { ContractServer } from "../../../toolkit/tests/contract/env.ts";
-
 export function connectTo(
   server: ContractServer,
   access: Access = "full",
