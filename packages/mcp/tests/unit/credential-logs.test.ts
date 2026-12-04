@@ -217,7 +217,7 @@ describe("the CLI's stderr", () => {
     }
     vi.stubEnv("REDMINE_API_KEY", env.REDMINE_API_KEY ?? "");
     const argvBefore = process.argv;
-    const signals = new Set(process.listeners("SIGTERM"));
+    const runnerListeners = new Set(process.listeners("SIGTERM"));
     process.argv = [process.execPath, "redmine-mcp", ...argv];
     try {
       vi.resetModules();
@@ -225,9 +225,8 @@ describe("the CLI's stderr", () => {
       await drive(lines);
     } finally {
       process.argv = argvBefore;
-      // The CLI stops on SIGTERM; call its listener only, not the test runner's.
       for (const stop of process.listeners("SIGTERM")) {
-        if (!signals.has(stop)) {
+        if (!runnerListeners.has(stop)) {
           stop("SIGTERM");
         }
       }

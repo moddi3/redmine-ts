@@ -881,7 +881,6 @@ export function createAuthorizationServer(
         signal: AbortSignal.timeout(REDMINE_TIMEOUT_MS),
       });
     } catch (error) {
-      // The request carried the client secret and a code or refresh token, and a fetch may repeat it.
       const name = error instanceof Error ? error.name : typeof error;
       onError?.(new Error(`Redmine's token endpoint did not answer: the request threw ${name}`));
       return UNREACHABLE;
