@@ -2,9 +2,9 @@ import { CUSTOM_FIELD } from "../src/core/listing.ts";
 import { uploadKey } from "../src/core/op.ts";
 import type { FilterSpec } from "../src/core/op.ts";
 import { CUSTOM_FIELD_PROSE, OPERATORS, operatorsOf, whereLegend } from "./filters.ts";
-import type { OperandKind } from "./filters.ts";
-import type { FilterProse } from "./filters.ts";
+import type { FilterProse, OperandKind } from "./filters.ts";
 import type { Merged } from "./merge.ts";
+import { must } from "./must.ts";
 import { isVisible } from "./operations.ts";
 import type { OpModel } from "./operations.ts";
 import { refName } from "./spec.ts";
@@ -162,7 +162,9 @@ export function catalogFile(ops: Array<OpModel>, merged: Merged): string {
       scalars,
       prose.wireSyntax === undefined ? raw : withKeys(raw, { description: prose.wireSyntax }),
       ...operatorsOf(spec).map((o) =>
-        o.name === "contains" && prose.kind === "id" ? idContains : refs.get(o.name)!,
+        o.name === "contains" && prose.kind === "id"
+          ? idContains
+          : must(refs.get(o.name), `the operator ${o.name}`),
       ),
     ],
   });

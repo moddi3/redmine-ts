@@ -11,6 +11,7 @@ import type {
 import { filterProse } from "./filters.ts";
 import type { FilterProse } from "./filters.ts";
 import type { Merged, MergedOp } from "./merge.ts";
+import { firstOf, lastOf, must } from "./must.ts";
 import type { Overlay } from "./overlay.ts";
 import { deref, refName } from "./spec.ts";
 import type { OpenApi, Param, Schema } from "./spec.ts";
@@ -59,7 +60,7 @@ function queryIdNote(
       ? [`Redmine ignores ${ignored.map((name) => `\`${name}\``).join(" and ")}`]
       : []),
   ];
-  const last = clauses.pop()!;
+  const last = must(clauses.pop(), "a clause");
   return `Next to it, ${clauses.length > 0 ? `${clauses.join(", ")}, and ${last}` : last}`;
 }
 
@@ -272,7 +273,7 @@ function analyze(
       plainUsed.add(`${id} ${p.name}`);
     }
     if (operators) {
-      const codes = [...operators.matchAll(/`([^`]+)`/g)].map((x) => x[1]!);
+      const codes = [...operators.matchAll(/`([^`]+)`/g)].map((x) => must(x[1], "an operator"));
       const words = Object.fromEntries(
         Object.entries(overlay.filterWords[p.name] ?? {}).filter(([, code]) =>
           codes.includes(code),
@@ -331,7 +332,10 @@ function analyze(
 
   const queryId = fields.findIndex((f) => f.key === "query_id");
   if (queryId !== -1) {
-    const p = params.find((q) => q.name === "query_id")!;
+    const p = must(
+      params.find((q) => q.name === "query_id"),
+      "the query_id parameter",
+    );
     const spec = p.description ?? "";
     if (spec.split(QUERY_ID_IGNORED).length !== 2) {
       fail("query_id no longer says once that Redmine ignores other filters; re-read it");
@@ -344,7 +348,7 @@ function analyze(
     );
     const description = spec.replace(QUERY_ID_IGNORED, note);
     fields[queryId] = {
-      ...fields[queryId]!,
+      ...must(fields[queryId], "the query_id field"),
       doc: jsDoc(description, sinceTag(p["x-since"])),
       description,
     };
@@ -584,7 +588,7 @@ function analyzeResponse(
   if (withBody.length > 1) {
     fail("several success bodies");
   }
-  const content = withBody[0]!.content!;
+  const content = must(firstOf(withBody).content, "a success body");
   const json = content["application/json"];
   if (!json?.schema) {
     return { response: { kind: "binary" }, ...none };
@@ -597,7 +601,7 @@ function analyzeResponse(
   const arrays = props.filter(([, s]) => s.type === "array");
   const resolve = (s: Schema) => (s.$ref ? deref(doc, "schemas", s) : s);
   if (arrays.length === 1) {
-    const [key, s] = arrays[0]!;
+    const [key, s] = firstOf(arrays);
     const names = new Set(props.map(([k]) => k));
     const paged = names.has("total_count") && names.has("offset") && names.has("limit");
     if (maybeEmpty) {
@@ -612,7 +616,7 @@ function analyzeResponse(
     };
   }
   if (props.length === 1) {
-    const [key, s] = props[0]!;
+    const [key, s] = firstOf(props);
     const inner = resolve(s);
     if (inner.type === "object") {
       return {
@@ -651,7 +655,9 @@ function deriveVerb(id: string, method: HttpMethod, list: boolean, tag: string):
     }
     return "delete";
   }
-  const noun = pascal(tag.split(" ").at(-1)!).replace(/ies$/, "y").replace(/s$/, "");
+  const noun = pascal(lastOf(tag.split(" ")))
+    .replace(/ies$/, "y")
+    .replace(/s$/, "");
   return id.replace(new RegExp(`(To|From|Of|For)?${noun}s?$`), "") || id;
 }
 

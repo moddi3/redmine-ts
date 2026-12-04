@@ -5,13 +5,13 @@ export function pascal(name: string): string {
   return name
     .split(/[^A-Za-z0-9]+/)
     .filter(Boolean)
-    .map((w) => w[0]!.toUpperCase() + w.slice(1))
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join("");
 }
 
 export function camel(name: string): string {
   const p = pascal(name);
-  return p[0]!.toLowerCase() + p.slice(1);
+  return p.charAt(0).toLowerCase() + p.slice(1);
 }
 
 export function propertyKey(key: string): string {

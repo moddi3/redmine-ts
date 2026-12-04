@@ -1,3 +1,4 @@
+import { firstOf, lastOf, must } from "./must.ts";
 import { deref, escapePointer, operations, refName } from "./spec.ts";
 import type {
   Content,
@@ -44,7 +45,7 @@ export function mergeSpecs(
   resolved: Readonly<Record<string, string>>,
 ): Merged {
   const versions = specs.map((s) => s.version);
-  const newest = specs.at(-1)!;
+  const newest = lastOf(specs);
   const drift: Drift = {
     addedOps: [],
     removedOps: [],
@@ -59,7 +60,11 @@ export function mergeSpecs(
     conflict: (pointer, detail) => conflicts.push({ pointer, detail }),
     added: (pointer, since) => drift.addedProperties.push({ pointer, since }),
     addedValue: (pointer, value, since) => drift.addedValues.push({ pointer, value, since }),
-    doc: (version) => specs.find((s) => s.version === version)!.doc,
+    doc: (version) =>
+      must(
+        specs.find((s) => s.version === version),
+        `the ${version} spec`,
+      ).doc,
   };
 
   const schemas: Record<string, Schema> = {};
@@ -69,7 +74,7 @@ export function mergeSpecs(
       return n ? [{ version: s.version, node: n }] : [];
     });
     if (having.length < specs.length) {
-      drift.addedSchemas.push({ name, since: having[0]!.version });
+      drift.addedSchemas.push({ name, since: firstOf(having).version });
     }
     schemas[name] = mergeSchema(`#/components/schemas/${escapePointer(name)}`, having, ctx);
   }
@@ -98,8 +103,8 @@ export function mergeSpecs(
 
   const ops: Array<MergedOp> = [];
   for (const [id, having] of byId) {
-    const since = having[0]!.version;
-    const last = having.at(-1)!;
+    const since = firstOf(having).version;
+    const last = lastOf(having);
     const until = last.version === newest.version ? null : last.version;
     if (since !== versions[0]) {
       drift.addedOps.push({ id, since });
@@ -203,7 +208,7 @@ function deepStructure(s: Schema, doc: OpenApi, seen: ReadonlyArray<string> = []
 }
 
 function mergeEnum(pointer: string, nodes: Array<At<Schema>>, ctx: Ctx): Array<string> {
-  const latest = nodes.at(-1)!.node.enum;
+  const latest = lastOf(nodes).node.enum;
   if (!latest) {
     return [];
   }
@@ -214,7 +219,7 @@ function mergeEnum(pointer: string, nodes: Array<At<Schema>>, ctx: Ctx): Array<s
       ctx.conflict(pointer, `enum value ${JSON.stringify(value)} disappears and comes back`);
     }
     if (first > 0) {
-      const since = nodes[first]!.version;
+      const since = must(nodes[first], "the first node with the value").version;
       ctx.addedValue(pointer, value, since);
       notes.push(`\`${String(value)}\` needs Redmine ${since} or newer.`);
     }
@@ -234,7 +239,7 @@ function schemaName(s: Schema): string {
 }
 
 function mergeSchema(pointer: string, nodes: Array<At<Schema>>, ctx: Ctx, describe = true): Schema {
-  const at = nodes.at(-1)!;
+  const at = lastOf(nodes);
   const latest = at.node;
   if (nodes.some(({ node }) => node.$ref !== latest.$ref)) {
     const want = JSON.stringify(deepStructure(latest, ctx.doc(at.version)));
@@ -277,7 +282,7 @@ function mergeSchema(pointer: string, nodes: Array<At<Schema>>, ctx: Ctx, descri
       });
       const merged = mergeSchema(at, having, ctx);
       if (having.length < nodes.length) {
-        const since = having[0]!.version;
+        const since = firstOf(having).version;
         const firstIndex = nodes.findIndex((n) => n.version === since);
         if (nodes.slice(firstIndex).some((n) => !n.node.properties?.[key])) {
           ctx.conflict(at, `property disappears after ${since} and comes back`);
@@ -346,14 +351,18 @@ function mergeOperation(
   specs: Array<SpecFile>,
   ctx: Ctx,
 ): ResolvedOperation {
-  const last = having.at(-1)!.node;
+  const last = lastOf(having).node;
   const pointer = `#/paths/${escapePointer(last.path)}/${last.method}`;
   for (const { version, node } of having.slice(0, -1)) {
     if (node.path !== last.path || node.method !== last.method) {
       ctx.conflict(pointer, `${version} served it at ${node.method.toUpperCase()} ${node.path}`);
     }
   }
-  const docOf = (version: string) => specs.find((s) => s.version === version)!.doc;
+  const docOf = (version: string) =>
+    must(
+      specs.find((s) => s.version === version),
+      `the ${version} spec`,
+    ).doc;
 
   const params = last.op.parameters.map((param) => {
     const at = `${pointer}/parameters/${escapePointer(param.name)}`;
@@ -370,9 +379,9 @@ function mergeOperation(
       ),
     };
     if (versions.length < having.length) {
-      merged["x-since"] = versions[0]!.version;
+      merged["x-since"] = firstOf(versions).version;
       merged.required = false;
-      ctx.added(at, versions[0]!.version);
+      ctx.added(at, firstOf(versions).version);
     }
     return merged;
   });
@@ -391,7 +400,7 @@ function mergeOperation(
     pick: (op: ResolvedOperation, doc: OpenApi) => Record<string, Content> | undefined,
     at: string,
   ) => {
-    const latestContent = pick(last.op, docOf(having.at(-1)!.version)) ?? {};
+    const latestContent = pick(last.op, docOf(lastOf(having).version)) ?? {};
     const out: Record<string, Content> = {};
     for (const { version, node } of having) {
       const c = pick(node.op, docOf(version)) ?? {};

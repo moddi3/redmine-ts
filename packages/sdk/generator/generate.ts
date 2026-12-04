@@ -4,6 +4,7 @@ import { catalogFile } from "./catalog.ts";
 import { mergeSpecs } from "./merge.ts";
 import type { Drift, Merged } from "./merge.ts";
 import { CUSTOM_FIELD_PROSE, whereLegend } from "./filters.ts";
+import { firstOf, must } from "./must.ts";
 import { analyzeOperations, filterDoc, isVisible } from "./operations.ts";
 import type { OpModel, VisibleOp } from "./operations.ts";
 import { overlay as defaultOverlay } from "./overlay.ts";
@@ -130,7 +131,10 @@ function schemaTypes(merged: Merged, ops: Array<OpModel>): Array<SchemaType> {
         sinceIn(schema, m.since, doc.components.schemas, merged.versions, reachable);
       }
     }
-    const op = ops.find((o) => o.descriptor.id === m.op.operationId)!;
+    const op = must(
+      ops.find((o) => o.descriptor.id === m.op.operationId),
+      `the model of ${m.op.operationId}`,
+    );
     for (const name of reached) {
       exposedBy.set(name, [...(exposedBy.get(name) ?? []), op]);
     }
@@ -309,7 +313,7 @@ function returnType(op: OpModel, narrowed: boolean): string {
   const item =
     narrowed && narrows
       ? `[I] extends [never] ? ${op.item} : Included<${op.item}, Extract<I, ${narrows}>>`
-      : op.item!;
+      : must(op.item, `the item type of ${op.descriptor.id}`);
   if (kind === "list") {
     return `Listing<${item}>`;
   }
@@ -394,7 +398,7 @@ function method(op: VisibleOp, oldest: string): string {
 }
 
 function resourcesFile(ops: Array<OpModel>, merged: Merged, schemas: Array<SchemaType>): string {
-  const oldest = merged.versions[0]!;
+  const oldest = firstOf(merged.versions);
   const removed = ops.filter((o) => o.descriptor.until !== null && o.verb);
   if (removed.length > 0) {
     throw new Error(
@@ -405,8 +409,18 @@ function resourcesFile(ops: Array<OpModel>, merged: Merged, schemas: Array<Schem
   const tagOrder = merged.latest.tags.map((t) => t.name);
   const namespaces = [...new Set(visible.map((o) => o.namespace))].sort(
     (a, b) =>
-      tagOrder.indexOf(visible.find((o) => o.namespace === a)!.tag) -
-      tagOrder.indexOf(visible.find((o) => o.namespace === b)!.tag),
+      tagOrder.indexOf(
+        must(
+          visible.find((o) => o.namespace === a),
+          `an operation in ${a}`,
+        ).tag,
+      ) -
+      tagOrder.indexOf(
+        must(
+          visible.find((o) => o.namespace === b),
+          `an operation in ${b}`,
+        ).tag,
+      ),
   );
 
   const interfaces: Array<string> = [];
@@ -418,7 +432,10 @@ function resourcesFile(ops: Array<OpModel>, merged: Merged, schemas: Array<Schem
       if (list.length === 0) {
         continue;
       }
-      const tag = merged.latest.tags.find((t) => t.name === list[0]!.tag)!;
+      const tag = must(
+        merged.latest.tags.find((t) => t.name === firstOf(list).tag),
+        `the tag of ${ns}`,
+      );
       const name =
         version === oldest
           ? `${pascal(ns)}Namespace`
@@ -458,7 +475,7 @@ function resourcesFile(ops: Array<OpModel>, merged: Merged, schemas: Array<Schem
   const body = `${interfaces.join("\n")}
 export interface BaseResources {\n${groups.get(oldest)?.join("") ?? ""}}
 
-${additions.map((v) => `export interface Additions${v.replace(".", "")} {\n${groups.get(v)!.join("")}}\n`).join("\n")}
+${additions.map((v) => `export interface Additions${v.replace(".", "")} {\n${must(groups.get(v), `the additions of ${v}`).join("")}}\n`).join("\n")}
 /** The generated namespaces available on a server declared as V. */
 export type Resources<${additions.length > 0 ? "V" : "_V"} extends RedmineVersion> = ${resources};
 
