@@ -119,9 +119,14 @@ export interface RedmineTools {
   readonly instructions: string;
   /**
    * Runs one tool and returns its result as the MCP server does, with `isError` on a failure. Throws an
-   * `UnknownToolError` for a name that is not a tool of this package.
+   * `UnknownToolError` for a name that is not a tool of this package. Aborting `signal` stops the
+   * tool's requests to Redmine and rejects with the signal's reason in place of a result.
    */
-  call(name: string, args?: JsonObject): Promise<CallToolResult>;
+  call(
+    name: string,
+    args?: JsonObject,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<CallToolResult>;
   /**
    * One issue as the Markdown of the MCP server's `redmine://issues/{id}` resource, read with the
    * client and the lookups that the tools use. Rejects with the client's `RedmineError`, whose message
@@ -170,12 +175,8 @@ export function createRedmineTools(
     normalize: true,
     fetch: reveal ? send : hidingKeys(send, redact),
   });
-  const context: ToolContext = {
-    access,
-    lookups: createLookups(rm),
-    files,
-    budget: resultBudget(maxResultBytes),
-  };
+  const lookups = createLookups(rm);
+  const budget = resultBudget(maxResultBytes);
   const specs = [...workflowTools(access, files?.dir), ...catalogTools];
   const byName = new Map(specs.map((tool) => [tool.name, tool]));
   const chars = inlineChars(maxResultBytes);
@@ -186,7 +187,8 @@ export function createRedmineTools(
         : [],
     ),
     instructions: instructions(access, config.version, maxResultBytes, admin),
-    call: async (name, args = {}) => {
+    call: async (name, args = {}, options) => {
+      const signal = options?.signal;
       const tool = byName.get(name);
       if (tool === undefined) {
         throw new UnknownToolError(name);
@@ -197,11 +199,13 @@ export function createRedmineTools(
           unknownArguments(tool, args) ?? explainFilters(tool.inputSchema, args.where) ?? invalid;
         return redmineFailure(tool, invalidInput(reason), redact);
       }
-      return run(tool, rm, args, context, observe, redact);
+      const context: ToolContext = { access, lookups: lookups(signal), files, budget };
+      const client = signal === undefined ? rm : rm.with({ signal });
+      return run(tool, client, args, context, observe, redact, signal);
     },
     readIssue: async (id) => {
       try {
-        return await issueMarkdown(rm, context.lookups, id);
+        return await issueMarkdown(rm, lookups(), id);
       } catch (error) {
         if (error instanceof RedmineError) {
           throw hidingKeysIn(error, redact);
@@ -241,11 +245,13 @@ async function run(
   context: ToolContext,
   observe: RedmineToolsOptions["observe"],
   redact: Redact,
+  signal: AbortSignal | undefined,
 ): Promise<CallToolResult> {
   let result: ToolResult;
   try {
     result = await tool.run(rm, args, context);
   } catch (error) {
+    signal?.throwIfAborted();
     if (RedmineError.is(error, "access_denied")) {
       const { method, deletes } = error.data;
       observe?.({

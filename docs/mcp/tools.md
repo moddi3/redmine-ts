@@ -179,6 +179,14 @@ The budget counts UTF-8 bytes, so it holds for a limit in characters too. A text
 
 `raw_request` returns a response over the budget as `{status, truncated: true, bytes, response_text, message}`. `status` is Redmine's HTTP status, such as 201 for a create or 202 for a request Redmine accepted but has not finished. `response_text` holds as much of the start of the response's compact JSON as fits, and ends on a whole character. `bytes` counts the whole JSON. `message` suggests `limit` and `offset`, or fewer `include` values, to narrow the request. When the full response holds user-written text, the result starts with the [`warning` field](security.md#safety-checklist), as a `{response}` result would. The budget counts the warning.
 
+## Cancel a call
+
+A client cancels a call over Streamable HTTP by closing the call's response stream, and over stdio by sending `notifications/cancelled`. The server then aborts the call's requests to Redmine and sends no more for it. It sends no result for the call and reports no error.
+
+Redmine keeps a write that it received before the cancel. A cancelled `issues_update` may have saved its changes and notes, and its client never learns whether it did. Read the record before you send the write again.
+
+Calls share the lists of statuses, trackers, priorities, time entry activities and custom fields, and the key's own user, which the server caches for 5 minutes. A cancelled call stops waiting for such a list. The server aborts the request for the list only when no other call waits for it, and then caches nothing.
+
 ## Errors
 
 A failed Redmine request comes back as a tool result with `isError: true`, never as a protocol error. Over OAuth, a sign-in that Redmine refuses gets HTTP 401 instead, and a call beyond the token's scope gets HTTP 403. Three cases keep the error result, as [What holds either way](authentication.md#what-holds-either-way) describes:

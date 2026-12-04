@@ -27,10 +27,10 @@ export function createRedmineMcpServer(
     },
   );
   server.setRequestHandler("tools/list", () => ({ tools: listed }));
-  server.setRequestHandler("tools/call", async (request) => {
+  server.setRequestHandler("tools/call", async (request, { mcpReq: { signal } }) => {
     const { name, arguments: args } = request.params;
     try {
-      return await redmine.call(name, args);
+      return await redmine.call(name, args, { signal });
     } catch (error) {
       if (UnknownToolError.is(error)) {
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, error.message);

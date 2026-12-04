@@ -68,6 +68,8 @@ The package checks inputs with the same JSON Schema validator as the MCP SDK, so
 
 `call` runs any tool of the package, listed or not. A tool that the access mode hides comes back refused, and nothing is sent. A tool that needs an admin key answers Redmine's 403 to another key.
 
+`call(name, args, { signal })` stops the tool when `signal` aborts. It aborts the tool's requests to Redmine, sends no more, and rejects with the signal's reason in place of a result. Redmine keeps a write that it received before the abort, as [Cancel a call](../mcp/tools.md#cancel-a-call) describes. The tools share the cached lists of statuses, trackers, priorities, time entry activities and custom fields, and the key's own user. An aborted call stops waiting for such a list, and the request for it stops only when no other call waits for it. `readIssue` takes no signal.
+
 `call` throws an `UnknownToolError` for a name that is not a tool of the package, because only a bug in your program sends such a name. The error is a `TypeError` with the message `Unknown tool: <name>` and the name in its `tool` field. `UnknownToolError.is(error)` recognises it even when two copies of the package are installed, where `instanceof` fails. The MCP server answers that name with an `InvalidParams` protocol error.
 
 ## Read an issue as Markdown

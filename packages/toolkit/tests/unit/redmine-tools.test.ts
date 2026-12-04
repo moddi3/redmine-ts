@@ -88,4 +88,21 @@ describe("createRedmineTools", () => {
     expect(UnknownToolError.is(fromAnotherCopy)).toBe(true);
     expect(UnknownToolError.is(new TypeError("Unknown tool: issues_fly"))).toBe(false);
   });
+
+  test("call aborts the request to Redmine and rejects when its signal aborts", async () => {
+    const sent: Array<AbortSignal> = [];
+    const hold: typeof fetch = (_input, init) =>
+      new Promise((_resolve, reject) => {
+        const signal = init?.signal ?? new AbortController().signal;
+        sent.push(signal);
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    const cancel = new AbortController();
+    const reason = new Error("cancelled");
+    const call = tools("full", hold).call("issues_list", {}, { signal: cancel.signal });
+    await expect.poll(() => sent.length).toBe(1);
+    cancel.abort(reason);
+    await expect(call).rejects.toBe(reason);
+    expect(sent[0]?.aborted).toBe(true);
+  });
 });
