@@ -93,7 +93,7 @@ To a client on the 2026-07-28 protocol, `tools/list` and `resources/templates/li
 
 One server object never changes its list. The list for one credential can still change between requests when an admin grants or removes admin rights, or when the deployment restarts with another access mode or Redmine version. A client that keeps the old list misses a tool the credential just gained, or calls a tool that now fails, for at most 5 minutes. The server already keeps Redmine's global lists, such as statuses and trackers, for the same 5 minutes. Over HTTP with the key header, a client that keeps the list also saves the request to Redmine that each `tools/list` makes to check admin rights.
 
-No client was found that uses the value, as of 2026-12-04:
+As of 2026-12-04, we found no client that uses the value:
 
 - Codex turns off the response cache of its MCP library and fetches the list again ([`rmcp_client.rs`](https://github.com/openai/codex/blob/460c589244808f6be679cffa15570af94b8c35df/codex-rs/rmcp-client/src/rmcp_client.rs)).
 - VS Code's MCP protocol types define no `ttlMs` ([`modelContextProtocol.ts`](https://github.com/microsoft/vscode/blob/e93a7abd029a1f647aed8d675a40429e32b33325/src/vs/workbench/contrib/mcp/common/modelContextProtocol.ts)).
