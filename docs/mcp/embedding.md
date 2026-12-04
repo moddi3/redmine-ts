@@ -22,7 +22,7 @@ serveStdio(() =>
 
 `access` and `version` choose the tools exactly as the [settings](configuration.md) do. The other config options, such as `fetch`, `timeoutMs`, and `onEvent`, go to the SDK client, except `normalize`. The server keeps `normalize` on, whatever the config says, because the tools rely on the SDK's response fixes, such as journals in oldest-first order.
 
-The second argument takes these options:
+The second argument takes these options. Its type is `RedmineMcpOptions`, and `observe` gets values of type `Observation`. The main entry exports both types.
 
 | Option                     | What it does                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

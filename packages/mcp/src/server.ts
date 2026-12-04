@@ -9,13 +9,16 @@ import pkg from "../package.json" with { type: "json" };
 import { ISSUE_TEMPLATE, readIssue } from "./resources.ts";
 import { withUserAgent } from "./user-agent.ts";
 
+/** The options of `createRedmineMcpServer`: those of `createRedmineTools` in `@redmine-ts/toolkit`. */
+export type RedmineMcpOptions = RedmineToolsOptions;
+
 /**
  * An MCP server for one Redmine instance. It lists and calls the tools of `createRedmineTools` from
  * `@redmine-ts/toolkit`, built from the same config and options.
  */
 export function createRedmineMcpServer(
   config: RedmineConfig,
-  options: RedmineToolsOptions = {},
+  options: RedmineMcpOptions = {},
 ): Server {
   const redmine = createRedmineTools({ ...config, fetch: withUserAgent(config.fetch) }, options);
   const listed = redmine.tools.map(({ tier, ...tool }) => tool);
