@@ -61,6 +61,20 @@ const CASES: ReadonlyArray<Case> = [
     ],
   },
   {
+    name: "500 with the key in its X-Request-Id",
+    config: {
+      auth: { apiKey: KEY },
+      fetch: () =>
+        Promise.resolve(
+          new Response("boom", { status: 500, headers: { "x-request-id": `trace-${KEY}` } }),
+        ),
+    },
+    expected: [
+      '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Redmine answered 500 on getIssue","data":{"name":"RedmineError","message":"Redmine answered 500 on getIssue","op":"getIssue","request_id":"trace-[hidden by @redmine-ts/mcp]","kind":"http","status":500,"body":"boom"}}}',
+      '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Redmine answered 500 on getIssue","data":{"name":"RedmineError","message":"Redmine answered 500 on getIssue","op":"getIssue","request_id":"trace-k3y-0123456789abcdef-0123456789","kind":"http","status":500,"body":"boom"}}}',
+    ],
+  },
+  {
     name: "validation",
     config: {
       auth: { apiKey: KEY },

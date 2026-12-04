@@ -107,6 +107,21 @@ describe("readIssue", () => {
       request_id: undefined,
       kind: "network",
     });
+    expect(error.cause).toBeUndefined();
+  });
+
+  test.each([
+    [false, `trace-${HIDDEN}`],
+    [true, `trace-${KEY}`],
+  ])("with dangerouslyRevealApiKeys %s, sends the request id as %s", async (reveal, shown) => {
+    const error = await rejection(
+      redmine(
+        () => new Response("boom", { status: 500, headers: { "x-request-id": `trace-${KEY}` } }),
+        reveal,
+      ).readIssue(7),
+    );
+    expect(error.request_id).toBe(shown);
+    expect(error.toJSON().request_id).toBe(shown);
   });
 
   test("keeps the API key with dangerouslyRevealApiKeys", async () => {
