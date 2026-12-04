@@ -22,44 +22,14 @@ export function compile(schema: Schema): Validate {
   };
 }
 
-const each = (
-  schemas: Readonly<Record<string, Schema>> | undefined,
-): Record<string, CfSchema> | undefined =>
-  schemas === undefined
-    ? undefined
-    : Object.fromEntries(Object.entries(schemas).map(([key, inner]) => [key, copy(inner)]));
+const isSchema = (value: unknown): value is CfSchema =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The validator writes the ids it resolves into the schema, so it gets a copy of its own. */
+/** The validator writes the ids it resolves into its schema, and the tool schemas are shared, so it gets a deep copy. */
 function copy(schema: Schema): CfSchema {
-  const {
-    additionalProperties,
-    anyOf,
-    enum: values,
-    items,
-    patternProperties,
-    prefixItems,
-    properties,
-    required,
-    type,
-    ...rest
-  } = schema;
-  return {
-    ...rest,
-    ...(type === undefined ? {} : { type: typeof type === "string" ? type : [...type] }),
-    ...(values === undefined ? {} : { enum: [...values] }),
-    ...(required === undefined ? {} : { required: [...required] }),
-    ...(properties === undefined ? {} : { properties: each(properties) }),
-    ...(patternProperties === undefined ? {} : { patternProperties: each(patternProperties) }),
-    ...(additionalProperties === undefined
-      ? {}
-      : {
-          additionalProperties:
-            typeof additionalProperties === "boolean"
-              ? additionalProperties
-              : copy(additionalProperties),
-        }),
-    ...(items === undefined ? {} : { items: copy(items) }),
-    ...(prefixItems === undefined ? {} : { prefixItems: prefixItems.map(copy) }),
-    ...(anyOf === undefined ? {} : { anyOf: anyOf.map(copy) }),
-  };
+  const own = structuredClone<unknown>(schema);
+  if (!isSchema(own)) {
+    throw new TypeError("A tool schema is not an object");
+  }
+  return own;
 }
