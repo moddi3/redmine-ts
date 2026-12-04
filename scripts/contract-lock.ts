@@ -46,12 +46,37 @@ function contractLockPath(): string {
   }
 }
 
+function hasCode(error: unknown, code: string): boolean {
+  return error instanceof Error && "code" in error && error.code === code;
+}
+
+function isPidFile(value: unknown): value is PidFile {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const fields = new Map(Object.entries(value));
+  return (
+    typeof fields.get("pid") === "number" &&
+    typeof fields.get("by") === "string" &&
+    typeof fields.get("since") === "string"
+  );
+}
+
+/** The pid file a run writes into the lock directory it holds. Throws when it is missing or not one. */
+export function readPidFile(lock: string): PidFile {
+  const parsed: unknown = JSON.parse(readFileSync(join(lock, "pid"), "utf8"));
+  if (!isPidFile(parsed)) {
+    throw new Error(`${lock}/pid is not a pid file: ${JSON.stringify(parsed)}`);
+  }
+  return parsed;
+}
+
 function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    return hasCode(error, "EPERM");
   }
 }
 
@@ -63,7 +88,7 @@ function holder(lock: string): Holder {
     return { kind: "free" };
   }
   try {
-    const file: PidFile = JSON.parse(readFileSync(join(lock, "pid"), "utf8"));
+    const file = readPidFile(lock);
     return { kind: "run", ...file, alive: alive(file.pid) };
   } catch {
     return { kind: "no-pid", since };
@@ -108,7 +133,7 @@ function tryTake(lock: string): boolean {
   try {
     mkdirSync(lock);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+    if (hasCode(error, "EEXIST")) {
       return false;
     }
     throw error;

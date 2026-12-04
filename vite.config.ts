@@ -74,10 +74,6 @@ export default defineConfig({
           "typescript/no-unsafe-return": "off",
         },
       },
-      {
-        files: ["scripts/contract-lock.ts"],
-        rules: { "typescript/no-unsafe-assignment": "off" },
-      },
     ],
     options: { typeAware: true, typeCheck: true },
   },
