@@ -40,8 +40,10 @@ async function signIn(baseUrl: string, username: string, password: string) {
       );
       // With nothing selected, the form shows, and Redmine applies, the first option.
       const options = select?.[1] ?? "";
-      const value = (/<option selected="selected" value="(\w+)"/.exec(options) ??
-        /<option value="(\w+)"/.exec(options))?.[1];
+      const value = (
+        /<option selected="selected" value="(\w+)"/.exec(options) ??
+        /<option value="(\w+)"/.exec(options)
+      )?.[1];
       expect(value, "the selected comments_sorting on my/account").toBeDefined();
       return value as "asc" | "desc";
     },
