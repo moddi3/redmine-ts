@@ -3,44 +3,45 @@
 
 import { ProtocolError, ProtocolErrorCode, Server } from "@modelcontextprotocol/server";
 import type { RedmineConfig } from "@redmine-ts/sdk";
+import { createRedmineTools } from "@redmine-ts/toolkit";
+import type { RedmineToolsOptions } from "@redmine-ts/toolkit";
 import pkg from "../package.json" with { type: "json" };
 import { ISSUE_TEMPLATE, readIssue } from "./resources.ts";
-import { toolLayer } from "./tool-layer.ts";
-import type { RedmineToolsOptions } from "./tool-layer.ts";
-
-export type RedmineMcpOptions = RedmineToolsOptions;
+import { withUserAgent } from "./user-agent.ts";
 
 /**
  * An MCP server for one Redmine instance. It lists and calls the tools of `createRedmineTools` from
- * `@redmine-ts/mcp/tools`, built from the same config and options.
+ * `@redmine-ts/toolkit`, built from the same config and options.
  */
 export function createRedmineMcpServer(
   config: RedmineConfig,
-  options: RedmineMcpOptions = {},
+  options: RedmineToolsOptions = {},
 ): Server {
-  const layer = toolLayer(config, options);
-  const listed = layer.tools.map(({ tier, ...tool }) => tool);
+  const redmine = createRedmineTools({ ...config, fetch: withUserAgent(config.fetch) }, options);
+  const listed = redmine.tools.map(({ tier, ...tool }) => tool);
   const server = new Server(
     { name: "redmine", title: "Redmine", version: pkg.version },
     {
       capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
-      instructions: layer.instructions,
+      instructions: redmine.instructions,
     },
   );
   server.setRequestHandler("tools/list", () => ({ tools: listed }));
   server.setRequestHandler("tools/call", async (request) => {
     const { name, arguments: args } = request.params;
-    if (!layer.has(name)) {
-      throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Unknown tool: ${name}`);
+    try {
+      return await redmine.call(name, args);
+    } catch (error) {
+      if (error instanceof TypeError && error.message === `Unknown tool: ${name}`) {
+        throw new ProtocolError(ProtocolErrorCode.InvalidParams, error.message);
+      }
+      throw error;
     }
-    return layer.call(name, args);
   });
   server.setRequestHandler("resources/list", () => ({ resources: [] }));
   server.setRequestHandler("resources/templates/list", () => ({
     resourceTemplates: [ISSUE_TEMPLATE],
   }));
-  server.setRequestHandler("resources/read", (request) =>
-    readIssue(layer.rm, layer.lookups, request.params.uri, layer.redact),
-  );
+  server.setRequestHandler("resources/read", (request) => readIssue(redmine, request.params.uri));
   return server;
 }

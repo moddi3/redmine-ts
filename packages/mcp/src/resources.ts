@@ -5,10 +5,9 @@ import {
 } from "@modelcontextprotocol/server";
 import type { ReadResourceResult, ResourceTemplateType } from "@modelcontextprotocol/server";
 import { RedmineError } from "@redmine-ts/sdk";
-import type { Redact } from "./api-keys.ts";
-import type { Client } from "./tools.ts";
-import { DEFAULT_JOURNALS, issueMarkdown } from "./workflow/issue-context.ts";
-import type { Lookups } from "./workflow/lookups.ts";
+import type { RedmineErrorData } from "@redmine-ts/sdk";
+import type { RedmineTools } from "@redmine-ts/toolkit";
+import { DEFAULT_JOURNALS } from "../../toolkit/src/workflow/issue-context.ts";
 
 export const ISSUE_TEMPLATE: ResourceTemplateType = {
   uriTemplate: "redmine://issues/{id}",
@@ -21,10 +20,8 @@ export const ISSUE_TEMPLATE: ResourceTemplateType = {
 const ISSUE_URI = /^redmine:\/\/issues\/([1-9]\d*)$/;
 
 export async function readIssue(
-  rm: Client,
-  lookups: Lookups,
+  redmine: Pick<RedmineTools, "readIssue">,
   uri: string,
-  redact: Redact,
 ): Promise<ReadResourceResult> {
   const id = ISSUE_URI.exec(uri)?.[1];
   if (id === undefined) {
@@ -34,7 +31,7 @@ export async function readIssue(
     );
   }
   try {
-    const text = await issueMarkdown(rm, lookups, Number(id));
+    const text = await redmine.readIssue(Number(id));
     return { contents: [{ uri, mimeType: "text/markdown", text }] };
   } catch (error) {
     if (RedmineError.is(error, "not_found") || RedmineError.is(error, "forbidden")) {
@@ -44,12 +41,13 @@ export async function readIssue(
       );
     }
     if (error instanceof RedmineError) {
-      throw new ProtocolError(
-        ProtocolErrorCode.InternalError,
-        redact(error.message),
-        redact(error),
-      );
+      throw internalError(error);
     }
     throw error;
   }
+}
+
+function internalError<D extends RedmineErrorData>(error: RedmineError<D>): ProtocolError {
+  const json = error.toJSON();
+  return new ProtocolError(ProtocolErrorCode.InternalError, json.message, json);
 }

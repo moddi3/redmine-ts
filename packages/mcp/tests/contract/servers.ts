@@ -2,11 +2,11 @@ import type { Access } from "@redmine-ts/sdk";
 import type { Client } from "@modelcontextprotocol/client";
 import { expect } from "vite-plus/test";
 import { connect } from "../connect.ts";
-import { adminToolCount } from "../tool-counts.ts";
-import type { ContractServer } from "./env.ts";
+import { adminToolCount } from "../../../toolkit/tests/tool-counts.ts";
+import type { ContractServer } from "../../../toolkit/tests/contract/env.ts";
 
-export { describeServers } from "./env.ts";
-export type { ContractServer } from "./env.ts";
+export { describeServers } from "../../../toolkit/tests/contract/env.ts";
+export type { ContractServer } from "../../../toolkit/tests/contract/env.ts";
 
 export function connectTo(
   server: ContractServer,

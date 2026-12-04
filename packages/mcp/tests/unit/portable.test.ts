@@ -5,8 +5,8 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
 import type { Access } from "@redmine-ts/sdk";
 import { describe, expect, it } from "vite-plus/test";
-import { portable } from "../../src/portable.ts";
-import type { Schema } from "../../src/tools.ts";
+import { portable } from "../../../toolkit/src/portable.ts";
+import type { Schema } from "../../../toolkit/src/tools.ts";
 import { connect } from "../connect.ts";
 import type { JsonObject } from "../connect.ts";
 

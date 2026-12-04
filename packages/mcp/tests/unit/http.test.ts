@@ -5,7 +5,7 @@ import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerGrant, BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { texts } from "../connect.ts";
 import { outputOf } from "./harness.ts";
-import { toolCount } from "../tool-counts.ts";
+import { toolCount } from "../../../toolkit/tests/tool-counts.ts";
 
 type Handler = (request: Request) => Promise<Response>;
 
@@ -560,6 +560,9 @@ describe("createRedmineMcpHandler", () => {
         expect(specifier, file.pathname).not.toMatch(/^node:/);
         if (specifier!.startsWith(".") && specifier!.endsWith(".ts")) {
           visit(new URL(specifier!, file));
+        }
+        if (specifier === "@redmine-ts/toolkit") {
+          visit(new URL("../../../toolkit/src/index.ts", import.meta.url));
         }
       }
     };

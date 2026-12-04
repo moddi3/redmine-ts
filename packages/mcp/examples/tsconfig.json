@@ -6,7 +6,9 @@
     "declaration": false,
     "paths": {
       "@redmine-ts/mcp": ["../src/index.ts"],
-      "@redmine-ts/mcp/tools": ["../src/redmine-tools.ts"],
+      "#validator": ["../../toolkit/src/validator/ajv.ts"],
+      "@redmine-ts/toolkit": ["../../toolkit/src/index.ts"],
+      "@redmine-ts/toolkit/node": ["../../toolkit/src/node.ts"],
       "@redmine-ts/sdk": ["../../sdk/src/index.ts"],
       "@redmine-ts/sdk/catalog": ["../../sdk/src/catalog.ts"]
     }

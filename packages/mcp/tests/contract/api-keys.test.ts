@@ -1,7 +1,7 @@
 import type { Client, Tool } from "@modelcontextprotocol/client";
 import { createRedmine } from "@redmine-ts/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { TEXT_CAP } from "../../src/workflow/clip.ts";
+import { TEXT_CAP } from "../../../toolkit/src/workflow/clip.ts";
 import { lastJson, textContents, texts } from "../connect.ts";
 import type { ToolArgs } from "../connect.ts";
 import { checkedOutput, createAjv } from "../output.ts";

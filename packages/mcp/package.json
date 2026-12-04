@@ -33,7 +33,6 @@
   "exports": {
     ".": "./dist/index.mjs",
     "./node": "./dist/node.mjs",
-    "./tools": "./dist/tools.mjs",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -50,6 +49,7 @@
   "dependencies": {
     "@modelcontextprotocol/server": "catalog:",
     "@redmine-ts/sdk": "workspace:^",
+    "@redmine-ts/toolkit": "workspace:^",
     "jose": "catalog:",
     "zod": "catalog:"
   },
