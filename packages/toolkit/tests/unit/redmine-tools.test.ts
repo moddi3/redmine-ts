@@ -90,6 +90,30 @@ describe("createRedmineTools", () => {
     expect(UnknownToolError.is(new TypeError("Unknown tool: issues_fly"))).toBe(false);
   });
 
+  test("call passes {} when args is left out", async () => {
+    const sent: Array<string> = [];
+    const result = await tools("full", (input) => {
+      sent.push(new URL(String(input)).pathname);
+      return Promise.resolve(
+        json({
+          user: {
+            id: 3,
+            login: "jsmith",
+            firstname: "John",
+            lastname: "Smith",
+            created_on: "2026-10-01T10:00:00Z",
+            updated_on: "2026-10-01T10:00:00Z",
+            last_login_on: null,
+            passwd_changed_on: null,
+          },
+        }),
+      );
+    }).call("users_current");
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({ id: 3, login: "jsmith" });
+    expect(sent).toEqual(["/users/current.json"]);
+  });
+
   test("call aborts the request to Redmine and rejects when its signal aborts", async () => {
     const sent: Array<AbortSignal> = [];
     const hold: typeof fetch = (_input, init) =>

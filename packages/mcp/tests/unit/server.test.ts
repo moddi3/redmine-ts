@@ -456,6 +456,14 @@ describe("tools/call", () => {
     expect(seen.at(-1)?.url.searchParams.get("offset")).toBe("2");
   });
 
+  it("runs a tool called without arguments", async () => {
+    const { client, seen } = await server();
+    const result = await client.callTool({ name: "issue_statuses_list" });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({ total_count: 3 });
+    expect(seen.map(({ url }) => url.pathname)).toEqual(["/issue_statuses.json"]);
+  });
+
   it("keeps the heavy fields with detailed: true", async () => {
     const { client } = await server();
     const result = await client.callTool({ name: "issues_list", arguments: { detailed: true } });
