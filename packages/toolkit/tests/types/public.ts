@@ -1,5 +1,7 @@
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import type { Annotations, RedmineTool } from "../../src/index.ts";
+// @ts-expect-error the main entry exports no JsonValue
+import type { JsonValue } from "../../src/index.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -13,3 +15,5 @@ export function definitions(tool: RedmineTool) {
   const required: Array<string> | undefined = tool.inputSchema.required;
   return required;
 }
+
+export type NoJsonValue = JsonValue;

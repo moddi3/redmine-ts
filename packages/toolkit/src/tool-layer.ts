@@ -72,14 +72,6 @@ export interface RedmineToolsOptions {
   admin?: boolean;
 }
 
-export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | Array<JsonValue>
-  | { [key: string]: JsonValue };
-
 export interface RedmineTool {
   name: string;
   title: string;

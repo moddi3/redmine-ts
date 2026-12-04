@@ -1,11 +1,5 @@
 export { createRedmineTools } from "./tool-layer.ts";
-export type {
-  JsonValue,
-  Observation,
-  RedmineTool,
-  RedmineTools,
-  RedmineToolsOptions,
-} from "./tool-layer.ts";
+export type { Observation, RedmineTool, RedmineTools, RedmineToolsOptions } from "./tool-layer.ts";
 export {
   checkResultBytes,
   DEFAULT_RESULT_BYTES,
