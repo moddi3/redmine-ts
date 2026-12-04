@@ -1,16 +1,14 @@
-// The OAuth scopes mirror the access modes. Each scope includes the ones before it, so a token's
-// highest scope decides its mode, and the server's own mode caps what it grants. Upstream, each scope
-// asks Redmine for the permissions it needs, because Redmine grants only the permissions requested.
+// Upstream, each scope asks Redmine for the permissions it needs, because Redmine grants only the
+// permissions requested.
 
 import { VERSIONS } from "@redmine-ts/sdk";
 import type { Access, RedmineVersion } from "@redmine-ts/sdk";
-import { ACCESS_ORDER, allows } from "../tools.ts";
+import { LEAST_TO_MOST_STRICT, allows } from "../tools.ts";
 import type { Tier } from "../tools.ts";
 
-/** Least to most: read, then writes, then deletes. */
-export const SCOPES = ["redmine:read", "redmine:write", "redmine:delete"] as const;
+export const SCOPES_LEAST_TO_MOST = ["redmine:read", "redmine:write", "redmine:delete"] as const;
 
-export type Scope = (typeof SCOPES)[number];
+export type Scope = (typeof SCOPES_LEAST_TO_MOST)[number];
 
 const MODE: Readonly<Record<Scope, Access>> = {
   "redmine:read": "read-only",
@@ -18,51 +16,43 @@ const MODE: Readonly<Record<Scope, Access>> = {
   "redmine:delete": "full",
 };
 
-/** The scopes a server in `access` mode grants, and asks for in its challenge. */
-export function scopesFor(access: Access): Scope[] {
-  return SCOPES.filter(
-    (scope) => ACCESS_ORDER.indexOf(MODE[scope]) >= ACCESS_ORDER.indexOf(access),
+export function scopesFor(access: Access): Array<Scope> {
+  return SCOPES_LEAST_TO_MOST.filter(
+    (scope) => LEAST_TO_MOST_STRICT.indexOf(MODE[scope]) >= LEAST_TO_MOST_STRICT.indexOf(access),
   );
 }
 
-/** The scopes a call of `tier` needs: the least scope that allows it, and every scope below it. */
-export function scopesNeeded(tier: Tier): [Scope, ...Scope[]] {
-  const at = SCOPES.findIndex((scope) => allows(MODE[scope], tier));
-  return SCOPES.slice(0, at + 1) as [Scope, ...Scope[]];
+export function scopesNeeded(tier: Tier): [Scope, ...Array<Scope>] {
+  const at = SCOPES_LEAST_TO_MOST.findIndex((scope) => allows(MODE[scope], tier));
+  const [least, ...more] = SCOPES_LEAST_TO_MOST;
+  return [least, ...more.slice(0, at)];
 }
 
-/** The mode `scopes` allow: their highest scope's. Undefined when none of them is ours. */
-export function accessFor(scopes: readonly string[]): Access | undefined {
-  const top = SCOPES.findLast((scope) => scopes.includes(scope));
+export function accessFor(scopes: ReadonlyArray<string>): Access | undefined {
+  const top = SCOPES_LEAST_TO_MOST.findLast((scope) => scopes.includes(scope));
   return top === undefined ? undefined : MODE[top];
 }
 
-/**
- * What a client asking for the `scope` parameter `requested` gets: everything up to the highest scope
- * it names, capped by what this server offers. Without a scope it gets all the server offers; names
- * that are not ours, next to ours, are ignored. Undefined when it names none of ours, which is
- * `invalid_scope`.
- */
-export function grantedScopes(requested: string | null, access: Access): Scope[] | undefined {
+export function grantedScopes(requested: string | null, access: Access): Array<Scope> | undefined {
   const offered = scopesFor(access);
   const names = scopeNames(requested);
-  if (names.length === 0) return offered;
-  const top = SCOPES.findLastIndex((scope) => names.includes(scope));
+  if (names.length === 0) {
+    return offered;
+  }
+  const top = SCOPES_LEAST_TO_MOST.findLastIndex((scope) => names.includes(scope));
   return top === -1 ? undefined : offered.slice(0, top + 1);
 }
 
-/** The names in a `scope` parameter, which separates them with spaces. */
-export function scopeNames(scope: string | null): string[] {
+export function scopeNames(scope: string | null): Array<string> {
   return scope?.split(" ").filter((name) => name !== "") ?? [];
 }
 
 /**
  * Redmine's permission names, by the scope that requests them, as Redmine 6.1 and 7.0 define them in
  * lib/redmine/preparation.rb. Deletes are the delete_ permissions; a few manage_ permissions also
- * delete, so the access mode, not the Redmine scope, is what refuses a delete. `admin` is never
- * requested: an OAuth session acts as a non-admin even for an admin.
+ * delete, so the access mode, not the Redmine scope, is what refuses a delete.
  */
-const PERMISSIONS: Readonly<Record<Scope, readonly string[]>> = {
+const PERMISSIONS: Readonly<Record<Scope, ReadonlyArray<string>>> = {
   "redmine:read": [
     "view_project",
     "search_project",
@@ -154,12 +144,8 @@ const PERMISSIONS: Readonly<Record<Scope, readonly string[]>> = {
 /** Permissions a Redmine before 7.0 does not know; asking it for one fails the whole sign-in. */
 const SINCE_7_0 = new Set(["use_webhooks"]);
 
-/**
- * The Redmine scope string for `scopes`. Without a declared version, it leaves out what 6.1 lacks,
- * so it works on both.
- */
 export function redmineScope(
-  scopes: readonly Scope[],
+  scopes: ReadonlyArray<Scope>,
   version: RedmineVersion | undefined,
 ): string {
   const has7 = version !== undefined && VERSIONS.indexOf(version) >= VERSIONS.indexOf("7.0");

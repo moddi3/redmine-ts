@@ -1,6 +1,3 @@
-// One attached file as the workflow tools list it: issue_context in attachments, and issues_update for
-// the files its uploads attached.
-
 import type { Issue } from "@redmine-ts/sdk";
 import { z } from "zod";
 

@@ -32,7 +32,8 @@ console.log(issue.journals.map((journal) => journal.id));
 List operations take filters under `where`. The keys are Redmine's filter parameter names, and a custom field's key is `cf_<id>`. A value or an array of values means "equals". An object picks another operator:
 
 ```ts
-import { createRedmine, type GetIssuesWhere } from "@redmine-ts/sdk";
+import { createRedmine } from "@redmine-ts/sdk";
+import type { GetIssuesWhere } from "@redmine-ts/sdk";
 
 const untriaged: GetIssuesWhere = {
   project_id: "web", // project_id=web

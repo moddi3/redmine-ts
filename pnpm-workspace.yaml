@@ -7,16 +7,21 @@ catalogMode: prefer
 
 catalog:
   "@arethetypeswrong/core": ^0.18.5
-  "@changesets/cli": ^3.0.3
-  "@cloudflare/workers-types": 5.20261015.1
-  "@types/bun": 1.4.3
+  "@changesets/cli": ^3.1.0
+  "@cloudflare/oxlint-config": 0.2.0
+  "@cloudflare/workers-types": 5.20261201.1
+  "@modelcontextprotocol/client": 2.4.0
+  "@modelcontextprotocol/server": 2.4.0
+  "@types/bun": 1.4.5
   "@types/node": ^24
   ajv: ^8.20.0
   ajv-formats: ^3.0.1
+  jose: ^6.2.19
   publint: ^0.3.25
   typescript: ^7.0.2
-  vite: npm:@voidzero-dev/vite-plus-core@1.1.0
-  vite-plus: 1.1.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  vite-plus: 1.8.0
+  zod: ^4.6.7
 overrides:
   vite@*: "catalog:"
 peerDependencyRules:

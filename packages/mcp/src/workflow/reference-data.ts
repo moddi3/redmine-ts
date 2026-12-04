@@ -1,6 +1,3 @@
-// reference_data: the names an agent maps to ids before it writes, in one call instead of six list
-// tools. The global lists come from the server's lookups; a project's lists are read fresh.
-
 import { RedmineError } from "@redmine-ts/sdk";
 import type { CustomField } from "@redmine-ts/sdk";
 import { z } from "zod";
@@ -10,6 +7,7 @@ import type { ResultBudget } from "../result-budget.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { defineTool } from "./define.ts";
 import { LOOKUP_TTL_MS, MAX_MEMBERS, projectMembers } from "./lookups.ts";
+import type { MembersRead } from "./lookups.ts";
 import type { Lookups } from "./lookups.ts";
 
 const IdName = z.object({ id: z.int(), name: z.string() });
@@ -203,7 +201,9 @@ async function customFields(
   try {
     return { custom_fields: (await lookups.customFields()).map(customField) };
   } catch (error) {
-    if (!(error instanceof RedmineError)) throw error;
+    if (!(error instanceof RedmineError)) {
+      throw error;
+    }
     return { custom_fields: null, custom_fields_note: `Redmine refused them: ${error.message}` };
   }
 }
@@ -223,6 +223,10 @@ function customField(field: CustomField): NonNullable<Output["custom_fields"]>[n
   };
 }
 
+function pairs(list: ReadonlyArray<{ id: number; name: string }> | undefined) {
+  return (list ?? []).map(({ id, name }) => ({ id, name }));
+}
+
 async function projectData(
   rm: Client,
   project_id: number | string,
@@ -232,13 +236,14 @@ async function projectData(
     project_id,
     include: ["trackers", "issue_categories", "enabled_modules", "issue_custom_fields"],
   });
-  const unavailable: string[] = [];
-  // Reading members or versions can need permissions viewing the project does not.
+  const unavailable: Array<string> = [];
   const optional = async <T>(what: string, load: () => Promise<T>): Promise<T | null> => {
     try {
       return await load();
     } catch (error) {
-      if (!(error instanceof RedmineError)) throw error;
+      if (!(error instanceof RedmineError)) {
+        throw error;
+      }
       unavailable.push(`${what}: ${error.message}`);
       return null;
     }
@@ -249,8 +254,6 @@ async function projectData(
   ]);
   // Redmine refuses a closed or locked version as an issue's target version.
   const listed = versions?.filter((version) => allVersions || version.status === "open");
-  const pairs = (list: readonly { id: number; name: string }[] | undefined) =>
-    (list ?? []).map(({ id, name }) => ({ id, name }));
   return {
     id: project.id,
     identifier: project.identifier,
@@ -258,7 +261,9 @@ async function projectData(
     trackers: pairs(project.trackers),
     issue_categories: pairs(project.issue_categories),
     versions: listed?.map(({ id, name, status }) => ({ id, name, status })) ?? null,
-    ...(versions && !allVersions && { versions_not_open: versions.length - listed!.length }),
+    ...(versions &&
+      listed &&
+      !allVersions && { versions_not_open: versions.length - listed.length }),
     ...memberFields(members),
     issue_custom_fields: pairs(project.issue_custom_fields),
     enabled_modules: (project.enabled_modules ?? []).map(({ name }) => name),
@@ -269,11 +274,12 @@ async function projectData(
 const MEMBER_CALLS =
   "memberships_list returns every member and group with roles; people_find finds a person by name";
 
-/** The member fields: every member, or none with the total when Redmine would not return them whole. */
 function memberFields(
-  read: Awaited<ReturnType<typeof projectMembers>> | null,
+  read: MembersRead | null,
 ): Pick<Project, "members" | "members_total" | "members_note"> {
-  if (read === null) return { members: null };
+  if (read === null) {
+    return { members: null };
+  }
   if (read.more) {
     return {
       members: null,
@@ -282,10 +288,14 @@ function memberFields(
     };
   }
   return {
-    members: read.members.flatMap(({ user, group, roles }): Member[] => {
+    members: read.members.flatMap(({ user, group, roles }): Array<Member> => {
       const names = roles.map((role) => role.name);
-      if (user) return [{ type: "user", id: user.id, name: user.name, roles: names }];
-      if (group) return [{ type: "group", id: group.id, name: group.name, roles: names }];
+      if (user) {
+        return [{ type: "user", id: user.id, name: user.name, roles: names }];
+      }
+      if (group) {
+        return [{ type: "group", id: group.id, name: group.name, roles: names }];
+      }
       return [];
     }),
   };
@@ -293,17 +303,10 @@ function memberFields(
 
 type Project = NonNullable<Output["project"]>;
 
-/**
- * A list that can be cut over the budget. `emptied` is the result with no entries in the list, which
- * measures the bytes they add. `least` is the list at its least: the members as their count and note,
- * any other list as none with a count of the rest. `takeBack` gives a list at its least the entries of
- * `whole` that fit the budget beside the rest of `data`: all of them without a count when they fit,
- * otherwise as many as fit, or none, which returns `data`. The members come back whole or not at all.
- */
-interface List {
-  emptied(data: Output): Output;
-  least(data: Output): Output;
-  takeBack(data: Output, whole: Output, budget: ResultBudget): Output;
+interface CuttableList {
+  withoutEntries(data: Output): Output;
+  smallest(data: Output): Output;
+  refill(data: Output, whole: Output, budget: ResultBudget): Output;
 }
 
 const fits = (data: Output, budget: ResultBudget) => budget.size(data) <= budget.bytes;
@@ -311,48 +314,59 @@ const fits = (data: Output, budget: ResultBudget) => budget.size(data) <= budget
 const inProject = (data: Output, change: (project: Project) => Partial<Project>): Output =>
   data.project ? { ...data, project: { ...data.project, ...change(data.project) } } : data;
 
-/** `data` with `change` in its project and the counts in `drop` left out. */
-const restore = (data: Output, change: Partial<Project>, drop: readonly string[]): Output => {
-  const project: Record<string, unknown> = { ...data.project, ...change };
-  for (const key of drop) delete project[key];
-  return { ...data, project: project as Project };
+type ProjectList = "versions" | "issue_categories" | "issue_custom_fields";
+
+type Note = "members_total" | "members_note" | `${ProjectList}_omitted`;
+
+const restore = (data: Output, change: Partial<Project>, drop: ReadonlyArray<Note>): Output => {
+  if (data.project === undefined) {
+    return data;
+  }
+  const project: Project = { ...data.project, ...change };
+  for (const key of drop) {
+    delete project[key];
+  }
+  return { ...data, project };
 };
 
 const TOP_KEYS = Object.keys(ReferenceDataSchema.shape);
 const PROJECT_KEYS = Object.keys(ReferenceDataSchema.shape.project.unwrap().shape);
 
-const ordered = <T extends object>(value: T, keys: readonly string[]): T =>
-  Object.fromEntries(
-    keys.filter((key) => key in value).map((key) => [key, value[key as keyof T]]),
-  ) as T;
+const ordered = <T extends object>(value: T, keys: ReadonlyArray<string>): T => ({
+  ...Object.fromEntries(keys.flatMap((key) => (key in value ? [[key, undefined]] : []))),
+  ...value,
+});
 
-/** `data` with its keys and its project's keys in the output schema's order, each count beside its list. */
 const inSchemaOrder = (data: Output): Output => {
   const result = ordered(data, TOP_KEYS);
   return result.project ? { ...result, project: ordered(result.project, PROJECT_KEYS) } : result;
 };
 
-type Entries = readonly { id: number; name: string }[];
+type Entries = ReadonlyArray<{ id: number; name: string }>;
 
-/** A project list that keeps the entries `pick` chooses, with a count of the rest in `<key>_omitted`. */
 function projectList(
-  key: "versions" | "issue_categories" | "issue_custom_fields",
+  key: ProjectList,
   pick: (entries: Entries, count: number) => Entries,
-): List {
-  const omitted = `${key}_omitted`;
+): CuttableList {
+  const omitted = `${key}_omitted` as const;
   const build = (data: Output, entries: Entries, count: number) =>
     inProject(data, () => ({ [key]: pick(entries, count), [omitted]: entries.length - count }));
   return {
-    emptied: (data) =>
+    withoutEntries: (data) =>
       data.project?.[key]?.length ? inProject(data, () => ({ [key]: [] })) : data,
-    least: (data) => {
+    smallest: (data) => {
       const entries = data.project?.[key];
       return entries?.length ? build(data, entries, 0) : data;
     },
-    takeBack: (data, whole, budget) => {
-      const entries = whole.project![key]!;
+    refill: (data, whole, budget) => {
+      const entries = whole.project?.[key];
+      if (!entries) {
+        return data;
+      }
       const all = restore(data, { [key]: entries }, [omitted]);
-      if (fits(all, budget)) return all;
+      if (fits(all, budget)) {
+        return all;
+      }
       const count = fittingCount(budget, entries.length, (count) => build(data, entries, count));
       return fits(build(data, entries, count), budget) ? build(data, entries, count) : data;
     },
@@ -367,22 +381,25 @@ const withFields = (data: Output, kept: Fields, all: number): Output => ({
   custom_fields_omitted: all - kept.length,
 });
 
-/** The lists that can be cut. A tie in size goes to the earlier one, so members come back first. */
-const LISTS: readonly List[] = [
+const BY_TIE_PRIORITY: ReadonlyArray<CuttableList> = [
   {
-    // Part of a member list cannot answer a name, so the members come back whole or not at all.
-    emptied: (data) =>
+    withoutEntries: (data) =>
       data.project?.members?.length ? inProject(data, () => ({ members: [] })) : data,
-    least: (data) =>
-      data.project?.members?.length
-        ? inProject(data, ({ members }) => ({
+    smallest: (data) => {
+      const members = data.project?.members;
+      return members?.length
+        ? inProject(data, () => ({
             members: null,
-            members_total: members!.length,
+            members_total: members.length,
             members_note: `Over the result budget. ${MEMBER_CALLS}.`,
           }))
-        : data,
-    takeBack: (data, whole, budget) => {
-      const all = restore(data, { members: whole.project!.members }, [
+        : data;
+    },
+    refill: (data, whole, budget) => {
+      if (!whole.project) {
+        return data;
+      }
+      const all = restore(data, { members: whole.project.members }, [
         "members_total",
         "members_note",
       ]);
@@ -391,39 +408,45 @@ const LISTS: readonly List[] = [
   },
   projectList("issue_custom_fields", (fields, count) => fields.slice(0, count)),
   projectList("issue_categories", (categories, count) => categories.slice(0, count)),
-  // The last versions, the newest, as Redmine lists them by id, oldest first.
-  projectList("versions", (versions, count) => (count === 0 ? [] : versions.slice(-count))),
+  projectList("versions", (oldestFirst, count) => oldestFirst.slice(oldestFirst.length - count)),
   {
-    emptied: (data) => (data.custom_fields?.length ? { ...data, custom_fields: [] } : data),
-    least: (data) =>
+    withoutEntries: (data) => (data.custom_fields?.length ? { ...data, custom_fields: [] } : data),
+    smallest: (data) =>
       data.custom_fields?.length ? withFields(data, [], data.custom_fields.length) : data,
-    // A field's possible_values can make it far larger than the rest, so a field that does not fit
-    // is skipped and the fields after it still have their turn.
-    takeBack: (data, whole, budget) => {
-      const all = whole.custom_fields!;
+    refill: (data, whole, budget) => {
+      const all = whole.custom_fields;
+      if (!all) {
+        return data;
+      }
       const { custom_fields_omitted: _, ...restored } = { ...data, custom_fields: all };
-      if (fits(restored, budget)) return restored;
+      if (fits(restored, budget)) {
+        return restored;
+      }
       let kept: Fields = [];
       for (const field of all) {
         const next = [...kept, field];
-        if (fits(withFields(data, next, all.length), budget)) kept = next;
+        if (fits(withFields(data, next, all.length), budget)) {
+          kept = next;
+        }
       }
       return kept.length === 0 ? data : withFields(data, kept, all.length);
     },
   },
 ];
 
-/**
- * `data` whole when it fits the budget. Otherwise every list whose least form makes the result smaller
- * is set to it, and then each takes back what fits, the list whose entries add the fewest bytes first.
- */
 function fit(data: Output, budget: ResultBudget): Output {
-  if (fits(data, budget)) return data;
+  if (fits(data, budget)) {
+    return data;
+  }
   const size = budget.size(data);
-  const cut = LISTS.filter((list) => budget.size(list.least(data)) < size)
-    .map((list) => ({ list, bytes: size - budget.size(list.emptied(data)) }))
-    .sort((a, b) => a.bytes - b.bytes);
-  let fitted = cut.reduce((result, { list }) => list.least(result), data);
-  for (const { list } of cut) fitted = list.takeBack(fitted, data, budget);
+  const cut = BY_TIE_PRIORITY.flatMap((list) =>
+    budget.size(list.smallest(data)) < size
+      ? [{ list, bytes: size - budget.size(list.withoutEntries(data)) }]
+      : [],
+  ).sort((a, b) => a.bytes - b.bytes);
+  let fitted = cut.reduce((result, { list }) => list.smallest(result), data);
+  for (const { list } of cut) {
+    fitted = list.refill(fitted, data, budget);
+  }
   return fitted;
 }

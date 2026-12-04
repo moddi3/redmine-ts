@@ -1,4 +1,4 @@
-import { beforeAll, expect, it } from "vite-plus/test";
+import { assert, beforeAll, expect, it } from "vite-plus/test";
 import { RedmineError } from "../../src/index.ts";
 import {
   cleanups,
@@ -17,7 +17,7 @@ describeServers("pagination", (server) => {
   const admin = clientFor(server, "admin", { onEvent: seen.onEvent });
   const cleanup = cleanups();
   let projectId: number;
-  let created: number[];
+  let created: Array<number>;
 
   beforeAll(async () => {
     const project = await freshProject(admin, cleanup, "page");
@@ -33,8 +33,10 @@ describeServers("pagination", (server) => {
     admin.issues.list({ where: { project_id: projectId }, ...extra });
 
   it("iterating with pageSize 3 yields all seven issues exactly once, in id order", async () => {
-    const yielded: number[] = [];
-    for await (const issue of issues({ pageSize: 3, sort: "id" })) yielded.push(issue.id);
+    const yielded: Array<number> = [];
+    for await (const issue of issues({ pageSize: 3, sort: "id" })) {
+      yielded.push(issue.id);
+    }
 
     expect(yielded).toEqual(created);
   });
@@ -69,7 +71,7 @@ describeServers("pagination", (server) => {
 
     const error = await issues({ paging: "keyset", sort: "id:desc" })
       .all()
-      .catch((e: unknown) => e);
+      .catch((invalidInputError: unknown) => invalidInputError);
 
     expect(RedmineError.is(error, "invalid_input")).toBe(true);
     expect(seen.requests().length).toBe(before);
@@ -91,10 +93,10 @@ describeServers("pagination", (server) => {
 
     const error = await issues({ pageSize: 3 })
       .all({ max: TOTAL - 1 })
-      .catch((e: unknown) => e);
+      .catch((pageCapError: unknown) => pageCapError);
 
-    expect(RedmineError.is(error, "protocol")).toBe(true);
-    expect((error as RedmineError).data).toMatchObject({ kind: "protocol", reason: "page_cap" });
+    assert(RedmineError.is(error, "protocol"));
+    expect(error.data).toMatchObject({ kind: "protocol", reason: "page_cap" });
   });
 
   it("breaking out of the loop stops fetching further pages", async () => {
@@ -116,7 +118,7 @@ describeServers("pagination past the server's 100-row page cap", (server) => {
   const admin = clientFor(server, "admin", { onEvent: seen.onEvent, maxConcurrent: 1 });
   const cleanup = cleanups();
   let projectId: number;
-  let created: number[];
+  let created: Array<number>;
 
   beforeAll(async () => {
     projectId = (await freshProject(admin, cleanup, "cap")).id;
@@ -127,8 +129,8 @@ describeServers("pagination past the server's 100-row page cap", (server) => {
   });
 
   it("a pageSize of 150 is clamped by the server to 100 and every issue still arrives once, in order", async () => {
-    const sizes: number[] = [];
-    const yielded: number[] = [];
+    const sizes: Array<number> = [];
+    const yielded: Array<number> = [];
     for await (const page of admin.issues
       .list({ where: { project_id: projectId }, pageSize: 150, sort: "id" })
       .pages()) {
@@ -177,8 +179,10 @@ describeServers("pagination on non-issue lists", (server) => {
       sort: "id",
     });
 
-    const sizes: number[] = [];
-    for await (const page of projects.pages()) sizes.push(page.items.length);
+    const sizes: Array<number> = [];
+    for await (const page of projects.pages()) {
+      sizes.push(page.items.length);
+    }
 
     expect(sizes).toEqual([2, 1]);
     expect(ids(await projects.all())).toEqual(made);

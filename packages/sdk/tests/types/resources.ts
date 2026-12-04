@@ -1,19 +1,20 @@
-// Typechecked by `vp check`, never executed.
-
-import {
-  createRedmine,
-  type Issue,
-  type IssueSummary,
-  type Listing,
-  type Redmine,
-  type RedmineVersion,
-  type UploadRef,
-  type User,
+import { createRedmine } from "../../src/index.ts";
+import { asInput } from "../input.ts";
+import type {
+  Issue,
+  IssueSummary,
+  Listing,
+  Redmine,
+  RedmineVersion,
+  UploadRef,
+  User,
 } from "../../src/index.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 const equal = <A, B>(proof: Equal<A, B>) => proof;
+type Lacks<T, K extends PropertyKey> = K extends keyof T ? false : true;
+const lacks = <T, K extends PropertyKey>(proof: Lacks<T, K>) => proof;
 
 declare const rm61: Redmine<"6.1">;
 declare const rm70: Redmine<"7.0">;
@@ -21,8 +22,8 @@ declare const rmAny: Redmine<RedmineVersion>;
 const rm = createRedmine({ baseUrl: "https://tracker.example.com/redmine" });
 
 export async function versionGating() {
-  // @ts-expect-error removeUsers exists since Redmine 7.0; this client declared 6.1
-  await rm61.groups.removeUsers({ group_id: 3, user_ids: [1, 2] });
+  // removeUsers exists since Redmine 7.0; this client declared 6.1
+  lacks<typeof rm61.groups, "removeUsers">(true);
   await rm70.groups.removeUsers({ group_id: 3, user_ids: [1, 2] });
   await rm.groups.removeUsers({ group_id: 3, user_ids: [1, 2] });
   await rmAny.groups.removeUsers({ group_id: 3, user_ids: [1, 2] });
@@ -69,7 +70,7 @@ export function filters() {
   });
   type Listed = typeof issues extends Listing<infer T> ? T : never;
   // @ts-expect-error relations stays optional: the server omits the key when there are none
-  const listedRelations: NonNullable<IssueSummary["relations"]> = ({} as Listed).relations;
+  const listedRelations: NonNullable<IssueSummary["relations"]> = asInput<Listed>({}).relations;
 
   // @ts-expect-error status_id documents no text operators
   rm.issues.list({ where: { status_id: { contains: "x" } } });

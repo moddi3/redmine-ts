@@ -1,6 +1,3 @@
-// redmine://issues/{id}: the issue_context data as Markdown, for clients that attach resources to a
-// conversation instead of calling a tool.
-
 import {
   ProtocolError,
   ProtocolErrorCode,

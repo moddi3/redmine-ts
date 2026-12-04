@@ -1,4 +1,4 @@
-import { expect, it } from "vite-plus/test";
+import { assert, expect, it } from "vite-plus/test";
 import { RedmineError } from "../../src/index.ts";
 import { cleanups, clientFor, describeServers, ids, recorder, unique } from "./helpers.ts";
 
@@ -30,7 +30,9 @@ describeServers("issues.transition", (server) => {
       include: ["allowed_statuses"],
     });
     const target = allowed_statuses.find((s) => s.id !== status?.id);
-    if (!target) throw new Error("admin has no status to move to");
+    if (!target) {
+      throw new Error("admin has no status to move to");
+    }
 
     await admin.issues.transition({ issue_id: issue.id, status_id: target.id, notes: "moved" });
 
@@ -57,10 +59,10 @@ describeServers("issues.transition", (server) => {
 
     const error = await jsmith.issues
       .transition({ issue_id: issue.id, status_id: forbidden.id, notes: "should not land" })
-      .catch((e: unknown) => e);
+      .catch((transitionError: unknown) => transitionError);
 
-    expect(RedmineError.is(error, "transition_not_allowed")).toBe(true);
-    expect((error as RedmineError).data).toMatchObject({
+    assert(RedmineError.is(error, "transition_not_allowed"));
+    expect(error.data).toMatchObject({
       wanted: forbidden.id,
       allowed: expect.arrayContaining(ids(allowed_statuses)),
     });
@@ -75,7 +77,7 @@ describeServers("issues.transition", (server) => {
     const { status } = await admin.issues.get({ issue_id: issue.id });
     const before = seen.requests().length;
 
-    await admin.issues.transition({ issue_id: issue.id, status_id: status!.id });
+    await admin.issues.transition({ issue_id: issue.id, status_id: status.id });
 
     expect(writes(before)).toEqual([]);
     expect(

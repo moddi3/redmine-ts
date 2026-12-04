@@ -5,7 +5,9 @@ import type { GrantStore } from "@redmine-ts/mcp";
 export class GrantKey extends DurableObject {
   async consume(ttlSeconds: number): Promise<boolean> {
     const until = await this.ctx.storage.get<number>("until");
-    if (until !== undefined && until > Date.now()) return false;
+    if (until !== undefined && until > Date.now()) {
+      return false;
+    }
     await this.ctx.storage.put("until", Date.now() + ttlSeconds * 1000);
     await this.ctx.storage.setAlarm(Date.now() + ttlSeconds * 1000);
     return true;

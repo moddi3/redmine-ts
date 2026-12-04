@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { connect as tcp } from "node:net";
-import type { AddressInfo, Socket } from "node:net";
+import type { Socket } from "node:net";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createBodyBudget } from "../../src/body-budget.ts";
@@ -9,13 +9,17 @@ import type { BodyBudget, BodyRead } from "../../src/body-budget.ts";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { toNodeListener } from "../../src/node-http.ts";
+import { asInput, portOf } from "../input.ts";
 
 const KiB = 1024;
 const publicUrl = "http://localhost:3737/mcp";
 const head = '{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"pad":"';
 const tail = '"}}';
 const toolsList = (pad: number) => head + "x".repeat(pad) + tail;
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 afterEach(() => void vi.restoreAllMocks());
 
@@ -36,7 +40,7 @@ const credentials = {
 };
 
 function handler(options: Partial<RedmineMcpHandlerOptions> = {}) {
-  const errors: string[] = [];
+  const errors: Array<string> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     if (request.headers.get("x-redmine-api-key") !== "good-key") {
@@ -53,7 +57,6 @@ function handler(options: Partial<RedmineMcpHandlerOptions> = {}) {
   return { handle, errors };
 }
 
-/** A POST without Content-Length whose body the test sends piece by piece. */
 function upload(headers: Record<string, string> = { "x-redmine-api-key": "good-key" }) {
   const encoder = new TextEncoder();
   let body!: ReadableStreamDefaultController<Uint8Array>;
@@ -94,9 +97,10 @@ async function refusal(response: Response) {
   };
 }
 
-/** Advances the clock the budget reads past the 5 seconds after which a body counts as stalled. */
-function later(ms: number): void {
-  const now = Date.now() + ms;
+const STALL_MS = 5000;
+
+function advanceClockPastStall(): void {
+  const now = Date.now() + STALL_MS + 1000;
   vi.spyOn(Date, "now").mockReturnValue(now);
 }
 
@@ -129,7 +133,7 @@ describe("the budget for request bodies in flight", () => {
     const dropped = handle(stalled.request);
     stalled.send(head + "x".repeat(200 * KiB));
     await sleep(50);
-    later(6000);
+    advanceClockPastStall();
     const arriving = await handle(whole(toolsList(250 * KiB)));
     expect(arriving.status).toBe(200);
     expect(await refusal(await dropped)).toMatchObject({
@@ -146,7 +150,7 @@ describe("the budget for request bodies in flight", () => {
     const served = handle(moving.request);
     moving.send(head + "x".repeat(200 * KiB));
     await sleep(50);
-    later(6000);
+    advanceClockPastStall();
     moving.send("x".repeat(130 * KiB));
     await sleep(20);
     expect(await refusal(await handle(whole(toolsList(100 * KiB))))).toMatchObject({
@@ -175,7 +179,7 @@ describe("the budget for request bodies in flight", () => {
       status: 400,
       body: {
         id: null,
-        error: { code: -32700, message: "Parse error: the request body could not be read" },
+        error: { code: -32_700, message: "Parse error: the request body could not be read" },
       },
     });
     expect((await handle(whole(toolsList(350 * KiB)))).status).toBe(200);
@@ -204,7 +208,7 @@ describe("the budget for request bodies in flight", () => {
     const response = await handle(whole(head + "x".repeat(100 * KiB)));
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
-      error: { code: -32700, message: "Parse error: Invalid JSON" },
+      error: { code: -32_700, message: "Parse error: Invalid JSON" },
     });
   });
 
@@ -212,9 +216,7 @@ describe("the budget for request bodies in flight", () => {
     expect(() => handler({ maxBodyBytesInFlight: -1 })).toThrow(RangeError);
     expect(() => handler({ maxBodyBytesInFlight: Number.NaN })).toThrow(RangeError);
     for (const value of [null, "1000"]) {
-      expect(() => handler({ maxBodyBytesInFlight: value as unknown as number })).toThrow(
-        RangeError,
-      );
+      expect(() => handler({ maxBodyBytesInFlight: asInput<number>(value) })).toThrow(RangeError);
     }
   });
 
@@ -368,8 +370,9 @@ describe("the budget for request bodies in flight", () => {
       for (const headers of Object.values(credentials)) {
         for (const size of [bytes.byteLength || 1, 2]) {
           const sent = upload(headers);
-          for (let at = 0; at < bytes.byteLength; at += size)
+          for (let at = 0; at < bytes.byteLength; at += size) {
             sent.sendBytes(bytes.subarray(at, at + size));
+          }
           sent.end();
           expect({ headers, size, status: (await handle(sent.request)).status }).toEqual({
             headers,
@@ -390,7 +393,7 @@ describe("the budget for request bodies in flight", () => {
     const response = await handle(sent.request);
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
-      error: { code: -32700, message: "Parse error: Invalid JSON" },
+      error: { code: -32_700, message: "Parse error: Invalid JSON" },
     });
   });
 
@@ -407,7 +410,9 @@ describe("the budget for request bodies in flight", () => {
     expect(errors).toEqual([
       `Refused a large request with 503: bodies in flight hold all ${32 * 1024 * KiB} bytes`,
     ]);
-    for (const sent of uploads.slice(0, 4)) sent.leave();
+    for (const sent of uploads.slice(0, 4)) {
+      sent.leave();
+    }
     await Promise.all(answers);
   }, 10_000);
 
@@ -419,7 +424,9 @@ describe("the budget for request bodies in flight", () => {
       let answer: Response | undefined;
       void handle(sent.request).then((response) => (answer = response));
       sent.send(head);
-      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
       await vi.advanceTimersByTimeAsync(299_999);
       expect(answer).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
@@ -439,17 +446,19 @@ describe("the budget for request bodies in flight", () => {
     async function listen(options: Partial<RedmineMcpHandlerOptions>, keepAliveTimeout?: number) {
       const { handle } = handler(options);
       const server = createServer(toNodeListener(handle, () => undefined));
-      if (keepAliveTimeout !== undefined) server.keepAliveTimeout = keepAliveTimeout;
+      if (keepAliveTimeout !== undefined) {
+        server.keepAliveTimeout = keepAliveTimeout;
+      }
       server.listen(0, "127.0.0.1");
       await once(server, "listening");
       close = () => {
         server.closeAllConnections();
         server.close();
       };
-      const port = (server.address() as AddressInfo).port;
+      const port = portOf(server);
       const open = (head: string) => {
         const socket = tcp(port, "127.0.0.1");
-        const answers: string[] = [];
+        const answers: Array<string> = [];
         socket.on("data", (data) => answers.push(String(data)));
         socket.on("error", () => undefined);
         socket.write(
@@ -458,7 +467,9 @@ describe("the budget for request bodies in flight", () => {
             `X-Redmine-API-Key: good-key\r\n${head}\r\n`,
         );
         const answered = async (count: number) => {
-          while (answers.join("").split("HTTP/1.1 ").length - 1 < count) await once(socket, "data");
+          while (answers.join("").split("HTTP/1.1 ").length - 1 < count) {
+            await once(socket, "data");
+          }
           return answers.join("");
         };
         return { socket, answered };
@@ -468,14 +479,13 @@ describe("the budget for request bodies in flight", () => {
 
     const chunk = (text: string) => `${text.length.toString(16)}\r\n${text}\r\n`;
 
-    /**
-     * Keeps sending 1 KiB every 250 ms after the answer, and resolves with how long the server took to
-     * close the connection. Node closes it once it has read nothing for keepAliveTimeout plus a second.
-     */
+    /** Node closes it once it has read nothing for keepAliveTimeout plus a second. */
     async function closedWhileSending(socket: Socket, piece: string): Promise<number> {
       const answeredAt = Date.now();
       const sending = setInterval(() => socket.write(piece), 250);
-      await new Promise((resolve) => socket.once("close", resolve));
+      await new Promise((resolve) => {
+        socket.once("close", resolve);
+      });
       clearInterval(sending);
       return Date.now() - answeredAt;
     }
@@ -549,9 +559,11 @@ describe("the buffer a body is charged for", () => {
   const free = 64 * KiB;
   const budget = (limit: number, maxBody = 8 * MiB) =>
     createBodyBudget({ limit, timeoutMs: 60_000, maxBody, free });
-  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const settle = () =>
+    new Promise((resolve) => {
+      setImmediate(resolve);
+    });
 
-  /** A body read by `budget`, sent in chunks of the sizes given to `send`. */
   function arriving(budget: BodyBudget, declared?: number) {
     let body!: ReadableStreamDefaultController<Uint8Array>;
     const request = new Request(publicUrl, {
@@ -561,16 +573,17 @@ describe("the buffer a body is charged for", () => {
       duplex: "half",
     });
     return {
-      read: budget.read(request),
-      send: async (...sizes: number[]) => {
-        for (const size of sizes) body.enqueue(new Uint8Array(size));
+      read: budget.read(request.headers, request.body!),
+      send: async (...sizes: Array<number>) => {
+        for (const size of sizes) {
+          body.enqueue(new Uint8Array(size));
+        }
         await settle();
       },
       end: () => body.close(),
     };
   }
 
-  /** Whether a whole body charged `bytes` past its free 64 KiB gets in now. */
   async function fits(budget: BodyBudget, bytes: number): Promise<boolean> {
     const probe = arriving(budget);
     await probe.send(free + bytes);

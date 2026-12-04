@@ -1,12 +1,13 @@
-import { afterAll, describe, expect, it } from "vite-plus/test";
+import type { JSONSchemaType } from "ajv/dist/2020.js";
+import { afterAll, assert, describe, expect, it } from "vite-plus/test";
 import { createRedmine, RedmineError } from "../../src/index.ts";
 import type { CallOptions, RedmineConfig, SdkEvent } from "../../src/index.ts";
 import { contractServers } from "./env.ts";
 import type { ContractServer } from "./env.ts";
 
 /**
- * `describe.each` over the running servers. With no .redmine/env.json (and REDMINE_CONTRACT unset) the
- * file still registers one skipped suite, because Vitest fails a file with no tests.
+ * With no .redmine/env.json (and REDMINE_CONTRACT unset) the file still registers one skipped suite,
+ * because Vitest fails a file with no tests.
  */
 export function describeServers(
   title: string,
@@ -40,36 +41,34 @@ export function clientFor(
 
 export type Client = ReturnType<typeof clientFor>;
 
-/** Unique across reruns, valid as a Redmine project identifier and as a login. */
 export function unique(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
 
-/**
- * LIFO cleanups that run after the suite. Something the test already deleted counts as cleaned, so a
- * rerun and a test that deletes its own subject both converge. Any other failure is reported after the rest ran.
- */
 export function cleanups() {
-  const stack: Array<() => Promise<unknown>> = [];
+  const stack: Array<() => Promise<void>> = [];
   afterAll(async () => {
-    const failures: unknown[] = [];
+    const failures: Array<unknown> = [];
     for (const undo of stack.reverse()) {
       try {
         await undo();
       } catch (error) {
-        if (!RedmineError.is(error, "not_found")) failures.push(error);
+        if (!RedmineError.is(error, "not_found")) {
+          failures.push(error);
+        }
       }
     }
-    if (failures.length > 0) throw new AggregateError(failures, "contract cleanup failed");
+    if (failures.length > 0) {
+      throw new AggregateError(failures, "contract cleanup failed");
+    }
   });
   return {
-    add(undo: () => Promise<unknown>): void {
+    add(undo: () => Promise<void>): void {
       stack.push(undo);
     },
   };
 }
 
-/** A project private to the calling test, deleted with everything in it afterwards. */
 export async function freshProject(
   admin: Client,
   cleanup: ReturnType<typeof cleanups>,
@@ -81,9 +80,8 @@ export async function freshProject(
   return project;
 }
 
-/** Records every SDK event, so a test can assert what did or did not go over the wire. */
 export function recorder() {
-  const events: SdkEvent[] = [];
+  const events: Array<SdkEvent> = [];
   return {
     events,
     onEvent: (event: SdkEvent) => void events.push(event),
@@ -97,9 +95,21 @@ export function isoDay(offsetDays = 0): string {
   return new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
 }
 
-export const sorted = (values: readonly number[]): number[] => [...values].sort((a, b) => a - b);
+export const sorted = (values: ReadonlyArray<number>): Array<number> =>
+  [...values].sort((a, b) => a - b);
 
-export function ids(items: readonly { id: number }[]): number[] {
+export const ISSUE_IDS: JSONSchemaType<{ issues: Array<{ id: number }> }> = {
+  type: "object",
+  properties: {
+    issues: {
+      type: "array",
+      items: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] },
+    },
+  },
+  required: ["issues"],
+};
+
+export function ids(items: ReadonlyArray<{ id: number }>): Array<number> {
   return items.map((i) => i.id);
 }
 
@@ -123,12 +133,11 @@ export async function webSession(baseUrl: string, username: string, password: st
     }
     return response;
   }
-  /** Posts a form with the CSRF token of `page`, and expects Redmine's redirect after success. */
   async function post(page: string, path: string, form: Record<string, string>): Promise<Response> {
     const html = await (await send(page)).text();
     const token = /<meta name="csrf-token" content="([^"]+)"/.exec(html)?.[1];
-    expect(token, `csrf-token on ${page}`).toBeDefined();
-    const response = await send(path, { ...form, authenticity_token: token! });
+    assert(token !== undefined, `csrf-token on ${page}`);
+    const response = await send(path, { ...form, authenticity_token: token });
     expect(response.status, `POST ${path}`).toBe(302);
     return response;
   }

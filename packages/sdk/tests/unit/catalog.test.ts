@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
-import { catalog, type CatalogEntry, type CatalogOutput } from "../../src/catalog.ts";
+import { catalog } from "../../src/catalog.ts";
+import type { CatalogEntry, CatalogOutput } from "../../src/catalog.ts";
 import { compileWhere } from "../../src/core/listing.ts";
 import { ops } from "../../src/generated/ops.ts";
 import { createRedmine } from "../../src/index.ts";
@@ -11,7 +12,9 @@ const schemaOf = (output: CatalogOutput) =>
   output.kind === "item" || output.kind === "list" ? output.schema : undefined;
 const entry = (method: string): CatalogEntry => {
   const found = byMethod.get(method);
-  if (!found) throw new Error(`no catalog entry for ${method}`);
+  if (!found) {
+    throw new Error(`no catalog entry for ${method}`);
+  }
   return found;
 };
 
@@ -40,14 +43,18 @@ describe("catalog", () => {
     for (const e of catalog) {
       expect(() => ajv.compile(e.inputSchema), `${e.id} input`).not.toThrow();
       const output = schemaOf(e.output);
-      if (output) expect(() => ajv.compile(output), `${e.id} output`).not.toThrow();
+      if (output) {
+        expect(() => ajv.compile(output), `${e.id} output`).not.toThrow();
+      }
     }
   });
 
   test("generated entries carry the operation's method, safety and versions", () => {
     for (const e of catalog) {
       const op = (ops as Record<string, (typeof ops)[keyof typeof ops] | undefined>)[e.id];
-      if (!op) continue;
+      if (!op) {
+        continue;
+      }
       expect({ ...e, inputSchema: null, output: null }, e.id).toMatchObject({
         method: op.method,
         safety: op.safety,
@@ -119,8 +126,7 @@ describe("catalog", () => {
   });
 
   test("recursive issue children are checked one level deep", () => {
-    const issue = schemaOf(entry("issues.get").output) as { properties: Record<string, object> };
-    const children = issue.properties.children!;
+    const children = schemaOf(entry("issues.get").output)!.properties!.children!;
     const tracker = { id: 1, name: "Bug" };
 
     expect(
@@ -136,7 +142,7 @@ describe("catalog", () => {
 });
 
 describe("where schemas accept exactly the conditions compileWhere accepts", () => {
-  const samples: unknown[] = [
+  const samples: Array<unknown> = [
     "a",
     7,
     [1, "b"],

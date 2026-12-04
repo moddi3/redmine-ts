@@ -1,14 +1,12 @@
-// One tool per SDK catalog entry, built from the entry's data at startup: names, annotations,
-// descriptions, the paged input and output shapes, and filter descriptions in the SDK's grammar.
-
 import { VERSIONS } from "@redmine-ts/sdk";
 import type { Listing } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import type { CatalogEntry, JsonSchema } from "@redmine-ts/sdk/catalog";
+import { z } from "zod";
 import { roundHours } from "./hours.ts";
 import { portable } from "./portable.ts";
 import { fitJournals, fitPage } from "./result-budget.ts";
-import type { Annotations, Client, Schema, Tier, ToolSpec } from "./tools.ts";
+import type { AdminOnly, Annotations, Client, Schema, Tier, ToolSpec } from "./tools.ts";
 import { allowWarning } from "./user-text.ts";
 import {
   Added,
@@ -17,10 +15,10 @@ import {
   writeAndReadBack,
 } from "./workflow/added-journal.ts";
 import { invalidInput, jsonSchema } from "./workflow/define.ts";
+import type { JsonObject } from "./json.ts";
 
 const DRAFT = "https://json-schema.org/draft/2020-12/schema";
 
-/** The SDK's hand-written extras. Their tools are hand-written too, because a file is not JSON. */
 const HAND_WRITTEN = new Set([
   "transitionIssue",
   "uploadAttachment",
@@ -28,8 +26,7 @@ const HAND_WRITTEN = new Set([
   "downloadAttachmentThumbnail",
 ]);
 
-/** Long, user-written fields that concise list items leave out. */
-export const HEAVY_KEYS: readonly string[] = [
+export const HEAVY_KEYS: ReadonlyArray<string> = [
   "description",
   "notes",
   "text",
@@ -38,11 +35,7 @@ export const HEAVY_KEYS: readonly string[] = [
   "changesets",
 ];
 
-/**
- * What an issues_list item carries unless the call names more in fields or passes detailed: enough to
- * pick an issue from a search. A page of 100 full items went past some clients' output limit.
- */
-export const SHORT_ISSUE: readonly string[] = [
+export const SHORT_ISSUE: ReadonlyArray<string> = [
   "id",
   "project",
   "tracker",
@@ -52,8 +45,7 @@ export const SHORT_ISSUE: readonly string[] = [
   "updated_on",
 ];
 
-/** List entries whose items are short by default, with the fields a short item carries. */
-const SHORT_ITEMS: Readonly<Record<string, readonly string[]>> = { getIssues: SHORT_ISSUE };
+const SHORT_ITEMS = new Map([["getIssues", SHORT_ISSUE]]);
 
 export const DEFAULT_LIMIT = 25;
 export const MAX_LIMIT = 100;
@@ -109,61 +101,80 @@ export const BY_METHOD: Readonly<
   },
 };
 
-/** Every tool description stays shorter than this many characters. */
 const DESCRIPTION_LIMIT = 999;
+
+const PRIORITY = {
+  identity: 0,
+  effect: 1,
+  toolNote: 2,
+  spec: 3,
+  returns: 4,
+  ids: 5,
+  paging: 6,
+  docs: 7,
+} as const;
 
 /**
  * Catalog entries whose Redmine action is behind `before_action :require_admin` in UsersController,
  * GroupsController, CustomFieldsController and ProjectsController on 6.1-stable and 7.0-stable, so
- * Redmine answers 403 to every other key. Each maps to what works without an admin key, or "".
+ * Redmine answers 403 to every other key.
  */
-export const ADMIN_ONLY: Readonly<Record<string, string>> = {
-  getUsers:
-    "To find a user's id and login by name without one, call people_find, or memberships_list and then users_get.",
-  createUser: "",
-  updateUser: "my_account_update changes the key's own account.",
-  deleteUser: "",
-  getGroups: "memberships_list lists the groups in a project, and groups_get reads one by id.",
-  createGroup: "",
-  updateGroup: "",
-  deleteGroup: "",
-  addUserToGroup: "",
-  removeUsersFromGroup: "",
-  removeUserFromGroup: "",
-  getCustomFields: "reference_data with project_id names the project's issue custom fields.",
-  archiveProject: "",
-  unarchiveProject: "",
-};
+export const ADMIN_ONLY: ReadonlyMap<string, AdminOnly> = new Map([
+  [
+    "getUsers",
+    {
+      withoutAdminKey:
+        "To find a user's id and login by name without one, call people_find, or memberships_list and then users_get.",
+    },
+  ],
+  ["createUser", {}],
+  ["updateUser", { withoutAdminKey: "my_account_update changes the key's own account." }],
+  ["deleteUser", {}],
+  [
+    "getGroups",
+    {
+      withoutAdminKey:
+        "memberships_list lists the groups in a project, and groups_get reads one by id.",
+    },
+  ],
+  ["createGroup", {}],
+  ["updateGroup", {}],
+  ["deleteGroup", {}],
+  ["addUserToGroup", {}],
+  ["removeUsersFromGroup", {}],
+  ["removeUserFromGroup", {}],
+  [
+    "getCustomFields",
+    {
+      withoutAdminKey: "reference_data with project_id names the project's issue custom fields.",
+    },
+  ],
+  ["archiveProject", {}],
+  ["unarchiveProject", {}],
+]);
 
-/** Where an agent finds the id an input field wants. Names are tool names. */
-export const ID_SOURCES: Readonly<Record<string, string>> = {
-  project_id: "projects_list",
-  tracker_id: "trackers_list",
-  status_id: "issue_statuses_list",
-  priority_id: "enumerations_list_issue_priorities",
-  activity_id: "enumerations_list_time_entry_activities",
-  category_id: "issue_categories_list",
-  fixed_version_id: "versions_list",
-  assigned_to_id: "memberships_list",
-  user_id: "people_find",
-  role_ids: "roles_list",
-};
+const ID_SOURCES = new Map([
+  ["project_id", "projects_list"],
+  ["tracker_id", "trackers_list"],
+  ["status_id", "issue_statuses_list"],
+  ["priority_id", "enumerations_list_issue_priorities"],
+  ["activity_id", "enumerations_list_time_entry_activities"],
+  ["category_id", "issue_categories_list"],
+  ["fixed_version_id", "versions_list"],
+  ["assigned_to_id", "memberships_list"],
+  ["user_id", "people_find"],
+  ["role_ids", "roles_list"],
+]);
 
-/**
- * Catalog entries whose user_id people_find cannot give, because it searches only a project's
- * members and an issue's people: the tools that need an admin key, and adding a member. Each maps to
- * where the id comes from instead.
- */
-const USER_ID_SOURCES: Readonly<Record<string, string>> = {
-  updateUser: "users_list",
-  deleteUser: "users_list",
-  addUserToGroup: "users_list",
-  removeUserFromGroup: "users_list",
-  createMembership: "users_list with an admin key",
-};
+const USER_ID_SOURCES = new Map([
+  ["updateUser", "users_list"],
+  ["deleteUser", "users_list"],
+  ["addUserToGroup", "users_list"],
+  ["removeUserFromGroup", "users_list"],
+  ["createMembership", "users_list with an admin key"],
+]);
 
-/** What issues_get adds beside journals, as issue_context returns them. */
-const JOURNAL_CURSOR: Readonly<Record<string, JsonSchema>> = {
+const JOURNAL_CURSOR = {
   journals_omitted: {
     type: "integer",
     description: "With journals: the older journals left out to fit the result budget.",
@@ -173,7 +184,7 @@ const JOURNAL_CURSOR: Readonly<Record<string, JsonSchema>> = {
     description:
       "With journals: pass to issue_context as journals_before for the journals left out. null when none is.",
   },
-};
+} satisfies Readonly<Record<string, JsonSchema>>;
 
 const OK: JsonSchema = {
   type: "object",
@@ -182,7 +193,7 @@ const OK: JsonSchema = {
   additionalProperties: false,
 };
 
-const PAGING: Readonly<Record<string, Schema>> = {
+const PAGING = {
   limit: {
     type: "integer",
     minimum: 1,
@@ -201,10 +212,9 @@ const PAGING: Readonly<Record<string, Schema>> = {
     default: false,
     description: `Keep ${HEAVY_KEYS.join(", ")} in each item. Off by default to keep pages short.`,
   },
-};
+} satisfies Readonly<Record<string, Schema>>;
 
-/** PAGING for a list whose items are short by default. */
-const SHORT_PAGING: Readonly<Record<string, Schema>> = {
+const SHORT_PAGING = {
   ...PAGING,
   detailed: {
     type: "boolean",
@@ -218,15 +228,9 @@ const SHORT_PAGING: Readonly<Record<string, Schema>> = {
     description:
       'Item fields to add to the short item, such as ["due_date", "spent_hours"]. The tool description names them.',
   },
-};
+} satisfies Readonly<Record<string, Schema>>;
 
-type Method = (input: Record<string, unknown>) => unknown;
-
-/**
- * The one condition tools/list shows for every filter. The strict input schema still checks each call
- * against the forms of each filter.
- */
-const CONDITION: JsonSchema = {
+const LISTED_FILTER_CONDITION: JsonSchema = {
   anyOf: [
     { type: ["string", "number"] },
     { type: "array", items: { type: ["string", "number"] }, minItems: 1 },
@@ -234,7 +238,7 @@ const CONDITION: JsonSchema = {
   ],
 };
 
-export const catalogTools: readonly ToolSpec[] = catalog
+export const catalogTools: ReadonlyArray<ToolSpec> = catalog
   .filter((entry) => !HAND_WRITTEN.has(entry.id))
   .map((entry) => {
     const tool = toolFor(entry);
@@ -251,12 +255,16 @@ export const catalogTools: readonly ToolSpec[] = catalog
 
 function toolFor(entry: CatalogEntry): ToolSpec {
   const { tier, annotations } = BY_METHOD[entry.method];
-  const call = (rm: Client, input: Record<string, unknown>): unknown => {
-    // The client is assembled from the same catalog, so every entry names a method that exists.
-    const namespaces = rm as unknown as Record<string, Record<string, Method>>;
-    return namespaces[entry.namespace]![entry.verb]!(input);
+  const call = <R>(rm: Client, input: JsonObject): R => {
+    // oxlint-disable-next-line quality/no-chained-type-assertions, typescript/no-unsafe-type-assertion
+    const namespaces = rm as unknown as Record<string, Record<string, (input: JsonObject) => R>>;
+    const method = namespaces[entry.namespace]?.[entry.verb];
+    if (method === undefined) {
+      throw new TypeError(`The client has no ${entry.namespace}.${entry.verb}`);
+    }
+    return method(input);
   };
-  const adminOnly = ADMIN_ONLY[entry.id];
+  const adminOnly = ADMIN_ONLY.get(entry.id);
   const common = {
     name: toolName(entry),
     title: entry.title,
@@ -270,7 +278,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
   const { output } = entry;
   switch (output.kind) {
     case "list": {
-      const short = SHORT_ITEMS[entry.id];
+      const short = SHORT_ITEMS.get(entry.id);
       const known = Object.keys(output.schema.properties ?? {});
       const includes = (entry.inputSchema.properties?.include?.items?.enum ?? []).map(String);
       return {
@@ -278,7 +286,6 @@ function toolFor(entry: CatalogEntry): ToolSpec {
         inputSchema: pagedInput(entry.inputSchema, short),
         outputSchema: pageOutput(output.schema, short),
         budgeted: true,
-        // Measured once the items are shaped, as the page is sent.
         run: async (rm, input, { budget }) => ({
           structured: fitPage(
             await listPage(call, rm, input, short && { carries: short, known, includes }),
@@ -288,10 +295,8 @@ function toolFor(entry: CatalogEntry): ToolSpec {
       };
     }
     case "item": {
-      const record = async (rm: Client, input: Record<string, unknown>) =>
-        roundHours(
-          ((await call(rm, input)) as Record<string, unknown> | undefined) ?? { ok: true },
-        );
+      const record = async (rm: Client, input: JsonObject) =>
+        roundHours((await call<Promise<Item | undefined>>(rm, input)) ?? { ok: true });
       if (entry.id === "getIssue") {
         const { properties } = output.schema;
         return {
@@ -327,13 +332,9 @@ function toolFor(entry: CatalogEntry): ToolSpec {
             },
           },
           run: async (rm, input, context) => {
-            const { issue_id, ...sent } = input as {
-              issue_id: number;
-              notes?: string;
-              uploads?: { token?: string; filename?: string; description?: string }[];
-            };
+            const { issue_id, ...sent } = UpdateIssueInput.parse(input);
             const added = await writeAndReadBack(rm, context, issue_id, sent, async () =>
-              call(rm, input),
+              call<Promise<void>>(rm, input),
             );
             return { structured: { ok: true, ...added } };
           },
@@ -344,7 +345,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
         inputSchema: entry.inputSchema,
         outputSchema: { $schema: DRAFT, ...OK },
         run: async (rm, input) => {
-          await call(rm, input);
+          await call<Promise<void>>(rm, input);
           return { structured: { ok: true } };
         },
       };
@@ -353,27 +354,41 @@ function toolFor(entry: CatalogEntry): ToolSpec {
   }
 }
 
-type Item = Record<string, unknown>;
+const UpdateIssueInput = z.looseObject({
+  issue_id: z.number(),
+  notes: z.string().optional(),
+  uploads: z
+    .array(
+      z.looseObject({
+        token: z.string().optional(),
+        filename: z.string().optional(),
+        description: z.string().optional(),
+      }),
+    )
+    .optional(),
+});
+
+type Item = JsonObject;
 
 async function listPage(
-  call: (rm: Client, input: Record<string, unknown>) => unknown,
+  call: (rm: Client, input: JsonObject) => Listing<Item>,
   rm: Client,
-  input: Record<string, unknown>,
-  /**
-   * Set for a list whose items are short by default: what they carry, every item field, and the
-   * fields that come only with include.
-   */
+  input: JsonObject,
   short:
-    | { carries: readonly string[]; known: readonly string[]; includes: readonly string[] }
+    | {
+        carries: ReadonlyArray<string>;
+        known: ReadonlyArray<string>;
+        includes: ReadonlyArray<string>;
+      }
     | undefined,
-): Promise<Record<string, unknown>> {
+): Promise<JsonObject> {
   const {
     limit = DEFAULT_LIMIT,
     offset = 0,
     detailed = false,
     fields = [],
     ...rest
-  } = input as { limit?: number; offset?: number; detailed?: boolean; fields?: string[] };
+  } = input as { limit?: number; offset?: number; detailed?: boolean; fields?: Array<string> };
   const known = short?.known ?? [];
   const unknown = [...new Set(fields.filter((name) => !known.includes(name)))];
   if (unknown.length > 0) {
@@ -381,9 +396,7 @@ async function listPage(
       `unknown item ${unknown.length === 1 ? "field" : "fields"} ${unknown.map((name) => `"${name}"`).join(", ")} in fields, item fields: ${known.join(", ")}`,
     );
   }
-  // include names associations, such as relations, for the items to carry. Redmine sends them only
-  // when asked, so naming one in fields asks for it too.
-  const asked = (rest as { include?: string[] }).include ?? [];
+  const asked = (rest as { include?: Array<string> }).include ?? [];
   const include = [
     ...new Set([...asked, ...fields.filter((name) => short?.includes.includes(name))]),
   ];
@@ -393,7 +406,7 @@ async function listPage(
       : short === undefined
         ? concise(item)
         : only(item, [...short.carries, ...fields, ...include]);
-  const listing = call(rm, include.length === 0 ? rest : { ...rest, include }) as Listing<Item>;
+  const listing = call(rm, include.length === 0 ? rest : { ...rest, include });
   const page = await listing.page({ offset, limit });
   // Lists Redmine does not page (statuses, trackers) come back whole, so they are paged here.
   const paged = page.total_count !== undefined;
@@ -413,11 +426,11 @@ function concise(item: Item): Item {
   return Object.fromEntries(Object.entries(item).filter(([key]) => !HEAVY_KEYS.includes(key)));
 }
 
-function only(item: Item, keys: readonly string[]): Item {
+function only(item: Item, keys: ReadonlyArray<string>): Item {
   return Object.fromEntries(Object.entries(item).filter(([key]) => keys.includes(key)));
 }
 
-function pagedInput(schema: JsonSchema, short: readonly string[] | undefined): JsonSchema {
+function pagedInput(schema: JsonSchema, short: ReadonlyArray<string> | undefined): JsonSchema {
   const kept = Object.entries(schema.properties ?? {}).filter(
     ([key]) => key !== "pageSize" && key !== "paging",
   );
@@ -427,8 +440,7 @@ function pagedInput(schema: JsonSchema, short: readonly string[] | undefined): J
   };
 }
 
-/** An item must carry what every concise or short item carries, and may carry the rest. */
-function pageOutput(item: JsonSchema, short: readonly string[] | undefined): JsonSchema {
+function pageOutput(item: JsonSchema, short: ReadonlyArray<string> | undefined): JsonSchema {
   const count: JsonSchema = { type: "integer", minimum: 0 };
   return {
     $schema: DRAFT,
@@ -458,17 +470,14 @@ function withoutDraft(schema: JsonSchema): JsonSchema {
 }
 
 /**
- * The `where` that tools/list shows: one loose condition for every filter, and a table of the filters
- * in its description, one line per filter under the operators it takes. A schema per filter repeats
- * each form, which made `issues_list` 48K characters, and Codex strips every description from an input
- * schema over 5,000 bytes.
+ * A schema per filter repeats each form, which made `issues_list` 48K characters, and Codex strips
+ * every description from an input schema over 5,000 bytes.
  */
 function withFilterTable(schema: JsonSchema, where: JsonSchema): JsonSchema {
   const filters = [
     ...Object.entries(where.properties ?? {}),
-    // The SDK's one pattern, `^cf_\d+$`, named as explainFilters names it.
     ...Object.entries(where.patternProperties ?? {}).map(
-      ([pattern, filter]) => [pattern.slice(1, -1).replace("\\d+", "<id>"), filter] as const,
+      ([pattern, filter]) => [patternFilterName(pattern), filter] as const,
     ),
   ];
   const rows = filters.map(([name, filter]) => ({
@@ -488,13 +497,16 @@ function withFilterTable(schema: JsonSchema, where: JsonSchema): JsonSchema {
       where: {
         description: [legend, ...table].join("\n"),
         type: "object",
-        additionalProperties: CONDITION,
+        additionalProperties: LISTED_FILTER_CONDITION,
       },
     },
   };
 }
 
-/** `name | value | what it filters`, without the last cells when they are empty. */
+export function patternFilterName(pattern: string): string {
+  return pattern.slice(1, -1).replace(String.raw`\d+`, "<id>");
+}
+
 function filterLine(name: string, description: string): string {
   const [summary = "", ...lines] = description.split("\n");
   const value = lines.find((line) => line.startsWith("Value: "))?.slice("Value: ".length, -1) ?? "";
@@ -509,29 +521,29 @@ function filterLine(name: string, description: string): string {
   return [name, value, about].join(" | ").replace(/( \| )+$/, "");
 }
 
-/** The operator objects a filter's schema accepts, in the SDK's order. */
-function operatorsOf(filter: JsonSchema): string[] {
+function operatorsOf(filter: JsonSchema): Array<string> {
   return (filter.anyOf ?? [])
     .flatMap((form) => form.required ?? [])
     .filter((name) => name !== "raw");
 }
 
-export function describeTool(entry: CatalogEntry, adminOnly: string | undefined): string {
+function fieldNames(schema: JsonSchema, omit: ReadonlyArray<string> = []): string {
+  const keys = Object.keys(schema.properties ?? {}).filter((key) => !omit.includes(key));
+  return keys.length > 12
+    ? `${keys.slice(0, 12).join(", ")} and ${keys.length - 12} more`
+    : keys.join(", ");
+}
+
+export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefined): string {
   const { output } = entry;
-  const fields = (schema: JsonSchema, omit: readonly string[] = []): string => {
-    const keys = Object.keys(schema.properties ?? {}).filter((key) => !omit.includes(key));
-    return keys.length > 12
-      ? `${keys.slice(0, 12).join(", ")} and ${keys.length - 12} more`
-      : keys.join(", ");
-  };
   const returns = ((): string => {
     switch (output.kind) {
       case "list": {
         const page =
           "Returns one page, {items, total_count, offset, limit, next_offset}. Call again with offset = next_offset until it is null.";
-        const short = SHORT_ITEMS[entry.id];
+        const short = SHORT_ITEMS.get(entry.id);
         if (short === undefined) {
-          return `${page} Items omit ${HEAVY_KEYS.join(", ")} unless detailed is true. Item fields: ${fields(output.schema, HEAVY_KEYS)}.`;
+          return `${page} Items omit ${HEAVY_KEYS.join(", ")} unless detailed is true. Item fields: ${fieldNames(output.schema, HEAVY_KEYS)}.`;
         }
         const more = Object.keys(output.schema.properties ?? {}).filter(
           (key) => !short.includes(key),
@@ -539,7 +551,7 @@ export function describeTool(entry: CatalogEntry, adminOnly: string | undefined)
         return `${page} Items carry only ${short.join(", ")}, and what include names. fields adds any of ${more.join(", ")}. detailed: true returns every field.`;
       }
       case "item":
-        return `Returns the ${entry.method === "POST" ? "created " : ""}record: ${fields(output.schema)}.${output.optional ? " Returns {ok: true} when Redmine sends no body." : ""}`;
+        return `Returns the ${entry.method === "POST" ? "created " : ""}record: ${fieldNames(output.schema)}.${output.optional ? " Returns {ok: true} when Redmine sends no body." : ""}`;
       case "empty":
       case "binary":
         return "Returns {ok: true}.";
@@ -555,74 +567,81 @@ export function describeTool(entry: CatalogEntry, adminOnly: string | undefined)
     ...entry.inputSchema.properties,
     ...entry.inputSchema.properties?.where?.properties,
   };
-  const ids = Object.keys(ID_SOURCES)
-    .filter((key) => key in inputs)
-    .map(
-      (key) => `${key} from ${(key === "user_id" && USER_ID_SOURCES[entry.id]) || ID_SOURCES[key]}`,
-    );
+  const ids = [...ID_SOURCES].flatMap(([key, source]) =>
+    key in inputs
+      ? [`${key} from ${(key === "user_id" && USER_ID_SOURCES.get(entry.id)) || source}`]
+      : [],
+  );
   const version = [
     entry.since !== VERSIONS[0] ? `Needs Redmine ${entry.since} or newer.` : "",
     entry.until !== null ? `Removed after Redmine ${entry.until}.` : "",
   ];
-  // The admin note says what the spec's "Requires an administrator." says.
   const said = adminOnly === undefined ? [entry.title] : [entry.title, "Requires an administrator"];
   const spec = sentences(entry.description).filter(
     (sentence) => !said.some((text) => restates(sentence, text)),
   );
-  // Read in this order, kept in priority order while they fit: the spec's own sentences come before what
-  // the catalog already shows elsewhere (the output fields, where ids come from, the docs link).
-  const parts: { text: string; rank: number }[] = [
-    { text: `${entry.title}.`, rank: 0 },
-    { text: adminOnly === undefined ? "" : `Needs an admin key. ${adminOnly}`.trimEnd(), rank: 0 },
-    ...spec.map((text, i) => ({ text, rank: 3 + i / spec.length })),
-    { text: effect, rank: 1 },
-    { text: returns, rank: 4 },
-    { text: entry.id === "updateIssue" ? RETURNS_JOURNAL : "", rank: 2 },
-    { text: entry.id === "updateIssue" ? RETURNS_ATTACHMENTS : "", rank: 2 },
+  const parts: Array<{ text: string; priority: number }> = [
+    { text: `${entry.title}.`, priority: PRIORITY.identity },
+    {
+      text:
+        adminOnly === undefined
+          ? ""
+          : `Needs an admin key. ${adminOnly.withoutAdminKey ?? ""}`.trimEnd(),
+      priority: PRIORITY.identity,
+    },
+    ...spec.map((text) => ({ text, priority: PRIORITY.spec })),
+    { text: effect, priority: PRIORITY.effect },
+    { text: returns, priority: PRIORITY.returns },
+    { text: entry.id === "updateIssue" ? RETURNS_JOURNAL : "", priority: PRIORITY.toolNote },
+    { text: entry.id === "updateIssue" ? RETURNS_ATTACHMENTS : "", priority: PRIORITY.toolNote },
     {
       text: output.kind === "list" ? "A large page may end before limit; follow next_offset." : "",
-      rank: 6,
+      priority: PRIORITY.paging,
     },
-    { text: ids.length > 0 ? `Ids, not names: ${ids.join(", ")}.` : "", rank: 5 },
+    { text: ids.length > 0 ? `Ids, not names: ${ids.join(", ")}.` : "", priority: PRIORITY.ids },
     {
       text:
         entry.id === "createMembership"
           ? "people_find searches only a project's members and an issue's people, so it does not find a user who is not a member yet."
           : "",
-      rank: 2,
+      priority: PRIORITY.toolNote,
     },
     {
       text:
         entry.id === "getIssue"
           ? "With include journals, the oldest journals that do not fit in the result budget are left out: journals_omitted counts them, and issue_context with journals_before returns them."
           : "",
-      rank: 2,
+      priority: PRIORITY.toolNote,
     },
-    ...version.map((text) => ({ text, rank: 1 })),
-    { text: entry.docsUrl ? `Docs: ${entry.docsUrl}` : "", rank: 7 },
+    ...version.map((text) => ({ text, priority: PRIORITY.effect })),
+    { text: entry.docsUrl ? `Docs: ${entry.docsUrl}` : "", priority: PRIORITY.docs },
   ].filter((part) => part.text !== "");
   const kept = new Set<(typeof parts)[number]>();
   let length = -1;
-  for (const part of [...parts].sort((a, b) => a.rank - b.rank)) {
-    if (length + 1 + part.text.length > DESCRIPTION_LIMIT) continue;
+  for (const part of [...parts].sort((a, b) => a.priority - b.priority)) {
+    if (length + 1 + part.text.length > DESCRIPTION_LIMIT) {
+      continue;
+    }
     kept.add(part);
     length += 1 + part.text.length;
   }
-  const text = parts.filter((part) => kept.has(part)).map((part) => part.text);
+  const text = parts.flatMap((part) => (kept.has(part) ? [part.text] : []));
   return text.length > 0 ? text.join(" ") : `${entry.title}.`.slice(0, DESCRIPTION_LIMIT);
 }
 
-function sentences(text: string): string[] {
+function sentences(text: string): Array<string> {
   return text
-    .replace(/\s+/g, " ")
+    .replaceAll(/\s+/g, " ")
     .trim()
     .split(/(?<=\.) (?=[A-Z`])/)
     .filter((sentence) => sentence !== "");
 }
 
-/** A sentence that adds at most one word to `text`, such as "Lists visible issues." to the title "List issues". */
+function stem(word: string): string {
+  return word.toLowerCase().replace(/s$/, "");
+}
+
 function restates(sentence: string, text: string): boolean {
-  const stem = (word: string) => word.toLowerCase().replace(/s$/, "");
   const said = new Set(text.split(/\W+/).map(stem));
   const words = sentence.split(/\W+/).filter((word) => word !== "");
   return words.filter((word) => !said.has(stem(word))).length <= 1;
@@ -633,5 +652,5 @@ export function toolName(entry: Pick<CatalogEntry, "namespace" | "verb">): strin
 }
 
 function snake(name: string): string {
-  return name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+  return name.replaceAll(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 }

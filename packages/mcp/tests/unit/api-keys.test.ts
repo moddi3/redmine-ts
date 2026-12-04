@@ -1,9 +1,14 @@
 import { createRedmine } from "@redmine-ts/sdk";
+import type { Download, Redmine } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
-import { describe, expect, it } from "vite-plus/test";
+import { ProtocolError } from "@modelcontextprotocol/client";
+import { assert, describe, expect, it } from "vite-plus/test";
 import { hidingKeys, redactor } from "../../src/api-keys.ts";
 import { lastJson } from "../connect.ts";
 import { callError, callOk, json, serve } from "./harness.ts";
+import { z } from "zod";
+
+const ErrorBody = z.object({ body: z.string() });
 
 const HIDDEN = "[hidden by @redmine-ts/mcp]";
 const KEY = "4f1c9e0b7a2d6e8f3b5c1a9d0e7f2b4c6a8d0e1f";
@@ -61,7 +66,7 @@ describe("API keys", () => {
           users: [{ id: 1, api_key: OTHER_KEY, groups: [{ id: 2, api_key: KEY }] }],
           plugin: { api_key: { value: KEY } },
           keys: { api_key: [KEY, OTHER_KEY] },
-          numeric: { api_key: 4815162342 },
+          numeric: { api_key: 4_815_162_342 },
           api_key_hint: "kept",
         }),
     });
@@ -96,7 +101,7 @@ describe("API keys", () => {
   });
 
   it("hides api_key values in an http error body longer than the 2 KiB the client keeps of it", async () => {
-    const quoted = 'SECRET\\"TAIL';
+    const quoted = String.raw`SECRET\"TAIL`;
     const head = `{"user": {"api_key" : "${quoted}"}, "padding": "`;
     const cutAt = 2048 - 20;
     const tail = '", "api_key":"';
@@ -106,7 +111,7 @@ describe("API keys", () => {
         new Response(body, { status: 400, headers: { "content-type": "application/json" } }),
     });
     const result = await callError(client, "raw_request", { method: "GET", path: "custom.json" });
-    const sent = (lastJson(result) as { body: string }).body;
+    const sent = ErrorBody.parse(lastJson(result)).body;
     expect(sent).toContain(`{"user":{"api_key":"${HIDDEN}"}`);
     for (const part of ["SECRET", "TAIL", KEY.slice(0, 20)]) {
       expect(JSON.stringify(result)).not.toContain(part);
@@ -117,10 +122,12 @@ describe("API keys", () => {
     const { client } = await serve({
       "GET /issues/7.json": () => json({ user: { id: 1, api_key: KEY } }, 400),
     });
-    const { message, data } = await client.readResource({ uri: "redmine://issues/7" }).then(
+    const rejection = await client.readResource({ uri: "redmine://issues/7" }).then(
       () => expect.unreachable("resources/read should fail"),
-      (error: { message: string; data: unknown }) => error,
+      (error: unknown) => error,
     );
+    assert(rejection instanceof ProtocolError);
+    const { message, data } = rejection;
     expect(data).toMatchObject({
       kind: "http",
       status: 400,
@@ -211,14 +218,14 @@ describe("api_key in an error body that is not JSON", () => {
     });
     const result = await callError(client, "raw_request", { method: "GET", path: "custom.json" });
     expect(lastJson(result)).toMatchObject({ kind: "http", status: 500 });
-    expect((lastJson(result) as { body: string }).body).toContain(`"api_key"`);
+    expect(ErrorBody.parse(lastJson(result)).body).toContain(`"api_key"`);
     expect(JSON.stringify(result)).toContain(HIDDEN);
     expect(JSON.stringify(result)).not.toContain(OTHER_KEY.slice(0, 20));
   });
 });
 
 describe("hidingKeys", () => {
-  const redact = redactor({ apiKey: CREDENTIAL }, false);
+  const redact = redactor({ apiKey: CREDENTIAL });
   const body = JSON.stringify({ user: { api_key: OTHER_KEY }, echoed: CREDENTIAL });
   const answer = () =>
     new Response(body, {
@@ -291,14 +298,17 @@ describe("hidingKeys", () => {
     expect(response.headers.get("content-type")).toBe("application/json");
   });
 
-  // Bytes that are not UTF-8, around the key: decoding them as text would change them.
-  const file = new Uint8Array([
+  const nonUtf8AroundKey = new Uint8Array([
     0xff,
     0xfe,
     ...new TextEncoder().encode(`api_key ${CREDENTIAL}`),
     0x80,
   ]);
   const downloads = catalog.filter((entry) => entry.output.kind === "binary");
+  const downloadCalls = new Map<string, (rm: Redmine) => Promise<Download>>([
+    ["downloadAttachment", (rm) => rm.attachments.download({ id: 30, filename: "settings.json" })],
+    ["downloadAttachmentThumbnail", (rm) => rm.attachments.thumbnail({ id: 30 })],
+  ]);
 
   it.each(downloads.map((entry) => [entry.id, entry] as const))(
     "leaves the bytes of %s unchanged, so the SDK's download marker and the pass-through agree",
@@ -306,16 +316,12 @@ describe("hidingKeys", () => {
       const rm = createRedmine({
         baseUrl: "http://redmine.test",
         auth: { apiKey: CREDENTIAL },
-        fetch: hidingKeys(async () => new Response(file), redact),
+        fetch: hidingKeys(async () => new Response(nonUtf8AroundKey), redact),
       });
-      const call = (
-        rm as unknown as Record<
-          string,
-          Record<string, (input: unknown) => Promise<{ bytes(): Promise<Uint8Array> }>>
-        >
-      )[entry.namespace]![entry.verb]!;
-      const download = await call({ id: 30, filename: "settings.json" });
-      expect(await download.bytes()).toEqual(file);
+      const call = downloadCalls.get(entry.id);
+      assert(call, `no call for the catalog's ${entry.namespace}.${entry.verb}`);
+      const download = await call(rm);
+      expect(await download.bytes()).toEqual(nonUtf8AroundKey);
     },
   );
 
