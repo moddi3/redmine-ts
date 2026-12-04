@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@changesets/cli": "catalog:",
+    "@cloudflare/oxlint-config": "catalog:",
     "vite-plus": "catalog:"
   },
   "devEngines": {

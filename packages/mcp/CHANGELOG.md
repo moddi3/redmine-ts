@@ -1,5 +1,51 @@
 # @redmine-ts/mcp
 
+## 0.10.0
+
+### Minor Changes
+
+- 629a67b: Tools follow the Redmine OpenAPI specs `6.1.6-r6` and `7.0.3-r7`.
+
+  New tools: `issues_delete_many`, `time_entries_delete_many`, `wiki_get_start_page`, `watchers_add` and `watchers_remove`. The `no-delete` access mode hides and refuses `issues_delete_many`, `time_entries_delete_many` and `watchers_remove`, like every tool that sends `DELETE`. `watchers_add` and `watchers_remove` need the permissions to add and delete watchers in the project, not admin rights.
+
+  Input schemas change with the SDK:
+
+  - `issues_create` takes `copy_from` and the copy options, and `subject` is optional.
+  - `issues_delete` takes `todo` and `reassign_to_id`.
+  - `projects_create` makes `identifier` optional. Redmine still answers 422 without one unless the setting for sequential project identifiers is on.
+  - `assigned_to_id` takes `"me"`, and on `issues_update` also `""`. On `issues_update`, `null` clears the assignee, and the description now says so.
+  - Hours take a duration string such as `"1:30"`.
+  - `issues_add_watcher`, `memberships_create` and `groups_add_user` take `user_ids`, and `user_id` is optional.
+  - `relations_create` takes an array of ids or a comma-separated string in `issue_to_id`, and `relation_type` is optional.
+  - `search_list` and `search_list_by_project` make `q` optional. `search_list_by_project` takes `projects` and the `all`, `my_projects` and `bookmarks` scopes.
+  - `users_create`, `users_update` and `my_account_update` take `mail_notification: "only_my_watches"` and `pref.auto_watch_on: ["issue_assigned_to_me"]`, and their descriptions say both need Redmine 7.0. `pref.warn_on_leaving_unsaved` takes `"0"` or `"1"`, not a boolean.
+  - `projects_list`, `users_list` and `time_entries_list` take `cf_` filters and `query_id`. `projects_list`, `users_list` and `files_list` take `sort`, and `users_list` takes the `is_member_of_group` filter under `where`, with `{not}`, `{any: true}` and `{none: true}`.
+  - `news_list` takes `project_id`, `wiki_get` takes `version`, and `queries_list` takes `type`.
+  - `time_entries_create` and `time_entries_update` accept `null` in `comments`, and `time_entries_update` in `issue_id`. `news_create` and `news_update` accept `null` in `summary`, and `versions_create` and `versions_update` in `description`.
+
+  Outputs:
+
+  - Journal `notes` can be `null`.
+  - `news_list` and `news_list_by_project` items have no `attachments` or `comments`, and their `summary` can be `null`.
+  - Fields that Redmine always sends are required: the journal `user` in `issues_get`, the `author` of news and wiki pages, and `customized_type` in `custom_fields_list`.
+  - `memberships_list`, `memberships_get` and `memberships_create` carry `group_anonymous` and `group_non_member` when the membership belongs to one of those groups.
+
+  Descriptions that the specs wrote for raw Redmine now say what this server returns. Issue journals and changesets and news comments come oldest first whatever the user's `comments_sorting` preference. `query_id` says what each list takes next to it: one `project_id` in `where` on `issues_list` and `time_entries_list`, an empty `where` elsewhere, and on time entries no `from` or `to`, which Redmine ignores there. `search_list` and `search_list_by_project` return `total_count: 0` for a query with no usable tokens, where Redmine sends `null`. `include` is described as a list.
+
+  `wiki_get`, `wiki_get_version` and `wiki_delete` no longer repeat the spec's 302 for a title renamed with a redirect, which this MCP server never returns. Their descriptions say what a call gets instead: a `not_acceptable` (406) error from the reads, and a 422 error from `wiki_delete`, which leaves the page in place.
+
+  Tool descriptions stay under 1,000 characters. When a description has no room for everything, it keeps, in this order while they fit: the title and the admin note, what the call changes and the version it needs, notes such as the journal an update returns, the spec's own sentences, the result shape, where ids come from, the note on large pages, and the docs link. A spec sentence that only repeats the title is dropped, and so is the spec's "Requires an administrator." on the 14 tools whose description says "Needs an admin key." Because of the first rule, `issues_list` now says that without a saved query or status filter only open issues are returned.
+
+- ff5c15f: `reference_data` with `project_id` now keeps to the result budget and returns only the versions an issue can target. Before, a project with 311 members and 174 versions returned 40 KB, past the 32,000 bytes other tools stop at. `project.versions` holds only open versions, because Redmine refuses a closed or locked version as a target version, and `versions_not_open` counts the others. Pass `all_versions: true` to get every version. `project.members` holds every member or none. It is `null`, with `members_total` and a `members_note` that names `memberships_list` and `people_find`, for a project with more than 500 members, or when the members do not fit the budget beside the rest of the result. Over the budget, every list is set to its least, the members to their count and any other list to none with an `_omitted` count. Then each list takes back what fits, the smallest first. It comes back whole when it fits, and otherwise `custom_fields`, `project.versions`, `project.issue_categories`, and `project.issue_custom_fields` keep as many entries as fit. The members come back whole or not at all. A list that does not fit stays cut even when a larger list after it comes back whole. A cut version list keeps the newest versions, and a custom field too large to fit is skipped while the fields after it are kept. A list is set to its least only when that makes the result smaller. Each count comes right after its list, and both version counts follow `versions`. A caller that read closed versions, `versions_omitted` as a count of them, or the whole member list from `reference_data` should pass `all_versions: true`, read `versions_not_open`, or call `memberships_list`.
+- 4358b4b: `issues_update` with `uploads` now returns `attachments`, the files the update attached, so an agent no longer reads the issue again to learn their ids. Each file comes as `issue_context` lists it, `{id, filename, filesize, content_type, description}`, in the order of `uploads`, with the filename Redmine stored. The tool takes each file's id from its upload token and reads the issue's attachments once after the update. With `notes`, that is the read that already finds the journal. Redmine can answer success and drop a file whose new `filename` it rejects, such as one whose extension the server's settings block, one over 255 characters, or `logs/`. `not_attached` then lists the indexes in `uploads` of the files that are not on the issue, and sending such an upload again without `filename` attaches it. If the read after the update fails, the result says so in `attachments_unread`. `issues_update` now refuses `uploads` before it sends anything when an entry has no token or an empty one, a token not in the form `<id>.<hex digest>`, the same token as another entry, or a `description` over 255 characters once Redmine strips its ends. Redmine skips the first without an error, refuses the second with 422, attaches the third once, and drops the file for the fourth while it answers success.
+
+### Patch Changes
+
+- c5dc973: The server hides its API key in each Redmine response as it arrives, before a tool cuts any text. A description, a note, a journal's diff or an error body cut through the key no longer shows the start of the key.
+- c8d63fe: `issue_context` now returns the longest page of journals that fits the result budget when journals named in `full` sit just before the page. The page takes them in, so `journals_before` names the oldest of them, `journals_omitted` no longer counts them, and the next page does not return them again. Before, such a page could pass the budget by a byte, report too many journals left out, and cut a description that fit whole.
+- Updated dependencies [629a67b]
+  - @redmine-ts/sdk@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes

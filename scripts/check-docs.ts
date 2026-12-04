@@ -32,43 +32,47 @@ const fenceLine = /^[ \t>]*(`{3,}|~{3,})\s*([^\s`]*)/;
 const fencedBlocks = /^[ \t>]*(`{3,}|~{3,})[\s\S]*?^[ \t>]*\1/gm;
 let linkCount = 0;
 
-function markdownFiles(): string[] {
-  const listed = (...args: string[]) =>
-    execFileSync("git", ["ls-files", ...args, "*.md"], { cwd: root, encoding: "utf8" })
-      .split("\n")
-      .filter(Boolean);
+function listed(...args: Array<string>) {
+  return execFileSync("git", ["ls-files", ...args, "*.md"], { cwd: root, encoding: "utf8" })
+    .split("\n")
+    .filter(Boolean);
+}
+
+function markdownFiles(): Array<string> {
   const files = new Set([...listed(), ...listed("--others", "--exclude-standard")]);
   return [...files].filter((file) => !file.startsWith(".audit/") && existsSync(join(root, file)));
 }
 
 function withoutCode(text: string): string {
   return text
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(fencedBlocks, "")
-    .replace(/`[^`\n]*`/g, "");
+    .replaceAll(/<!--[\s\S]*?-->/g, "")
+    .replaceAll(fencedBlocks, "")
+    .replaceAll(/`[^`\n]*`/g, "");
 }
 
 /** The anchor GitHub gives a heading. */
 function slug(heading: string): string {
   return heading
-    .replace(/<[^>]+>/g, "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replaceAll(/<[^>]+>/g, "")
+    .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
-    .replace(/\s/g, "-");
+    .replaceAll(/[^\p{L}\p{N}\s_-]/gu, "")
+    .replaceAll(/\s/g, "-");
 }
 
 const anchorCache = new Map<string, Set<string>>();
 function anchors(path: string): Set<string> {
   let found = anchorCache.get(path);
-  if (found) return found;
+  if (found) {
+    return found;
+  }
   found = new Set();
   const seen = new Map<string, number>();
   const text = readFileSync(path, "utf8")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(fencedBlocks, "");
+    .replaceAll(/<!--[\s\S]*?-->/g, "")
+    .replaceAll(fencedBlocks, "");
   for (const [, title] of text.matchAll(/^#{1,6}\s+(.+?)\s*#*$/gm)) {
-    const base = slug(title!);
+    const base = slug(title);
     const count = seen.get(base) ?? 0;
     found.add(count === 0 ? base : `${base}-${count}`);
     seen.set(base, count + 1);
@@ -77,8 +81,8 @@ function anchors(path: string): Set<string> {
   return found;
 }
 
-function checkLinks(file: string, text: string): string[] {
-  const problems: string[] = [];
+function checkLinks(file: string, text: string): Array<string> {
+  const problems: Array<string> = [];
   const path = join(root, file);
   const packageReadme = /^packages\/[^/]+\/README\.md$/.test(file);
   const prose = withoutCode(text);
@@ -86,14 +90,16 @@ function checkLinks(file: string, text: string): string[] {
     ...prose.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g),
     ...prose.matchAll(/^[ \t>]*\[[^\]]+\]:\s*<?([^\s>]+)>?/gm),
     ...prose.matchAll(/<[a-z][^>]*?\s(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi),
-  ].map(([, ...groups]) => groups.find((group) => group !== undefined)!);
+  ].flatMap(([, ...groups]) => groups.find((group) => group !== undefined) ?? []);
   for (const target of targets) {
     let targetPath: string;
     let anchor: string | undefined;
     const ours = repoUrl.exec(target);
     if (ours) {
       const [, ref, repoPath = "", repoAnchor] = ours;
-      if (/^[0-9a-f]{40}$/.test(ref!)) continue;
+      if (/^[0-9a-f]{40}$/.test(ref)) {
+        continue;
+      }
       if (ref !== "main") {
         problems.push(`${file}: ${target} names the branch ${ref}, link to main or a commit`);
         continue;
@@ -123,20 +129,24 @@ function checkLinks(file: string, text: string): string[] {
   return problems;
 }
 
-function checkFences(file: string, text: string): string[] {
-  const problems: string[] = [];
+function checkFences(file: string, text: string): Array<string> {
+  const problems: Array<string> = [];
   let open: string | undefined;
   let closeTs = false;
   // Changesets writes each CHANGELOG entry once, quoting code as it was at that release.
   const changelog = /(?:^|\/)CHANGELOG\.md$/.test(file);
   for (const [index, line] of text.split("\n").entries()) {
     const fence = fenceLine.exec(line);
-    if (!fence) continue;
+    if (!fence) {
+      continue;
+    }
     if (open === undefined) {
-      open = fence[1]!;
-      const label = fence[2]!.toLowerCase();
+      open = fence[1];
+      const label = fence[2].toLowerCase();
       const at = `${file}:${index + 1}:`;
-      if (label === "") problems.push(`${at} code fence without a language`);
+      if (label === "") {
+        problems.push(`${at} code fence without a language`);
+      }
       if (hiddenTypeScript.has(label)) {
         problems.push(`${at} \`${label}\` fence, put TypeScript in a \`ts\` fence`);
       }
@@ -148,7 +158,7 @@ function checkFences(file: string, text: string): string[] {
         problems.push(`${at} no docs test reads ts blocks on this page, add it to one`);
       }
       closeTs = tsBlock;
-    } else if (fence[1]!.startsWith(open) && fence[2] === "") {
+    } else if (fence[1].startsWith(open) && fence[2] === "") {
       if (closeTs && line !== "```") {
         problems.push(`${file}:${index + 1}: close a ts block with \`\`\` alone on the line`);
       }
@@ -165,7 +175,9 @@ const problems = files.flatMap((file) => {
 });
 
 console.log(`Checked ${linkCount} links and the code fences in ${files.length} Markdown files.`);
-for (const problem of problems) console.error(problem);
+for (const problem of problems) {
+  console.error(problem);
+}
 if (problems.length > 0) {
   console.error(`${problems.length} ${problems.length === 1 ? "problem" : "problems"}.`);
   process.exitCode = 1;

@@ -5,10 +5,15 @@ import type { Client } from "@modelcontextprotocol/client";
 import type { Access } from "@redmine-ts/sdk";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { workflowTools } from "../../src/workflow/index.ts";
+import { DEFAULT_RESULT_BYTES, MIN_RESULT_BYTES } from "../../src/result-budget.ts";
 import { UNTRUSTED } from "../../src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
+import type { ToolArgs } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
-import type { Route } from "./harness.ts";
+import type { Route, Routes } from "./harness.ts";
+import type { ScopedReferenceData } from "../reference-data.ts";
+
+const ROOM_FOR_EVERYTHING = 400_000;
 
 const WORKFLOW = [
   "issue_context",
@@ -28,7 +33,7 @@ const STATUSES = [
   { id: 5, name: "Closed", is_closed: true, description: null },
 ];
 
-const GLOBAL: Record<string, Route> = {
+const GLOBAL: Routes = {
   "GET /issue_statuses.json": () => json({ issue_statuses: STATUSES }),
   "GET /trackers.json": () =>
     json({
@@ -105,7 +110,7 @@ const user =
       },
     });
 
-async function names(access: Access, filesDir?: string): Promise<string[]> {
+async function names(access: Access, filesDir?: string): Promise<Array<string>> {
   const { client } = await serve({}, { access }, filesDir === undefined ? {} : { filesDir });
   return (await client.listTools()).tools.map((tool) => tool.name);
 }
@@ -233,7 +238,9 @@ describe("workflow tools in tools/list", () => {
 
   it("keeps the 8 newest kinds of tool set, so many files directories do not pile up", () => {
     const first = workflowTools("no-delete", "/first");
-    for (let at = 0; at < 7; at++) workflowTools("no-delete", `/other-${at}`);
+    for (let at = 0; at < 7; at++) {
+      workflowTools("no-delete", `/other-${at}`);
+    }
     expect(workflowTools("no-delete", "/first")).toBe(first);
     workflowTools("no-delete", "/other-7");
     expect(workflowTools("no-delete", "/first")).not.toBe(first);
@@ -301,7 +308,6 @@ describe("reference_data", () => {
     expect(sent(seen)).not.toContain("GET /custom_fields.json");
   });
 
-  // Fails if a small project's result changes in anything but its versions.
   it("adds the project's lists, and names a list the key cannot read", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -339,8 +345,10 @@ describe("reference_data", () => {
         }),
       "GET /projects/1/memberships.json": () => json({}, 403),
     });
-    const result = await callOk(client, "reference_data", { project_id: "web" });
-    expect((result.structuredContent as { project: unknown }).project).toEqual({
+    const result = await callOk<{ project: unknown }>(client, "reference_data", {
+      project_id: "web",
+    });
+    expect(result.structuredContent.project).toEqual({
       id: 1,
       identifier: "web",
       name: "Web",
@@ -386,13 +394,13 @@ describe("reference_data", () => {
           limit: 100,
         }),
     });
-    const result = await callOk(client, "reference_data", { project_id: 1 });
-    expect((result.structuredContent as { project: { members: unknown } }).project.members).toEqual(
-      [
-        { type: "user", id: 5, name: "Jane Doe", roles: ["Manager", "Developer"] },
-        { type: "group", id: 20, name: "QA", roles: ["Reporter"] },
-      ],
-    );
+    const result = await callOk<{ project: { members: unknown } }>(client, "reference_data", {
+      project_id: 1,
+    });
+    expect(result.structuredContent.project.members).toEqual([
+      { type: "user", id: 5, name: "Jane Doe", roles: ["Manager", "Developer"] },
+      { type: "group", id: 20, name: "QA", roles: ["Reporter"] },
+    ]);
   });
 
   it("caches the global lists for five minutes", async () => {
@@ -422,8 +430,6 @@ describe("reference_data", () => {
     expect(sent(seen).filter((request) => request === "GET /trackers.json")).toHaveLength(2);
   });
 
-  // Fails if closed and locked versions come back by default, if versions_not_open miscounts them,
-  // if a count of budget cuts appears with nothing cut, or if all_versions does not return them.
   it("leaves closed and locked versions out and counts them, and all_versions returns every one", async () => {
     const routes = {
       ...GLOBAL,
@@ -439,7 +445,7 @@ describe("reference_data", () => {
     expect(open.versions_not_open).toBe(3);
     expect(open).not.toHaveProperty("versions_omitted");
     const all = await project(client, { all_versions: true });
-    expect(all.versions.map((version: { status: string }) => version.status)).toEqual([
+    expect(all.versions!.map((version: { status: string }) => version.status)).toEqual([
       "open",
       "closed",
       "locked",
@@ -450,7 +456,6 @@ describe("reference_data", () => {
     expect(all).not.toHaveProperty("versions_omitted");
   });
 
-  // Fails if either count says 0 for versions the key could not read.
   it("gives no version counts when the key may not read the versions", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -465,7 +470,6 @@ describe("reference_data", () => {
     expect(scoped.unavailable).toEqual([expect.stringMatching(/^versions: Redmine answered 403/)]);
   });
 
-  // Fails if a member list that fits is cut or replaced by its count.
   it("returns a member list whole while the whole result fits the budget", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -478,8 +482,6 @@ describe("reference_data", () => {
     expect(scoped).not.toHaveProperty("members_note");
   });
 
-  // Fails if the tool is not budgeted, if it keeps part of a member list that does not fit, or if the
-  // note names only people_find.
   it("replaces a member list that does not fit with members_total and the calls that return members", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -494,15 +496,16 @@ describe("reference_data", () => {
     expect(scoped).not.toHaveProperty("versions_omitted");
   });
 
-  // Fails if more members than the tool reads come back as a partial list, if the total is not the
-  // real one, or if `unavailable` claims a part of them was returned.
-  it.each([32_000, 1_000])(
+  it.each([DEFAULT_RESULT_BYTES, 1000])(
     "returns no members of a project with more than it reads, at a budget of %i bytes",
     async (maxResultBytes) => {
       const { client } = await serve(
         { ...GLOBAL, "GET /users/current.json": user(false), ...largeProject({ members: 640 }) },
         {},
-        { maxResultBytes: maxResultBytes === 32_000 ? 400_000 : maxResultBytes },
+        {
+          maxResultBytes:
+            maxResultBytes === DEFAULT_RESULT_BYTES ? ROOM_FOR_EVERYTHING : maxResultBytes,
+        },
       );
       const scoped = await project(client, {});
       expect(scoped.members).toBeNull();
@@ -512,8 +515,6 @@ describe("reference_data", () => {
     },
   );
 
-  // Fails if the members give way when another list is the largest, or if a small list is cut
-  // beside a version that cannot fit, as a fixed order once emptied the custom fields first.
   it("keeps the members and the custom fields whole when one version is the largest list", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -523,9 +524,11 @@ describe("reference_data", () => {
         versions: [{ id: 1, status: "open", name: "v".repeat(40_000) }],
       }),
     });
-    const result = await callOk(client, "reference_data", { project_id: "big" });
-    const data = result.structuredContent as Record<string, any>;
-    expect(data.custom_fields.map(({ id }: { id: number }) => id)).toEqual([3, 4]);
+    const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+      project_id: "big",
+    });
+    const data = result.structuredContent;
+    expect(data.custom_fields!.map(({ id }: { id: number }) => id)).toEqual([3, 4]);
     expect(data).not.toHaveProperty("custom_fields_omitted");
     expect(data.project.versions).toEqual([]);
     expect(data.project.versions_omitted).toBe(1);
@@ -534,78 +537,73 @@ describe("reference_data", () => {
     expect(data.project).not.toHaveProperty("members_note");
   });
 
-  // Fails if a fixed order cuts the custom fields before the versions that take the budget, or if
-  // the members give way while they are smaller than the versions.
   it("cuts the largest list, the versions, and keeps the custom fields and members beside them whole", async () => {
     const { client } = await serve({
       ...GLOBAL,
       "GET /users/current.json": user(true),
-      ...largeProject({ members: 30, versions: Array(1_000).fill("open") }),
+      ...largeProject({ members: 30, versions: Array(1000).fill("open") }),
     });
-    const result = await callOk(client, "reference_data", { project_id: "big" });
-    const data = result.structuredContent as Record<string, any>;
-    expect(size(data)).toBeLessThanOrEqual(32_000);
+    const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+      project_id: "big",
+    });
+    const data = result.structuredContent;
+    expect(size(data)).toBeLessThanOrEqual(DEFAULT_RESULT_BYTES);
     expect(data.custom_fields).toHaveLength(2);
     expect(data).not.toHaveProperty("custom_fields_omitted");
     expect(data.project.members).toHaveLength(30);
-    const kept: { id: number }[] = data.project.versions;
+    const kept: Array<{ id: number }> = data.project.versions!;
     expect(kept.length).toBeGreaterThan(300);
     expect(kept.map(({ id }) => id)).toEqual(
-      Array.from({ length: kept.length }, (_, at) => 1_000 - kept.length + 1 + at),
+      Array.from({ length: kept.length }, (_, at) => 1000 - kept.length + 1 + at),
     );
-    expect(data.project.versions_omitted).toBe(1_000 - kept.length);
+    expect(data.project.versions_omitted).toBe(1000 - kept.length);
   });
 
-  // Fails if the members stay while they are the largest list, or if the custom fields are cut
-  // in place of the versions, the larger list, once the members give way.
   it("replaces the members with their count when they are the largest list", async () => {
     const { client } = await serve({
       ...GLOBAL,
       "GET /users/current.json": user(true),
       ...largeProject({ members: 500, versions: Array(700).fill("open") }),
     });
-    const result = await callOk(client, "reference_data", { project_id: "big" });
-    const data = result.structuredContent as Record<string, any>;
-    expect(size(data)).toBeLessThanOrEqual(32_000);
+    const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+      project_id: "big",
+    });
+    const data = result.structuredContent;
+    expect(size(data)).toBeLessThanOrEqual(DEFAULT_RESULT_BYTES);
     expect(data.project.members).toBeNull();
     expect(data.project.members_total).toBe(500);
     expect(data.custom_fields).toHaveLength(2);
     expect(data).not.toHaveProperty("custom_fields_omitted");
-    expect(data.project.versions.length).toBeGreaterThan(500);
-    expect(data.project.versions_omitted).toBe(700 - data.project.versions.length);
+    expect(data.project.versions!.length).toBeGreaterThan(500);
+    expect(data.project.versions_omitted).toBe(700 - data.project.versions!.length);
   });
 
-  // Fails if a list emptied because the members alone pass the budget stays empty once the members
-  // give way, as 1,000 versions beside 500 members once came back as none and a count.
   it("gives the versions back what fits once the smaller members give way", async () => {
     const { client } = await serve({
       ...GLOBAL,
       "GET /users/current.json": user(true),
-      ...largeProject({ members: 500, versions: Array(1_000).fill("open") }),
+      ...largeProject({ members: 500, versions: Array(1000).fill("open") }),
     });
-    const result = await callOk(client, "reference_data", { project_id: "big" });
-    const data = result.structuredContent as Record<string, any>;
-    expect(size(data)).toBeLessThanOrEqual(32_000);
+    const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+      project_id: "big",
+    });
+    const data = result.structuredContent;
+    expect(size(data)).toBeLessThanOrEqual(DEFAULT_RESULT_BYTES);
     expect(data.project.members).toBeNull();
     expect(data.project.members_total).toBe(500);
     expect(data.custom_fields).toHaveLength(2);
-    const kept: { id: number }[] = data.project.versions;
+    const kept: Array<{ id: number }> = data.project.versions!;
     expect(kept.length).toBeGreaterThan(500);
-    expect(kept.at(-1)!.id).toBe(1_000);
-    expect(data.project.versions_omitted).toBe(1_000 - kept.length);
+    expect(kept.at(-1)!.id).toBe(1000);
+    expect(data.project.versions_omitted).toBe(1000 - kept.length);
   });
 
-  // Fails if a tie between two lists of the same size is broken any way but the documented order,
-  // in which members come back first, if the same input gives two results, or if a list is measured
-  // by anything but the bytes its entries add: members 50 bytes larger than the categories come back
-  // second, though their count and note are smaller than the categories' entries. A gap of 1 byte
-  // fails if the emptied members are measured as null rather than [], 2 bytes fewer.
   it.each([
     [-1, "smaller members come back first"],
     [0, "a tie gives the members back first"],
     [1, "members 1 byte larger come back second"],
     [50, "larger members come back second"],
-  ] as [number, string][])(
+  ] as Array<[number, string]>)(
     "cuts members and categories %i bytes apart: %s, the same way every time",
     async (extra: number) => {
       const members = Array.from({ length: 10 }, (_, at) => ({
@@ -620,15 +618,17 @@ describe("reference_data", () => {
         "GET /users/current.json": user(false),
         ...largeProject({ members: 10, categories: ["c".repeat(pad - extra)] }),
       };
-      const { client: whole } = await serve(routes, {}, { maxResultBytes: 400_000 });
+      const { client: whole } = await serve(routes, {}, { maxResultBytes: ROOM_FOR_EVERYTHING });
       const full = size(
         (await callOk(whole, "reference_data", { project_id: "big" })).structuredContent,
       );
       const { client } = await serve(routes, {}, { maxResultBytes: full - 100 });
-      const first = await callOk(client, "reference_data", { project_id: "big" });
+      const first = await callOk<ScopedReferenceData>(client, "reference_data", {
+        project_id: "big",
+      });
       const second = await callOk(client, "reference_data", { project_id: "big" });
       expect(second.structuredContent).toEqual(first.structuredContent);
-      const scoped = (first.structuredContent as { project: Record<string, any> }).project;
+      const scoped = first.structuredContent.project;
       if (extra <= 0) {
         expect(scoped.members).toEqual(members);
         expect(scoped.issue_categories).toEqual([]);
@@ -642,35 +642,30 @@ describe("reference_data", () => {
     },
   );
 
-  // Fails if a cut custom field list stops at the first field that does not fit and leaves out
-  // the fields after it, or if the count is not the number left out.
   it("skips a custom field too large to fit and keeps the fields after it", async () => {
     const { client } = await serve({
       ...GLOBAL,
       "GET /custom_fields.json": () =>
         json({
           custom_fields: [
-            field(1, 3_000),
+            field(1, 3000),
             ...Array.from({ length: 10 }, (_, at) => field(at + 2, 3)),
           ],
         }),
       "GET /users/current.json": user(true),
     });
-    const data = (await callOk(client, "reference_data", {})).structuredContent as Record<
-      string,
-      any
-    >;
-    expect(size(data)).toBeLessThanOrEqual(32_000);
-    expect(data.custom_fields.map(({ id }: { id: number }) => id)).toEqual([
+    const data = (await callOk<ScopedReferenceData>(client, "reference_data", {}))
+      .structuredContent;
+    expect(size(data)).toBeLessThanOrEqual(DEFAULT_RESULT_BYTES);
+    expect(data.custom_fields!.map(({ id }: { id: number }) => id)).toEqual([
       2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
     ]);
     expect(data.custom_fields_omitted).toBe(1);
   });
 
-  // Fails if a replacement or a cut that adds bytes is taken: a short member list replaced by its
-  // count, or a one-entry list emptied beside a count of 1. The smallest result here is 1,032 bytes:
-  // at 1,000 nothing fits, and taking any of those steps passes 1,100.
-  it.each([1_000, 1_100])(
+  const SMALLEST_RESULT_BYTES = 1032;
+  const ROOM_FOR_SMALLEST_RESULT_ONLY = 1100;
+  it.each([MIN_RESULT_BYTES, ROOM_FOR_SMALLEST_RESULT_ONLY])(
     "keeps a short list as it is when leaving it out would make the result larger, at a budget of %i bytes",
     async (maxResultBytes) => {
       const { client } = await serve(
@@ -680,14 +675,16 @@ describe("reference_data", () => {
           ...largeProject({
             members: 1,
             categories: 1,
-            versions: [{ id: 1, status: "open", name: "v".repeat(2_000) }],
+            versions: [{ id: 1, status: "open", name: "v".repeat(2000) }],
           }),
         },
         {},
-        { maxResultBytes: maxResultBytes },
+        { maxResultBytes },
       );
-      const result = await callOk(client, "reference_data", { project_id: "big" });
-      const scoped = (result.structuredContent as { project: Record<string, any> }).project;
+      const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+        project_id: "big",
+      });
+      const scoped = result.structuredContent.project;
       expect(scoped.versions).toEqual([]);
       expect(scoped.members).toEqual([
         { type: "user", id: 100, name: "Member Number 100", roles: ["Developer"] },
@@ -697,22 +694,21 @@ describe("reference_data", () => {
       expect(scoped).not.toHaveProperty("issue_categories_omitted");
       expect(scoped.issue_custom_fields).toEqual([{ id: 3, name: "Severity" }]);
       expect(scoped).not.toHaveProperty("issue_custom_fields_omitted");
-      if (maxResultBytes > 1_032)
+      if (maxResultBytes > SMALLEST_RESULT_BYTES) {
         expect(size(result.structuredContent)).toBeLessThanOrEqual(maxResultBytes);
+      }
     },
   );
 
-  // Fails if `[]` stands for a project with no members over the budget, as an over-budget result
-  // once replaced it with a count of 0 and a pointer to people_find.
   it("keeps an empty member list over the budget", async () => {
     const { client } = await serve(
       {
         ...GLOBAL,
         "GET /users/current.json": user(false),
-        ...largeProject({ versions: [{ id: 1, status: "open", name: "v".repeat(2_000) }] }),
+        ...largeProject({ versions: [{ id: 1, status: "open", name: "v".repeat(2000) }] }),
       },
       {},
-      { maxResultBytes: 1_000 },
+      { maxResultBytes: 1000 },
     );
     const scoped = await project(client, {});
     expect(scoped.members).toEqual([]);
@@ -720,23 +716,23 @@ describe("reference_data", () => {
     expect(scoped).not.toHaveProperty("members_note");
   });
 
-  // Fails if a cut version list keeps the oldest versions, if it returns them in another order than
-  // Redmine's, if it drops the count of versions that are not open, or if it empties the list or
-  // keeps fewer than fit. Redmine lists versions by id, oldest first.
+  // Redmine lists versions by id, oldest first.
   it("keeps the newest open versions that fit, in Redmine's order, and counts both kinds left out", async () => {
     const versions = [
       ...Array.from({ length: 50 }, (_, at) => ({ id: at + 1, status: "closed" })),
       ...Array.from({ length: 301 }, (_, at) => ({ id: at + 51, status: "open" })),
     ];
-    const budget = 8_000;
+    const budget = 8000;
     const { client } = await serve(
       { ...GLOBAL, "GET /users/current.json": user(false), ...largeProject({ versions }) },
       {},
       { maxResultBytes: budget },
     );
-    const result = await callOk(client, "reference_data", { project_id: "big" });
-    const data = result.structuredContent as { project: Record<string, any> };
-    const kept: { id: number }[] = data.project.versions;
+    const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+      project_id: "big",
+    });
+    const data = result.structuredContent;
+    const kept: Array<{ id: number }> = data.project.versions!;
     expect(kept.length).toBeGreaterThan(1);
     expect(data.project.versions_not_open).toBe(50);
     expect(data.project.versions_omitted).toBe(301 - kept.length);
@@ -750,15 +746,14 @@ describe("reference_data", () => {
       project: {
         ...data.project,
         versions: [{ id: next, name: `Release ${next}`, status: "open" }, ...kept],
-        versions_omitted: data.project.versions_omitted - 1,
+        versions_omitted: data.project.versions_omitted! - 1,
       },
     };
     expect(size(oneMore)).toBeGreaterThan(budget);
   });
 
-  // Fails if a cut category list keeps its last entries, empties itself, or keeps fewer than fit.
   it("keeps the first categories that fit, in Redmine's order", async () => {
-    const budget = 4_000;
+    const budget = 4000;
     const { client } = await serve(
       {
         ...GLOBAL,
@@ -768,9 +763,11 @@ describe("reference_data", () => {
       {},
       { maxResultBytes: budget },
     );
-    const result = await callOk(client, "reference_data", { project_id: "big" });
-    const data = result.structuredContent as { project: Record<string, any> };
-    const kept: { id: number; name: string }[] = data.project.issue_categories;
+    const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+      project_id: "big",
+    });
+    const data = result.structuredContent;
+    const kept: Array<{ id: number; name: string }> = data.project.issue_categories;
     expect(kept.length).toBeGreaterThan(1);
     expect(kept.map(({ id }) => id)).toEqual(
       Array.from({ length: kept.length }, (_, at) => at + 1),
@@ -783,16 +780,14 @@ describe("reference_data", () => {
       project: {
         ...data.project,
         issue_categories: [...kept, { id: next, name: `Category ${next}` }],
-        issue_categories_omitted: data.project.issue_categories_omitted - 1,
+        issue_categories_omitted: data.project.issue_categories_omitted! - 1,
       },
     };
     expect(size(oneMore)).toBeGreaterThan(budget);
   });
 
-  // Fails if issue custom fields cut to more than one entry keep their last entries, empty
-  // themselves, or keep fewer than fit.
   it("keeps the first issue custom fields that fit, in Redmine's order", async () => {
-    const budget = 4_000;
+    const budget = 4000;
     const { client } = await serve(
       {
         ...GLOBAL,
@@ -807,9 +802,12 @@ describe("reference_data", () => {
       {},
       { maxResultBytes: budget },
     );
-    const data = (await callOk(client, "reference_data", { project_id: "big" }))
-      .structuredContent as { project: Record<string, any> };
-    const kept: { id: number }[] = data.project.issue_custom_fields;
+    const data = (
+      await callOk<ScopedReferenceData>(client, "reference_data", {
+        project_id: "big",
+      })
+    ).structuredContent;
+    const kept: Array<{ id: number }> = data.project.issue_custom_fields;
     expect(kept.length).toBeGreaterThan(1);
     expect(kept.map(({ id }) => id)).toEqual(
       Array.from({ length: kept.length }, (_, at) => at + 1),
@@ -822,23 +820,21 @@ describe("reference_data", () => {
       project: {
         ...data.project,
         issue_custom_fields: [...kept, { id: next, name: `Issue field ${next}` }],
-        issue_custom_fields_omitted: data.project.issue_custom_fields_omitted - 1,
+        issue_custom_fields_omitted: data.project.issue_custom_fields_omitted! - 1,
       },
     };
     expect(size(oneMore)).toBeGreaterThan(budget);
   });
 
-  // Fails if the larger of two cut lists takes back its entries first and leaves the smaller one
-  // out, or if the smaller one does not come back whole when it fits.
   it("gives the smaller of two cut lists its entries back first", async () => {
     const routes = {
       ...GLOBAL,
       "GET /users/current.json": user(false),
       ...largeProject({ categories: 40, versions: Array(300).fill("open") }),
     };
-    const { client: whole } = await serve(routes, {}, { maxResultBytes: 400_000 });
-    const full = (await callOk(whole, "reference_data", { project_id: "big" }))
-      .structuredContent as { project: Record<string, any> };
+    const { client: whole } = await serve(routes, {}, { maxResultBytes: ROOM_FOR_EVERYTHING });
+    const full = (await callOk<ScopedReferenceData>(whole, "reference_data", { project_id: "big" }))
+      .structuredContent;
     const least = {
       ...full,
       project: { ...full.project, versions: [], issue_categories: [] },
@@ -848,13 +844,10 @@ describe("reference_data", () => {
     const scoped = await project(client, {});
     expect(scoped.issue_categories).toHaveLength(40);
     expect(scoped).not.toHaveProperty("issue_categories_omitted");
-    expect(scoped.versions.length).toBeLessThan(300);
-    expect(scoped.versions_omitted).toBe(300 - scoped.versions.length);
+    expect(scoped.versions!.length).toBeLessThan(300);
+    expect(scoped.versions_omitted).toBe(300 - scoped.versions!.length);
   });
 
-  // Fails if members that fit whole beside the custom fields at their least stay null, as a rule
-  // that cut the 14 members (1,037 bytes) first, as the largest list, once left them out. The field
-  // (958 bytes) does not fit beside members_note, so it gives way, and the members fit exactly.
   it("returns the members whole when they fit once a custom field is left out", async () => {
     const routes = {
       ...GLOBAL,
@@ -862,19 +855,18 @@ describe("reference_data", () => {
       "GET /users/current.json": user(true),
       ...largeProject({ members: 14 }),
     };
-    const { client: whole } = await serve(routes, {}, { maxResultBytes: 400_000 });
-    const full = (await callOk(whole, "reference_data", { project_id: "big" }))
-      .structuredContent as Record<string, any>;
+    const { client: whole } = await serve(routes, {}, { maxResultBytes: ROOM_FOR_EVERYTHING });
+    const full = (await callOk<ScopedReferenceData>(whole, "reference_data", { project_id: "big" }))
+      .structuredContent;
     const expected = { ...full, custom_fields: [], custom_fields_omitted: 1 };
     const { client } = await serve(routes, {}, { maxResultBytes: size(expected) });
-    const data = (await callOk(client, "reference_data", { project_id: "big" }))
-      .structuredContent as Record<string, any>;
+    const data = (
+      await callOk<ScopedReferenceData>(client, "reference_data", { project_id: "big" })
+    ).structuredContent;
     expect(data.project.members).toHaveLength(14);
     expect(data).toEqual(expected);
   });
 
-  // Fails if members that fit whole beside the newest version stay null, as they did when the
-  // members were cut whole before the version list took back what fits.
   it("returns the members whole beside the newest version when both fit", async () => {
     const routes = {
       ...GLOBAL,
@@ -887,27 +879,28 @@ describe("reference_data", () => {
         ],
       }),
     };
-    const { client: whole } = await serve(routes, {}, { maxResultBytes: 400_000 });
-    const full = (await callOk(whole, "reference_data", { project_id: "big" }))
-      .structuredContent as { project: Record<string, any> };
+    const { client: whole } = await serve(routes, {}, { maxResultBytes: ROOM_FOR_EVERYTHING });
+    const full = (await callOk<ScopedReferenceData>(whole, "reference_data", { project_id: "big" }))
+      .structuredContent;
     const expected = {
       ...full,
       project: {
         ...full.project,
-        versions: full.project.versions.slice(-1),
+        versions: full.project.versions!.slice(-1),
         versions_omitted: 1,
       },
     };
     const { client } = await serve(routes, {}, { maxResultBytes: size(expected) });
-    const data = (await callOk(client, "reference_data", { project_id: "big" }))
-      .structuredContent as { project: Record<string, any> };
+    const data = (
+      await callOk<ScopedReferenceData>(client, "reference_data", {
+        project_id: "big",
+      })
+    ).structuredContent;
     expect(data.project.members).toHaveLength(14);
     expect(data.project.versions).toEqual([{ id: 2, name: "R2", status: "open" }]);
     expect(data).toEqual(expected);
   });
 
-  // Fails if the custom fields or the members are cut while the versions alone pass the budget, or
-  // if the versions keep fewer than fit or other than the newest.
   it("cuts 600 open versions and keeps 20 custom fields and 30 members whole", async () => {
     const { client } = await serve({
       ...GLOBAL,
@@ -916,13 +909,14 @@ describe("reference_data", () => {
       "GET /users/current.json": user(true),
       ...largeProject({ members: 30, versions: Array(600).fill("open") }),
     });
-    const data = (await callOk(client, "reference_data", { project_id: "big" }))
-      .structuredContent as Record<string, any>;
-    expect(size(data)).toBeLessThanOrEqual(32_000);
+    const data = (
+      await callOk<ScopedReferenceData>(client, "reference_data", { project_id: "big" })
+    ).structuredContent;
+    expect(size(data)).toBeLessThanOrEqual(DEFAULT_RESULT_BYTES);
     expect(data.custom_fields).toHaveLength(20);
     expect(data).not.toHaveProperty("custom_fields_omitted");
     expect(data.project.members).toHaveLength(30);
-    const kept: { id: number }[] = data.project.versions;
+    const kept: Array<{ id: number }> = data.project.versions!;
     expect(kept.map(({ id }) => id)).toEqual(
       Array.from({ length: kept.length }, (_, at) => 600 - kept.length + 1 + at),
     );
@@ -933,22 +927,18 @@ describe("reference_data", () => {
       project: {
         ...data.project,
         versions: [{ id: next, name: `Release ${next}`, status: "open" }, ...kept],
-        versions_omitted: data.project.versions_omitted - 1,
+        versions_omitted: data.project.versions_omitted! - 1,
       },
     };
-    expect(size(oneMore)).toBeGreaterThan(32_000);
+    expect(size(oneMore)).toBeGreaterThan(DEFAULT_RESULT_BYTES);
   });
 
-  // Fails if any list is left unbounded, if a cut list has no count of the rest, if a list is cut
-  // while a larger one still has entries, or if a cut adds bytes. By size the lists are the 500
-  // members, the 300 versions, the 60 categories, the 2 custom fields, and the 1 issue custom field.
-  // At 1,000 bytes nothing fits, so every list whose cut shrinks the result is empty. The one issue
-  // custom field stays, as "issue_custom_fields_omitted":1 would take more bytes than the entry.
+  const ROOM_FOR_SOME_VERSIONS = 8000;
   it.each([
-    [32_000, true, true, [2, 300, 60, 1]],
-    [8_000, true, true, [2, "cut", 60, 1]],
-    [1_000, true, true, [0, 0, 0, 1]],
-    [1_000, false, false, [0, 0, 0, 1]],
+    [DEFAULT_RESULT_BYTES, true, true, [2, 300, 60, 1]],
+    [ROOM_FOR_SOME_VERSIONS, true, true, [2, "cut", 60, 1]],
+    [MIN_RESULT_BYTES, true, true, [0, 0, 0, 1]],
+    [MIN_RESULT_BYTES, false, false, [0, 0, 0, 1]],
   ] as const)(
     "keeps a project with 500 members and 300 open versions within a budget of %i bytes, admin key %s",
     async (maxResultBytes, admin, fits, lengths) => {
@@ -961,15 +951,19 @@ describe("reference_data", () => {
         {},
         { maxResultBytes },
       );
-      const result = await callOk(client, "reference_data", { project_id: "big" });
-      const data = result.structuredContent as Record<string, any>;
-      if (fits) expect(size(data)).toBeLessThanOrEqual(maxResultBytes);
+      const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+        project_id: "big",
+      });
+      const data = result.structuredContent;
+      if (fits) {
+        expect(size(data)).toBeLessThanOrEqual(maxResultBytes);
+      }
       const { project } = data;
       expect(project.members).toBeNull();
       expect(project.members_total).toBe(500);
       const lists = [
         [data.custom_fields ?? [], data.custom_fields_omitted ?? 0, admin ? 2 : 0],
-        [project.versions, project.versions_omitted ?? 0, 300],
+        [project.versions!, project.versions_omitted ?? 0, 300],
         [project.issue_categories, project.issue_categories_omitted ?? 0, 60],
         [project.issue_custom_fields, project.issue_custom_fields_omitted ?? 0, 1],
       ] as const;
@@ -979,17 +973,17 @@ describe("reference_data", () => {
         if (length === "cut") {
           expect(list.length).toBeGreaterThan(0);
           expect(omitted).toBeGreaterThan(0);
-        } else expect(list.length).toBe(length);
+        } else {
+          expect(list.length).toBe(length);
+        }
       });
     },
   );
 
-  // Fails if the counts land where the cut put them, such as after enabled_modules in the order the
-  // lists took back their entries, rather than beside their lists in the output schema's order.
   it.each([
-    [400_000, ["members"]],
+    [ROOM_FOR_EVERYTHING, ["members"]],
     [
-      1_000,
+      1000,
       ["custom_fields_omitted", "issue_categories_omitted", "versions_omitted", "members_total"],
     ],
   ] as const)(
@@ -1004,9 +998,12 @@ describe("reference_data", () => {
         {},
         { maxResultBytes },
       );
-      const data = (await callOk(client, "reference_data", { project_id: "big" }))
-        .structuredContent as Record<string, any>;
-      for (const key of present) expect(key in data || key in data.project).toBe(true);
+      const data = (
+        await callOk<ScopedReferenceData>(client, "reference_data", { project_id: "big" })
+      ).structuredContent;
+      for (const key of present) {
+        expect(key in data || key in data.project).toBe(true);
+      }
       const top = [
         "statuses",
         "trackers",
@@ -1040,7 +1037,6 @@ describe("reference_data", () => {
   );
 });
 
-/** A list custom field with `values` possible values. */
 function field(id: number, values: number) {
   return {
     id,
@@ -1053,24 +1049,20 @@ function field(id: number, values: number) {
   };
 }
 
-/** Bytes of a result's compact JSON, as the result budget counts them. */
 function size(value: unknown): number {
   return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
-/** The project fields of reference_data for project_id "big". */
-async function project(client: Client, args: Record<string, unknown>) {
-  const result = await callOk(client, "reference_data", { project_id: "big", ...args });
-  return (result.structuredContent as { project: Record<string, any> }).project;
+async function project(client: Client, args: ToolArgs) {
+  const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+    project_id: "big",
+    ...args,
+  });
+  return result.structuredContent.project;
 }
 
 type VersionFixture = string | { id: number; status: string; name?: string };
 
-/**
- * Project "big" with id 7, `members` users, the versions in `versions` in that order, given by status
- * alone or with an id and name, `categories` categories, a count or their names, and `issueCustomFields`.
- * Memberships report `total` as their count.
- */
 function largeProject({
   members = 0,
   total = members,
@@ -1080,10 +1072,10 @@ function largeProject({
 }: {
   members?: number;
   total?: number;
-  versions?: readonly VersionFixture[];
-  categories?: number | readonly string[];
-  issueCustomFields?: readonly { id: number; name: string }[];
-}): Record<string, Route> {
+  versions?: ReadonlyArray<VersionFixture>;
+  categories?: number | ReadonlyArray<string>;
+  issueCustomFields?: ReadonlyArray<{ id: number; name: string }>;
+}): Routes {
   const categoryNames =
     typeof categories === "number"
       ? Array.from({ length: categories }, (_, at) => `Category ${at + 1}`)
@@ -1145,7 +1137,7 @@ describe("issues_transition", () => {
       { id: 3, name: "Resolved", is_closed: false },
     ],
   };
-  const routes: Record<string, Route> = {
+  const routes: Routes = {
     ...GLOBAL,
     "GET /issues/7.json": () => json({ issue }),
     "PUT /issues/7.json": () => new Response(null, { status: 204 }),
@@ -1222,7 +1214,7 @@ describe("issues_transition", () => {
 });
 
 describe("raw_request", () => {
-  const routes: Record<string, Route> = {
+  const routes: Routes = {
     "GET /agile_boards.json": ({ url }) =>
       json({ boards: [{ id: 1, subject: "Sprint", limit: url.searchParams.get("limit") }] }),
     "POST /issues/7/notes.json": () => new Response(null, { status: 204 }),

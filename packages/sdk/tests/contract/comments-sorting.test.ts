@@ -1,4 +1,4 @@
-import { expect, it } from "vite-plus/test";
+import { assert, expect, it } from "vite-plus/test";
 import { createRedmine } from "../../src/index.ts";
 import { clientFor, cleanups, describeServers, freshProject, unique } from "./helpers.ts";
 
@@ -33,7 +33,6 @@ async function signIn(baseUrl: string, username: string, password: string) {
   return {
     comment: (news_id: number, comments: string) =>
       post(`news/${news_id}`, `news/${news_id}/comments`, { "comment[comments]": comments }),
-    /** The "Display comments" preference as the account page shows it. */
     commentsSorting: async () => {
       const html = await (await send("my/account")).text();
       const select = /<select[^>]*name="pref\[comments_sorting\]"[^>]*>([\s\S]*?)<\/select>/.exec(
@@ -41,10 +40,12 @@ async function signIn(baseUrl: string, username: string, password: string) {
       );
       // With nothing selected, the form shows, and Redmine applies, the first option.
       const options = select?.[1] ?? "";
-      const value = (/<option selected="selected" value="(\w+)"/.exec(options) ??
-        /<option value="(\w+)"/.exec(options))?.[1];
-      expect(value, "the selected comments_sorting on my/account").toBeDefined();
-      return value as "asc" | "desc";
+      const value = (
+        /<option selected="selected" value="(\w+)"/.exec(options) ??
+        /<option value="(\w+)"/.exec(options)
+      )?.[1];
+      assert(value === "asc" || value === "desc", "the selected comments_sorting on my/account");
+      return value;
     },
   };
 }
@@ -71,7 +72,9 @@ describeServers("lists for a user who reads comments newest first", (server) => 
     const project = await freshProject(admin, cleanup, "journals");
     const issue = await admin.issues.create({ project_id: project.id, subject: login });
     const written = ["Note 1", "Note 2", "Note 3"];
-    for (const notes of written) await admin.issues.update({ issue_id: issue.id, notes });
+    for (const notes of written) {
+      await admin.issues.update({ issue_id: issue.id, notes });
+    }
     const read = async (normalize: boolean) => {
       const { journals } = await as(normalize).issues.get({
         issue_id: issue.id,
@@ -112,7 +115,9 @@ describeServers("lists for a user who reads comments newest first", (server) => 
     const [news] = await admin.news.listByProject({ project_id: project.id }).all();
     const session = await signIn(server.baseUrl, login, password);
     const written = ["Comment 1", "Comment 2", "Comment 3"];
-    for (const text of written) await session.comment(news!.id, text);
+    for (const text of written) {
+      await session.comment(news!.id, text);
+    }
 
     const read = async (normalize: boolean) => {
       const rm = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: apiKey! }, normalize });

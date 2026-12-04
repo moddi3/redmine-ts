@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { type GetUsersWhere, RedmineError } from "../../src/index.ts";
+import { RedmineError } from "../../src/index.ts";
+import type { GetUsersWhere } from "../../src/index.ts";
 import { clientFor, cleanups, describeServers, ids, unique } from "./helpers.ts";
 
 describeServers("users", (server) => {
@@ -67,10 +68,10 @@ describeServers("users", (server) => {
     };
     const first = await group(member.id);
     const second = await group(other.id);
-    const mine = [member.id, other.id, loner.id];
+    const mine = new Set([member.id, other.id, loner.id]);
     const listed = async (where: GetUsersWhere) =>
       ids(await admin.users.list({ where }).all())
-        .filter((id) => mine.includes(id))
+        .filter((id) => mine.has(id))
         .toSorted((a, b) => a - b);
 
     expect(await listed({ is_member_of_group: first })).toEqual([member.id]);
@@ -92,7 +93,9 @@ describeServers("users", (server) => {
 
     await expect(admin.users.delete({ user_id: created.id })).resolves.toBeUndefined();
 
-    const error = await admin.users.get({ user_id: created.id }).catch((e: unknown) => e);
+    const error = await admin.users
+      .get({ user_id: created.id })
+      .catch((notFoundError: unknown) => notFoundError);
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });
 
@@ -101,7 +104,7 @@ describeServers("users", (server) => {
 
     const result = await admin.users
       .update({ user_id: created.id, mail_notification: "only_my_watches" })
-      .catch((e: unknown) => e);
+      .catch((error: unknown) => error);
 
     if (server.version === "6.1") {
       expect(RedmineError.is(result, "validation")).toBe(true);

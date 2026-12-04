@@ -1,30 +1,25 @@
 import { execFile } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { asServerEnv, parseEnvFile } from "./env-file.ts";
+import type { ServerEnv } from "./env-file.ts";
 
 const run = promisify(execFile);
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const root = resolve(import.meta.dirname, "..");
 const composeFile = resolve(root, "docker/compose.yaml");
 const envFile = resolve(root, ".redmine/env.json");
 
-const servers = {
+const serverKeys = ["7.0", "6.1", "7.0-subpath"] as const;
+
+type ServerKey = (typeof serverKeys)[number];
+
+const servers: Record<ServerKey, { service: string; baseUrl: string }> = {
   "7.0": { service: "redmine70", baseUrl: "http://localhost:3070" },
   "6.1": { service: "redmine61", baseUrl: "http://localhost:3061" },
   "7.0-subpath": { service: "redmine70-subpath", baseUrl: "http://localhost:3071/redmine" },
-} as const;
-
-type ServerKey = keyof typeof servers;
-
-interface ServerEnv {
-  baseUrl: string;
-  adminKey: string;
-  userKey: string;
-  projectIdentifier: string;
-  customFields: { Severity: number; Tags: number };
-}
+};
 
 const adminPassword = "sdk-admin-pass-1";
 // Fixed keys keep .redmine/env.json valid in every checkout even when a container gets recreated.
@@ -122,9 +117,7 @@ puts '${seedMarker}' + JSON.generate(
 )
 `;
 
-const serverKeys = Object.keys(servers) as ServerKey[];
-
-async function compose(...args: string[]) {
+async function compose(...args: Array<string>) {
   return run("docker", ["compose", "-f", composeFile, ...args], { maxBuffer: 64 * 1024 * 1024 });
 }
 
@@ -133,12 +126,17 @@ async function waitForHttp(key: ServerKey) {
   const deadline = Date.now() + bootTimeoutMs;
   for (;;) {
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
-      if (response.ok) return;
+      const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      if (response.ok) {
+        return;
+      }
     } catch {}
-    if (Date.now() > deadline)
+    if (Date.now() > deadline) {
       throw new Error(`${key}: no HTTP answer from ${url} within boot timeout`);
-    await new Promise((done) => setTimeout(done, 2_000));
+    }
+    await new Promise((done) => {
+      setTimeout(done, 2000);
+    });
   }
 }
 
@@ -157,8 +155,11 @@ async function seed(key: ServerKey): Promise<ServerEnv> {
     seedRuby,
   );
   const line = stdout.split("\n").find((l) => l.startsWith(seedMarker));
-  if (!line) throw new Error(`${key}: seed printed no result:\n${stdout}`);
-  return { baseUrl, ...JSON.parse(line.slice(seedMarker.length)) };
+  if (!line) {
+    throw new Error(`${key}: seed printed no result:\n${stdout}`);
+  }
+  const seeded: unknown = JSON.parse(line.slice(seedMarker.length));
+  return asServerEnv(Object.assign({ baseUrl }, seeded), key);
 }
 
 async function up() {
@@ -179,9 +180,9 @@ async function up() {
   console.log(`wrote ${envFile}`);
 }
 
-async function readEnv(): Promise<Record<ServerKey, ServerEnv>> {
+async function readEnv(): Promise<Map<string, ServerEnv>> {
   try {
-    return JSON.parse(await readFile(envFile, "utf8"));
+    return parseEnvFile(await readFile(envFile, "utf8"));
   } catch {
     throw new Error(`${envFile} missing or unreadable, run \`up\` first`);
   }
@@ -191,12 +192,65 @@ async function down() {
   await compose("down", "--volumes", "--remove-orphans");
 }
 
+type Json = null | boolean | number | string | Array<Json> | JsonObject;
+
+interface JsonObject {
+  [key: string]: Json;
+}
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isJson(value: unknown): value is Json {
+  if (Array.isArray(value)) {
+    return value.every(isJson);
+  }
+  if (isJsonObject(value)) {
+    return Object.values(value).every(isJson);
+  }
+  return value === null || ["boolean", "number", "string"].includes(typeof value);
+}
+
+function parseJson(text: string): Json {
+  const parsed: unknown = JSON.parse(text);
+  if (!isJson(parsed)) {
+    throw new Error(`not JSON: ${text}`);
+  }
+  return parsed;
+}
+
+/** The value at `path` inside a JSON response, or undefined where the path leaves it. */
+function at(value: Json | undefined, ...path: Array<string | number>): Json | undefined {
+  let here = value;
+  for (const key of path) {
+    if (typeof key === "number" && Array.isArray(here)) {
+      here = here[key];
+    } else if (typeof key === "string" && isJsonObject(here)) {
+      here = here[key];
+    } else {
+      return undefined;
+    }
+  }
+  return here;
+}
+
+function expect(condition: unknown, message: string): asserts condition {
+  if (!condition) {
+    throw new Error(message);
+  }
+}
+
 async function smoke() {
   const env = await readEnv();
   let failed = false;
 
   for (const key of serverKeys) {
-    const { baseUrl, adminKey, projectIdentifier, customFields } = env[key];
+    const server = env.get(key);
+    if (server === undefined) {
+      throw new Error(`${envFile} has no ${key} server, run \`up\` again`);
+    }
+    const { baseUrl, adminKey, projectIdentifier, customFields } = server;
 
     const call = async (method: string, path: string, body?: unknown) => {
       const response = await fetch(`${baseUrl}${path}`, {
@@ -209,7 +263,7 @@ async function smoke() {
         body: body === undefined ? undefined : JSON.stringify(body),
       });
       const text = await response.text();
-      return { status: response.status, json: text ? JSON.parse(text) : undefined };
+      return { status: response.status, json: text ? parseJson(text) : undefined };
     };
 
     const check = async (name: string, fn: () => Promise<string>) => {
@@ -222,17 +276,15 @@ async function smoke() {
         );
       }
     };
-    const expect = (condition: unknown, message: string) => {
-      if (!condition) throw new Error(message);
-    };
 
     let issueId = 0;
 
     await check("GET /users/current.json", async () => {
       const { status, json } = await call("GET", "/users/current.json");
       expect(status === 200, `status ${status}`);
-      expect(json.user.login === "admin", `login ${json.user.login}`);
-      return `login=${json.user.login}`;
+      const login = at(json, "user", "login");
+      expect(login === "admin", `login ${String(login)}`);
+      return `login=${login}`;
     });
 
     await check("POST /issues.json with Severity", async () => {
@@ -244,25 +296,31 @@ async function smoke() {
         },
       });
       expect(status === 201, `status ${status} ${JSON.stringify(json)}`);
-      issueId = json.issue.id;
+      const id = at(json, "issue", "id");
+      expect(typeof id === "number", `id ${JSON.stringify(id)}`);
+      issueId = id;
       return `id=${issueId}`;
     });
 
     await check("GET /issues/:id.json round-trip", async () => {
       const { status, json } = await call("GET", `/issues/${issueId}.json`);
       expect(status === 200, `status ${status}`);
-      const severity = json.issue.custom_fields.find(
-        (f: { id: number }) => f.id === customFields.Severity,
-      );
-      expect(severity?.value === "S2", `Severity ${JSON.stringify(severity)}`);
-      return `Severity=${severity.value}`;
+      const fields = at(json, "issue", "custom_fields");
+      const severity = Array.isArray(fields)
+        ? fields.find((field) => at(field, "id") === customFields.Severity)
+        : undefined;
+      const value = at(severity, "value");
+      expect(value === "S2", `Severity ${JSON.stringify(severity)}`);
+      return `Severity=${value}`;
     });
 
     await check("GET /issues.json?limit=1", async () => {
       const { status, json } = await call("GET", "/issues.json?limit=1");
       expect(status === 200, `status ${status}`);
-      expect(json.issues.length === 1 && json.limit === 1, `got ${json.issues.length} issues`);
-      return `total_count=${json.total_count}`;
+      const issues = at(json, "issues");
+      const count = Array.isArray(issues) ? issues.length : undefined;
+      expect(count === 1 && at(json, "limit") === 1, `got ${count} issues`);
+      return `total_count=${JSON.stringify(at(json, "total_count"))}`;
     });
 
     if (issueId) {
@@ -274,19 +332,26 @@ async function smoke() {
     }
   }
 
-  if (failed) process.exitCode = 1;
+  if (failed) {
+    process.exitCode = 1;
+  }
 }
 
 const commands = {
   up,
   down,
-  env: async () => process.stdout.write(JSON.stringify(await readEnv(), null, 2) + "\n"),
+  env: async () =>
+    process.stdout.write(JSON.stringify(Object.fromEntries(await readEnv()), null, 2) + "\n"),
   smoke,
 };
 
+function isCommand(name: string | undefined): name is keyof typeof commands {
+  return name !== undefined && Object.hasOwn(commands, name);
+}
+
 const command = process.argv[2];
-if (!(command in commands)) {
+if (!isCommand(command)) {
   console.error(`usage: node scripts/redmine-env.ts <${Object.keys(commands).join("|")}>`);
   process.exit(2);
 }
-await commands[command as keyof typeof commands]();
+await commands[command]();

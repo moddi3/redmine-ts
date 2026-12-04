@@ -1,38 +1,21 @@
-// The only hand-written generator input. The generator checks that every key names a real tag,
-// operation, filter or conflict, so a spec update cannot leave a stale decision behind.
-
 import type { Safety } from "../src/core/op.ts";
 
+/** Text the overlay puts in place of what the spec says, and why. */
+export interface Replacement {
+  replaces: string;
+  text: string;
+  reason: string;
+}
+
 export interface Overlay {
-  /** Tag -> namespace, where camelCasing the tag reads badly. */
   namespaces: Readonly<Record<string, string>>;
-  /** operationId -> verb, where the derived verb collides or misleads. */
   verbs: Readonly<Record<string, string>>;
-  /**
-   * Scoped variants hidden from namespaces because their global sibling takes the scope as an input key.
-   * The generator proves the sibling has that key.
-   */
   scopedDuplicates: Readonly<Record<string, { sibling: string; key: string }>>;
-  /**
-   * The component schema of Redmine's attach-by-token list. Every JSON body field that references it is marked
-   * `body.uploads`, and the client uploads its `file` entries before it sends the record. The generator proves
-   * the component is an array of objects with a string `token`, that a body uses it only as a top-level field,
-   * and that a top-level field named `uploads` uses nothing else.
-   */
   inlineUploads: string;
-  /**
-   * operationId -> the operation it duplicates under another method or path, such as PATCH beside PUT. Hidden from
-   * namespaces; the generator proves the target is visible and matches it in everything a caller can observe.
-   */
   aliases: Readonly<Record<string, string>>;
-  /**
-   * operationId -> top-level body fields left out of the input because the envelope carries a field of the same
-   * name that Redmine reads first. The generator proves the body has the field at the top level and in the envelope.
-   */
-  shadowedSiblings: Readonly<Record<string, readonly string[]>>;
-  /** Binary operations replaced by hand-written Extras. */
-  extras: readonly string[];
-  /** List operations that support keyset walks, and their id filter. */
+  shadowedSiblings: Readonly<Record<string, ReadonlyArray<string>>>;
+  extras: ReadonlyArray<string>;
+  coveredByExtras: Readonly<Record<string, string>>;
   keyset: Readonly<Record<string, string>>;
   /**
    * Filters whose `=` and `!` read only the first value and split it on commas, where Redmine's short syntax
@@ -40,76 +23,53 @@ export interface Overlay {
    * operation of a group from the same query, so each filter is named once. Observed on Redmine 6.1 and 7.0:
    * .audit/probes/id-list-filters.out.txt.
    */
-  commaLists: readonly { ops: readonly string[]; filters: readonly string[] }[];
+  commaLists: ReadonlyArray<{ ops: ReadonlyArray<string>; filters: ReadonlyArray<string> }>;
   /**
    * operationId -> nullable body fields that Redmine ignores as `null` and clears as `""`. The client sends `""`
    * for a `null` there, and the generator rewrites the field's description to say so. Issue#safe_attributes= skips a falsy `assigned_to_id`, and every other nullable field
    * of an update clears with `null`: .audit/probes/clear-fields.out.txt.
    */
-  clearAsEmpty: Readonly<Record<string, readonly string[]>>;
-  /**
-   * Filter name -> its description in the spec's format, for filters whose spec description has no `Operators:`
-   * line, grouped like commaLists. A referenced schema's description, such as `relation_filter`, follows it as
-   * more of the raw syntax.
-   */
-  filterSyntax: readonly {
-    ops: readonly string[];
+  clearAsEmpty: Readonly<Record<string, ReadonlyArray<string>>>;
+  filterSyntax: ReadonlyArray<{
+    ops: ReadonlyArray<string>;
     filters: Readonly<Record<string, string>>;
     reason: string;
-  }[];
-  /**
-   * operationId -> query parameter -> why it takes a plain value although its description names operators.
-   * The generator refuses any other query parameter that names operators without an `Operators:` line, so a
-   * filter the spec describes in prose cannot become a top-level string.
-   */
+  }>;
   plainParams: Readonly<Record<string, Readonly<Record<string, string>>>>;
-  /**
-   * Top-level query inputs Redmine ignores beside `query_id`, grouped like commaLists. The generator names them in
-   * the `query_id` description of each operation, after what listing.ts#checkScope allows in `where` there.
-   */
-  queryIdIgnores: readonly { ops: readonly string[]; params: readonly string[]; reason: string }[];
-  /** Filter name -> words compiled to operator codes. Words whose code a filter lacks are dropped. */
+  queryIdIgnores: ReadonlyArray<{
+    ops: ReadonlyArray<string>;
+    params: ReadonlyArray<string>;
+    reason: string;
+  }>;
   filterWords: Readonly<Record<string, Readonly<Record<string, string>>>>;
-  /** Filter name -> what its value is, for filters whose spec neither lists values nor implies a kind. */
   filterValues: Readonly<Record<string, string>>;
   /**
    * Filter name -> what `{contains: id}` matches. Redmine reads `~` on these id filters as a search of the issue
    * tree: IssueQuery#sql_for_parent_id_field and #sql_for_child_id_field, TimeEntryQuery#sql_for_issue_id_field.
    */
   subtrees: Readonly<Record<string, string>>;
-  /** operationId -> filter -> a sentence appended to the first line of the filter's description. */
   filterNotes: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /**
    * Filters IssueQuery and TimeEntryQuery add only `if project`, so a query without one project drops them with
    * no error. Grouped by query class like commaLists. Observed on 6.1 and 7.0: a `category_id` next to a list of
    * project ids returned issues of other categories.
    */
-  projectScoped: readonly { ops: readonly string[]; filters: readonly string[] }[];
+  projectScoped: ReadonlyArray<{ ops: ReadonlyArray<string>; filters: ReadonlyArray<string> }>;
   /**
    * Include values whose key the server leaves out when the collection is empty, so they must stay
    * optional instead of narrowing to required. Observed on Redmine 6.1 and 7.0:
    * .audit/probes/includes.out.txt and .audit/probes/redmine-behavior.out.txt.
    */
-  sparseIncludes: readonly string[];
+  sparseIncludes: ReadonlyArray<string>;
   safety: Readonly<Record<string, Safety>>;
-  /**
-   * JSON pointer into the latest spec -> a sentence of that node's description that is true of Redmine and false
-   * for this client, and the text that replaces it. `replaces` must occur once in the description, so generation
-   * fails when the spec's text changes. A `parameters` segment names a parameter written inline by its name.
-   */
-  sentences: Readonly<Record<string, { replaces: string; text: string; reason: string }>>;
-  /** operationId -> a description that replaces the spec's, which is `replaces` ("" when the spec has none). */
-  descriptions: Readonly<Record<string, { replaces: string; text: string; reason: string }>>;
+  sentences: Readonly<Record<string, Replacement>>;
+  descriptions: Readonly<Record<string, Replacement>>;
   /**
    * Tags whose operations are stable; the rest are alpha. The spec's tag descriptions marked these Stable
    * through 7.0.1-r1, after the status column of https://www.redmine.org/projects/redmine/wiki/Rest_api,
    * and 7.0.2-r1 dropped them.
    */
-  stableTags: readonly string[];
-  /**
-   * JSON pointer of a non-additive change -> why the latest shape is right. An added enum value and a shape that
-   * moved into a component without changing are no conflicts, so they need no entry.
-   */
+  stableTags: ReadonlyArray<string>;
   resolved: Readonly<Record<string, string>>;
 }
 
@@ -119,7 +79,7 @@ const PROJECT_ID_NOTE =
   "One id or identifier also matches subprojects by default; two or more ids do not, and {not: id} excludes only that project. An identifier works only alone.";
 
 /** Relation filter -> the relation it names, as the 6.1.3 and 7.0.2 specs worded it, in backticks that JSON keeps unescaped. */
-const RELATIONS: Readonly<Record<string, string>> = {
+const RELATIONS = {
   relates: "relates to",
   duplicates: "duplicates",
   duplicated: "duplicated by",
@@ -134,8 +94,7 @@ const RELATIONS: Readonly<Record<string, string>> = {
 const COMMENTS_SORTING =
   "The current user's `comments_sorting` preference reverses the order when set to `desc`.";
 
-/** Sorted oldest first by quirks.ts#normalizeResponse, which `normalize: false` turns off. */
-const OLDEST_FIRST: { replaces: string; text: string; reason: string } = {
+const OLDEST_FIRST: Replacement = {
   replaces: COMMENTS_SORTING,
   text: "This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
   reason:
@@ -162,8 +121,7 @@ export const overlay: Overlay = {
     getIssuePriorities: "listIssuePriorities",
     getTimeEntryActivities: "listTimeEntryActivities",
     getDocumentCategories: "listDocumentCategories",
-    // news.listByProject predates getNewsList's project_id and stays visible so callers keep it. Global search
-    // has no project scope (its `scope` values name sets of projects, and `subprojects` only works here).
+    // Global search has no project scope: its `scope` values name sets of projects, and `subprojects` only works here.
     getNewsListByProject: "listByProject",
     getSearchByProject: "listByProject",
     deleteIssues: "deleteMany",
@@ -200,13 +158,8 @@ export const overlay: Overlay = {
   // without `watcher`, on 6.1 and 7.0.
   shadowedSiblings: { addWatcher: ["user_id"], addWatchers: ["user_id"] },
   inlineUploads: "uploads",
-  // attachments.download covers downloadAttachmentById, the same file without the filename in the path.
-  extras: [
-    "uploadAttachmentFile",
-    "downloadAttachmentFile",
-    "downloadAttachmentById",
-    "downloadThumbnail",
-  ],
+  extras: ["uploadAttachmentFile", "downloadAttachmentFile", "downloadThumbnail"],
+  coveredByExtras: { downloadAttachmentById: "downloadAttachmentFile" },
   keyset: { getIssues: "issue_id" },
   clearAsEmpty: { updateIssue: ["assigned_to_id"] },
   commaLists: [

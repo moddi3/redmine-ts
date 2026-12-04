@@ -1,20 +1,14 @@
-// people_find: the people a name means in a project or on an issue, with the login an @mention takes.
-// users_list would search every user, but Redmine answers it to admins only. Any key that sees a
-// project may read its members, and users_get returns a login to any key that may see the user.
-
 import { RedmineError } from "@redmine-ts/sdk";
-import type { IdName, Membership, User } from "@redmine-ts/sdk";
+import type { IdName, User } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { defineTool, invalidInput } from "./define.ts";
-import { MAX_MEMBERS, projectMembers } from "./lookups.ts";
+import { MAX_MEMBERS, MEMBER_PAGE_SIZE, membersUntilFailure } from "./lookups.ts";
 
-/** Matches returned with their login. */
 export const MAX_MATCHES = 10;
 
-/** The SDK reads members 100 to a page. */
-const MEMBER_PAGES = MAX_MEMBERS / 100;
+const MEMBER_PAGES = MAX_MEMBERS / MEMBER_PAGE_SIZE;
 
 const LOOKUP_CALLS = 2 * MAX_MATCHES;
 
@@ -26,9 +20,15 @@ const LOCKED = 3;
 const FOUND_AS = ["member", "author", "assignee", "watcher", "journal"] as const;
 type FoundAs = (typeof FOUND_AS)[number];
 
-/** nameMatch's ranks, by the kind each one returns as. */
-const KINDS = ["exact", "exact", "prefix", "partial"] as const;
-const PARTIAL = KINDS.indexOf("partial");
+const RANK = { sameWords: 0, wholeWords: 1, wordStarts: 2, partial: 3 } as const;
+type Rank = (typeof RANK)[keyof typeof RANK];
+
+const MATCH_OF: Readonly<Record<Rank, People["matches"][number]["match"]>> = {
+  [RANK.sameWords]: "exact",
+  [RANK.wholeWords]: "exact",
+  [RANK.wordStarts]: "prefix",
+  [RANK.partial]: "partial",
+};
 
 const PeopleSchema = z.object({
   matches: z
@@ -132,59 +132,66 @@ async function findPeople(
     throw invalidInput("pass project_id or issue_id, one of them");
   }
   const query = nameWords(name);
-  if (query.length === 0) throw invalidInput(`name "${name}" has no letter or digit to match`);
+  if (query.length === 0) {
+    throw invalidInput(`name "${name}" has no letter or digit to match`);
+  }
   const people = new Map<number, Person>();
   const groups = new Set<number>();
-  const unavailable: string[] = [];
+  const unavailable: Array<string> = [];
   const add = (ref: IdName | undefined, as: FoundAs): void => {
-    if (ref === undefined) return;
+    if (ref === undefined) {
+      return;
+    }
     const person = people.get(ref.id) ?? { id: ref.id, name: ref.name, found_as: new Set() };
     person.found_as.add(as);
     people.set(ref.id, person);
   };
   const readMembers = async (project: number | string): Promise<void> => {
-    const read: Membership[] = [];
-    let members = read;
-    try {
-      const result = await projectMembers(rm, project, read);
-      members = result.members;
-      if (result.more) {
-        unavailable.push(
-          `members: only the first ${MAX_MEMBERS} were searched; memberships_list pages through all of them`,
-        );
-      }
-    } catch (error) {
-      // With project_id alone, no member read leaves nothing to search.
-      if (!(error instanceof RedmineError) || (read.length === 0 && issue_id === undefined)) {
-        throw error;
+    const { members, more, failure } = await membersUntilFailure(rm, project);
+    if (failure !== undefined) {
+      if (members.length === 0 && issue_id === undefined) {
+        throw failure;
       }
       unavailable.push(
-        read.length === 0
-          ? `members: ${error.message}`
-          : `members: only the first ${read.length} were searched, because the page after them failed: ${error.message}`,
+        members.length === 0
+          ? `members: ${failure.message}`
+          : `members: only the first ${members.length} were searched, because the page after them failed: ${failure.message}`,
+      );
+    } else if (more) {
+      unavailable.push(
+        `members: only the first ${MAX_MEMBERS} were searched; memberships_list pages through all of them`,
       );
     }
     for (const { user, group } of members) {
       add(user, "member");
-      if (group !== undefined) groups.add(group.id);
+      if (group !== undefined) {
+        groups.add(group.id);
+      }
     }
   };
 
-  if (issue_id === undefined) {
-    await readMembers(project_id!);
-  } else {
+  if (issue_id !== undefined) {
     const issue = await rm.issues.get({ issue_id, include: ["watchers", "journals"] });
     add(issue.author, "author");
     add(issue.assigned_to, "assignee");
-    for (const watcher of issue.watchers ?? []) add(watcher, "watcher");
-    for (const journal of issue.journals ?? []) add(journal.user, "journal");
+    for (const watcher of issue.watchers ?? []) {
+      add(watcher, "watcher");
+    }
+    for (const journal of issue.journals ?? []) {
+      add(journal.user, "journal");
+    }
     if (issue.watchers === undefined) {
       unavailable.push("watchers: this key's user may not view the issue's watchers");
     }
-    if (issue.project !== undefined) await readMembers(issue.project.id);
+    if (issue.project !== undefined) {
+      await readMembers(issue.project.id);
+    }
+  } else if (project_id !== undefined) {
+    await readMembers(project_id);
   }
-  // An issue may be assigned to a group or watched by one, and a mention names a user.
-  for (const id of groups) people.delete(id);
+  for (const id of groups) {
+    people.delete(id);
+  }
 
   const memberOnly = (person: Person): number =>
     person.found_as.size === 1 && person.found_as.has("member") ? 1 : 0;
@@ -202,13 +209,13 @@ async function findPeople(
     );
   const { shown, left } = await lookUpBest(rm, ranked);
 
-  const hidden: number[] = [];
+  const hidden: Array<number> = [];
   const matches = shown.map(({ person, rank, user }): People["matches"][number] => {
     const match = {
       id: person.id,
       name: person.name,
       login: null,
-      match: KINDS[rank]!,
+      match: MATCH_OF[rank],
       found_as: FOUND_AS.filter((as) => person.found_as.has(as)),
     };
     if (user === "hidden") {
@@ -219,7 +226,6 @@ async function findPeople(
       unavailable.push(`login of ${person.id}: ${user.message}`);
       return match;
     }
-    // Redmine's Anonymous user, which takes the place of a deleted one, has an empty login.
     if (user.login === "") {
       unavailable.push(
         `login of ${person.id}: none, because this is the Anonymous user, which Redmine shows in place of a deleted user. No mention reaches it.`,
@@ -251,43 +257,50 @@ async function findPeople(
 
 interface Candidate {
   person: Person;
-  rank: number;
+  rank: Rank;
 }
 
-/**
- * Looks candidates up best first, in waves within LOOKUP_CALLS, and returns at most MAX_MATCHES users
- * among them, with how many of the rest could still match. A partial candidate counts only when no
- * user ranked better, as it may well be someone else.
- */
 async function lookUpBest(
   rm: Client,
-  ranked: readonly Candidate[],
-): Promise<{ shown: (Candidate & { user: Exclude<Found, "group"> })[]; left: number }> {
-  const shown: (Candidate & { user: Exclude<Found, "group"> })[] = [];
-  const userAbovePartial = (): boolean => shown.some(({ rank }) => rank < PARTIAL);
+  ranked: ReadonlyArray<Candidate>,
+): Promise<{ shown: Array<Candidate & { user: Exclude<Found, "group"> }>; left: number }> {
+  const shown: Array<Candidate & { user: Exclude<Found, "group"> }> = [];
+  const userAbovePartial = (): boolean => shown.some(({ rank }) => rank < RANK.partial);
   let next = 0;
   let calls = 0;
   while (shown.length < MAX_MATCHES && next < ranked.length) {
-    const partial = ranked[next]!.rank === PARTIAL;
-    if (partial && userAbovePartial()) break;
-    const wave: Candidate[] = [];
+    const partial = ranked[next]?.rank === RANK.partial;
+    if (partial && userAbovePartial()) {
+      break;
+    }
+    const wave: Array<Candidate> = [];
     let cost = calls;
     for (const candidate of ranked.slice(next, next + MAX_MATCHES - shown.length)) {
       cost += mayBeGroup(candidate.person) ? 2 : 1;
-      if ((candidate.rank === PARTIAL && !partial) || cost > LOOKUP_CALLS) break;
+      if ((candidate.rank === RANK.partial && !partial) || cost > LOOKUP_CALLS) {
+        break;
+      }
       wave.push(candidate);
     }
-    if (wave.length === 0) break;
+    if (wave.length === 0) {
+      break;
+    }
     next += wave.length;
-    const found = await Promise.all(wave.map(({ person }) => lookUp(rm, person, () => calls++)));
-    wave.forEach((candidate, at) => {
-      const user = found[at]!;
-      if (user !== "group") shown.push({ ...candidate, user });
-    });
+    const found = await Promise.all(
+      wave.map(async (candidate) => ({
+        candidate,
+        user: await lookUp(rm, candidate.person, () => calls++),
+      })),
+    );
+    for (const { candidate, user } of found) {
+      if (user !== "group") {
+        shown.push({ ...candidate, user });
+      }
+    }
   }
   const left = ranked
     .slice(next)
-    .filter(({ rank }) => rank < PARTIAL || !userAbovePartial()).length;
+    .filter(({ rank }) => rank < RANK.partial || !userAbovePartial()).length;
   return { shown, left };
 }
 
@@ -307,97 +320,120 @@ async function lookUp(rm: Client, person: Person, call: () => void): Promise<Fou
     call();
     return await rm.users.get({ user_id: person.id });
   } catch (error) {
-    if (!(error instanceof RedmineError)) throw error;
-    if (!RedmineError.is(error, "not_found")) return error;
+    if (!(error instanceof RedmineError)) {
+      throw error;
+    }
+    if (!RedmineError.is(error, "not_found")) {
+      return error;
+    }
   }
-  if (!mayBeGroup(person)) return "hidden";
+  if (!mayBeGroup(person)) {
+    return "hidden";
+  }
   try {
     call();
     await rm.groups.get({ group_id: person.id });
     return "group";
   } catch (error) {
-    if (!(error instanceof RedmineError)) throw error;
+    if (!(error instanceof RedmineError)) {
+      throw error;
+    }
     return RedmineError.is(error, "not_found") ? "hidden" : error;
   }
 }
 
 /** Letters that NFKD leaves whole, by the Latin letters they are spelled with. */
-const FOLDS: Readonly<Record<string, string>> = {
-  ł: "l",
-  ø: "o",
-  ß: "ss",
-  ı: "i",
-  đ: "d",
-  ð: "d",
-  ħ: "h",
-  æ: "ae",
-  œ: "oe",
-  þ: "th",
-};
+const FOLDS = new Map([
+  ["ł", "l"],
+  ["ø", "o"],
+  ["ß", "ss"],
+  ["ı", "i"],
+  ["đ", "d"],
+  ["ð", "d"],
+  ["ħ", "h"],
+  ["æ", "ae"],
+  ["œ", "oe"],
+  ["þ", "th"],
+]);
 
-/**
- * A name's words for matching: lower case, without accents or other marks, with letters such as ł and
- * ß spelled in Latin, split at anything but a letter or digit. An apostrophe joins, so "O'Neil" is
- * one word, and ', ’, ´, ` and the Ukrainian ʼ are the same.
- */
-export function nameWords(text: string): string[] {
+export function nameWords(text: string): Array<string> {
   return (
     text
       // NFKD turns ´ into a space and an accent, so it becomes an apostrophe first.
       .replaceAll("´", "'")
       .normalize("NFKD")
-      .replace(/\p{M}/gu, "")
+      .replaceAll(/\p{M}/gu, "")
       .toLowerCase()
-      .replace(/[łøßıđðħæœþ]/gu, (letter) => FOLDS[letter]!)
-      .replace(/['‘’ʼ`]/gu, "")
+      .replaceAll(/[łøßıđðħæœþ]/gu, (letter) => FOLDS.get(letter) ?? letter)
+      .replaceAll(/['‘’ʼ`]/gu, "")
       .split(/[^\p{L}\p{N}]+/u)
       .filter((word) => word !== "")
   );
 }
 
-/**
- * How well a query's words name a person, 0 best, or undefined when they do not. Each word pairs with
- * a different word on the other side, in any order:
- * 0, the same words; 1, every query word is a whole word of a longer name; 2, every query word starts
- * a word of the name; 3, a partial match: each word of the name is a word of the query or, with one
- * letter, the initial of one, as "Ivan Petrov" names someone Redmine shows as "Ivan P." or "Ivan".
- * With as many words as the query, a word of the name may also start with one of the query's, as
- * "Iv Petrov" names "Ivan P.". A name of initials alone matches no longer query.
- */
-export function nameMatch(query: readonly string[], name: readonly string[]): number | undefined {
-  if (query.length === 0 || name.length === 0) return undefined;
-  const same = (a: string, b: string): boolean => a === b;
-  const starts = (a: string, b: string): boolean => b.startsWith(a);
-  if (pairs(query, name, same)) return query.length === name.length ? 0 : 1;
-  if (pairs(query, name, starts)) return 2;
-  if (!name.some((word) => word.length > 1)) return undefined;
-  const initial = (b: string, a: string): boolean => b === a || (b.length === 1 && a.startsWith(b));
-  if (pairs(name, query, initial)) return 3;
-  // Only a query word that pairs too may be short, or "Ivan Petrov" would name "Ivanov".
-  const either = (b: string, a: string): boolean => initial(b, a) || b.startsWith(a);
-  if (name.length === query.length && pairs(name, query, either)) return 3;
+export function nameMatch(
+  query: ReadonlyArray<string>,
+  name: ReadonlyArray<string>,
+): Rank | undefined {
+  if (query.length === 0 || name.length === 0) {
+    return undefined;
+  }
+  if (eachTakesADifferent(query, name, same)) {
+    return query.length === name.length ? RANK.sameWords : RANK.wholeWords;
+  }
+  if (eachTakesADifferent(query, name, starts)) {
+    return RANK.wordStarts;
+  }
+  if (!name.some((word) => word.length > 1)) {
+    return undefined;
+  }
+  if (eachTakesADifferent(name, query, initial)) {
+    return RANK.partial;
+  }
+  if (name.length === query.length && eachTakesADifferent(name, query, either)) {
+    return RANK.partial;
+  }
   return undefined;
 }
 
-/** Whether each of `from` can take a different one of `to` that `fits` it: a bipartite matching. */
-function pairs(
-  from: readonly string[],
-  to: readonly string[],
+function same(a: string, b: string): boolean {
+  return a === b;
+}
+
+function starts(a: string, b: string): boolean {
+  return b.startsWith(a);
+}
+
+function initial(b: string, a: string): boolean {
+  return b === a || (b.length === 1 && a.startsWith(b));
+}
+
+function either(b: string, a: string): boolean {
+  return initial(b, a) || b.startsWith(a);
+}
+
+function eachTakesADifferent(
+  from: ReadonlyArray<string>,
+  to: ReadonlyArray<string>,
   fits: (a: string, b: string) => boolean,
 ): boolean {
-  if (from.length > to.length) return false;
-  const holder: (number | undefined)[] = [];
-  const take = (i: number, tried: Set<number>): boolean => {
-    for (let j = 0; j < to.length; j++) {
-      if (tried.has(j) || !fits(from[i]!, to[j]!)) continue;
+  if (from.length > to.length) {
+    return false;
+  }
+  const holder: Array<string | undefined> = [];
+  const take = (word: string, tried: Set<number>): boolean => {
+    for (const [j, target] of to.entries()) {
+      if (tried.has(j) || !fits(word, target)) {
+        continue;
+      }
       tried.add(j);
       const held = holder[j];
       if (held === undefined || take(held, tried)) {
-        holder[j] = i;
+        holder[j] = word;
         return true;
       }
     }
     return false;
   };
-  return from.every((_, i) => take(i, new Set()));
+  return from.every((word) => take(word, new Set()));
 }

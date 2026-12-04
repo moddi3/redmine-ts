@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { resolveConfig } from "../../src/core/config.ts";
 import { createEngine } from "../../src/core/engine.ts";
-import { RedmineError } from "../../src/core/errors.ts";
+import { isRedmineError } from "../../src/core/errors.ts";
+import type { RedmineError } from "../../src/core/errors.ts";
+import type { RedmineConfig } from "../../src/index.ts";
+import { asInput } from "../input.ts";
 import { json } from "./fixtures/fake-fetch.ts";
-import * as ops from "./fixtures/registry.ts";
+import { ops } from "./fixtures/registry.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -11,7 +14,9 @@ function refusal(config: Parameters<typeof resolveConfig>[0]): RedmineError {
   try {
     resolveConfig(config);
   } catch (error) {
-    if (error instanceof RedmineError) return error;
+    if (isRedmineError(error)) {
+      return error;
+    }
     throw error;
   }
   throw new Error("expected resolveConfig to throw");
@@ -50,14 +55,14 @@ describe("options", () => {
   });
 
   test.each([
-    ["an unsupported version", { version: "5.1" as never }],
+    ["an unsupported version", { version: asInput<RedmineConfig["version"]>("5.1") }],
     ["a zero timeout", { timeoutMs: 0 }],
     ["a timeout a timer cannot hold", { timeoutMs: 2 ** 31 }],
     ["a fractional concurrency", { maxConcurrent: 1.5 }],
     ["zero concurrency", { maxConcurrent: 0 }],
     ["a negative retry count", { retry: { attempts: -1 } }],
     ["an empty api key", { auth: { apiKey: "" } }],
-    ["an unknown access mode", { access: "write-only" as never }],
+    ["an unknown access mode", { access: asInput<RedmineConfig["access"]>("write-only") }],
     ["a basic login with a colon", { auth: { basic: { login: "a:b", password: "x" } } }],
   ])("refuses %s", (_name, options) => {
     expect(refusal({ baseUrl: "https://h.example", ...options }).kind).toBe("invalid_input");
@@ -88,13 +93,17 @@ describe("options", () => {
   });
 
   test("the default fetch is the current global one, called as a function", async () => {
-    const seen: string[] = [];
+    const seen: Array<string> = [];
     vi.stubGlobal("fetch", function (this: unknown, input: string) {
-      if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError("Illegal invocation");
+      }
       seen.push(input);
       return Promise.resolve(json({ issue: { id: 1 } }));
     });
-    const engine = createEngine(resolveConfig({ baseUrl: "https://h.example/redmine" }));
+    const engine = createEngine(resolveConfig({ baseUrl: "https://h.example/redmine" }), {
+      currentUser: ops.getCurrentUser,
+    });
     const call: Promise<unknown> = engine.call(ops.getIssue, { issue_id: 1 });
     await call;
 

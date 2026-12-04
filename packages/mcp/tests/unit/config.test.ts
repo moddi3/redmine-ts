@@ -76,7 +76,9 @@ describe("parseCli", () => {
   it.each(["missing", "file"])("refuses a REDMINE_MCP_FILES_DIR that is a %s", (what) => {
     const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-config-"));
     const path = join(dir, what);
-    if (what === "file") writeFileSync(path, "");
+    if (what === "file") {
+      writeFileSync(path, "");
+    }
     const command = parseCli([], { ...env, REDMINE_MCP_FILES_DIR: path });
     expect(command).toEqual({
       kind: "error",
@@ -204,7 +206,9 @@ describe("parseCli --http", () => {
     async (host) => {
       const argv = ["--http", "--host", host, "--allow-host", "mcp.example.com"];
       const command = parseCli([...argv, "--allow-host", "[fd00::1]"], url);
-      if (command.kind !== "http") throw new Error(JSON.stringify(command));
+      if (command.kind !== "http") {
+        throw new Error(JSON.stringify(command));
+      }
       const handle = createRedmineMcpHandler(command.options);
       const status = async (hostHeader: string) =>
         (await handle(new Request("http://localhost/mcp", { headers: { host: hostHeader } })))
@@ -222,7 +226,7 @@ describe("parseCli --http", () => {
   it.each([
     ["0", 0],
     ["8080", 8080],
-    ["65535", 65535],
+    ["65535", 65_535],
   ])("takes --port %s", (port, expected) => {
     expect(parseCli(["--http", "--port", port], url)).toMatchObject({ port: expected });
   });
@@ -311,7 +315,6 @@ describe("parseCli --http with OAuth", () => {
       options: {
         baseUrl: "http://redmine:3000",
         publicUrl: "https://redmine.example.com/redmine/mcp",
-        // A proxy that keeps the public Host still reaches a loopback listener.
         allowedHosts: ["localhost", "127.0.0.1", "[::1]", "127.0.0.1", "redmine.example.com"],
         oauth: {
           secret: SECRET,
@@ -320,7 +323,6 @@ describe("parseCli --http with OAuth", () => {
           redminePublicUrl: "https://redmine.example.com/redmine",
           allowedClientHosts: ["claude.ai"],
           fetchClientMetadata: publicFetch,
-          // One process, so its memory is a real store: single use and rotation hold.
           store: { consume: expect.any(Function), has: expect.any(Function) },
         },
       },

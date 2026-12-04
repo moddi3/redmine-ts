@@ -2,22 +2,20 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 
-/** The OpenAPI 3.0 subset the vendored Redmine specs use. */
 export interface Schema {
   type?: string;
   format?: string;
   nullable?: boolean;
-  enum?: readonly (string | number | boolean)[];
+  enum?: ReadonlyArray<string | number | boolean>;
   minimum?: number;
   maximum?: number;
   $ref?: string;
-  oneOf?: Schema[];
+  oneOf?: Array<Schema>;
   items?: Schema;
   properties?: Record<string, Schema>;
-  required?: string[];
+  required?: Array<string>;
   additionalProperties?: Schema | boolean;
   description?: string;
-  /** Set by the merge: first version whose schema has this property. */
   "x-since"?: string;
 }
 
@@ -49,14 +47,18 @@ export interface Operation {
   summary?: string;
   description?: string;
   externalDocs?: { url: string };
-  parameters?: (Param | Ref)[];
-  /** A reference in the document; `operations()` yields it resolved. */
-  requestBody?: RequestBody;
+  parameters?: Array<Param | Ref>;
+  requestBody?: RequestBody | Ref;
   responses: Record<string, Response | Ref>;
 }
 
+export type ResolvedOperation = Omit<Operation, "parameters" | "requestBody"> & {
+  parameters: Array<Param>;
+  requestBody?: RequestBody;
+};
+
 /** Parameters on the path item apply to every operation under it, unless the operation names the same one. */
-export type PathItem = { parameters?: (Param | Ref)[] } & Partial<
+export type PathItem = { parameters?: Array<Param | Ref> } & Partial<
   Record<(typeof HTTP_METHODS)[number], Operation>
 >;
 
@@ -71,19 +73,21 @@ export interface Tag {
   externalDocs?: { url: string };
 }
 
-export interface OpenApi {
-  openapi: string;
-  tags: Tag[];
-  paths: Record<string, PathItem>;
-  components: {
-    parameters: Record<string, Param>;
-    responses: Record<string, Response>;
-    requestBodies: Record<string, RequestBody>;
-    schemas: Record<string, Schema>;
-  };
+/** What each section under `components` holds. */
+interface Components {
+  parameters: Param;
+  responses: Response;
+  requestBodies: RequestBody;
+  schemas: Schema;
 }
 
-/** One vendored spec: `7.0.1-r1.yaml` is version "7.0". */
+export interface OpenApi {
+  openapi: string;
+  tags: Array<Tag>;
+  paths: Record<string, PathItem>;
+  components: { [K in keyof Components]: Record<string, Components[K]> };
+}
+
 export interface SpecFile {
   file: string;
   version: string;
@@ -92,12 +96,13 @@ export interface SpecFile {
 
 const FILE = /^(\d+)\.(\d+)\.(\d+)-r(\d+)\.ya?ml$/;
 
-/** Oldest first, one file per x.y: the latest patch and revision wins. */
-export function loadSpecs(dir: string): SpecFile[] {
+export function loadSpecs(dir: string): Array<SpecFile> {
   const newest = new Map<string, { file: string; rank: [number, number] }>();
   for (const file of readdirSync(dir)) {
     const m = FILE.exec(file);
-    if (!m) continue;
+    if (!m) {
+      continue;
+    }
     const version = `${m[1]}.${m[2]}`;
     const rank: [number, number] = [Number(m[3]), Number(m[4])];
     const seen = newest.get(version);
@@ -105,7 +110,9 @@ export function loadSpecs(dir: string): SpecFile[] {
       newest.set(version, { file, rank });
     }
   }
-  if (newest.size === 0) throw new Error(`no spec files matching x.y.z-rN.yaml in ${dir}`);
+  if (newest.size === 0) {
+    throw new Error(`no spec files matching x.y.z-rN.yaml in ${dir}`);
+  }
   return [...newest.entries()]
     .sort(([a], [b]) => compareVersions(a, b))
     .map(([version, { file }]) => ({
@@ -115,37 +122,70 @@ export function loadSpecs(dir: string): SpecFile[] {
     }));
 }
 
+type Yaml = null | boolean | number | string | Array<Yaml> | YamlMap;
+
+interface YamlMap {
+  [key: string]: Yaml;
+}
+
 export function parseSpec(file: string, text: string): OpenApi {
-  const doc: unknown = parse(text);
-  if (
-    typeof doc !== "object" ||
-    doc === null ||
-    !("openapi" in doc) ||
-    !String(doc.openapi).startsWith("3.0") ||
-    !("paths" in doc) ||
-    !("components" in doc)
-  ) {
+  const doc = refsWithDescriptions(parse(text));
+  if (!isOpenApi(doc)) {
     throw new Error(`${file}: not an OpenAPI 3.0 document`);
   }
-  return refsWithDescriptions(doc) as OpenApi;
+  return doc;
+}
+
+function isYamlMap(value: Yaml | undefined): value is YamlMap {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Checks the top of the document: the 3.0 version and the sections the generator reads. */
+function isOpenApi(doc: Yaml): doc is Yaml & OpenApi {
+  if (!isYamlMap(doc)) {
+    return false;
+  }
+  const { openapi, tags, paths, components } = doc;
+  return (
+    typeof openapi === "string" &&
+    openapi.startsWith("3.0") &&
+    Array.isArray(tags) &&
+    isYamlMap(paths) &&
+    isYamlMap(components) &&
+    ["parameters", "responses", "requestBodies", "schemas"].every((section) =>
+      isYamlMap(components[section]),
+    )
+  );
 }
 
 /**
  * OpenAPI 3.0 ignores siblings of `$ref`, so a property documents a referenced type as `allOf: [{$ref}]` beside its
  * `description`. That is the reference itself.
  */
-function refsWithDescriptions(node: unknown): unknown {
-  if (Array.isArray(node)) return node.map(refsWithDescriptions);
-  if (typeof node !== "object" || node === null) return node;
-  const out = Object.fromEntries(
-    Object.entries(node).map(([k, v]) => [k, refsWithDescriptions(v)]),
-  ) as Record<string, unknown>;
-  const all = out.allOf;
-  if (Array.isArray(all) && all.length === 1 && isRef(all[0] as object)) {
-    const { allOf: _, ...rest } = out;
-    return { ...rest, $ref: (all[0] as Ref).$ref };
+function refsWithDescriptions(node: unknown): Yaml {
+  if (Array.isArray(node)) {
+    return node.map(refsWithDescriptions);
   }
-  return out;
+  if (typeof node === "object" && node !== null) {
+    const out: YamlMap = Object.fromEntries(
+      Object.entries(node).map(([k, v]) => [k, refsWithDescriptions(v)]),
+    );
+    const all = out.allOf;
+    if (Array.isArray(all) && all.length === 1 && isRef(all[0])) {
+      const { allOf: _, ...rest } = out;
+      return { ...rest, $ref: all[0].$ref };
+    }
+    return out;
+  }
+  if (
+    node === null ||
+    typeof node === "boolean" ||
+    typeof node === "number" ||
+    typeof node === "string"
+  ) {
+    return node;
+  }
+  throw new Error(`a YAML value JSON cannot hold: ${String(node)}`);
 }
 
 export function compareVersions(a: string, b: string): number {
@@ -154,24 +194,35 @@ export function compareVersions(a: string, b: string): number {
   return am - bm || an - bn;
 }
 
-export function isRef(x: object): x is Ref {
-  return "$ref" in x && typeof x.$ref === "string";
+export function isRef(x: unknown): x is Ref {
+  return typeof x === "object" && x !== null && "$ref" in x && typeof x.$ref === "string";
 }
 
 export function refName(ref: string): string {
   return ref.slice(ref.lastIndexOf("/") + 1);
 }
 
-/** Resolves `#/components/<kind>/<name>` references, following a reference to another reference. */
-export function deref<T>(doc: OpenApi, x: T | Ref): T {
-  let node: unknown = x;
-  while (isRef(node as object)) {
-    const { $ref } = node as Ref;
-    const [, , kind, name] = $ref.split("/");
-    node = (doc.components as Record<string, Record<string, unknown>>)[kind!]?.[name!];
-    if (!node) throw new Error(`unresolved $ref ${$ref}`);
+/** Follows `$ref`s from `x` to the component it names, which must sit under `components/<kind>`. */
+export function deref<K extends keyof Components>(
+  doc: OpenApi,
+  kind: K,
+  x: Components[K] | Ref,
+): Components[K] {
+  let node = x;
+  while (isRef(node)) {
+    const { $ref } = node;
+    const [, , refKind, name = ""] = $ref.split("/");
+    const target = refKind === kind ? doc.components[kind][name] : undefined;
+    if (!target) {
+      throw new Error(`unresolved $ref ${$ref}`);
+    }
+    node = target;
   }
-  return node as T;
+  return node;
+}
+
+function fieldsOf(value: unknown): Map<string, unknown> {
+  return new Map(typeof value === "object" && value !== null ? Object.entries(value) : []);
 }
 
 export function escapePointer(segment: string): string {
@@ -182,53 +233,63 @@ export const HTTP_METHODS = ["get", "post", "put", "patch", "delete"] as const;
 
 export function* operations(
   doc: OpenApi,
-): Generator<{ path: string; method: string; op: Operation }> {
+): Generator<{ path: string; method: string; op: ResolvedOperation }> {
   for (const [path, item] of Object.entries(doc.paths)) {
     for (const method of HTTP_METHODS) {
-      const op = item[method];
-      if (!op) continue;
-      const own = (op.parameters ?? []).map((p) => deref<Param>(doc, p));
+      const raw = item[method];
+      if (!raw) {
+        continue;
+      }
+      const { parameters, requestBody, ...op } = raw;
+      const own = (parameters ?? []).map((p) => deref(doc, "parameters", p));
       const shared = (item.parameters ?? [])
-        .map((p) => deref<Param>(doc, p))
+        .map((p) => deref(doc, "parameters", p))
         .filter((p) => !own.some((q) => q.name === p.name && q.in === p.in));
-      const requestBody =
-        op.requestBody && deref<RequestBody>(doc, op.requestBody as RequestBody | Ref);
       yield {
         path,
         method,
-        op: { ...op, parameters: [...shared, ...own], ...(requestBody ? { requestBody } : {}) },
+        op: {
+          ...op,
+          parameters: [...shared, ...own],
+          ...(requestBody ? { requestBody: deref(doc, "requestBodies", requestBody) } : {}),
+        },
       };
     }
   }
 }
 
-/**
- * The latest spec with each sentence of overlay.sentences replaced. Fails when a pointer names nothing or its
- * description does not hold the sentence exactly once.
- */
 export function replaceSentences(
-  specs: readonly SpecFile[],
+  specs: ReadonlyArray<SpecFile>,
   sentences: Readonly<Record<string, { replaces: string; text: string }>>,
-): SpecFile[] {
-  const latest = structuredClone(specs.at(-1)!);
+): Array<SpecFile> {
+  const newest = specs.at(-1);
+  if (newest === undefined) {
+    throw new Error("overlay.sentences: no spec to replace sentences in");
+  }
+  const latest = structuredClone(newest);
   for (const [pointer, { replaces, text }] of Object.entries(sentences)) {
     let node: unknown = latest.doc;
     for (const segment of pointer.slice(2).split("/")) {
       const key = segment.replaceAll("~1", "/").replaceAll("~0", "~");
       node = Array.isArray(node)
-        ? node.find((p: { name?: string }) => p.name === key)
-        : (node as Record<string, unknown> | undefined)?.[key];
+        ? node.find((p: unknown) => fieldsOf(p).get("name") === key)
+        : fieldsOf(node).get(key);
     }
-    const description = (node as { description?: unknown } | undefined)?.description;
-    if (typeof description !== "string") {
+    if (
+      typeof node !== "object" ||
+      node === null ||
+      !("description" in node) ||
+      typeof node.description !== "string"
+    ) {
       throw new Error(`overlay.sentences: ${pointer} has no description`);
     }
+    const { description } = node;
     if (description.split(replaces).length !== 2) {
       throw new Error(
         `overlay.sentences: the description at ${pointer} does not hold what it replaces once; re-read it`,
       );
     }
-    (node as { description: string }).description = description.replace(replaces, () => text);
+    node.description = description.replace(replaces, () => text);
   }
   return [...specs.slice(0, -1), latest];
 }

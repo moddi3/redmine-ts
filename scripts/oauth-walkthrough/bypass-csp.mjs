@@ -20,6 +20,8 @@ ws.addEventListener("message", (event) => {
   if (message.method === "Target.attachedToTarget") {
     send("Page.setBypassCSP", { enabled: true }, message.params.sessionId);
   }
-  if (message.error) console.error(`bypass-csp: ${JSON.stringify(message.error)}`);
+  if (message.error) {
+    console.error(`bypass-csp: ${JSON.stringify(message.error)}`);
+  }
 });
 ws.addEventListener("close", () => process.exit(0));
