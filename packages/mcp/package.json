@@ -47,17 +47,17 @@
     "test:contract": "REDMINE_CONTRACT=1 vp test --project contract"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.3.1",
+    "@modelcontextprotocol/server": "catalog:",
     "@redmine-ts/sdk": "workspace:^",
-    "jose": "^6.2.13",
-    "zod": "^4.2.0"
+    "jose": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@arethetypeswrong/core": "catalog:",
     "@cloudflare/workers-types": "catalog:",
-    "@modelcontextprotocol/client": "2.3.1",
+    "@modelcontextprotocol/client": "catalog:",
     "@types/bun": "catalog:",
-    "@types/node": "^26.6.5",
+    "@types/node": "^26.6.11",
     "ajv": "catalog:",
     "ajv-formats": "catalog:",
     "publint": "catalog:",
