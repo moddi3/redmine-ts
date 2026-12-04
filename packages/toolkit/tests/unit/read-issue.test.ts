@@ -1,5 +1,5 @@
 import { RedmineError } from "@redmine-ts/sdk";
-import { describe, expect, test } from "vite-plus/test";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { createRedmineTools } from "../../src/index.ts";
 
 const KEY = "k3y-0123456789abcdef-0123456789";
@@ -152,6 +152,34 @@ describe("readIssue", () => {
     );
     expect(error.request_id).toBe(shown);
     expect(error.toJSON().request_id).toBe(shown);
+  });
+
+  test("hides the API key in a RedmineError of another SDK copy that the fetch throws", async () => {
+    vi.resetModules();
+    const { RedmineError: Other } = await import("@redmine-ts/sdk");
+    expect(Other).not.toBe(RedmineError);
+    const thrown = new Other(
+      { kind: "unauthorized", status: 401 },
+      { op: `syncIssue ${KEY}`, request_id: `sync-${KEY}` },
+    );
+    thrown.message = `upstream failed during issue sync for ${KEY}`;
+    const error = await rejection(
+      createRedmineTools({
+        baseUrl: "http://redmine.test",
+        auth: { apiKey: KEY },
+        fetch: () => Promise.reject(thrown),
+      }).readIssue(7),
+    );
+    expect(error.message).toBe(`upstream failed during issue sync for ${HIDDEN}`);
+    expect(error.op).toBe(`syncIssue ${HIDDEN}`);
+    expect(error.toJSON()).toEqual({
+      name: "RedmineError",
+      message: `upstream failed during issue sync for ${HIDDEN}`,
+      op: `syncIssue ${HIDDEN}`,
+      request_id: `sync-${HIDDEN}`,
+      kind: "unauthorized",
+      status: 401,
+    });
   });
 
   test("keeps the API key with dangerouslyRevealApiKeys", async () => {
