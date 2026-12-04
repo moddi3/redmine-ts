@@ -2156,7 +2156,6 @@ describe("notes_only", () => {
     old_value: null,
     new_value: `shot-${id}.png`,
   });
-  /** Every fifth journal a note of growing length, every third a status change with a note, the rest history alone. */
   const MIXED: Fixture = Array.from({ length: 60 }, (_, n) => {
     const id = n + 1;
     if (id % 5 === 0) {
@@ -2178,10 +2177,6 @@ describe("notes_only", () => {
     journal(4, [added(4)]),
     journal(5, [], "Last."),
   ];
-  /**
-   * The measured shape: a page of 29 journals with one note, then 22 description edits and 6 journals
-   * that add 6 files each, about 20 KB of history, after 30 older notes.
-   */
   const MEASURED: Fixture = [
     ...Array.from({ length: 30 }, (_, n) => journal(n + 1, [], `Earlier note ${n + 1}`)),
     journal(31, [attr("status_id", "1", "2")], "Decision: ship the fix behind the flag."),
@@ -2213,11 +2208,6 @@ describe("notes_only", () => {
     return checkedOutput<Page>(ajv, tools, "issue_context", result.structuredContent);
   };
 
-  /**
-   * Walks journals_before from the page `args` asks for to the oldest, and checks every page against
-   * the journals with notes in the range: each returned once and in order, none skipped, the counts
-   * saying what is left, and every journal numbered by its place among all of them.
-   */
   async function walk(client: Client, journals: Fixture, budget: number, args: Args) {
     const after = args.journals_after;
     const full = new Set(args.full ?? []);
@@ -2243,7 +2233,6 @@ describe("notes_only", () => {
           expect(full.has(entry.id) && pages === 0, label).toBe(true);
         }
       }
-      // The page's own journals are the run of the range that ends where the last page began.
       const end = before ? at(before) : range.length;
       const shown = new Set(page.journals.map((entry) => entry.id));
       let start = end;
@@ -2264,8 +2253,8 @@ describe("notes_only", () => {
       if (range.length > 0) {
         expect(own.length, label).toBeGreaterThan(0);
       }
-      // A page keeps one journal at least, even over the budget.
-      if (own.length > 1) {
+      const mustFitBudget = own.length > 1;
+      if (mustFitBudget) {
         expect(bytes(page), label).toBeLessThanOrEqual(budget);
       }
       read.unshift(...own);
