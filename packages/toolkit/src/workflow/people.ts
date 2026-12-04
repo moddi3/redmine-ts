@@ -14,7 +14,7 @@ const LOOKUP_CALLS = 2 * MAX_MATCHES;
 
 export const MAX_CALLS: number = 1 + MEMBER_PAGES + LOOKUP_CALLS;
 
-const LOCKED = 3;
+const USER_STATUS_LOCKED = 3;
 
 const FOUND_AS = ["member", "author", "assignee", "watcher", "journal"] as const;
 type FoundAs = (typeof FOUND_AS)[number];
@@ -234,7 +234,7 @@ async function findPeople(
     return {
       ...match,
       login: user.login,
-      ...(user.status === LOCKED ? { locked: true as const } : {}),
+      ...(user.status === USER_STATUS_LOCKED ? { locked: true as const } : {}),
     };
   });
   if (hidden.length > 0) {
