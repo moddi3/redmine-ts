@@ -147,6 +147,22 @@ export function createRedmineTools(
   const specs = [...workflowTools(access, files?.dir), ...catalogTools];
   const byName = new Map(specs.map((tool) => [tool.name, tool]));
   const chars = inlineChars(maxResultBytes);
+  const answer = async (
+    tool: ToolSpec,
+    args: JsonObject,
+    signal: AbortSignal | undefined,
+  ): Promise<CallToolResult> => {
+    const invalid = check(tool.inputSchema, args);
+    if (invalid !== undefined) {
+      const reason = isRecord(args)
+        ? (unknownArguments(tool, args) ?? explainFilters(tool.inputSchema, args.where) ?? invalid)
+        : invalid;
+      return redmineFailure(tool, invalidInput(reason), redact);
+    }
+    const context: ToolContext = { access, lookups: lookups(signal), files, budget };
+    const client = signal === undefined ? rm : rm.with({ signal });
+    return run(tool, client, args, context, observe, redact, signal);
+  };
   return {
     tools: specs.flatMap((tool) =>
       isListed(tool, access, config.version) && (admin !== false || tool.adminOnly === undefined)
@@ -161,18 +177,9 @@ export function createRedmineTools(
       if (tool === undefined) {
         throw new UnknownToolError(name);
       }
-      const invalid = check(tool.inputSchema, args);
-      if (invalid !== undefined) {
-        const reason = isRecord(args)
-          ? (unknownArguments(tool, args) ??
-            explainFilters(tool.inputSchema, args.where) ??
-            invalid)
-          : invalid;
-        return redmineFailure(tool, invalidInput(reason), redact);
-      }
-      const context: ToolContext = { access, lookups: lookups(signal), files, budget };
-      const client = signal === undefined ? rm : rm.with({ signal });
-      return run(tool, client, args, context, observe, redact, signal);
+      const result = await answer(tool, args, signal);
+      signal?.throwIfAborted();
+      return result;
     },
     readIssue: async (id) => {
       try {
@@ -241,7 +248,6 @@ async function run(
     }
     throw error;
   }
-  signal?.throwIfAborted();
   const { extra = [] } = result;
   const redacted = redact(result.structured);
   const structured = tool.reusedAsInput ? redacted : withWarning(redacted);

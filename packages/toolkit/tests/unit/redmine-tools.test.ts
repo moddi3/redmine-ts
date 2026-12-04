@@ -168,4 +168,26 @@ describe("createRedmineTools", () => {
       ]);
     },
   );
+
+  test("call rejects when its signal aborts while the access mode refuses the call", async () => {
+    const cancel = new AbortController();
+    const reason = new Error("cancelled");
+    const redmine = createRedmineTools(
+      {
+        baseUrl: "http://redmine.test",
+        auth: { apiKey: "test-key" },
+        access: "read-only",
+        fetch: refuse,
+      },
+      {
+        observe: (observation) => {
+          if (observation.kind === "refused") {
+            cancel.abort(reason);
+          }
+        },
+      },
+    );
+    const call = redmine.call("issues_delete", { issue_id: 7 }, { signal: cancel.signal });
+    await expect(call).rejects.toBe(reason);
+  });
 });
