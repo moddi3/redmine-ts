@@ -27,7 +27,7 @@ describeServers("access modes", (server) => {
     const listed = await readOnly.issues.list({ where: { issue_id: existing.id } }).all();
     const error = await readOnly.issues
       .create({ project_id: server.projectIdentifier, subject })
-      .catch((e: unknown) => e);
+      .catch((accessDeniedError: unknown) => accessDeniedError);
 
     expect(ids(listed)).toEqual([existing.id]);
     expect(RedmineError.is(error, "access_denied")).toBe(true);
@@ -53,7 +53,9 @@ describeServers("access modes", (server) => {
     });
     cleanup.add(() => admin.issues.delete({ issue_id: created.id }));
     await noDelete.issues.update({ issue_id: created.id, notes: "kept" });
-    const error = await noDelete.issues.delete({ issue_id: created.id }).catch((e: unknown) => e);
+    const error = await noDelete.issues
+      .delete({ issue_id: created.id })
+      .catch((accessDeniedError: unknown) => accessDeniedError);
 
     expect(RedmineError.is(error, "access_denied")).toBe(true);
     expect(wire.requests().map((r) => r.method)).toEqual(["POST", "PUT"]);
@@ -89,10 +91,10 @@ describeServers("access modes", (server) => {
         path: `memberships/${id}.json`,
         body: { membership: { role_ids: [999_999] } },
       })
-      .catch((e: unknown) => e);
+      .catch((error: unknown) => error);
     const swapped = await noDelete.memberships
       .update({ membership_id: id, role_ids: [reporter] })
-      .catch((e: unknown) => e);
+      .catch((error: unknown) => error);
     await noDelete.memberships.update({ membership_id: id, role_ids: [developer, reporter] });
     await noDelete.memberships.update({ membership_id: id, role_ids: [reporter] });
 

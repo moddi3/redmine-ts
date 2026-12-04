@@ -71,7 +71,7 @@ describeServers("pagination", (server) => {
 
     const error = await issues({ paging: "keyset", sort: "id:desc" })
       .all()
-      .catch((e: unknown) => e);
+      .catch((invalidInputError: unknown) => invalidInputError);
 
     expect(RedmineError.is(error, "invalid_input")).toBe(true);
     expect(seen.requests().length).toBe(before);
@@ -93,7 +93,7 @@ describeServers("pagination", (server) => {
 
     const error = await issues({ pageSize: 3 })
       .all({ max: TOTAL - 1 })
-      .catch((e: unknown) => e);
+      .catch((pageCapError: unknown) => pageCapError);
 
     expect(RedmineError.is(error, "protocol")).toBe(true);
     expect((error as RedmineError).data).toMatchObject({ kind: "protocol", reason: "page_cap" });

@@ -175,7 +175,9 @@ describeServers("issues", (server) => {
     await admin.issues.deleteMany({ ids: issues.map((i) => i.id) });
 
     for (const { id } of issues) {
-      const error = await admin.issues.get({ issue_id: id }).catch((e: unknown) => e);
+      const error = await admin.issues
+        .get({ issue_id: id })
+        .catch((notFoundError: unknown) => notFoundError);
       expect(RedmineError.is(error, "not_found")).toBe(true);
     }
   });
@@ -290,7 +292,9 @@ describeServers("issues", (server) => {
 
     await expect(admin.issues.delete({ issue_id: created.id })).resolves.toBeUndefined();
 
-    const error = await admin.issues.get({ issue_id: created.id }).catch((e: unknown) => e);
+    const error = await admin.issues
+      .get({ issue_id: created.id })
+      .catch((notFoundError: unknown) => notFoundError);
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });
 

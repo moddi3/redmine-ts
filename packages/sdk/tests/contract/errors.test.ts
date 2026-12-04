@@ -13,7 +13,9 @@ describeServers("errors and the raw escape hatch", (server) => {
       retry: false,
     });
 
-    const error = await bad.users.current().catch((e: unknown) => e);
+    const error = await bad.users
+      .current()
+      .catch((unauthorizedError: unknown) => unauthorizedError);
 
     expect(RedmineError.is(error, "unauthorized")).toBe(true);
     expect((error as RedmineError).data).toMatchObject({ status: 401 });
@@ -22,7 +24,7 @@ describeServers("errors and the raw escape hatch", (server) => {
   it("a missing key on an authenticated endpoint is unauthorized", async () => {
     const error = await clientFor(server, "anonymous")
       .users.current()
-      .catch((e: unknown) => e);
+      .catch((unauthorizedError: unknown) => unauthorizedError);
 
     expect(RedmineError.is(error, "unauthorized")).toBe(true);
   });
@@ -39,7 +41,7 @@ describeServers("errors and the raw escape hatch", (server) => {
     expect((await basic("sdk-user-pass-1").users.current()).login).toBe("jsmith");
     const error = await basic("wrong")
       .users.current()
-      .catch((e: unknown) => e);
+      .catch((unauthorizedError: unknown) => unauthorizedError);
     expect(RedmineError.is(error, "unauthorized")).toBe(true);
   });
 
@@ -48,10 +50,10 @@ describeServers("errors and the raw escape hatch", (server) => {
     const controller = new AbortController();
     controller.abort();
 
-    const timedOut = await slow.users.current().catch((e: unknown) => e);
+    const timedOut = await slow.users.current().catch((error: unknown) => error);
     const aborted = await admin.users
       .current({}, { signal: controller.signal })
-      .catch((e: unknown) => e);
+      .catch((error: unknown) => error);
 
     expect(RedmineError.is(timedOut, "timeout")).toBe(true);
     expect(RedmineError.is(aborted, "aborted")).toBe(true);
@@ -60,7 +62,7 @@ describeServers("errors and the raw escape hatch", (server) => {
   it("a refused connection is kind network", async () => {
     const dead = createRedmine({ baseUrl: "http://127.0.0.1:1", retry: false });
 
-    const error = await dead.users.current().catch((e: unknown) => e);
+    const error = await dead.users.current().catch((networkError: unknown) => networkError);
 
     expect(RedmineError.is(error, "network")).toBe(true);
   });
@@ -68,7 +70,7 @@ describeServers("errors and the raw escape hatch", (server) => {
   it("a rejected create is validation with non-empty localized messages", async () => {
     const error = await admin.issues
       .create({ project_id: server.projectIdentifier, subject: "" })
-      .catch((e: unknown) => e);
+      .catch((validationError: unknown) => validationError);
 
     expect(RedmineError.is(error, "validation")).toBe(true);
     const { data } = error as RedmineError<{
@@ -89,7 +91,7 @@ describeServers("errors and the raw escape hatch", (server) => {
     try {
       const error = await admin.issues
         .update({ issue_id: issue.id, subject: "" })
-        .catch((e: unknown) => e);
+        .catch((validationError: unknown) => validationError);
 
       expect(RedmineError.is(error, "validation")).toBe(true);
       expect((await admin.issues.get({ issue_id: issue.id })).subject).toBe("keep me");
@@ -99,7 +101,9 @@ describeServers("errors and the raw escape hatch", (server) => {
   });
 
   it("a missing issue is not_found", async () => {
-    const error = await admin.issues.get({ issue_id: 2_000_000_000 }).catch((e: unknown) => e);
+    const error = await admin.issues
+      .get({ issue_id: 2_000_000_000 })
+      .catch((notFoundError: unknown) => notFoundError);
 
     expect(RedmineError.is(error, "not_found")).toBe(true);
     expect((error as RedmineError).data).toMatchObject({ status: 404 });
@@ -108,7 +112,7 @@ describeServers("errors and the raw escape hatch", (server) => {
   it("a non-admin key creating a user is forbidden", async () => {
     const error = await clientFor(server, "user")
       .users.create({ login: "x", firstname: "x", lastname: "x", mail: "x@example.net" })
-      .catch((e: unknown) => e);
+      .catch((forbiddenError: unknown) => forbiddenError);
 
     expect(RedmineError.is(error, "forbidden")).toBe(true);
   });
@@ -170,7 +174,7 @@ describeServers("errors and the raw escape hatch", (server) => {
           path: `issues/${issue.id}.json`,
           body: { issue: { subject: "stale write", lock_version: 9999 } },
         })
-        .catch((e: unknown) => e);
+        .catch((conflictError: unknown) => conflictError);
 
       expect(RedmineError.is(error, "conflict")).toBe(true);
       expect((error as RedmineError).data).toEqual({ kind: "conflict", status: 422 });

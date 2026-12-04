@@ -41,7 +41,7 @@ describeServers("impersonation", (server) => {
     const error = await admin
       .with({ as: "nobody" })
       .users.current()
-      .catch((e: unknown) => e);
+      .catch((switchUserError: unknown) => switchUserError);
 
     expect(RedmineError.is(error, "switch_user_rejected")).toBe(true);
     expect((error as RedmineError).data).toEqual({
@@ -65,7 +65,7 @@ describeServers("impersonation", (server) => {
 
     const error = await jsmith.issues
       .create({ project_id: server.projectIdentifier, subject }, { as: "admin" })
-      .catch((e: unknown) => e);
+      .catch((switchUserError: unknown) => switchUserError);
 
     expect(RedmineError.is(error, "switch_user_rejected")).toBe(true);
     expect((error as RedmineError).data).toEqual({

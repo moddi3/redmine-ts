@@ -101,7 +101,7 @@ describeServers("watchers", (server) => {
     }
 
     const refused = async (call: Promise<unknown>) =>
-      RedmineError.is(await call.catch((e: unknown) => e), "forbidden");
+      RedmineError.is(await call.catch((error: unknown) => error), "forbidden");
     expect(await refused(developer.watchers.add(add))).toBe(true);
     expect(await refused(developer.watchers.remove({ ...remove, user_id: users[1]! }))).toBe(true);
     for (const issue of issues) {

@@ -18,7 +18,9 @@ describeServers("version gate on a client declared 6.1", (server) => {
 
     // @ts-expect-error removeUsers exists since Redmine 7.0; this client declared 6.1
     const attempt = rm.groups.removeUsers({ group_id: 1, user_ids: [1] });
-    const error = await attempt.catch((e: unknown) => e);
+    const error = await attempt.catch(
+      (unsupportedVersionError: unknown) => unsupportedVersionError,
+    );
 
     expect(RedmineError.is(error, "unsupported_version")).toBe(true);
     expect((error as RedmineError).data).toMatchObject({
@@ -96,7 +98,7 @@ describeServers(
 
       const error = await admin.groups
         .removeUsers({ group_id: group.id, user_ids: [jsmith.id] })
-        .catch((e: unknown) => e);
+        .catch((notFoundError: unknown) => notFoundError);
 
       expect(RedmineError.is(error, "not_found")).toBe(true);
       expect((error as RedmineError).data).toMatchObject({

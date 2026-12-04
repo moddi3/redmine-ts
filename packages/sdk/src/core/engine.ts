@@ -111,9 +111,9 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
       ? AbortSignal.any([options.signal, timeout.signal])
       : timeout.signal;
     let sent: Record<string, string> = { ...plan.headers };
-    const credentials = config.auth.headers().catch((cause: unknown) => {
-      const message = cause instanceof Error ? cause.message : "token() failed";
-      throw new RedmineError({ kind: "credentials", message }, { op: op.id, cause });
+    const credentials = config.auth.headers().catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : "token() failed";
+      throw new RedmineError({ kind: "credentials", message }, { op: op.id, cause: error });
     });
     try {
       sent = { ...sent, ...(await untilAborted(credentials, signal)) };
@@ -158,9 +158,9 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         return { body: "parsed", value: outcome.value };
       }
       return { error: outcome.error, sent, retryAfterMs: retryAfter(response) };
-    } catch (cause) {
+    } catch (error) {
       return {
-        error: classify(op, cause, options.signal, timeout.signal, timeoutMs),
+        error: classify(op, error, options.signal, timeout.signal, timeoutMs),
         sent,
         retryAfterMs: undefined,
       };
@@ -230,11 +230,11 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         let changed: boolean;
         try {
           changed = await abortable(config.auth.onUnauthorized(result.sent), options.signal, op.id);
-        } catch (cause) {
-          if (RedmineError.is(cause, "aborted") && options.signal?.aborted) {
-            return fail(op, cause);
+        } catch (refreshError) {
+          if (RedmineError.is(refreshError, "aborted") && options.signal?.aborted) {
+            return fail(op, refreshError);
           }
-          return fail(op, new RedmineError(error.data, { op: op.id, cause }));
+          return fail(op, new RedmineError(error.data, { op: op.id, cause: refreshError }));
         }
         if (changed) {
           replayed = true;
@@ -436,10 +436,10 @@ function abortable<T>(
   if (signal === undefined) {
     return promise;
   }
-  return untilAborted(promise, signal).catch((cause: unknown) => {
-    throw signal.aborted && cause === signal.reason
+  return untilAborted(promise, signal).catch((error: unknown) => {
+    throw signal.aborted && error === signal.reason
       ? new RedmineError({ kind: "aborted" }, { op })
-      : cause;
+      : error;
   });
 }
 

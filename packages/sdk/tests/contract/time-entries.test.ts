@@ -91,7 +91,7 @@ describeServers("time entries", (server) => {
 
     const error = await admin.timeEntries
       .get({ time_entry_id: created.id })
-      .catch((e: unknown) => e);
+      .catch((notFoundError: unknown) => notFoundError);
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });
 
@@ -117,7 +117,9 @@ describeServers("time entries", (server) => {
     await admin.timeEntries.deleteMany({ ids: entries.map((e) => e.id) });
 
     for (const { id } of entries) {
-      const error = await admin.timeEntries.get({ time_entry_id: id }).catch((e: unknown) => e);
+      const error = await admin.timeEntries
+        .get({ time_entry_id: id })
+        .catch((notFoundError: unknown) => notFoundError);
       expect(RedmineError.is(error, "not_found")).toBe(true);
     }
   });
@@ -127,7 +129,7 @@ describeServers("time entries", (server) => {
 
     const error = await admin.timeEntries
       .create({ issue_id: issue.id, activity_id, hours: undefined as unknown as number })
-      .catch((e: unknown) => e);
+      .catch((validationError: unknown) => validationError);
 
     expect(RedmineError.is(error, "validation")).toBe(true);
     expect(

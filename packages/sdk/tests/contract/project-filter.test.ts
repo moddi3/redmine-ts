@@ -142,7 +142,7 @@ describeServers("project_id filters other than one id", (server) => {
       const error = await admin.issues
         .list({ where: { project_id: [a.id, b.id], [severity]: cond } })
         .all()
-        .catch((e: unknown) => e);
+        .catch((invalidInputError: unknown) => invalidInputError);
 
       expect(RedmineError.is(error, "invalid_input")).toBe(true);
     }
@@ -161,7 +161,7 @@ describeServers("project_id filters other than one id", (server) => {
       const error = await admin.issues
         .list({ where })
         .all()
-        .catch((e: unknown) => e);
+        .catch((invalidInputError: unknown) => invalidInputError);
 
       expect(RedmineError.is(error, "invalid_input")).toBe(true);
     }
@@ -185,7 +185,7 @@ describeServers("project_id filters other than one id", (server) => {
     const error = await admin.issues
       .list({ where: { project_id: [a.identifier, b.identifier] } })
       .all()
-      .catch((e: unknown) => e);
+      .catch((invalidInputError: unknown) => invalidInputError);
 
     expect(RedmineError.is(error, "invalid_input")).toBe(true);
   });

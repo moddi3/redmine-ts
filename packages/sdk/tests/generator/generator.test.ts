@@ -848,7 +848,8 @@ describe("operation descriptors", () => {
           .page()
           .then(
             () => undefined,
-            (e: unknown) => (e instanceof RedmineError ? e.kind : String(e)),
+            (pageError: unknown) =>
+              pageError instanceof RedmineError ? pageError.kind : String(pageError),
           );
         return { error, sent: requests.map((r) => r.url) };
       };

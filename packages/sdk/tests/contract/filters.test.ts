@@ -103,7 +103,7 @@ describeServers("issue filters", (server) => {
     const error = await admin.issues
       .list({ where: { project_id: projectId, status_id: ["open", closedId] } })
       .all()
-      .catch((e: unknown) => e);
+      .catch((invalidInputError: unknown) => invalidInputError);
     expect(RedmineError.is(error, "invalid_input")).toBe(true);
   });
 
@@ -122,7 +122,7 @@ describeServers("issue filters", (server) => {
     const error = await admin.issues
       .list({ where: { category_id: category.id, issue_id: [a, b] } })
       .all()
-      .catch((e: unknown) => e);
+      .catch((invalidInputError: unknown) => invalidInputError);
     expect(RedmineError.is(error, "invalid_input")).toBe(true);
   });
 
@@ -149,7 +149,9 @@ describeServers("issue filters", (server) => {
     })) as { issues: Array<{ id: number }> };
     expect(ids(sent.issues)).toEqual([a, b, d]);
 
-    const error = await listed({ status_id: "closed" }).catch((e: unknown) => e);
+    const error = await listed({ status_id: "closed" }).catch(
+      (invalidInputError: unknown) => invalidInputError,
+    );
     expect(RedmineError.is(error, "invalid_input")).toBe(true);
   });
 
@@ -202,7 +204,7 @@ describeServers("issue filters", (server) => {
     expect(await found({ status_id: "any", updated_on: { gte: later } })).toEqual([]);
     for (const time of ["2026-10-31T08:00:00.500Z", "2026-10-31T11:00:00+03:00"]) {
       const error = await found({ status_id: "any", updated_on: { gte: time } }).catch(
-        (e: unknown) => e,
+        (validationError: unknown) => validationError,
       );
       expect(RedmineError.is(error, "validation"), time).toBe(true);
     }
@@ -226,7 +228,7 @@ describeServers("issue filters", (server) => {
     const error = await admin.issues
       .list({ where: { project_id: projectId, nonsense: "x" } as never })
       .all()
-      .catch((e: unknown) => e);
+      .catch((invalidInputError: unknown) => invalidInputError);
 
     expect(RedmineError.is(error, "invalid_input")).toBe(true);
   });

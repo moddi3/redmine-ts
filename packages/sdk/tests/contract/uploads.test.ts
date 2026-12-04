@@ -29,7 +29,7 @@ describeServers("inline uploads", (server) => {
   async function failed(promise: Promise<unknown>): Promise<RedmineError> {
     const error = await promise.then(
       () => new Error("expected the call to fail"),
-      (e: unknown) => e,
+      (uploadError: unknown) => uploadError,
     );
     if (!(error instanceof RedmineError)) {
       throw error;

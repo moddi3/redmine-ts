@@ -269,8 +269,8 @@ function jsonText(op: Op, value: unknown): string {
       }
       return v;
     });
-  } catch (cause) {
-    const reason = cause instanceof Error ? cause.message : "it cannot be serialized";
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "it cannot be serialized";
     throw invalidInput(`request body is not JSON: ${reason}`, op.id);
   }
   if (text === undefined) {

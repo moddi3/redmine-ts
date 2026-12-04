@@ -59,7 +59,7 @@ describeServers("issues.transition", (server) => {
 
     const error = await jsmith.issues
       .transition({ issue_id: issue.id, status_id: forbidden.id, notes: "should not land" })
-      .catch((e: unknown) => e);
+      .catch((transitionError: unknown) => transitionError);
 
     expect(RedmineError.is(error, "transition_not_allowed")).toBe(true);
     expect((error as RedmineError).data).toMatchObject({

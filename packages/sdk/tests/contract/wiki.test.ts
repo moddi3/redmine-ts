@@ -44,7 +44,7 @@ describeServers("wiki pages and URL encoding", (server) => {
 
     const error = await admin.wiki
       .update({ project_id: project.id, wiki_page_title, text: "stale", version: 1 })
-      .catch((e: unknown) => e);
+      .catch((conflictError: unknown) => conflictError);
 
     expect(RedmineError.is(error, "conflict")).toBe(true);
     expect((error as RedmineError).data).toEqual({ kind: "conflict", status: 409 });
@@ -60,7 +60,7 @@ describeServers("wiki pages and URL encoding", (server) => {
 
     const error = await admin.wiki
       .get({ project_id: project.id, wiki_page_title })
-      .catch((e: unknown) => e);
+      .catch((notFoundError: unknown) => notFoundError);
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });
 
@@ -79,7 +79,7 @@ describeServers("wiki pages and URL encoding", (server) => {
     const failure = (call: Promise<unknown>) =>
       call.then(
         () => undefined,
-        (e: unknown) => (e as RedmineError).data,
+        (error: unknown) => (error as RedmineError).data,
       );
     const at = { project_id: project.id, wiki_page_title: old };
 

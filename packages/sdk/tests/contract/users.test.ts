@@ -93,7 +93,9 @@ describeServers("users", (server) => {
 
     await expect(admin.users.delete({ user_id: created.id })).resolves.toBeUndefined();
 
-    const error = await admin.users.get({ user_id: created.id }).catch((e: unknown) => e);
+    const error = await admin.users
+      .get({ user_id: created.id })
+      .catch((notFoundError: unknown) => notFoundError);
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });
 
@@ -102,7 +104,7 @@ describeServers("users", (server) => {
 
     const result = await admin.users
       .update({ user_id: created.id, mail_notification: "only_my_watches" })
-      .catch((e: unknown) => e);
+      .catch((error: unknown) => error);
 
     if (server.version === "6.1") {
       expect(RedmineError.is(result, "validation")).toBe(true);
