@@ -480,17 +480,11 @@ export function interpret(
   return fail({ kind: "http", status, body: truncate(text) });
 }
 
-/**
- * The title in a wiki page URL, `…/projects/<project>/wiki/<title>`, with `/<version>` after it for a version.
- * Redmine strips `/` from titles and identifiers, so the segments around the title are fixed.
- */
+const WIKI_PAGE_PATH = /^.*\/projects\/[^/]*\/wiki\/([^/]+)(?:\/\d+)?$/;
+
 function wikiTitle(url: URL): string | undefined {
-  const segments = url.pathname.split("/");
-  const pageAt = (i: number): boolean =>
-    segments.at(i - 1) === "wiki" && segments.at(i - 3) === "projects";
-  const at = pageAt(-1) ? -1 : /^\d+$/.test(segments.at(-1) ?? "") && pageAt(-2) ? -2 : undefined;
-  const title = at === undefined ? undefined : segments.at(at);
-  if (!title) {
+  const title = WIKI_PAGE_PATH.exec(url.pathname)?.[1];
+  if (title === undefined) {
     return undefined;
   }
   try {
