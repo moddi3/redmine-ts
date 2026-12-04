@@ -150,7 +150,7 @@ Some scoped variants have a global sibling that takes the same scope as a filter
 
 ### MCP server
 
-`@redmine-ts/mcp` in `packages/mcp` turns the catalog into MCP tools. Nothing in the SDK imports MCP code, so the SDK still has no runtime dependencies. The MCP package depends on the official MCP TypeScript SDK (`@modelcontextprotocol/server`), on `jose` to verify client assertion JWTs, and on `zod` to parse its settings, workflow tool inputs, and OAuth messages. The CLI reads its flags with `parseArgs` from `node:util`.
+`@redmine-ts/mcp` in `packages/mcp` serves the tools of `@redmine-ts/toolkit` over MCP. Neither the SDK nor the toolkit imports MCP code, so the SDK still has no runtime dependencies. The toolkit parses workflow tool inputs with `zod`. The MCP package depends on the official MCP TypeScript SDK (`@modelcontextprotocol/server`), on the toolkit, on `jose` to verify client assertion JWTs, and on `zod` to parse its settings and OAuth messages. The CLI reads its flags with `parseArgs` from `node:util`.
 
 - **Tools.** `@redmine-ts/toolkit` in `packages/toolkit` builds the tools, and the server lists and calls them. It generates one tool per catalog entry, named `<namespace>_<verb>`. It adds seven hand-written workflow tools, or eight with a files directory. They run on the same code path. Each tool's hints come from its HTTP method, as the [hints table](mcp/tools.md#generated-tools) lists. The toolkit, not the SDK, owns the JSON boundary for binary inputs and for list paging.
 - **Access.** The server passes its access mode and declared version to the SDK client. So the SDK refuses, before any request, a call that the mode or the version does not allow, whatever the MCP client asks.
