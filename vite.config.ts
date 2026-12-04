@@ -46,11 +46,15 @@ export default defineConfig({
         },
       },
       {
-        files: ["packages/sdk/src/core/raw.ts", "packages/mcp/src/json.ts"],
+        files: [
+          "packages/sdk/src/core/raw.ts",
+          "packages/mcp/src/json.ts",
+          "packages/toolkit/src/json.ts",
+        ],
         rules: { "quality/no-unsafe-dictionary-type": "off" },
       },
       {
-        files: ["packages/mcp/src/api-keys.ts"],
+        files: ["packages/toolkit/src/api-keys.ts"],
         rules: { "quality/no-unknown-returns": "off" },
       },
       {
