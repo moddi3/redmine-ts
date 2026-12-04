@@ -75,7 +75,9 @@ function table(description: string): {
 function accepted(name: string): Map<string, Array<string>> {
   const filters = catalogTools.find((tool) => tool.name === name)!.inputSchema.properties!.where!;
   const patterns = Object.entries(filters.patternProperties ?? {});
-  expect(patterns.map(([pattern]) => pattern)).toEqual(patterns.length === 0 ? [] : ["^cf_\\d+$"]);
+  expect(patterns.map(([pattern]) => pattern)).toEqual(
+    patterns.length === 0 ? [] : [String.raw`^cf_\d+$`],
+  );
   return new Map(
     [
       ...Object.entries(filters.properties ?? {}),

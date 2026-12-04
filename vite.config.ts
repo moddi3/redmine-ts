@@ -32,7 +32,6 @@ export default defineConfig({
       "typescript/no-unsafe-assignment": "off",
       "typescript/no-unsafe-member-access": "off",
       "quality/no-object-parameters": "off",
-      "unicorn/prefer-string-raw": "off",
       "import-x/no-namespace": "off",
       "typescript/consistent-type-imports": "off",
       "unicorn/prefer-import-meta-properties": "off",

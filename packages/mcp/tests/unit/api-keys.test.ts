@@ -96,7 +96,7 @@ describe("API keys", () => {
   });
 
   it("hides api_key values in an http error body longer than the 2 KiB the client keeps of it", async () => {
-    const quoted = 'SECRET\\"TAIL';
+    const quoted = String.raw`SECRET\"TAIL`;
     const head = `{"user": {"api_key" : "${quoted}"}, "padding": "`;
     const cutAt = 2048 - 20;
     const tail = '", "api_key":"';

@@ -417,7 +417,7 @@ describe("a bearer call beyond the token's scope", () => {
       { Authorization: "Bearer reader" },
       tool(1, "issues_delete", { issue_id: 1 }),
     );
-    expect(await deleted.text()).toContain('which the \\"read-only\\" access mode refuses');
+    expect(await deleted.text()).toContain(String.raw`which the \"read-only\" access mode refuses`);
   });
 
   it("keeps a call the server's own mode refuses a tool error", async () => {

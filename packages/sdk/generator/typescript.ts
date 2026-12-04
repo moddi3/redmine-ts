@@ -20,7 +20,7 @@ export function propertyKey(key: string): string {
 
 export function jsDoc(text: string | undefined, tags: ReadonlyArray<string> = []): string {
   const lines = [...(text?.trim().split("\n") ?? []), ...tags].map((l) =>
-    l.trimEnd().replaceAll("*/", "*\\/"),
+    l.trimEnd().replaceAll("*/", String.raw`*\/`),
   );
   if (lines.length === 0) {
     return "";

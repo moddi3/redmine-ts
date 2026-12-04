@@ -482,7 +482,7 @@ function withFilterTable(schema: JsonSchema, where: JsonSchema): JsonSchema {
 }
 
 export function patternFilterName(pattern: string): string {
-  return pattern.slice(1, -1).replace("\\d+", "<id>");
+  return pattern.slice(1, -1).replace(String.raw`\d+`, "<id>");
 }
 
 function filterLine(name: string, description: string): string {
