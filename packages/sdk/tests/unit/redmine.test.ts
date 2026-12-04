@@ -17,6 +17,7 @@ import {
   sleep,
 } from "./fixtures/fake-fetch.ts";
 import type { Responder } from "./fixtures/fake-fetch.ts";
+import { asFixtureRedmine } from "./fixtures/registry.ts";
 
 vi.mock("../../src/generated/ops.ts", async () => ({
   ops: (await import("./fixtures/registry.ts")).ops,
@@ -33,13 +34,15 @@ const journalsNewestFirst = [
 
 function client(respond: Responder, config: Partial<RedmineConfig> = {}) {
   const fake = fakeFetch(respond);
-  const rm: any = createRedmine({
-    baseUrl: BASE_URL,
-    auth: { apiKey: "secret-key" },
-    fetch: fake.fetch,
-    retry: { attempts: 2, baseMs: 1, maxMs: 5 },
-    ...config,
-  });
+  const rm = asFixtureRedmine(
+    createRedmine({
+      baseUrl: BASE_URL,
+      auth: { apiKey: "secret-key" },
+      fetch: fake.fetch,
+      retry: { attempts: 2, baseMs: 1, maxMs: 5 },
+      ...config,
+    }),
+  );
   return { rm, requests: fake.requests };
 }
 
@@ -86,7 +89,7 @@ describe("namespaces", () => {
     const { rm } = client(() => empty());
 
     expect(() => {
-      rm.issues = {};
+      rm.issues = { ...rm.issues };
     }).toThrow();
   });
 });
@@ -220,7 +223,7 @@ describe("rm.with", () => {
       .with({ timeoutMs: 1000 })
       .issues.get({ issue_id: 42, include: ["journals"] });
 
-    expect(derived.journals.map((entry: { id: number }) => entry.id)).toEqual([1, 2]);
+    expect(derived).toMatchObject({ journals: [{ id: 1 }, { id: 2 }] });
   });
 
   test("a derived client carries its defaults and the original does not", async () => {
@@ -303,7 +306,7 @@ describe("rm.request", () => {
       query: { include: "journals" },
     });
 
-    expect(raw.issue.journals.map((entry: { id: number }) => entry.id)).toEqual([1, 2]);
+    expect(raw).toMatchObject({ issue: { journals: [{ id: 1 }, { id: 2 }] } });
   });
 
   test("reaches a plugin path under the subpath with auth, query and parsed JSON", async () => {

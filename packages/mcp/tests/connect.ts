@@ -39,12 +39,26 @@ export type ToolArgs = NonNullable<Parameters<Client["callTool"]>[0]["arguments"
 type Content = Awaited<ReturnType<Client["callTool"]>>["content"];
 type ResourceContents = Awaited<ReturnType<Client["readResource"]>>["contents"];
 
+function isJson(value: unknown): value is Json {
+  if (Array.isArray(value)) {
+    return value.every(isJson);
+  }
+  if (typeof value === "object" && value !== null) {
+    return Object.values(value).every(isJson);
+  }
+  return value === null || ["boolean", "number", "string"].includes(typeof value);
+}
+
 export function lastJson(result: { content?: Content }): Json {
   const last = (result.content ?? []).at(-1);
   if (last?.type !== "text") {
     throw new Error("no text block");
   }
-  return JSON.parse(last.text);
+  const parsed: unknown = JSON.parse(last.text);
+  if (!isJson(parsed)) {
+    throw new Error(`not JSON: ${last.text}`);
+  }
+  return parsed;
 }
 
 export function texts(result: { content?: Content }): Array<string> {

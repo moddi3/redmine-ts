@@ -1,12 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { acquireContractLock } from "../../../../scripts/contract-lock.ts";
+import { acquireContractLock, readPidFile } from "../../../../scripts/contract-lock.ts";
 
 const fresh = () => join(mkdtempSync(join(tmpdir(), "contract-lock-")), "contract.lock");
-const pidIn = (lock: string) => JSON.parse(readFileSync(join(lock, "pid"), "utf8")).pid;
+const pidIn = (lock: string) => readPidFile(lock).pid;
 const fast = { pollMs: 20, log: () => {} };
 
 describe("the contract lock", () => {

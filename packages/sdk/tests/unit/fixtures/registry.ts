@@ -1,6 +1,9 @@
+import type { CallOptions } from "../../../src/core/config.ts";
 import type { Listing } from "../../../src/core/listing.ts";
-import type { Op, ResponseShape, SlotTable } from "../../../src/core/op.ts";
+import type { Op, ResponseShape, ReturnOf, SlotTable } from "../../../src/core/op.ts";
+import { isRecord, own } from "../../../src/core/util.ts";
 import type { planRequest } from "../../../src/core/wire.ts";
+import type { Core, Extras } from "../../../src/redmine.ts";
 
 const defaults = {
   pathParams: [],
@@ -272,7 +275,7 @@ export const ops = {
   getCurrentUser,
 } satisfies Readonly<Record<string, Op>>;
 
-export const SLOTS: SlotTable = {
+export const SLOTS = {
   issues: {
     get: getIssue,
     list: getIssues,
@@ -287,4 +290,47 @@ export const SLOTS: SlotTable = {
   groups: { removeUsers: removeUsersFromGroup },
   timeEntries: { get: getTimeEntry, list: getTimeEntries },
   attachments: { update: updateAttachment },
+} satisfies SlotTable;
+
+const EXTRA_VERBS = { issues: ["transition"], attachments: ["upload", "download", "thumbnail"] };
+
+type Slots = typeof SLOTS;
+
+/**
+ * A client built while `vi.mock` swaps the generated ops and slots for this registry. Inputs stay
+ * `unknown` so a test can send what the runtime must refuse; extras keep their real signatures.
+ */
+export type FixtureRedmine = {
+  [N in keyof Slots]: {
+    [V in keyof Slots[N]]: (input?: unknown, options?: CallOptions) => ReturnOf<Slots[N][V]>;
+  } & (N extends keyof Extras ? Extras[N] : unknown);
+} & {
+  with(defaults: CallOptions): FixtureRedmine;
+  request(request: unknown, options?: CallOptions): ReturnType<Core<"7.0">["request"]>;
+  readonly version: Core<"7.0">["version"];
 };
+
+function hasFunctions(value: unknown, names: ReadonlyArray<string>): boolean {
+  return isRecord(value) && names.every((name) => typeof value[name] === "function");
+}
+
+function isFixtureRedmine(value: unknown): value is FixtureRedmine {
+  return (
+    isRecord(value) &&
+    hasFunctions(value, ["with", "request"]) &&
+    Object.entries(SLOTS).every(([namespace, verbs]) =>
+      hasFunctions(value[namespace], [
+        ...Object.keys(verbs),
+        ...(own(EXTRA_VERBS, namespace) ?? []),
+      ]),
+    )
+  );
+}
+
+/** Checks that `client` carries every slot and extra of this registry, and types it that way. */
+export function asFixtureRedmine(client: unknown): FixtureRedmine {
+  if (!isFixtureRedmine(client)) {
+    throw new TypeError("the client was not built from the fixture registry");
+  }
+  return client;
+}

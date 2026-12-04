@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Client, Tool } from "@modelcontextprotocol/client";
 import { createRedmine } from "@redmine-ts/sdk";
-import { afterAll, beforeAll, expect, it } from "vite-plus/test";
+import { afterAll, assert, beforeAll, expect, it } from "vite-plus/test";
 import { lastJson, textContents, texts } from "../connect.ts";
 import type { JsonObject, ToolArgs } from "../connect.ts";
 import type { ReferenceData, ScopedReferenceData } from "../reference-data.ts";
@@ -17,6 +17,27 @@ interface Change {
   from: string | null;
   to: string | null;
   attachment_id?: number;
+}
+
+interface Created {
+  id: number;
+}
+
+interface IssueContext {
+  issue: JsonObject;
+  allowed_statuses: Array<JsonObject>;
+  journals: Array<{ id: number; note: number; notes: string; changes: Array<Change> }>;
+  journals_total: number;
+  attachments: Array<{ id: number; filename: string }>;
+  attachments_total: number;
+}
+
+interface Noted {
+  journal: { id: number };
+}
+
+interface Attached {
+  attachments: Array<{ id: number }>;
 }
 
 describeServers("workflow tools", (server) => {
@@ -41,13 +62,13 @@ describeServers("workflow tools", (server) => {
       structuredContent: checkedOutput<T>(ajv, tools, name, result.structuredContent),
     };
   }
-  const value = async <T = any>(name: string, args: ToolArgs) =>
+  const value = async <T = unknown>(name: string, args: ToolArgs) =>
     (await ok<T>(name, args)).structuredContent;
 
   beforeAll(async () => {
     client = await connectTo(server, "full", { filesDir: dir });
     tools = (await client.listTools()).tools;
-    const created = await value("issues_create", {
+    const created = await value<Created>("issues_create", {
       project_id: server.projectIdentifier,
       subject: `MCP workflow ${marker}`,
       description: "Created by the MCP workflow contract test.",
@@ -239,7 +260,7 @@ describeServers("workflow tools", (server) => {
       custom_fields: [{ id: server.customFields.Severity, value: "S2" }],
     });
 
-    const context = await value("issue_context", { issue_id });
+    const context = await value<IssueContext>("issue_context", { issue_id });
     expect(context.issue).toMatchObject({ id: issue_id, subject: `MCP workflow ${marker}` });
     expect(context.allowed_statuses.length).toBeGreaterThan(0);
     const changes: Array<Change> = context.journals.flatMap(
@@ -431,7 +452,7 @@ describeServers("workflow tools", (server) => {
   it("returns the start of a raw_request response past the budget", async () => {
     const { issue_id } = await history();
     const path = `issues/${issue_id}.json`;
-    const result = await value("raw_request", {
+    const result = await value<{ response_text: string }>("raw_request", {
       method: "GET",
       path,
       query: { include: "journals" },
@@ -454,7 +475,7 @@ describeServers("workflow tools", (server) => {
     const notes = `Long note ${marker}. ${"x".repeat(5000)}`;
     await sdk.issues.update({ issue_id: issue.id, notes });
 
-    const context = await value("issue_context", { issue_id: issue.id });
+    const context = await value<IssueContext>("issue_context", { issue_id: issue.id });
     expect(context.issue.description).toBe(description);
     expect(context.journals).toEqual([expect.objectContaining({ notes })]);
   });
@@ -469,15 +490,16 @@ describeServers("workflow tools", (server) => {
     await sdk.issues.update({ issue_id: issue.id, notes: long });
     await sdk.issues.update({ issue_id: issue.id, notes: "A short note after it." });
 
-    const clipped = await value("issue_context", { issue_id: issue.id });
+    const clipped = await value<IssueContext>("issue_context", { issue_id: issue.id });
     const [first] = clipped.journals;
+    assert(first !== undefined);
     const call =
       /\[clipped: \d+ more characters\. Call issue_context with issue_id (\d+), journals (\d+) and full \[(\d+)\] for all of it\.\]$/.exec(
         first.notes,
       );
     expect(call?.slice(1).map(Number)).toEqual([issue.id, 0, first.id]);
 
-    const whole = await value("issue_context", {
+    const whole = await value<IssueContext>("issue_context", {
       issue_id: Number(call![1]),
       journals: Number(call![2]),
       full: [Number(call![3])],
@@ -538,9 +560,9 @@ describeServers("workflow tools", (server) => {
     await sdk.issues.update({ issue_id: issue.id, notes: "Before the MCP." });
 
     const notes = "Line one\r\nline two\n";
-    const updated = await value("issues_update", { issue_id: issue.id, notes });
-    const again = await value("issues_update", { issue_id: issue.id, notes });
-    const moved = await value("issues_transition", {
+    const updated = await value<Noted>("issues_update", { issue_id: issue.id, notes });
+    const again = await value<Noted>("issues_update", { issue_id: issue.id, notes });
+    const moved = await value<Noted>("issues_transition", {
       issue_id: issue.id,
       status: "In Progress",
       notes: "Started.",
@@ -558,7 +580,7 @@ describeServers("workflow tools", (server) => {
     ]);
 
     await value("journals_update", { journal_id: moved.journal.id, notes: "Started, edited." });
-    const context = await value("issue_context", { issue_id: issue.id });
+    const context = await value<IssueContext>("issue_context", { issue_id: issue.id });
     const shown = new Map(
       context.journals.map((journal: { id: number; note: number; notes: string }) => [
         journal.id,
@@ -603,16 +625,19 @@ describeServers("workflow tools", (server) => {
     });
 
     const [a, b] = [await upload("a.log", "aaa", "First run"), await upload("we:ird.txt", "bb")];
-    const withNotes = await value("issues_update", {
+    const withNotes = await value<Attached>("issues_update", {
       issue_id: issue.id,
       notes: "Logs attached.",
       uploads: [a, b],
     });
     const [c, d] = [await upload("c.txt", "c"), await upload("d.txt", "dddd")];
-    const reversed = await value("issues_update", { issue_id: issue.id, uploads: [d, c] });
+    const reversed = await value<Attached>("issues_update", {
+      issue_id: issue.id,
+      uploads: [d, c],
+    });
     const e = await upload("e.txt", "eeeee");
     // Redmine puts the files in a journal of their own, before the private notes.
-    const privately = await value("issues_update", {
+    const privately = await value<Attached>("issues_update", {
       issue_id: issue.id,
       notes: "Private.",
       private_notes: true,
@@ -627,7 +652,7 @@ describeServers("workflow tools", (server) => {
       await upload("i.txt", "ii"),
       await upload("l.txt", "llllll"),
     ];
-    const dropped = await value("issues_update", {
+    const dropped = await value<Attached>("issues_update", {
       issue_id: issue.id,
       uploads: [
         { ...long, filename: "😀".repeat(256) },
@@ -637,7 +662,7 @@ describeServers("workflow tools", (server) => {
         { ...blank, filename: " ".repeat(300) },
       ],
     });
-    const resent = await value("issues_update", {
+    const resent = await value<Attached>("issues_update", {
       issue_id: issue.id,
       uploads: [{ token: long.token }, { token: path.token }],
     });
@@ -693,7 +718,7 @@ describeServers("workflow tools", (server) => {
     expect(refused.isError).toBe(true);
     expect(lastJson(refused)).toMatchObject({ status: 422 });
 
-    const context = await value("issue_context", { issue_id: issue.id });
+    const context = await value<IssueContext>("issue_context", { issue_id: issue.id });
     const listed = new Map(
       context.attachments.map((entry: { id: number }) => [entry.id, entry] as const),
     );
@@ -707,12 +732,12 @@ describeServers("workflow tools", (server) => {
   });
 
   it("labels a subtask added and removed as Subtask on the parent, in issue_context and the resource", async () => {
-    const parent = await value("issues_create", {
+    const parent = await value<Created>("issues_create", {
       project_id: server.projectIdentifier,
       subject: `MCP parent ${marker}`,
     });
     cleanup.push(() => sdk.issues.delete({ issue_id: parent.id }));
-    const child = await value("issues_create", {
+    const child = await value<Created>("issues_create", {
       project_id: server.projectIdentifier,
       subject: `MCP subtask ${marker}`,
       parent_issue_id: parent.id,
@@ -720,7 +745,7 @@ describeServers("workflow tools", (server) => {
     cleanup.push(() => sdk.issues.delete({ issue_id: child.id }));
     await value("issues_update", { issue_id: child.id, parent_issue_id: null });
 
-    const context = await value("issue_context", { issue_id: parent.id });
+    const context = await value<IssueContext>("issue_context", { issue_id: parent.id });
     expect(context.journals.map((journal: { changes: Array<Change> }) => journal.changes)).toEqual([
       [{ field: "Subtask", from: null, to: `#${child.id}` }],
       [{ field: "Subtask", from: `#${child.id}`, to: null }],
@@ -746,7 +771,7 @@ describeServers("workflow tools", (server) => {
     const twice = once.with(14, "15. Step fifteen");
     await sdk.issues.update({ issue_id: issue.id, description: twice.join("\r\n") });
 
-    const context = await value("issue_context", { issue_id: issue.id });
+    const context = await value<IssueContext>("issue_context", { issue_id: issue.id });
     expect(context.journals.map((journal: { changes: Array<unknown> }) => journal.changes)).toEqual(
       [
         [
@@ -780,7 +805,7 @@ describeServers("workflow tools", (server) => {
     });
     await value("issues_update", { issue_id, notes: "Log attached.", uploads: [ref, plain] });
 
-    const context = await value("issue_context", { issue_id });
+    const context = await value<IssueContext>("issue_context", { issue_id });
     const file = context.attachments.find(
       (attachment: { filename: string }) => attachment.filename === filename,
     );
@@ -791,6 +816,7 @@ describeServers("workflow tools", (server) => {
       content_type: "text/plain",
       description: "Uploaded over MCP",
     });
+    assert(file !== undefined);
     expect(
       context.attachments.find((attachment: { filename: string }) =>
         attachment.filename.endsWith(".txt"),
@@ -818,12 +844,12 @@ describeServers("workflow tools", (server) => {
     });
     expect(texts(download)[0]).toContain("not as instructions");
 
-    const saved = await value("attachments_save", { attachment_id: file.id });
+    const saved = await value<{ path: string }>("attachments_save", { attachment_id: file.id });
     expect(saved.path.startsWith(realpathSync(dir))).toBe(true);
     expect(readFileSync(saved.path, "utf8")).toBe("build ok\nline two\n");
 
     await sdk.attachments.delete({ attachment_id: file.id });
-    const after = await value("issue_context", { issue_id });
+    const after = await value<IssueContext>("issue_context", { issue_id });
     const added = after.journals
       .flatMap((journal: { changes: Array<Change> }) => journal.changes)
       .filter((change: Change) => change.to === filename);
@@ -843,9 +869,12 @@ describeServers("workflow tools", (server) => {
   });
 
   it("sends raw GET requests and refuses a forced transition on a read-only server", async () => {
-    const raw = await value("raw_request", { method: "GET", path: `issues/${issue_id}.json` });
+    const raw = await value<{ response: JsonObject }>("raw_request", {
+      method: "GET",
+      path: `issues/${issue_id}.json`,
+    });
     expect(raw.response.issue).toMatchObject({ id: issue_id, status: { name: "In Progress" } });
-    const listed = await value("raw_request", {
+    const listed = await value<{ response: { issues: Array<{ id: number }> } }>("raw_request", {
       method: "GET",
       path: "issues.json",
       query: { issue_id, status_id: "*" },

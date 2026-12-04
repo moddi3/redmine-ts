@@ -13,6 +13,8 @@ import {
   sleep,
 } from "./fixtures/fake-fetch.ts";
 import type { Recorded, Responder } from "./fixtures/fake-fetch.ts";
+import { asFixtureRedmine } from "./fixtures/registry.ts";
+import type { FixtureRedmine } from "./fixtures/registry.ts";
 
 vi.mock("../../src/generated/ops.ts", async () => ({
   ops: (await import("./fixtures/registry.ts")).ops,
@@ -27,13 +29,15 @@ const bytes = new Uint8Array([1, 2, 3, 4]);
 
 function client(respond: Responder, config: Partial<RedmineConfig> = {}) {
   const fake = fakeFetch(respond);
-  const rm: any = createRedmine({
-    baseUrl: BASE_URL,
-    auth: { apiKey: "secret-key" },
-    fetch: fake.fetch,
-    retry: { attempts: 2, baseMs: 1, maxMs: 5 },
-    ...config,
-  });
+  const rm = asFixtureRedmine(
+    createRedmine({
+      baseUrl: BASE_URL,
+      auth: { apiKey: "secret-key" },
+      fetch: fake.fetch,
+      retry: { attempts: 2, baseMs: 1, maxMs: 5 },
+      ...config,
+    }),
+  );
   return { rm, requests: fake.requests };
 }
 
@@ -110,6 +114,7 @@ describe("inline uploads", () => {
   test.each([
     {
       call: "issues.update",
+      send: (rm: FixtureRedmine, input: unknown) => rm.issues.update(input),
       path: { issue_id: 7 },
       fields: { notes: "n" },
       record: "PUT issues/7.json",
@@ -117,6 +122,7 @@ describe("inline uploads", () => {
     },
     {
       call: "news.create",
+      send: (rm: FixtureRedmine, input: unknown) => rm.news.create(input),
       path: { project_id: "web" },
       fields: { title: "t" },
       record: "POST projects/web/news.json",
@@ -124,6 +130,7 @@ describe("inline uploads", () => {
     },
     {
       call: "wiki.update",
+      send: (rm: FixtureRedmine, input: unknown) => rm.wiki.update(input),
       path: { project_id: "web", wiki_page_title: "Home" },
       fields: { text: "x" },
       record: "PUT projects/web/wiki/Home.json",
@@ -131,8 +138,7 @@ describe("inline uploads", () => {
     },
   ])("$call uploads first, then sends the token in $envelope", async (row) => {
     const { rm, requests } = client(server(() => empty()));
-    const [namespace = "", verb = ""] = row.call.split(".");
-    const result = await rm[namespace][verb]({
+    const result = await row.send(rm, {
       ...row.path,
       ...row.fields,
       uploads: [{ file: bytes, filename: "a.bin" }],

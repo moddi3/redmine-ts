@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { resolveConfig } from "../../src/core/config.ts";
 import { createEngine } from "../../src/core/engine.ts";
-import { RedmineError } from "../../src/core/errors.ts";
+import { isRedmineError } from "../../src/core/errors.ts";
+import type { RedmineError } from "../../src/core/errors.ts";
 import type { RedmineConfig } from "../../src/index.ts";
 import { asInput } from "../input.ts";
 import { json } from "./fixtures/fake-fetch.ts";
@@ -13,7 +14,7 @@ function refusal(config: Parameters<typeof resolveConfig>[0]): RedmineError {
   try {
     resolveConfig(config);
   } catch (error) {
-    if (error instanceof RedmineError) {
+    if (isRedmineError(error)) {
       return error;
     }
     throw error;

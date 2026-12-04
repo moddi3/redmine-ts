@@ -1,5 +1,6 @@
 import { assert, expect, it } from "vite-plus/test";
 import { CATALOG } from "../../src/generated/catalog.ts";
+import { isRedmineError } from "../../src/core/errors.ts";
 import { RedmineError } from "../../src/index.ts";
 import { cleanups, clientFor, describeServers, freshProject, unique } from "./helpers.ts";
 
@@ -79,7 +80,7 @@ describeServers("wiki pages and URL encoding", (server) => {
     const failure = (call: Promise<unknown>) =>
       call.then(
         () => undefined,
-        (error: unknown) => (error instanceof RedmineError ? error.data : error),
+        (error: unknown) => (isRedmineError(error) ? error.data : error),
       );
     const at = { project_id: project.id, wiki_page_title: old };
 

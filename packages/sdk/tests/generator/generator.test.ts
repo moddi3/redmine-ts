@@ -7,7 +7,7 @@ import { analyzeOperations } from "../../generator/operations.ts";
 import { overlay } from "../../generator/overlay.ts";
 import { loadSpecs, replaceSentences } from "../../generator/spec.ts";
 import type { Operation, Param, Schema, SpecFile } from "../../generator/spec.ts";
-import { RedmineError } from "../../src/core/errors.ts";
+import { isRedmineError } from "../../src/core/errors.ts";
 import type { compileWhere, Listing } from "../../src/core/listing.ts";
 import { uploadKey } from "../../src/core/op.ts";
 import type { Op } from "../../src/core/op.ts";
@@ -854,7 +854,7 @@ describe("operation descriptors", () => {
           .then(
             () => undefined,
             (pageError: unknown) =>
-              pageError instanceof RedmineError ? pageError.kind : String(pageError),
+              isRedmineError(pageError) ? pageError.kind : String(pageError),
           );
         return { error, sent: requests.map((r) => r.url) };
       };

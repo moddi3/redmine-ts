@@ -1,13 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-
-export interface ServerEnv {
-  baseUrl: string;
-  adminKey: string;
-  userKey: string;
-  projectIdentifier: string;
-  customFields: { Severity: number; Tags: number };
-}
+import { parseEnvFile } from "../../../../scripts/env-file.ts";
+import type { ServerEnv } from "../../../../scripts/env-file.ts";
 
 export interface ContractServer extends ServerEnv {
   name: string;
@@ -23,8 +17,8 @@ export function contractServers(): Array<ContractServer> {
     }
     return [];
   }
-  const env: Record<string, ServerEnv> = JSON.parse(readFileSync(envFile, "utf8"));
-  return Object.entries(env).map(([name, server]) => ({
+  const env = parseEnvFile(readFileSync(envFile, "utf8"));
+  return [...env].map(([name, server]) => ({
     ...server,
     name,
     version: name.startsWith("6.1") ? "6.1" : "7.0",

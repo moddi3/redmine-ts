@@ -6,6 +6,7 @@ import { createEngine } from "../../../src/core/engine.ts";
 import type { Engine } from "../../../src/core/engine.ts";
 import { RedmineError } from "../../../src/core/errors.ts";
 import { resolveConfig } from "../../../src/core/config.ts";
+import { parseJson } from "../../../src/core/json.ts";
 import type { CallOptions, RedmineConfig } from "../../../src/core/config.ts";
 
 export type Json = string | number | boolean | null | Array<Json> | { [key: string]: Json };
@@ -39,7 +40,7 @@ export function fakeFetch(respond: Responder): Fake {
       bytes,
       signal: request.signal,
       text: () => new TextDecoder().decode(bytes),
-      json: () => JSON.parse(new TextDecoder().decode(bytes)),
+      json: () => parseJson(new TextDecoder().decode(bytes)),
     };
     requests.push(recorded);
     return respond(recorded, requests.length);

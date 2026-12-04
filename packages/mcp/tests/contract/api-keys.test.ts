@@ -16,7 +16,8 @@ function apiKeyValues(value: unknown): Array<unknown> {
   if (typeof value !== "object" || value === null) {
     return [];
   }
-  return Object.entries(value).flatMap(([key, field]) => [
+  const entries: Array<[string, unknown]> = Object.entries(value);
+  return entries.flatMap(([key, field]) => [
     ...(key === "api_key" ? [field] : []),
     ...apiKeyValues(field),
   ]);

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { parseEnvFile } from "../../../../scripts/env-file.ts";
 import type { Access } from "@redmine-ts/sdk";
 import type { Client } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vite-plus/test";
@@ -25,11 +26,8 @@ function contractServers(): Array<ContractServer> {
     }
     return [];
   }
-  const env: Record<
-    string,
-    Omit<ContractServer, "name" | "version" | "jsmithKey"> & { userKey: string }
-  > = JSON.parse(readFileSync(envFile, "utf8"));
-  return Object.entries(env).map(([name, { userKey, ...server }]) => ({
+  const env = parseEnvFile(readFileSync(envFile, "utf8"));
+  return [...env].map(([name, { userKey, ...server }]) => ({
     ...server,
     jsmithKey: userKey,
     name,
