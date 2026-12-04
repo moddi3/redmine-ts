@@ -104,6 +104,20 @@ const MCP_0_10_0_REFUSALS: Array<[string, string, unknown, string, string]> = [
     "Invalid input for issues_transition: data/notes must be string. Nothing was sent.",
     '{"name":"RedmineError","message":"Invalid input: data/notes must be string","kind":"invalid_input","detail":"data/notes must be string"}',
   ],
+  [
+    "two errors",
+    "issues_get",
+    { issue_id: "abc", include: 5 },
+    "Invalid input for issues_get: data/issue_id must be integer, data/include must be array. Nothing was sent.",
+    '{"name":"RedmineError","message":"Invalid input: data/issue_id must be integer, data/include must be array","kind":"invalid_input","detail":"data/issue_id must be integer, data/include must be array"}',
+  ],
+  [
+    "a broken format",
+    "issues_create",
+    { project_id: 1, subject: "Crash", start_date: "tomorrow" },
+    'Invalid input for issues_create: data/start_date must match format "date", data/start_date must be null, data/start_date must match a schema in anyOf. Nothing was sent.',
+    String.raw`{"name":"RedmineError","message":"Invalid input: data/start_date must match format \"date\", data/start_date must be null, data/start_date must match a schema in anyOf","kind":"invalid_input","detail":"data/start_date must match format \"date\", data/start_date must be null, data/start_date must match a schema in anyOf"}`,
+  ],
 ];
 
 describe("Ajv, which runs on Node and Bun", () => {

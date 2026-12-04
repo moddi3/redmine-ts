@@ -106,6 +106,20 @@ const MCP_0_10_0_REFUSALS: Array<[string, string, unknown, string, string]> = [
     'Invalid input for issues_transition: #: Property "notes" does not match schema.; #/notes: Instance type "number" is invalid. Expected "string". Nothing was sent.',
     String.raw`{"name":"RedmineError","message":"Invalid input: #: Property \"notes\" does not match schema.; #/notes: Instance type \"number\" is invalid. Expected \"string\".","kind":"invalid_input","detail":"#: Property \"notes\" does not match schema.; #/notes: Instance type \"number\" is invalid. Expected \"string\"."}`,
   ],
+  [
+    "two errors",
+    "issues_get",
+    { issue_id: "abc", include: 5 },
+    'Invalid input for issues_get: #: Property "issue_id" does not match schema.; #/issue_id: Instance type "string" is invalid. Expected "integer". Nothing was sent.',
+    String.raw`{"name":"RedmineError","message":"Invalid input: #: Property \"issue_id\" does not match schema.; #/issue_id: Instance type \"string\" is invalid. Expected \"integer\".","kind":"invalid_input","detail":"#: Property \"issue_id\" does not match schema.; #/issue_id: Instance type \"string\" is invalid. Expected \"integer\"."}`,
+  ],
+  [
+    "a broken format",
+    "issues_create",
+    { project_id: 1, subject: "Crash", start_date: "tomorrow" },
+    'Invalid input for issues_create: #: Property "start_date" does not match schema.; #/start_date: Instance does not match any subschemas.; #/start_date: String does not match format "date".; #/start_date: Instance type "string" is invalid. Expected "null". Nothing was sent.',
+    String.raw`{"name":"RedmineError","message":"Invalid input: #: Property \"start_date\" does not match schema.; #/start_date: Instance does not match any subschemas.; #/start_date: String does not match format \"date\".; #/start_date: Instance type \"string\" is invalid. Expected \"null\".","kind":"invalid_input","detail":"#: Property \"start_date\" does not match schema.; #/start_date: Instance does not match any subschemas.; #/start_date: String does not match format \"date\".; #/start_date: Instance type \"string\" is invalid. Expected \"null\"."}`,
+  ],
 ];
 
 describe("@cfworker/json-schema, which runs on Cloudflare Workers and in browsers", () => {
