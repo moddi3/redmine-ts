@@ -224,6 +224,16 @@ function validatorConditions() {
 
 const PUBLIC_FUNCTIONS = ["createRedmineMcpHandler", "createRedmineMcpServer", "memoryGrantStore"];
 
+const PUBLIC_TYPES = [
+  "BearerGrant",
+  "BearerVerifier",
+  "GrantStore",
+  "Observation",
+  "RedmineMcpHandlerOptions",
+  "RedmineMcpOptions",
+  "RedmineOAuthOptions",
+];
+
 function typeNames(node) {
   if (Array.isArray(node)) {
     return node.flatMap(typeNames);
@@ -253,8 +263,8 @@ function builtTypes() {
       }
     }
     if (node.type === "ExportNamedDeclaration") {
-      for (const specifier of node.specifiers) {
-        exported.add(specifier.local.name);
+      for (const { exported: name } of node.specifiers) {
+        exported.add(name.name ?? name.value);
       }
     }
     const declaration = node.type === "ExportNamedDeclaration" ? node.declaration : node;
@@ -274,10 +284,17 @@ function builtTypes() {
   const inspected = [...functions.keys()]
     .filter((name) => exported.has(name))
     .sort((a, b) => a.localeCompare(b));
-  const failed =
-    inspected.join() === PUBLIC_FUNCTIONS.join()
+  const exportedTypes = [...exported]
+    .filter((name) => !functions.has(name))
+    .sort((a, b) => a.localeCompare(b));
+  const failed = [
+    ...(inspected.join() === PUBLIC_FUNCTIONS.join()
       ? []
-      : [`the exported functions are ${inspected.join(", ")}, not ${PUBLIC_FUNCTIONS.join(", ")}`];
+      : [`the exported functions are ${inspected.join(", ")}, not ${PUBLIC_FUNCTIONS.join(", ")}`]),
+    ...(exportedTypes.join() === PUBLIC_TYPES.join()
+      ? []
+      : [`the exported types are ${exportedTypes.join(", ")}, not ${PUBLIC_TYPES.join(", ")}`]),
+  ];
   for (const name of inspected) {
     const named = new Set(
       functions.get(name).flatMap(({ params, returnType }) => typeNames([params, returnType])),
