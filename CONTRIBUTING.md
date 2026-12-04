@@ -73,7 +73,7 @@ These steps use 7.1 as the example. Adding a version is a minor release, and nob
 3. Read the drift report that `vp run gen` prints. It lists added operations, schemas, properties, and enum values. A non-additive change, such as a changed type, a removed property or a removed enum value, fails generation until you record a decision in `packages/sdk/generator/overlay.ts`.
 4. From the repository root, run `node scripts/catalog-diff.ts origin/main`. It lists every operation and every input or output field that changed for SDK callers and MCP tools. Write both changesets from that list.
 5. Add a `redmine:7.1` service to `docker/compose.yaml` and add it to `servers` in `scripts/redmine-env.ts`.
-6. Map the new server key to its version where the tests read it: `packages/sdk/tests/contract/env.ts`, `packages/mcp/tests/contract/servers.ts`, and `scripts/runtime-smoke.mjs`. Today, each file maps every key that does not start with `6.1` to `7.0`.
+6. Map the new server key to its version where the tests read it: `packages/sdk/tests/contract/env.ts`, `packages/toolkit/tests/contract/env.ts`, `packages/mcp/tests/contract/servers.ts`, and `scripts/runtime-smoke.mjs`. Today, each file maps every key that does not start with `6.1` to `7.0`.
 7. Run the contract tests as [Run the contract tests](#run-the-contract-tests) describes.
 
 Dropping a version that reached end of life is a major release.

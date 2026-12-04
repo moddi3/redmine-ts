@@ -53,7 +53,7 @@ Each entry of `tools` holds the fields of an MCP tool definition and a `tier`:
 | `_meta`        | `anthropic/maxResultSizeChars` on the tools that the [result budget](../mcp/tools.md#result-size) cuts, when the budget is above 49,000 bytes. Absent otherwise.                            |
 | `tier`         | `read`, `write`, or `delete`. The [access mode](../mcp/tools.md#access-modes) lists the tiers it allows: all three in `full`, `read` and `write` in `no-delete`, and `read` in `read-only`. |
 
-The schemas are read-only, and every result of `createRedmineTools` shares them, so copy a schema before you change it.
+The schemas are read-only. Results of `createRedmineTools` may share a schema, such as that of `attachments_upload`, which comes from a bounded cache per files directory. Copy a schema before you change it.
 
 A definition leaves out the Redmine versions that a tool supports and whether it needs an admin key, because `tools` already applies `version` and `admin`. When `admin` is unknown, the description of a tool that needs an admin key says "Needs an admin key".
 
@@ -70,13 +70,13 @@ The package checks inputs with the same JSON Schema validator as the MCP SDK, so
 
 `call` runs any tool of the package, listed or not. A tool that the access mode hides comes back refused, and nothing is sent. A tool that needs an admin key answers Redmine's 403 to another key.
 
-`call(name, args, { signal })` rejects with the signal's reason in place of a result when `signal` aborts before or during the call. It rejects once the step in progress settles. The call aborts its requests to Redmine and sends no more, so a request settles at once. The abort does not stop a step in your own code. A `LocalFiles.open()` of yours that never settles keeps the call pending, and no request goes to Redmine. A write that Redmine took before the abort stays, although the call rejects, as [Cancel a call](../mcp/tools.md#cancel-a-call) describes. The tools share the cached lists of statuses, trackers, priorities, time entry activities and custom fields, and the key's own user. An aborted call stops waiting for such a list, and the request for it stops only when no other call waits for it. `readIssue` takes no signal.
+`call(name, args, { signal })` rejects with the signal's reason in place of a result when `signal` aborts before or during the call. It rejects once the step in progress settles. The call aborts its requests to Redmine and sends no more, so a request settles at once. The abort does not stop a step in your own code. An `open()`, `bytes()` or `save()` of your `LocalFiles` that never settles keeps the call pending. When `open()` or `bytes()` never settles, no upload reaches Redmine. A write that Redmine took before the abort stays, although the call rejects, as [Cancel a call](../mcp/tools.md#cancel-a-call) describes. The tools share the cached lists of statuses, trackers, priorities, time entry activities and custom fields, and the key's own user. An aborted call stops waiting for such a list, and the request for it stops only when no other call waits for it. `readIssue` takes no signal.
 
 `call` throws an `UnknownToolError` for a name that is not a tool of the package, because only a bug in your program sends such a name. The error is a `TypeError` with the message `Unknown tool: <name>` and the name in its `tool` field. `UnknownToolError.is(error)` recognises it even when two copies of the package are installed, where `instanceof` fails. The MCP server answers that name with an `InvalidParams` protocol error.
 
 ## Read an issue as Markdown
 
-`readIssue(id)` returns the Markdown that the MCP server serves as the [`redmine://issues/{id}` resource](../mcp/workflow-tools.md#read-an-issue-as-a-resource). It reads the issue with the client and the name lookups that the tools use, so it hides API keys in the text and shares their cache. When Redmine refuses the read, `readIssue` rejects with the client's `RedmineError`, whose message and JSON hide API keys as tool results do. A missing issue rejects with kind `not_found`, and an issue the key cannot see with kind `forbidden`.
+`readIssue(id)` returns the Markdown that the MCP server serves as the [`redmine://issues/{id}` resource](../mcp/workflow-tools.md#read-an-issue-as-a-resource). It reads the issue with the client and the name lookups that the tools use, so it hides API keys in the text and shares their cache. When Redmine refuses the read, `readIssue` rejects with a `RedmineError` that keeps the client's message and hides API keys in its message, `op`, data and `request_id`, as tool results do. It has no `cause`. A missing issue rejects with kind `not_found`, and an issue the key cannot see with kind `forbidden`.
 
 ## Give the tools a files directory
 

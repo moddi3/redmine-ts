@@ -88,16 +88,15 @@ export interface RedmineTools {
   readonly tools: ReadonlyArray<RedmineTool>;
   readonly instructions: string;
   /**
-   * Refuses `args` of `null`, a string, a number, a boolean or an array as invalid input. Throws an
-   * `UnknownToolError` for a name that is not a tool. After `signal` aborts, rejects with its reason
-   * once the step in progress settles.
+   * Throws an `UnknownToolError` for a name that is not a tool. After `signal` aborts, rejects with
+   * its reason once the step in progress settles.
    */
   call(
     name: string,
     args?: JsonObject,
     options?: { readonly signal?: AbortSignal },
   ): Promise<CallToolResult>;
-  /** The Markdown of the `redmine://issues/{id}` resource. Rejects with the client's `RedmineError`. */
+  /** The Markdown of the `redmine://issues/{id}` resource. Rejects with a `RedmineError` with keys hidden and no `cause`. */
   readIssue(id: number): Promise<string>;
 }
 
