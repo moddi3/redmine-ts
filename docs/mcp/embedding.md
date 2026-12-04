@@ -1,6 +1,6 @@
 # Embed the server
 
-Two functions in `@redmine-ts/mcp` run the same server inside your own program. `createRedmineMcpServer` returns an MCP `Server` for one Redmine credential, which you connect to any transport. `createRedmineMcpHandler` returns a web-standard request handler that serves Streamable HTTP to many users. The handler is the HTTP server of `--http` without the port. The main entry imports no `node:` modules.
+Two functions in `@redmine-ts/mcp` run the same server inside your own program. `createRedmineMcpServer` returns an MCP `Server` for one Redmine credential, which you connect to any transport. `createRedmineMcpHandler` returns a web-standard request handler that serves Streamable HTTP to many users. The handler is the HTTP server of `--http` without the port. The main entry imports no `node:` modules. To register the tools in a program that does not speak MCP, use `createRedmineTools` from `@redmine-ts/mcp/tools`, as [Use the tools without MCP](without-mcp.md) describes.
 
 ## Serve one user over any transport
 

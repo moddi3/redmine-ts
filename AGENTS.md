@@ -35,10 +35,11 @@ This repository holds two npm packages. `@redmine-ts/sdk` in `packages/sdk` is a
 | ------------------------------------------------ | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | Tools built from the SDK catalog                 | `packages/mcp/src/catalog-tools.ts` | [MCP tools](docs/mcp/tools.md)                                                                                         |
 | Hand-written workflow tools                      | `packages/mcp/src/workflow/`        | [Workflow tools in detail](docs/mcp/workflow-tools.md), [MCP tools](docs/mcp/tools.md#workflow-tools)                  |
-| Which tools a server lists, and its instructions | `packages/mcp/src/server.ts`        | [Which tools the server lists](docs/mcp/tools.md#which-tools-the-server-lists), [Compatibility](docs/compatibility.md) |
+| Which tools a server lists, and its instructions | `packages/mcp/src/tool-layer.ts`    | [Which tools the server lists](docs/mcp/tools.md#which-tools-the-server-lists), [Compatibility](docs/compatibility.md) |
 | CLI flags and environment variables              | `packages/mcp/src/config.ts`        | [MCP server settings](docs/mcp/configuration.md)                                                                       |
 | The HTTP handler and its security defaults       | `packages/mcp/src/http.ts`          | [HTTP server reference](docs/mcp/http-server.md), [limits.md](packages/mcp/docs/limits.md)                             |
 | OAuth sign-in, tokens, and the grant store       | `packages/mcp/src/oauth/`           | [OAuth sign-in](docs/mcp/authentication.md), [Run a shared server](docs/mcp/http-and-oauth.md)                         |
+| Tools for a program that does not speak MCP      | `packages/mcp/src/redmine-tools.ts` | [Use the tools without MCP](docs/mcp/without-mcp.md)                                                                   |
 | Result size limits                               | `packages/mcp/src/result-budget.ts` | [Result size](docs/mcp/tools.md#result-size)                                                                           |
 | The `redmine://issues/{id}` resource             | `packages/mcp/src/resources.ts`     | [Read an issue as a resource](docs/mcp/workflow-tools.md#read-an-issue-as-a-resource)                                  |
 
