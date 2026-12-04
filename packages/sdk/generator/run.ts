@@ -1,10 +1,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { generate } from "./generate.ts";
 import { loadSpecs } from "./spec.ts";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const root = resolve(import.meta.dirname, "..");
 const { files, report } = await generate(loadSpecs(resolve(root, "../../spec/redmine-openapi")));
 if (process.argv.includes("--check")) {
   const stale = Object.entries(files).filter(([path, code]) => {

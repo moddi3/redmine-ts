@@ -9,7 +9,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 type Holder =
   | { kind: "free" }
@@ -28,7 +27,7 @@ interface LockOptions {
   log?: (line: string) => void;
 }
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const root = resolve(import.meta.dirname, "..");
 
 /**
  * The three Docker Redmines are one per machine, but agents run in separate git worktrees, so the lock
