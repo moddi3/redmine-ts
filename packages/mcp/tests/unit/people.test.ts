@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { MAX_CALLS, MAX_MATCHES, nameMatch, nameWords } from "../../src/workflow/people.ts";
 import { lastJson, texts } from "../connect.ts";
+import type { JsonObject } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
 import type { Route, Routes } from "./harness.ts";
 
@@ -162,7 +163,7 @@ function groups(list: ReadonlyArray<Ref>): Routes {
 }
 
 const issueWith =
-  (people: Record<string, unknown>): Route =>
+  (people: JsonObject): Route =>
   () =>
     json({ issue: { id: 7, subject: "Login fails", project, journals: [], ...people } });
 

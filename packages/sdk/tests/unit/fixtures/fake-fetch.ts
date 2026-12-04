@@ -1,5 +1,6 @@
 import type { Listing } from "../../../src/core/listing.ts";
 import type { Op } from "../../../src/core/op.ts";
+import type { planRequest } from "../../../src/core/wire.ts";
 import { getCurrentUser } from "./registry.ts";
 import { createEngine } from "../../../src/core/engine.ts";
 import type { Engine } from "../../../src/core/engine.ts";
@@ -98,16 +99,18 @@ export function idOf(item: unknown): number {
 
 export const BASE_URL = "https://tracker.example.com/redmine";
 
+export type OpInput = Parameters<typeof planRequest>[2];
+
 export interface TestEngine extends Fake {
   readonly engine: Engine;
   readonly call: <T>(
     op: Op<string, unknown, Promise<T>>,
-    input: Record<string, unknown>,
+    input: OpInput,
     options?: CallOptions,
   ) => Promise<T>;
   readonly list: (
     op: Op<string, unknown, Listing<unknown>>,
-    input?: Record<string, unknown>,
+    input?: OpInput,
     options?: CallOptions,
   ) => Listing<unknown>;
 }

@@ -3,7 +3,7 @@ import { compileWhere, createListing } from "../../src/core/listing.ts";
 import type { Listing, Page } from "../../src/core/listing.ts";
 import type { Op } from "../../src/core/op.ts";
 import { failure, idOf, json, testEngine } from "./fixtures/fake-fetch.ts";
-import type { Responder } from "./fixtures/fake-fetch.ts";
+import type { OpInput, Responder } from "./fixtures/fake-fetch.ts";
 import * as ops from "./fixtures/registry.ts";
 
 describe("compileWhere", () => {
@@ -108,7 +108,7 @@ describe("compileWhere", () => {
 async function sentQuery(
   op: Op<string, unknown, Listing<unknown>>,
   where: unknown,
-  input: Readonly<Record<string, unknown>> = {},
+  input: OpInput = {},
 ): Promise<Record<string, Array<string>>> {
   const { list, requests } = testEngine(() =>
     json({ issues: [], time_entries: [], total_count: 0, offset: 0, limit: 100 }),

@@ -5,6 +5,8 @@ import type { Client, Tool } from "@modelcontextprotocol/client";
 import { createRedmine } from "@redmine-ts/sdk";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { lastJson, textContents, texts } from "../connect.ts";
+import type { JsonObject, ToolArgs } from "../connect.ts";
+import type { ReferenceData, ScopedReferenceData } from "../reference-data.ts";
 import { checkedOutput, createAjv } from "../output.ts";
 import { connectTo, describeServers } from "./servers.ts";
 
@@ -29,7 +31,7 @@ describeServers("workflow tools", (server) => {
 
   async function ok<T = ToolResult["structuredContent"]>(
     name: string,
-    args: Record<string, unknown>,
+    args: ToolArgs,
     on = client,
   ) {
     const result = await on.callTool({ name, arguments: args });
@@ -39,7 +41,7 @@ describeServers("workflow tools", (server) => {
       structuredContent: checkedOutput<T>(ajv, tools, name, result.structuredContent),
     };
   }
-  const value = async <T = Record<string, any>>(name: string, args: Record<string, unknown>) =>
+  const value = async <T = any>(name: string, args: ToolArgs) =>
     (await ok<T>(name, args)).structuredContent;
 
   beforeAll(async () => {
@@ -77,7 +79,7 @@ describeServers("workflow tools", (server) => {
   });
 
   it("maps names to ids with reference_data, with and without a project", async () => {
-    const global = await value("reference_data", {});
+    const global = await value<ReferenceData>("reference_data", {});
     expect(global.statuses.map((status: { name: string }) => status.name)).toEqual(
       expect.arrayContaining(["New", "In Progress", "Closed"]),
     );
@@ -90,12 +92,14 @@ describeServers("workflow tools", (server) => {
       name: "Redmine Admin",
       admin: true,
     });
-    expect(global.custom_fields.map((field: { id: number }) => field.id)).toEqual(
+    expect(global.custom_fields!.map((field: { id: number }) => field.id)).toEqual(
       expect.arrayContaining([server.customFields.Severity]),
     );
     expect(global).not.toHaveProperty("project");
 
-    const scoped = await value("reference_data", { project_id: server.projectIdentifier });
+    const scoped = await value<ScopedReferenceData>("reference_data", {
+      project_id: server.projectIdentifier,
+    });
     expect(scoped.project).toMatchObject({
       identifier: server.projectIdentifier,
       name: "SDK Test",
@@ -111,7 +115,7 @@ describeServers("workflow tools", (server) => {
     );
 
     const user = await connectTo(server, "full", { apiKey: server.jsmithKey });
-    const plain = (await ok<Record<string, unknown>>("reference_data", {}, user)).structuredContent;
+    const plain = (await ok<ReferenceData>("reference_data", {}, user)).structuredContent;
     expect(plain).toMatchObject({
       current_user: { login: "jsmith", admin: false },
       custom_fields: null,
@@ -146,12 +150,15 @@ describeServers("workflow tools", (server) => {
       expect(texts(refused).join("\n")).toContain("Target version");
     }
 
-    const open = await value("reference_data", { project_id: project.id });
+    const open = await value<ScopedReferenceData>("reference_data", { project_id: project.id });
     expect(open.project.versions).toEqual([{ id: ids.open, name: "open", status: "open" }]);
     expect(open.project.versions_not_open).toBe(2);
-    const all = await value("reference_data", { project_id: project.id, all_versions: true });
+    const all = await value<ScopedReferenceData>("reference_data", {
+      project_id: project.id,
+      all_versions: true,
+    });
     expect(
-      all.project.versions.map((version: { status: string }) => version.status).sort(),
+      all.project.versions!.map((version: { status: string }) => version.status).sort(),
     ).toEqual(["closed", "locked", "open"]);
     expect(all.project).not.toHaveProperty("versions_not_open");
   });
@@ -189,12 +196,12 @@ describeServers("workflow tools", (server) => {
       apiKey: server.jsmithKey,
       maxResultBytes: bytes - 1,
     });
-    const cut = (
-      await ok<{
-        project: Record<string, any>;
-      }>("reference_data", { project_id: child.id }, tight)
-    ).structuredContent;
-    expect(cut.project.versions.map(({ id }: { id: number }) => id)).toEqual([shared.id, newer.id]);
+    const cut = (await ok<ScopedReferenceData>("reference_data", { project_id: child.id }, tight))
+      .structuredContent;
+    expect(cut.project.versions!.map(({ id }: { id: number }) => id)).toEqual([
+      shared.id,
+      newer.id,
+    ]);
     expect(cut.project.versions_omitted).toBe(1);
     expect(cut.project.versions_not_open).toBe(0);
   });
@@ -215,13 +222,15 @@ describeServers("workflow tools", (server) => {
     expect(texts(unknown)[0]).toMatch(/Allowed, by id and name: \d+ "/);
     expect(lastJson(unknown)).toMatchObject({ kind: "unknown_status" });
 
-    const reference = await value("reference_data", { project_id: server.projectIdentifier });
-    const jsmith = reference.project.members.find(
+    const reference = await value<ScopedReferenceData>("reference_data", {
+      project_id: server.projectIdentifier,
+    });
+    const jsmith = reference.project.members!.find(
       (member: { name: string }) => member.name === "John Smith",
-    );
+    )!;
     const high = reference.priorities.find(
       (priority: { name: string }) => priority.name === "High",
-    );
+    )!;
     await value("issues_update", { issue_id, assigned_to_id: jsmith.id, priority_id: high.id });
     await value("issues_update", {
       issue_id,
@@ -334,7 +343,7 @@ describeServers("workflow tools", (server) => {
   const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
   interface Page {
-    issue: Record<string, unknown>;
+    issue: JsonObject;
     journals: Array<{ id: number }>;
     journals_total: number;
     journals_omitted: number;

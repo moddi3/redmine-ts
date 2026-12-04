@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import type { ToolArgs } from "../connect.ts";
 import { once } from "node:events";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
@@ -237,7 +238,7 @@ async function signInAndUse(
     });
   const first = store.tokens!.refresh_token!;
   const renewed = Renewed.parse(await (await refresh(first)).json());
-  const callTool = (name: string, args: Record<string, unknown> = {}) =>
+  const callTool = (name: string, args: ToolArgs = {}) =>
     toServer(publicUrl, {
       method: "POST",
       headers: {

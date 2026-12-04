@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vite-plus/test";
 import { RedmineError } from "../../src/core/errors.ts";
+import type { RedmineConfig } from "../../src/core/config.ts";
 import { createRedmine } from "../../src/redmine.ts";
 import {
   BASE_URL,
@@ -30,7 +31,7 @@ const journalsNewestFirst = [
   { id: 1, created_on: "2026-10-27T10:00:00Z" },
 ];
 
-function client(respond: Responder, config: Record<string, unknown> = {}) {
+function client(respond: Responder, config: Partial<RedmineConfig> = {}) {
   const fake = fakeFetch(respond);
   const rm: any = createRedmine({
     baseUrl: BASE_URL,

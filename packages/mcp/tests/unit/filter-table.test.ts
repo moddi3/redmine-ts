@@ -241,7 +241,7 @@ describe("listed input schemas", () => {
 describe("calls with where", () => {
   it("are still checked against each filter's own forms, before sending", async () => {
     const { client, sent } = await listed();
-    const refuse = async (filters: Record<string, unknown>) =>
+    const refuse = async (filters: JsonObject) =>
       texts(await client.callTool({ name: "issues_list", arguments: { where: filters } }))[0];
     expect(await refuse({ assigned_to_id: { gte: 3 } })).toBe(
       'Invalid input for issues_list: where.assigned_to_id does not take that form. Filter by assignee. Value: id, `me` for current user and their groups. Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date. Nothing was sent.',

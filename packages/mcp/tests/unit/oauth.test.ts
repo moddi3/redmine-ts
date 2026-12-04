@@ -1,4 +1,6 @@
 import { randomBytes } from "node:crypto";
+import type { JSONWebKeySet, JWSHeaderParameters, JWTPayload } from "jose";
+import type { ToolArgs } from "../connect.ts";
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -184,7 +186,7 @@ function callTool(
   handle: Handler,
   headers: Record<string, string>,
   name = "issue_statuses_list",
-  args: Record<string, unknown> = {},
+  args: ToolArgs = {},
 ) {
   return direct(handle)(PUBLIC_URL, {
     method: "POST",
@@ -904,7 +906,7 @@ describe("built-in authorization server", () => {
   it("admits a metadata document with none or private_key_jwt and one key source, and refuses the rest", async () => {
     const setupped = setup();
     const key = clientKey("ES256");
-    const page = async (document: Record<string, unknown>) => {
+    const page = async (document: MetadataFields) => {
       const id = `https://${randomBytes(4).toString("hex")}.example/client.json`;
       setupped.documents.set(id, { client_id: id, redirect_uris: [CLAUDE_REDIRECT], ...document });
       const response = await authorizePage(setupped, id);
@@ -927,7 +929,7 @@ describe("built-in authorization server", () => {
     for (const document of admitted) {
       expect([document, (await page(document)).status]).toEqual([document, 200]);
     }
-    const refused: Array<[Record<string, unknown>, string]> = [
+    const refused: Array<[MetadataFields, string]> = [
       [jwt, "its metadata document declares private_key_jwt without jwks or jwks_uri"],
       [
         { ...jwt, jwks_uri: "https://jwt.example/jwks.json", jwks: { keys: [key.jwk] } },
@@ -946,12 +948,12 @@ describe("built-in authorization server", () => {
         { ...jwt, jwks_uri: "https://10.0.0.1/jwks.json" },
         "its metadata document gives a jwks_uri that is not a public https URL",
       ],
-      ...["HS256", "RS512", "none"].map((alg): [Record<string, unknown>, string] => [
+      ...["HS256", "RS512", "none"].map((alg): [MetadataFields, string] => [
         { ...jwt, jwks_uri: "https://jwt.example/jwks.json", token_endpoint_auth_signing_alg: alg },
         "its metadata document asks for a token_endpoint_auth_signing_alg other than RS256, PS256 or ES256",
       ]),
       ...["client_secret_basic", "client_secret_post", "client_secret_jwt", "tls_client_auth"].map(
-        (method): [Record<string, unknown>, string] => [
+        (method): [MetadataFields, string] => [
           { token_endpoint_auth_method: method, jwks_uri: "https://jwt.example/jwks.json" },
           "its metadata document asks for a token_endpoint_auth_method other than none and private_key_jwt",
         ],
@@ -1696,10 +1698,17 @@ function keyed(keys: Array<object>, document: unknown = CHATGPT_DOCUMENT, oauth 
   return setupped;
 }
 
+interface MetadataFields {
+  token_endpoint_auth_method?: string;
+  token_endpoint_auth_signing_alg?: string;
+  jwks_uri?: string;
+  jwks?: JSONWebKeySet;
+}
+
 function assertion(
   key: ClientKey,
-  claims: Record<string, unknown> = {},
-  header: Record<string, unknown> = {},
+  claims: JWTPayload = {},
+  header: JWSHeaderParameters = {},
 ): string {
   const at = Math.floor(Date.now() / 1000);
   return signJwt(
@@ -1869,7 +1878,7 @@ describe("private_key_jwt clients", () => {
     const signed = await chatGptSignIn(setupped);
     const at = Math.floor(Date.now() / 1000);
     const impostor = clientKey("RS256", { kid: CHATGPT_KID });
-    const forged = (header: Record<string, unknown>) =>
+    const forged = (header: JWSHeaderParameters) =>
       signJwt(
         { kid: CHATGPT_KID, ...header },
         { iss: CHATGPT, sub: CHATGPT, aud: PUBLIC_URL, exp: at + 300, jti: "forged" },

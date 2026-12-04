@@ -8,6 +8,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { portable } from "../../src/portable.ts";
 import type { Schema } from "../../src/tools.ts";
 import { connect } from "../connect.ts";
+import type { JsonObject } from "../connect.ts";
 
 // ajv-formats is CommonJS with its plugin on `default`.
 const addFormats = addFormatsModule.default;
@@ -134,11 +135,11 @@ describe("portable", () => {
 
 const ANNOTATIONS = new Set(["$schema", "title", "description", "default"]);
 
-function* schemas(schema: unknown, path: string): Generator<[string, Record<string, unknown>]> {
+function* schemas(schema: unknown, path: string): Generator<[string, JsonObject]> {
   if (typeof schema !== "object" || schema === null) {
     return;
   }
-  const node: Record<string, unknown> = Object.fromEntries(Object.entries(schema));
+  const node: JsonObject = Object.fromEntries(Object.entries(schema));
   yield [path, node];
   for (const key of ["properties", "patternProperties", "$defs"]) {
     for (const [name, sub] of Object.entries(node[key] ?? {})) {

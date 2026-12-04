@@ -2,7 +2,7 @@ import type { Client } from "@modelcontextprotocol/client";
 import type { RedmineConfig } from "@redmine-ts/sdk";
 import { expect } from "vite-plus/test";
 import { connect, texts } from "../connect.ts";
-import type { ServerSettings } from "../connect.ts";
+import type { ServerSettings, ToolArgs } from "../connect.ts";
 import { checkedOutput, createAjv } from "../output.ts";
 
 type ToolResult = Awaited<ReturnType<Client["callTool"]>>;
@@ -68,7 +68,7 @@ export async function outputOf<T>(
 export async function callOk<T = ToolResult["structuredContent"]>(
   client: Client,
   name: string,
-  args: Record<string, unknown>,
+  args: ToolArgs,
 ): Promise<ToolResult & { structuredContent: T }> {
   const result = await client.callTool({ name, arguments: args });
   expect(result.isError, `${name}: ${texts(result).join("\n")}`).toBeFalsy();
@@ -78,12 +78,12 @@ export async function callOk<T = ToolResult["structuredContent"]>(
 export async function checkOutputSchemaOnce(
   client: Client,
   name: string,
-  args: Record<string, unknown>,
+  args: ToolArgs,
 ): Promise<void> {
   await callOk(client, name, args);
 }
 
-export async function callError(client: Client, name: string, args: Record<string, unknown>) {
+export async function callError(client: Client, name: string, args: ToolArgs) {
   const result = await client.callTool({ name, arguments: args });
   expect(result.isError, `${name} should fail`).toBe(true);
   return result;

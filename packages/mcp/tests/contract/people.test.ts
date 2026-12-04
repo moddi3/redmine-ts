@@ -3,6 +3,7 @@ import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { User } from "@redmine-ts/sdk";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { texts } from "../connect.ts";
+import type { ToolArgs } from "../connect.ts";
 import { checkedOutput, createAjv } from "../output.ts";
 import { connectTo, describeServers } from "./servers.ts";
 
@@ -39,7 +40,7 @@ describeServers("people_find", (server) => {
   let issueId: number;
   let anonymous: { id: number; name: string };
 
-  async function find(on: Client, args: Record<string, unknown>): Promise<People> {
+  async function find(on: Client, args: ToolArgs): Promise<People> {
     const result = await on.callTool({ name: "people_find", arguments: args });
     expect(result.isError, texts(result).join("\n")).toBeFalsy();
     return checkedOutput<People>(ajv, tools, "people_find", result.structuredContent);

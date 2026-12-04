@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { UNTRUSTED } from "../../src/user-text.ts";
 import { lastJson, textContents, texts } from "../connect.ts";
+import type { JsonObject, ToolArgs } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
 import type { Routes } from "./harness.ts";
 import { z } from "zod";
@@ -100,9 +101,9 @@ const ROUTES: Routes = {
     }),
 };
 
-type Page = { items: Array<Record<string, unknown>> };
+type Page = { items: Array<JsonObject> };
 
-async function items(args: Record<string, unknown> = {}) {
+async function items(args: ToolArgs = {}) {
   const { client, seen } = await serve(ROUTES);
   const result = await callOk<Page>(client, "issues_list", args);
   return { items: result.structuredContent.items, client, seen };

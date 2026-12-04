@@ -8,7 +8,7 @@ import { overlay } from "../../generator/overlay.ts";
 import { loadSpecs, replaceSentences } from "../../generator/spec.ts";
 import type { Operation, Param, Schema, SpecFile } from "../../generator/spec.ts";
 import { RedmineError } from "../../src/core/errors.ts";
-import type { Listing } from "../../src/core/listing.ts";
+import type { compileWhere, Listing } from "../../src/core/listing.ts";
 import { uploadKey } from "../../src/core/op.ts";
 import type { Op } from "../../src/core/op.ts";
 import { CATALOG } from "../../src/generated/catalog.ts";
@@ -22,6 +22,7 @@ import type {
   WikiPage,
 } from "../../src/generated/schemas.ts";
 import { json, testEngine } from "../unit/fixtures/fake-fetch.ts";
+import type { OpInput } from "../unit/fixtures/fake-fetch.ts";
 
 const root = resolve(import.meta.dirname, "../..");
 const specs = loadSpecs(resolve(root, "../../spec/redmine-openapi"));
@@ -37,6 +38,7 @@ const withSpecs = (edit: (byVersion: Record<string, SpecFile["doc"]>) => void): 
   return copy;
 };
 
+type Where = Parameters<typeof compileWhere>[1];
 describe("drift between vendored versions", () => {
   test("is one added operation, four schemas 7.0 named and five added properties", () => {
     expect(generated.report.drift).toEqual({
@@ -843,7 +845,7 @@ describe("operation descriptors", () => {
       const op: Op = Object.values(ops).find((o) => o.id === id)!;
       assert(isList(op));
       const note = /Next to it, ([^;.]*)/.exec(description)?.[1] ?? "";
-      const send = async (where: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
+      const send = async (where: Where, extra: OpInput = {}) => {
         const items = op.response.kind === "list" ? op.response.items : "";
         const { list, requests } = testEngine(() => json({ [items]: [], total_count: 0 }));
         const path = op.pathParams.includes("project_id") ? { project_id: 1 } : {};
@@ -856,13 +858,13 @@ describe("operation descriptors", () => {
           );
         return { error, sent: requests.map((r) => r.url) };
       };
-      const sent = async (where: Record<string, unknown>, extra?: Record<string, unknown>) => {
+      const sent = async (where: Where, extra?: OpInput) => {
         const { error, sent: urls } = await send(where, extra);
         expect(error, `${id} ${JSON.stringify(where)}`).toBeUndefined();
         expect(urls, id).toHaveLength(1);
         return urls[0]!;
       };
-      const refused = async (where: Record<string, unknown>) =>
+      const refused = async (where: Where) =>
         expect(await send(where), `${id} ${JSON.stringify(where)}`).toEqual({
           error: "invalid_input",
           sent: [],

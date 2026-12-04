@@ -23,7 +23,11 @@ import { normalizeResponse } from "../../src/core/quirks.ts";
 const issue = { id: 42, subject: "Printer on fire" };
 const ok: Responder = () => json({ issue });
 
-const circular: Record<string, unknown> = {};
+interface Circular {
+  self?: Circular;
+}
+
+const circular: Circular = {};
 circular.self = circular;
 
 describe("building requests", () => {

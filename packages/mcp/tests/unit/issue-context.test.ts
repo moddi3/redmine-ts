@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { UNTRUSTED } from "../../src/user-text.ts";
 import { lastJson, textContents, texts } from "../connect.ts";
-import type { JsonObject } from "../connect.ts";
+import type { JsonObject, ToolArgs } from "../connect.ts";
 import {
   callError,
   callOk,
@@ -15,7 +15,7 @@ import type { Route, Routes } from "./harness.ts";
 
 const LONG = "x".repeat(5000);
 
-function journal(id: number, details: Array<unknown> = [], notes = "") {
+function journal(id: number, details: Array<JsonObject> = [], notes = "") {
   return {
     id,
     user: { id: 1, name: "Redmine Admin" },
@@ -34,10 +34,7 @@ const attr = (name: string, old_value: string | null, new_value: string | null) 
   new_value,
 });
 
-async function overBudget(
-  args: Record<string, unknown>,
-  routes: Readonly<Routes> = ROUTES,
-): Promise<number> {
+async function overBudget(args: ToolArgs, routes: Readonly<Routes> = ROUTES): Promise<number> {
   const { client } = await serve(routes);
   const whole = (await callOk(client, "issue_context", args)).structuredContent;
   return new TextEncoder().encode(JSON.stringify(whole)).length - 1;
@@ -354,7 +351,7 @@ describe("issue_context", () => {
     const clipped = (
       await callOk<{
         issue: { description: string };
-        journals: Array<Record<string, unknown>>;
+        journals: Array<JsonObject>;
       }>(client, "issue_context", args)
     ).structuredContent;
     expect(clipped.issue.description).toBe(LONG);
@@ -595,14 +592,14 @@ describe("journal changes to long or multi-line text", () => {
   const edited = (edits: Record<number, string>) =>
     STEPS.map((line, n) => edits[n + 1] ?? line).join("\r\n");
 
-  async function serveDetails(details: Array<unknown>) {
+  async function serveDetails(details: Array<JsonObject>) {
     return serve({
       ...ROUTES,
       "GET /issues/7.json": () => json({ issue: { ...ISSUE, journals: [journal(1, details)] } }),
     });
   }
 
-  async function changesFor<T = unknown>(...details: Array<unknown>): Promise<Array<T>> {
+  async function changesFor<T = unknown>(...details: Array<JsonObject>): Promise<Array<T>> {
     const { client } = await serveDetails(details);
     const context = (
       await callOk<{
@@ -1132,14 +1129,14 @@ describe("journals under the result budget", () => {
   const SIXTY = Array.from({ length: 60 }, (_, n) =>
     journal(n + 1, [], `Note ${n + 1} ${"y".repeat(400)}`),
   );
-  const withJournals = (journals: Array<unknown>, fields: Record<string, unknown> = {}) => ({
+  const withJournals = (journals: Array<unknown>, fields: JsonObject = {}) => ({
     ...ROUTES,
     "GET /issues/7.json": () =>
       json({ issue: { ...ISSUE, description: "Short", ...fields, journals } }),
   });
   const context = async <T extends Context = Context>(
     client: Awaited<ReturnType<typeof serve>>["client"],
-    args: Record<string, unknown>,
+    args: ToolArgs,
   ) => (await callOk<T>(client, "issue_context", { issue_id: 7, ...args })).structuredContent;
 
   it("stops adding journals at the budget, and journals_before pages to the oldest with none lost or repeated", async () => {
@@ -1786,7 +1783,7 @@ describe("attachments on the first page", () => {
   }
 
   const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
-  const file = (id: number, minute: number, fields: Record<string, unknown> = {}) => ({
+  const file = (id: number, minute: number, fields: JsonObject = {}) => ({
     id,
     filename: `Screenshot ${id}.png`,
     filesize: 20_000 + id,
@@ -1803,14 +1800,14 @@ describe("attachments on the first page", () => {
     filesize: source.filesize,
     content_type: source.content_type,
   });
-  const routesWith = (attachments: Array<unknown>, fields: Record<string, unknown> = {}) => ({
+  const routesWith = (attachments: Array<unknown>, fields: JsonObject = {}) => ({
     ...ROUTES,
     "GET /issues/7.json": () =>
       json({ issue: { ...ISSUE, description: "Short", attachments, ...fields } }),
   });
   const filesOf = async <T extends Files = Files>(
     routes: Readonly<Routes>,
-    args: Record<string, unknown> = {},
+    args: ToolArgs = {},
     maxResultBytes?: number,
   ) => {
     const { client } = await serve(routes, {}, maxResultBytes ? { maxResultBytes } : {});

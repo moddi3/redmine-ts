@@ -3,6 +3,7 @@ import { createRedmine } from "@redmine-ts/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { TEXT_CAP } from "../../src/workflow/clip.ts";
 import { lastJson, textContents, texts } from "../connect.ts";
+import type { ToolArgs } from "../connect.ts";
 import { checkedOutput, createAjv } from "../output.ts";
 import { connectTo, describeServers } from "./servers.ts";
 
@@ -51,7 +52,7 @@ describeServers("API keys", (server) => {
     );
   }
 
-  async function returned(on: Client, name: string, args: Record<string, unknown>) {
+  async function returned(on: Client, name: string, args: ToolArgs) {
     const result = await on.callTool({ name, arguments: args });
     expect(result.isError, `${name}: ${texts(result).join("\n")}`).toBeFalsy();
     const validate = ajv.compile(tools.find((tool) => tool.name === name)!.outputSchema!);

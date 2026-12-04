@@ -31,8 +31,10 @@ export async function connect(
 export type Json = string | number | boolean | null | Array<Json> | JsonObject;
 
 export interface JsonObject {
-  [key: string]: Json;
+  [key: string]: Json | undefined;
 }
+
+export type ToolArgs = NonNullable<Parameters<Client["callTool"]>[0]["arguments"]>;
 
 type Content = Awaited<ReturnType<Client["callTool"]>>["content"];
 type ResourceContents = Awaited<ReturnType<Client["readResource"]>>["contents"];

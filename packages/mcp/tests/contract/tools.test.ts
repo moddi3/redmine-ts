@@ -3,7 +3,7 @@ import type { Tool } from "@modelcontextprotocol/client";
 import { createRedmine } from "@redmine-ts/sdk";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { lastJson, texts } from "../connect.ts";
-import type { JsonObject } from "../connect.ts";
+import type { JsonObject, ToolArgs } from "../connect.ts";
 import { checkedOutput, createAjv } from "../output.ts";
 import { toolCount } from "../tool-counts.ts";
 import { connectTo, describeServers } from "./servers.ts";
@@ -35,7 +35,7 @@ describeServers("generated tools", (server) => {
 
   const ajv = createAjv();
 
-  async function ok<T = JsonObject>(name: string, args: Record<string, unknown>): Promise<T> {
+  async function ok<T = JsonObject>(name: string, args: ToolArgs): Promise<T> {
     const result = await client.callTool({ name, arguments: args });
     expect(result.isError, `${name}: ${texts(result).join("\n")}`).toBeFalsy();
     const content = checkedOutput<T>(ajv, tools, name, result.structuredContent);
@@ -172,7 +172,7 @@ describeServers("generated tools", (server) => {
     expect(await listed({ not: "closed" })).toEqual([open.id]);
     expect(await listed({ not: "open" })).toEqual([shut.id]);
 
-    const refused = async (args: Record<string, unknown>) => {
+    const refused = async (args: ToolArgs) => {
       const result = await client.callTool({ name: "issues_list", arguments: args });
       expect(result.isError).toBe(true);
       return texts(result)[0];

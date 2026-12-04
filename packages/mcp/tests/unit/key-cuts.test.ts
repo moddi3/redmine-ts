@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { TEXT_CAP } from "../../src/workflow/clip.ts";
 import { lastJson } from "../connect.ts";
+import type { JsonObject, ToolArgs } from "../connect.ts";
 import { callError, callOk, json, serve } from "./harness.ts";
 import type { Routes } from "./harness.ts";
 
@@ -28,7 +29,7 @@ const keyAt = (at: number, length: number, fill = "z") =>
 const across = (cut: number) =>
   Array.from({ length: KEY.length - 1 }, (_, n) => cut - KEY.length + 1 + n);
 
-function journal(id: number, notes: string, details: Array<unknown> = []) {
+function journal(id: number, notes: string, details: Array<JsonObject> = []) {
   return {
     id,
     user: { id: 1, name: "Redmine Admin" },
@@ -40,7 +41,7 @@ function journal(id: number, notes: string, details: Array<unknown> = []) {
   };
 }
 
-function issue(fields: Record<string, unknown> = {}) {
+function issue(fields: JsonObject = {}) {
   return {
     id: 7,
     project: { id: 1, name: "Web" },
@@ -58,7 +59,7 @@ function issue(fields: Record<string, unknown> = {}) {
   };
 }
 
-function routes(fields: Record<string, unknown>): Routes {
+function routes(fields: JsonObject): Routes {
   return {
     "GET /issues/7.json": () => json({ issue: issue(fields) }),
     "GET /issues.json": () => json({ issues: [], total_count: 0, offset: 0, limit: 100 }),
@@ -68,7 +69,7 @@ function routes(fields: Record<string, unknown>): Routes {
 const PAST_TEXT_CAP = TEXT_CAP + 2000;
 const ROOM_FOR_CLIPPED_TEXT = TEXT_CAP + 1000;
 
-async function issueContext(fields: Record<string, unknown>, args: Record<string, unknown>) {
+async function issueContext(fields: JsonObject, args: ToolArgs) {
   const { client } = await serve(
     routes(fields),
     { auth },

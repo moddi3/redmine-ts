@@ -1,5 +1,6 @@
 import type { Listing } from "../../../src/core/listing.ts";
 import type { Op, ResponseShape, SlotTable } from "../../../src/core/op.ts";
+import type { planRequest } from "../../../src/core/wire.ts";
 
 const defaults = {
   pathParams: [],
@@ -16,7 +17,7 @@ const defaults = {
 
 export type FixtureOp<R extends ResponseShape = ResponseShape> = Op<
   string,
-  Readonly<Record<string, unknown>>,
+  Parameters<typeof planRequest>[2],
   R extends { kind: "list" } ? Listing<unknown> : Promise<unknown>
 >;
 

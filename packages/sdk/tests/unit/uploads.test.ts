@@ -1,5 +1,5 @@
 import { assert, describe, expect, test, vi } from "vite-plus/test";
-import type { SdkEvent } from "../../src/core/config.ts";
+import type { RedmineConfig, SdkEvent } from "../../src/core/config.ts";
 import { RedmineError } from "../../src/core/errors.ts";
 import { createRedmine } from "../../src/redmine.ts";
 import {
@@ -25,7 +25,7 @@ const issue = { id: 9, subject: "Printer on fire" };
 const uploaded = (token: string): Response => json({ upload: { id: 1, token } }, 201);
 const bytes = new Uint8Array([1, 2, 3, 4]);
 
-function client(respond: Responder, config: Record<string, unknown> = {}) {
+function client(respond: Responder, config: Partial<RedmineConfig> = {}) {
   const fake = fakeFetch(respond);
   const rm: any = createRedmine({
     baseUrl: BASE_URL,
@@ -239,7 +239,7 @@ describe("inline uploads", () => {
 describe("refusals before any byte", () => {
   const file = { file: bytes, filename: "a.bin" };
 
-  test.each(["read-only"])("a %s client refuses an update with files", async (access) => {
+  test.each(["read-only"] as const)("a %s client refuses an update with files", async (access) => {
     const { rm, requests } = client(server(), { access });
     const error = await failure(rm.issues.update({ issue_id: 1, uploads: [file] }));
 
@@ -531,15 +531,15 @@ describe("streams, which are read once", () => {
   });
 
   test.each([
-    { refusal: "access_denied", config: { access: "read-only" }, options: {} },
+    { refusal: "access_denied", config: { access: "read-only" as const }, options: {} },
     { refusal: "aborted", config: {}, options: { signal: AbortSignal.abort() } },
   ])(
     "a stream that attachments.upload refused with $refusal uploads inline, and is refused once sent",
     async ({ refusal, config, options }) => {
       const bodies: Array<unknown> = [];
-      const fetch = async (url: string, init: RequestInit): Promise<Response> => {
-        bodies.push(init.body);
-        return url.includes("/uploads.json") ? uploaded("1.t") : json({ issue }, 201);
+      const fetch = async (url: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        bodies.push(init?.body);
+        return String(url).includes("/uploads.json") ? uploaded("1.t") : json({ issue }, 201);
       };
       const file = stream();
       const refused = await failure(

@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerGrant, BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { texts } from "../connect.ts";
+import type { JsonObject } from "../connect.ts";
 
 type Handler = (request: Request) => Promise<Response>;
 
@@ -115,14 +116,14 @@ function gated(options: Partial<RedmineMcpHandlerOptions> = {}) {
   return { handle, send, errors, seen: redmine.seen, requests: redmine.requests };
 }
 
-const tool = (id: number, name: string, args: Record<string, unknown> = {}) => ({
+const tool = (id: number, name: string, args: JsonObject = {}) => ({
   jsonrpc: "2.0",
   id,
   method: "tools/call",
   params: { name, arguments: args },
 });
 
-const modern = (method: string, params: Record<string, unknown>) => ({
+const modern = (method: string, params: JsonObject) => ({
   headers: {
     "MCP-Protocol-Version": "2026-07-28",
     "Mcp-Method": method,

@@ -7,6 +7,7 @@ import {
   sign,
 } from "node:crypto";
 import type { KeyObject } from "node:crypto";
+import type { JWSHeaderParameters, JWTPayload } from "jose";
 import type { OAuthClientProvider } from "@modelcontextprotocol/client";
 import { z } from "zod";
 
@@ -265,12 +266,8 @@ export function clientKey(
 
 export type ClientKey = ReturnType<typeof clientKey>;
 
-export function signJwt(
-  header: Record<string, unknown>,
-  claims: Record<string, unknown>,
-  key: KeyObject,
-): string {
-  const part = (value: Record<string, unknown>) =>
+export function signJwt(header: JWSHeaderParameters, claims: JWTPayload, key: KeyObject): string {
+  const part = (value: JWSHeaderParameters | JWTPayload) =>
     Buffer.from(JSON.stringify(value)).toString("base64url");
   const input = `${part(header)}.${part(claims)}`;
   const algConfusionHmac = () =>
