@@ -32,11 +32,13 @@ const fenceLine = /^[ \t>]*(`{3,}|~{3,})\s*([^\s`]*)/;
 const fencedBlocks = /^[ \t>]*(`{3,}|~{3,})[\s\S]*?^[ \t>]*\1/gm;
 let linkCount = 0;
 
+function listed(...args: Array<string>) {
+  return execFileSync("git", ["ls-files", ...args, "*.md"], { cwd: root, encoding: "utf8" })
+    .split("\n")
+    .filter(Boolean);
+}
+
 function markdownFiles(): Array<string> {
-  const listed = (...args: Array<string>) =>
-    execFileSync("git", ["ls-files", ...args, "*.md"], { cwd: root, encoding: "utf8" })
-      .split("\n")
-      .filter(Boolean);
   const files = new Set([...listed(), ...listed("--others", "--exclude-standard")]);
   return [...files].filter((file) => !file.startsWith(".audit/") && existsSync(join(root, file)));
 }

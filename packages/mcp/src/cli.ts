@@ -8,6 +8,10 @@ import { toNodeListener } from "./node-http.ts";
 import { publicPaths } from "./oauth/web.ts";
 import { stdioServer } from "./stdio.ts";
 
+function report(error: Error) {
+  return console.error(`redmine-mcp: ${error.message}`);
+}
+
 const command = parseCli(process.argv.slice(2), process.env);
 switch (command.kind) {
   case "help":
@@ -18,7 +22,6 @@ switch (command.kind) {
     process.exitCode = 2;
     break;
   case "http": {
-    const report = (error: Error) => console.error(`redmine-mcp: ${error.message}`);
     for (const warning of command.warnings) {
       console.error(`redmine-mcp: ${warning}`);
     }
@@ -63,7 +66,6 @@ switch (command.kind) {
     break;
   }
   case "serve": {
-    const report = (error: Error) => console.error(`redmine-mcp: ${error.message}`);
     serveStdio(stdioServer(command, report), { onerror: report });
   }
 }

@@ -41,6 +41,23 @@ interface Failed {
   retryAfterMs: number | undefined;
 }
 
+function listControls(input: Readonly<Record<string, unknown>>): {
+  controls: ListInput<unknown>;
+  request: Readonly<Record<string, unknown>>;
+} {
+  const { sort, pageSize, paging, ...request } = input;
+  if (sort !== undefined && typeof sort !== "string") {
+    throw invalidInput("sort must be a string");
+  }
+  if (pageSize !== undefined && typeof pageSize !== "number") {
+    throw invalidInput("pageSize must be a number");
+  }
+  if (paging !== undefined && paging !== "offset" && paging !== "keyset") {
+    throw invalidInput('paging must be "offset" or "keyset"');
+  }
+  return { controls: { where: request.where, sort, pageSize, paging }, request };
+}
+
 export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps): Engine {
   const limiter = createLimiter(config.maxConcurrent);
   const adminGuard = createAdminGuard(async () =>
@@ -295,23 +312,6 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
   ): Promise<unknown> {
     const { value } = await run(op, input, options, query, "parsed");
     return value;
-  }
-
-  function listControls(input: Readonly<Record<string, unknown>>): {
-    controls: ListInput<unknown>;
-    request: Readonly<Record<string, unknown>>;
-  } {
-    const { sort, pageSize, paging, ...request } = input;
-    if (sort !== undefined && typeof sort !== "string") {
-      throw invalidInput("sort must be a string");
-    }
-    if (pageSize !== undefined && typeof pageSize !== "number") {
-      throw invalidInput("pageSize must be a number");
-    }
-    if (paging !== undefined && paging !== "offset" && paging !== "keyset") {
-      throw invalidInput('paging must be "offset" or "keyset"');
-    }
-    return { controls: { where: request.where, sort, pageSize, paging }, request };
   }
 
   function dispatch(op: Op, input: unknown, options: CallOptions): unknown {

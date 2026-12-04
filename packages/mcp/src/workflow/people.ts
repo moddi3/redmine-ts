@@ -374,8 +374,6 @@ export function nameMatch(
   if (query.length === 0 || name.length === 0) {
     return undefined;
   }
-  const same = (a: string, b: string): boolean => a === b;
-  const starts = (a: string, b: string): boolean => b.startsWith(a);
   if (eachTakesADifferent(query, name, same)) {
     return query.length === name.length ? RANK.sameWords : RANK.wholeWords;
   }
@@ -385,15 +383,29 @@ export function nameMatch(
   if (!name.some((word) => word.length > 1)) {
     return undefined;
   }
-  const initial = (b: string, a: string): boolean => b === a || (b.length === 1 && a.startsWith(b));
   if (eachTakesADifferent(name, query, initial)) {
     return RANK.partial;
   }
-  const either = (b: string, a: string): boolean => initial(b, a) || b.startsWith(a);
   if (name.length === query.length && eachTakesADifferent(name, query, either)) {
     return RANK.partial;
   }
   return undefined;
+}
+
+function same(a: string, b: string): boolean {
+  return a === b;
+}
+
+function starts(a: string, b: string): boolean {
+  return b.startsWith(a);
+}
+
+function initial(b: string, a: string): boolean {
+  return b === a || (b.length === 1 && a.startsWith(b));
+}
+
+function either(b: string, a: string): boolean {
+  return initial(b, a) || b.startsWith(a);
 }
 
 function eachTakesADifferent(

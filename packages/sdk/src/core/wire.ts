@@ -138,9 +138,14 @@ function filtersIn(op: Op, input: Readonly<Record<string, unknown>>): unknown {
   return whereIsQueryParameter ? undefined : input.where;
 }
 
+function hasLockVersion(value: unknown): boolean {
+  return isRecord(value) && value.lock_version !== undefined;
+}
+
 function carriesLockVersion(payload: unknown): boolean {
-  const has = (value: unknown): boolean => isRecord(value) && value.lock_version !== undefined;
-  return has(payload) || (isRecord(payload) && Object.values(payload).some(has));
+  return (
+    hasLockVersion(payload) || (isRecord(payload) && Object.values(payload).some(hasLockVersion))
+  );
 }
 
 export interface Deletion {

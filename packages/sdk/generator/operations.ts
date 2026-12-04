@@ -483,12 +483,15 @@ function analyze(
   };
 }
 
+function isObject(s: Schema): boolean {
+  return s.type === "object" && s.properties !== undefined;
+}
+
 function envelopeCandidates(
   top: Array<[string, Schema]>,
   required: ReadonlyArray<string>,
   resolve: (s: Schema) => Schema,
 ): Array<readonly [string, Schema]> {
-  const isObject = (s: Schema) => s.type === "object" && s.properties !== undefined;
   const inline = top.filter(([, s]) => isObject(s));
   if (inline.length > 0) {
     return inline;

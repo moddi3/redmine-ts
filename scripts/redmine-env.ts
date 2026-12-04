@@ -197,6 +197,12 @@ async function down() {
   await compose("down", "--volumes", "--remove-orphans");
 }
 
+function expect(condition: unknown, message: string) {
+  if (!condition) {
+    throw new Error(message);
+  }
+}
+
 async function smoke() {
   const env = await readEnv();
   let failed = false;
@@ -226,11 +232,6 @@ async function smoke() {
         console.log(
           `FAIL ${key} ${name}: ${error instanceof Error ? error.message : String(error)}`,
         );
-      }
-    };
-    const expect = (condition: unknown, message: string) => {
-      if (!condition) {
-        throw new Error(message);
       }
     };
 

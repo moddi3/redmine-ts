@@ -20,14 +20,15 @@ export class StoreUnavailable extends Error {
   }
 }
 
+async function call<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    throw new StoreUnavailable(error);
+  }
+}
+
 export function failingClosed(store: GrantStore): GrantStore {
-  const call = async <T>(run: () => Promise<T>): Promise<T> => {
-    try {
-      return await run();
-    } catch (error) {
-      throw new StoreUnavailable(error);
-    }
-  };
   return {
     consume: (key, ttlSeconds) => call(() => store.consume(key, ttlSeconds)),
     has: (key) => call(() => store.has(key)),

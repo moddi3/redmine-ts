@@ -284,9 +284,6 @@ export function createAuthorizationServer(
     authorization_response_iss_parameter_supported: true,
   };
 
-  const busy = (message: string) =>
-    errorPage(503, message, { "Retry-After": String(BUSY_RETRY_SECONDS) });
-
   const back = (redirectUri: string, params: Record<string, string | undefined>, status = 302) =>
     redirect(redirectUri, { ...params, iss: issuer }, status);
 
@@ -328,11 +325,6 @@ export function createAuthorizationServer(
     if (!allowsRedirect(client, redirectUri)) {
       return errorPage(400, "The redirect_uri is not one the client registered.");
     }
-    const refuseWithoutRedirect = (reason: string) =>
-      errorPage(
-        400,
-        `The client's sign-in request is invalid: ${reason}. Start again from your client.`,
-      );
     const state = params.get("state") ?? undefined;
     if (state !== undefined && state.length > STATE_MAX_LENGTH) {
       return refuseWithoutRedirect(`state is longer than ${STATE_MAX_LENGTH} characters`);
@@ -545,14 +537,6 @@ export function createAuthorizationServer(
     );
   }
 
-  async function countFailure(store: GrantStore, key: string): Promise<void> {
-    for (let slot = 1; slot <= KEY_FAILURES_PER_HOUR; slot++) {
-      if (await store.consume(`${key}:${slot}`, HOUR)) {
-        return;
-      }
-    }
-  }
-
   function checkKeyAtRedmine(apiKey: string): Promise<KeyVerdict> {
     return checkCredential({ baseUrl: redmineUrl, fetch: send, auth: { apiKey } }, { onError });
   }
@@ -647,32 +631,6 @@ export function createAuthorizationServer(
               description: "Use authorization_code or refresh_token",
             };
     return "access_token" in result ? tokenResponse(result) : tokenError(result);
-  }
-
-  /**
-   * The client a token request names: its client_id, or the sub of its client_assertion, which RFC
-   * 7521 makes client_id optional for.
-   */
-  async function claimedCaller(form: URLSearchParams): Promise<ClaimedCaller | TokenError> {
-    const sent = form.get("client_id") || undefined;
-    const assertion = form.get("client_assertion") ?? undefined;
-    if (assertion === undefined && !form.has("client_assertion_type")) {
-      if (sent === undefined) {
-        return invalidClient("Send client_id");
-      }
-      return { id: sent, hash: await hashClientId(sent), assertion };
-    }
-    if (assertion === undefined || form.get("client_assertion_type") !== JWT_BEARER) {
-      return invalidClient(`Send client_assertion with client_assertion_type ${JWT_BEARER}`);
-    }
-    const claimed = peek(assertion)?.sub;
-    if (typeof claimed !== "string") {
-      return invalidClient("The client_assertion is not a JWT that names its client in sub");
-    }
-    if (sent !== undefined && sent !== claimed) {
-      return invalidClient("client_id differs from the sub of the client_assertion");
-    }
-    return { id: claimed, hash: await hashClientId(claimed), assertion };
   }
 
   /**
@@ -859,10 +817,6 @@ export function createAuthorizationServer(
     return issue(upstream, old.scopes.slice(0, top + 1), old);
   }
 
-  function keyTokens(apiKey: string): Upstream {
-    return { credential: { apiKey }, refresh: { apiKey }, expiresIn: ACCESS_TTL };
-  }
-
   async function issue(
     upstream: Upstream,
     scopes: Array<Scope>,
@@ -978,8 +932,6 @@ export function createAuthorizationServer(
         return answer();
       }
     };
-  const pageWhenStoreFails = () =>
-    errorPage(503, "Sign-in is unavailable for a moment. Try again shortly from your client.");
   const routes = new Map<string, (request: Request) => Promise<Response>>([
     ...paths.authorizationServerMetadata.map(
       (path) => [path, async (request: Request) => publicDocument(request, metadata)] as const,
@@ -1015,6 +967,59 @@ export function createAuthorizationServer(
     },
     serve: (request, path) => routes.get(path)?.(request),
   };
+}
+
+function busy(message: string): Response {
+  return errorPage(503, message, { "Retry-After": String(BUSY_RETRY_SECONDS) });
+}
+
+function refuseWithoutRedirect(reason: string): Response {
+  return errorPage(
+    400,
+    `The client's sign-in request is invalid: ${reason}. Start again from your client.`,
+  );
+}
+
+async function countFailure(store: GrantStore, key: string): Promise<void> {
+  for (let slot = 1; slot <= KEY_FAILURES_PER_HOUR; slot++) {
+    if (await store.consume(`${key}:${slot}`, HOUR)) {
+      return;
+    }
+  }
+}
+
+/**
+ * The client a token request names: its client_id, or the sub of its client_assertion, which RFC
+ * 7521 makes client_id optional for.
+ */
+async function claimedCaller(form: URLSearchParams): Promise<ClaimedCaller | TokenError> {
+  const sent = form.get("client_id") || undefined;
+  const assertion = form.get("client_assertion") ?? undefined;
+  if (assertion === undefined && !form.has("client_assertion_type")) {
+    if (sent === undefined) {
+      return invalidClient("Send client_id");
+    }
+    return { id: sent, hash: await hashClientId(sent), assertion };
+  }
+  if (assertion === undefined || form.get("client_assertion_type") !== JWT_BEARER) {
+    return invalidClient(`Send client_assertion with client_assertion_type ${JWT_BEARER}`);
+  }
+  const claimed = peek(assertion)?.sub;
+  if (typeof claimed !== "string") {
+    return invalidClient("The client_assertion is not a JWT that names its client in sub");
+  }
+  if (sent !== undefined && sent !== claimed) {
+    return invalidClient("client_id differs from the sub of the client_assertion");
+  }
+  return { id: claimed, hash: await hashClientId(claimed), assertion };
+}
+
+function keyTokens(apiKey: string): Upstream {
+  return { credential: { apiKey }, refresh: { apiKey }, expiresIn: ACCESS_TTL };
+}
+
+function pageWhenStoreFails(): Response {
+  return errorPage(503, "Sign-in is unavailable for a moment. Try again shortly from your client.");
 }
 
 interface TokenSet {

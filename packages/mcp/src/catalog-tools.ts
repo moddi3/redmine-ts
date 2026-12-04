@@ -506,14 +506,15 @@ function operatorsOf(filter: JsonSchema): Array<string> {
     .filter((name) => name !== "raw");
 }
 
+function fieldNames(schema: JsonSchema, omit: ReadonlyArray<string> = []): string {
+  const keys = Object.keys(schema.properties ?? {}).filter((key) => !omit.includes(key));
+  return keys.length > 12
+    ? `${keys.slice(0, 12).join(", ")} and ${keys.length - 12} more`
+    : keys.join(", ");
+}
+
 export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefined): string {
   const { output } = entry;
-  const fields = (schema: JsonSchema, omit: ReadonlyArray<string> = []): string => {
-    const keys = Object.keys(schema.properties ?? {}).filter((key) => !omit.includes(key));
-    return keys.length > 12
-      ? `${keys.slice(0, 12).join(", ")} and ${keys.length - 12} more`
-      : keys.join(", ");
-  };
   const returns = ((): string => {
     switch (output.kind) {
       case "list": {
@@ -521,7 +522,7 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
           "Returns one page, {items, total_count, offset, limit, next_offset}. Call again with offset = next_offset until it is null.";
         const short = SHORT_ITEMS[entry.id];
         if (short === undefined) {
-          return `${page} Items omit ${HEAVY_KEYS.join(", ")} unless detailed is true. Item fields: ${fields(output.schema, HEAVY_KEYS)}.`;
+          return `${page} Items omit ${HEAVY_KEYS.join(", ")} unless detailed is true. Item fields: ${fieldNames(output.schema, HEAVY_KEYS)}.`;
         }
         const more = Object.keys(output.schema.properties ?? {}).filter(
           (key) => !short.includes(key),
@@ -529,7 +530,7 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
         return `${page} Items carry only ${short.join(", ")}, and what include names. fields adds any of ${more.join(", ")}. detailed: true returns every field.`;
       }
       case "item":
-        return `Returns the ${entry.method === "POST" ? "created " : ""}record: ${fields(output.schema)}.${output.optional ? " Returns {ok: true} when Redmine sends no body." : ""}`;
+        return `Returns the ${entry.method === "POST" ? "created " : ""}record: ${fieldNames(output.schema)}.${output.optional ? " Returns {ok: true} when Redmine sends no body." : ""}`;
       case "empty":
       case "binary":
         return "Returns {ok: true}.";
@@ -615,8 +616,11 @@ function sentences(text: string): Array<string> {
     .filter((sentence) => sentence !== "");
 }
 
+function stem(word: string): string {
+  return word.toLowerCase().replace(/s$/, "");
+}
+
 function restates(sentence: string, text: string): boolean {
-  const stem = (word: string) => word.toLowerCase().replace(/s$/, "");
   const said = new Set(text.split(/\W+/).map(stem));
   const words = sentence.split(/\W+/).filter((word) => word !== "");
   return words.filter((word) => !said.has(stem(word))).length <= 1;

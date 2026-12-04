@@ -18,7 +18,6 @@ export default defineConfig({
       "typescript/no-unsafe-type-assertion": "off",
       "typescript/no-non-null-assertion": "off",
       "quality/no-unsafe-dictionary-type": "off",
-      "unicorn/consistent-function-scoping": "off",
       "quality/no-conditional-empty-object-spread": "off",
       "quality/no-known-value-widening": "off",
       "quality/no-unknown-returns": "off",
@@ -35,6 +34,7 @@ export default defineConfig({
           "typescript/no-unsafe-return": "off",
           "typescript/no-unsafe-assignment": "off",
           "quality/no-chained-type-assertions": "off",
+          "unicorn/consistent-function-scoping": "off",
         },
       },
       {

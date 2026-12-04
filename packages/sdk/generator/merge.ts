@@ -226,6 +226,10 @@ function mergeEnum(pointer: string, nodes: Array<At<Schema>>, ctx: Ctx): Array<s
   return notes;
 }
 
+function schemaName(s: Schema): string {
+  return s.$ref ? refName(s.$ref) : "an inline schema";
+}
+
 function mergeSchema(pointer: string, nodes: Array<At<Schema>>, ctx: Ctx, describe = true): Schema {
   const at = nodes.at(-1)!;
   const latest = at.node;
@@ -233,8 +237,10 @@ function mergeSchema(pointer: string, nodes: Array<At<Schema>>, ctx: Ctx, descri
     const want = JSON.stringify(deepStructure(latest, ctx.doc(at.version)));
     for (const { version, node } of nodes.slice(0, -1)) {
       if (JSON.stringify(deepStructure(node, ctx.doc(version))) !== want) {
-        const name = (s: Schema) => (s.$ref ? refName(s.$ref) : "an inline schema");
-        ctx.conflict(pointer, `${version} ${name(node)} holds another shape than ${name(latest)}`);
+        ctx.conflict(
+          pointer,
+          `${version} ${schemaName(node)} holds another shape than ${schemaName(latest)}`,
+        );
       }
     }
     return { ...latest };
@@ -328,6 +334,10 @@ function present<T>(nodes: Array<At<Schema>>, pick: (s: Schema) => T | undefined
   });
 }
 
+function success(op: ResolvedOperation): Array<string> {
+  return Object.keys(op.responses).filter((c) => c.startsWith("2"));
+}
+
 function mergeOperation(
   having: Array<At<{ path: string; method: string; op: ResolvedOperation }>>,
   specs: Array<SpecFile>,
@@ -402,8 +412,6 @@ function mergeOperation(
     return out;
   };
 
-  const success = (op: ResolvedOperation) =>
-    Object.keys(op.responses).filter((c) => c.startsWith("2"));
   const responses: Record<string, Response> = {};
   for (const code of success(last.op)) {
     const at = `${pointer}/responses/${code}`;

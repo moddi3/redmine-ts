@@ -223,6 +223,10 @@ function customField(field: CustomField): NonNullable<Output["custom_fields"]>[n
   };
 }
 
+function pairs(list: ReadonlyArray<{ id: number; name: string }> | undefined) {
+  return (list ?? []).map(({ id, name }) => ({ id, name }));
+}
+
 async function projectData(
   rm: Client,
   project_id: number | string,
@@ -250,8 +254,6 @@ async function projectData(
   ]);
   // Redmine refuses a closed or locked version as an issue's target version.
   const listed = versions?.filter((version) => allVersions || version.status === "open");
-  const pairs = (list: ReadonlyArray<{ id: number; name: string }> | undefined) =>
-    (list ?? []).map(({ id, name }) => ({ id, name }));
   return {
     id: project.id,
     identifier: project.identifier,

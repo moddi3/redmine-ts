@@ -198,6 +198,10 @@ export function createIssueTransition(
   };
 }
 
+function idOf(value: unknown): number | undefined {
+  return isRecord(value) && typeof value.id === "number" ? value.id : undefined;
+}
+
 function readStatuses(
   issue: unknown,
   op: string,
@@ -208,8 +212,6 @@ function readStatuses(
       { op },
     );
   }
-  const idOf = (value: unknown): number | undefined =>
-    isRecord(value) && typeof value.id === "number" ? value.id : undefined;
   const { status, allowed_statuses: allowed } = issue;
   return {
     current: idOf(status),
