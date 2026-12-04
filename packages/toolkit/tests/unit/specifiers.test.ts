@@ -15,6 +15,9 @@ test.each([
   ["an import type", 'type T = import("import-type").Server;', "import-type"],
   ["a typeof import type", 'let t: typeof import("typeof-import");', "typeof-import"],
   ["a #-import", 'export { compile } from "#validator";', "#validator"],
+  ["an import require", 'import fs = require("import-require");\nvoid fs;', "import-require"],
+  ["a type import require", 'import type T = require("type-require");', "type-require"],
+  ["an export import require", 'export import e = require("export-require");', "export-require"],
 ])("finds %s", (_form, source, specifier) => {
   expect(specifiersOf("fixture.ts", source)).toContain(specifier);
 });
@@ -22,5 +25,14 @@ test.each([
 test("finds nothing in comments and strings", () => {
   expect(
     specifiersOf("fixture.ts", '// import "commented";\nconst text = \'from "quoted"\';'),
+  ).toEqual([]);
+});
+
+test("does not follow require calls", () => {
+  expect(
+    specifiersOf(
+      "fixture.ts",
+      'const a = require("bare");\nconst b = createRequire(import.meta.url)("created");',
+    ),
   ).toEqual([]);
 });

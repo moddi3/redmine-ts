@@ -5,7 +5,8 @@ const QUOTED = /^(["'`])(.*)\1$/s;
 
 /**
  * The module specifiers a file names: in each import, `export … from`, dynamic `import()` of a
- * string, and type `import("…")`. A dynamic import of anything else comes back as its source text.
+ * string, type `import("…")`, and `import … = require("…")`. A dynamic import of anything else
+ * comes back as its source text.
  */
 export function specifiers(path: string): Array<string> {
   return specifiersOf(path, readFileSync(path, "utf8"));
@@ -27,26 +28,30 @@ export function specifiersOf(path: string, source: string): Array<string> {
       const text = source.slice(moduleRequest.start, moduleRequest.end);
       return QUOTED.exec(text)?.[2] ?? text;
     }),
-    ...importTypes(program),
+    ...inTypes(program),
   ];
 }
 
-function importTypes(node: unknown): Array<string> {
+function inTypes(node: unknown): Array<string> {
   if (Array.isArray(node)) {
-    return node.flatMap(importTypes);
+    return node.flatMap(inTypes);
   }
   if (typeof node !== "object" || node === null) {
     return [];
   }
   const own =
-    "type" in node &&
-    node.type === "TSImportType" &&
-    "source" in node &&
-    typeof node.source === "object" &&
-    node.source !== null &&
-    "value" in node.source &&
-    typeof node.source.value === "string"
-      ? [node.source.value]
-      : [];
-  return [...own, ...Object.values(node).flatMap(importTypes)];
+    "type" in node && node.type === "TSImportType" && "source" in node
+      ? valueOf(node.source)
+      : "type" in node && node.type === "TSExternalModuleReference" && "expression" in node
+        ? valueOf(node.expression)
+        : [];
+  return [...own, ...Object.values(node).flatMap(inTypes)];
 }
+
+const valueOf = (literal: unknown): Array<string> =>
+  typeof literal === "object" &&
+  literal !== null &&
+  "value" in literal &&
+  typeof literal.value === "string"
+    ? [literal.value]
+    : [];
