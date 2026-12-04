@@ -1,5 +1,6 @@
 // Plain JS so `node` and `bun` run the built packages unchanged. Run `vp run -r build` and
 // `node scripts/redmine-env.ts up` first.
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRedmineMcpHandler } from "../packages/mcp/dist/index.mjs";
 import { createRedmine, RedmineError } from "../packages/sdk/dist/index.mjs";
@@ -183,7 +184,46 @@ async function smoke(name, server) {
   }
 }
 
-let ok = true;
+// The texts are those of refusals.test.ts and refusals-workerd.test.ts in packages/toolkit.
+const AJV =
+  "Invalid input for issues_get: data must have required property 'issue_id'. Nothing was sent.";
+const CFWORKER =
+  'Invalid input for issues_get: #: Instance does not have required property "issue_id". Nothing was sent.';
+const REFUSAL = `import(${JSON.stringify(new URL("../packages/toolkit/dist/index.mjs", import.meta.url).href)})
+  .then(({ createRedmineTools }) => createRedmineTools({
+    baseUrl: "http://redmine.test",
+    auth: { apiKey: "test-key" },
+    fetch: () => { throw new Error("the tools sent a request"); },
+  }).call("issues_get", {}))
+  .then((result) => process.stdout.write(result.content[0].text));`;
+
+// Bun 1.4 ignores --conditions for a package's "imports", so only Node checks the workerd and browser entries.
+const CONDITIONS = globalThis.Bun
+  ? [[undefined, AJV]]
+  : [
+      [undefined, AJV],
+      ["workerd", CFWORKER],
+      ["browser", CFWORKER],
+    ];
+
+function validatorConditions() {
+  const failed = [];
+  for (const [condition, wanted] of CONDITIONS) {
+    const flags = condition === undefined ? [] : [`--conditions=${condition}`];
+    const text = execFileSync(process.execPath, [...flags, "-e", REFUSAL], { encoding: "utf8" });
+    if (text !== wanted) {
+      failed.push(`${condition ?? "default"} gave ${JSON.stringify(text)}`);
+    }
+  }
+  console.log(
+    failed.length === 0
+      ? `PASS validator conditions ${runtime}: ${CONDITIONS.map(([condition]) => condition ?? "default").join(", ")}`
+      : `FAIL validator conditions ${runtime}: ${failed.join("; ")}`,
+  );
+  return failed.length === 0;
+}
+
+let ok = validatorConditions();
 for (const [name, server] of Object.entries(env)) {
   ok = (await smoke(name, server)) && ok;
 }
