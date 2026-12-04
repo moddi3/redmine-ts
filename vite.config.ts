@@ -57,9 +57,14 @@ export default defineConfig({
       {
         files: ["scripts/catalog-diff.ts", "scripts/redmine-env.ts"],
         rules: {
-          "typescript/no-unsafe-call": "off",
           "typescript/no-unsafe-member-access": "off",
           "typescript/no-unsafe-return": "off",
+        },
+      },
+      {
+        files: ["scripts/redmine-env.ts"],
+        rules: {
+          "typescript/no-unsafe-call": "off",
           "typescript/no-unsafe-assignment": "off",
         },
       },
