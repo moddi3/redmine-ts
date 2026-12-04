@@ -118,6 +118,13 @@ const MCP_0_10_0_REFUSALS: Array<[string, string, unknown, string, string]> = [
     'Invalid input for issues_create: data/start_date must match format "date", data/start_date must be null, data/start_date must match a schema in anyOf. Nothing was sent.',
     String.raw`{"name":"RedmineError","message":"Invalid input: data/start_date must match format \"date\", data/start_date must be null, data/start_date must match a schema in anyOf","kind":"invalid_input","detail":"data/start_date must match format \"date\", data/start_date must be null, data/start_date must match a schema in anyOf"}`,
   ],
+  [
+    "a between with values that are not dates",
+    "issues_list",
+    { where: { created_on: { between: [true, null] } } },
+    'Invalid input for issues_list: where.created_on does not take that form. Filter by creation date or timestamp. Value: date. Accepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date. Nothing was sent.',
+    String.raw`{"name":"RedmineError","message":"Invalid input: where.created_on does not take that form. Filter by creation date or timestamp. Value: date. Accepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: \"...\"} in Redmine's own syntax, such as a relative date.","kind":"invalid_input","detail":"where.created_on does not take that form. Filter by creation date or timestamp. Value: date. Accepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: \"...\"} in Redmine's own syntax, such as a relative date."}`,
+  ],
 ];
 
 describe("Ajv, which runs on Node and Bun", () => {

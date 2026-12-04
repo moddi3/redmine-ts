@@ -120,6 +120,13 @@ const MCP_0_10_0_REFUSALS: Array<[string, string, unknown, string, string]> = [
     'Invalid input for issues_create: #: Property "start_date" does not match schema.; #/start_date: Instance does not match any subschemas.; #/start_date: String does not match format "date".; #/start_date: Instance type "string" is invalid. Expected "null". Nothing was sent.',
     String.raw`{"name":"RedmineError","message":"Invalid input: #: Property \"start_date\" does not match schema.; #/start_date: Instance does not match any subschemas.; #/start_date: String does not match format \"date\".; #/start_date: Instance type \"string\" is invalid. Expected \"null\".","kind":"invalid_input","detail":"#: Property \"start_date\" does not match schema.; #/start_date: Instance does not match any subschemas.; #/start_date: String does not match format \"date\".; #/start_date: Instance type \"string\" is invalid. Expected \"null\"."}`,
   ],
+  [
+    "a between with values that are not dates",
+    "issues_list",
+    { where: { created_on: { between: [true, null] } } },
+    'Invalid input for issues_list: where.created_on does not take that form. Filter by creation date or timestamp. Value: date. Accepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date. Nothing was sent.',
+    String.raw`{"name":"RedmineError","message":"Invalid input: where.created_on does not take that form. Filter by creation date or timestamp. Value: date. Accepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: \"...\"} in Redmine's own syntax, such as a relative date.","kind":"invalid_input","detail":"where.created_on does not take that form. Filter by creation date or timestamp. Value: date. Accepts a value, an array meaning any of them, or one of {gte: value}, {lte: value}, {between: [from, to]}, {any: true} for any value set, {none: true} for no value, {raw: \"...\"} in Redmine's own syntax, such as a relative date."}`,
+  ],
 ];
 
 describe("@cfworker/json-schema, which runs on Cloudflare Workers and in browsers", () => {
