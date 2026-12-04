@@ -48,6 +48,5 @@ export async function readIssue(
 }
 
 function internalError<D extends RedmineErrorData>(error: RedmineError<D>): ProtocolError {
-  const json = error.toJSON();
-  return new ProtocolError(ProtocolErrorCode.InternalError, json.message, json);
+  return new ProtocolError(ProtocolErrorCode.InternalError, error.message, error.toJSON());
 }

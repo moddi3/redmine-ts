@@ -1,5 +1,5 @@
 import { RedmineError } from "@redmine-ts/sdk";
-import type { Auth } from "@redmine-ts/sdk";
+import type { Auth, RedmineErrorData } from "@redmine-ts/sdk";
 import type { JsonObject } from "./json.ts";
 
 const HIDDEN = "[hidden by @redmine-ts/mcp]";
@@ -9,12 +9,14 @@ const SHORTEST_CREDENTIAL_TO_HIDE = 20;
 export interface Redact {
   (text: string): string;
   (error: RedmineError): ReturnType<RedmineError["toJSON"]>;
+  <D extends RedmineErrorData>(data: D): D;
   (record: JsonObject): JsonObject;
   (value: unknown): unknown;
 }
 
 export function revealKeys(text: string): string;
 export function revealKeys(error: RedmineError): ReturnType<RedmineError["toJSON"]>;
+export function revealKeys<D extends RedmineErrorData>(data: D): D;
 export function revealKeys(record: JsonObject): JsonObject;
 export function revealKeys(value: unknown): unknown;
 export function revealKeys(value: unknown): unknown {
@@ -28,6 +30,7 @@ export function redactor(auth: Auth | undefined): Redact {
     typeof sent === "string" && sent.length >= SHORTEST_CREDENTIAL_TO_HIDE ? sent : undefined;
   function redact(text: string): string;
   function redact(error: RedmineError): ReturnType<RedmineError["toJSON"]>;
+  function redact<D extends RedmineErrorData>(data: D): D;
   function redact(record: JsonObject): JsonObject;
   function redact(value: unknown): unknown;
   function redact(value: unknown): unknown {
