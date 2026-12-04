@@ -51,7 +51,7 @@ export function jsonSchema(schema: z.ZodObject, io: "input" | "output"): Schema 
           delete node.minimum;
         }
       },
-    }) as Schema,
+    }),
   );
 }
 

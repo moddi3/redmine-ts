@@ -198,6 +198,7 @@ function checkEntries(
   const entries = list.map((entry, at): UploadEntry => {
     const where = `${key}[${at}]`;
     if (!isInline(entry)) {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       return entry as UploadEntry;
     }
     if (entry.token !== undefined) {
@@ -218,6 +219,7 @@ function checkEntries(
       }
       throw invalidInput(`${where}: ${error.data.detail}`, op);
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     return entry as InlineUpload;
   });
   return { entries, streams: [...streams.keys()] };

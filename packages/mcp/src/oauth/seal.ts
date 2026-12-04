@@ -89,6 +89,7 @@ export function createSealer({ current, previous }: SealerSecrets, issuer: strin
         } catch {
           continue;
         }
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
         const payload = JSON.parse(new TextDecoder().decode(plain)) as T & { exp?: number };
         return payload.exp === undefined || payload.exp > nowSeconds() ? payload : undefined;
       }

@@ -2,6 +2,7 @@
 // 51,200, and Claude Code saves one over 50,000 characters to a file.
 
 import { withWarning } from "./user-text.ts";
+import { isJsonObject } from "./json.ts";
 import type { JsonObject } from "./json.ts";
 
 export const DEFAULT_RESULT_BYTES = 32_000;
@@ -32,7 +33,7 @@ export function jsonBytes(value: unknown): number {
 export function resultBudget(bytes: number): ResultBudget {
   return {
     bytes,
-    size: (value) => jsonBytes(withWarning(value as JsonObject)),
+    size: (value) => jsonBytes(isJsonObject(value) ? withWarning(value) : value),
   };
 }
 
@@ -97,14 +98,14 @@ export function fitJournals(record: JsonObject, budget: ResultBudget): JsonObjec
     return record;
   }
   return fitCount(budget, journals.length, (count) => {
-    const kept = journals.slice(journals.length - count) as Array<{ id: number }>;
+    const kept: Array<unknown> = journals.slice(journals.length - count);
     const omitted = journals.length - kept.length;
     const [first] = kept;
     return {
       ...record,
       journals: kept,
       journals_omitted: omitted,
-      journals_before: omitted > 0 && first !== undefined ? first.id : null,
+      journals_before: omitted > 0 && isJsonObject(first) ? first.id : null,
     };
   });
 }

@@ -383,6 +383,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
   return {
     config,
     call: <O extends Op>(op: O, input: InputOf<O>, options: CallOptions = {}): ReturnOf<O> =>
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       dispatch(op, input, options) as ReturnOf<O>,
     dispatch,
     assertAllowed,

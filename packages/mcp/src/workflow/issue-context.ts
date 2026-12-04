@@ -317,7 +317,7 @@ async function firstPage(
           (count) => ({ attachments: files.slice(0, count) }),
         );
   const head = {
-    issue: roundHours({ ...fields, id: issue.id, subject: issue.subject, description }),
+    issue: { ...roundHours(fields), id: issue.id, subject: issue.subject, description },
     allowed_statuses: (issue.allowed_statuses ?? []).map(({ id, name, is_closed }) => ({
       id,
       name,

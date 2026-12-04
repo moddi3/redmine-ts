@@ -90,8 +90,11 @@ export function uploadTool(dir: string | undefined): ToolSpec {
     reusedAsInput: true,
     ...BY_METHOD.POST,
     run: async (rm, input, { files }) => {
-      const { filename, content_type, description } = input;
-      const bytes = await content(input as Sources, files);
+      const { filename, content_type, description, path, ...text } = input;
+      const bytes = await content(
+        { ...text, path: typeof path === "string" ? path : undefined },
+        files,
+      );
       const ref = await rm.attachments.upload({
         file: bytes,
         filename,
@@ -103,7 +106,11 @@ export function uploadTool(dir: string | undefined): ToolSpec {
   });
 }
 
-type Sources = { content_text?: string; content_base64?: string; path?: string };
+interface Sources {
+  content_text?: string | undefined;
+  content_base64?: string | undefined;
+  path?: string | undefined;
+}
 
 async function content(input: Sources, files: LocalFiles | undefined): Promise<Uint8Array> {
   const given = (["content_text", "content_base64", "path"] as const).flatMap((key) => {

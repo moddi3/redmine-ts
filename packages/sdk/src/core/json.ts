@@ -5,5 +5,6 @@ export interface JsonObject {
 }
 
 export function parseJson(text: string): JsonValue {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   return JSON.parse(text) as JsonValue;
 }

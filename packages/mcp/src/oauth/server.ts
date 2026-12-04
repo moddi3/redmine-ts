@@ -888,7 +888,8 @@ export function createAuthorizationServer(
         expiresIn: tokens.data.expires_in ?? ACCESS_TTL,
       };
     }
-    const error = (body as { error?: unknown } | undefined)?.error;
+    const error =
+      typeof body === "object" && body !== null && "error" in body ? body.error : undefined;
     if (error === "invalid_grant") {
       return invalidGrant("Redmine refused the grant: it was used, revoked or has expired");
     }
@@ -1096,6 +1097,7 @@ async function readForm(request: Request): Promise<URLSearchParams | undefined> 
 }
 
 async function hashClientId(clientId: string): Promise<ClientIdHash> {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   return (await sha256(clientId)) as ClientIdHash;
 }
 

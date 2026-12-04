@@ -148,6 +148,7 @@ export function createRedmine<
       request: async (raw, options) => engine.call(rawOp(raw), rawInput(raw), merge(options)),
       version: config.version,
     };
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     return Object.freeze({ ...namespaces, ...core }) as Redmine<V, A>;
   };
 

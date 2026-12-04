@@ -15,7 +15,6 @@ export default defineConfig({
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",
-      "typescript/no-unsafe-type-assertion": "off",
       "quality/no-conditional-empty-object-spread": "off",
       "@nkzw/no-instanceof": "off",
       "no-empty": ["error", { allowEmptyCatch: true }],
@@ -30,6 +29,7 @@ export default defineConfig({
           "typescript/no-unsafe-assignment": "off",
           "quality/no-chained-type-assertions": "off",
           "unicorn/consistent-function-scoping": "off",
+          "typescript/no-unsafe-type-assertion": "off",
           "quality/no-unsafe-dictionary-type": "off",
           "quality/no-unknown-returns": "off",
           "quality/no-known-value-widening": "off",
@@ -54,6 +54,7 @@ export default defineConfig({
           "quality/no-known-value-widening": "off",
           "quality/no-unknown-returns": "off",
           "quality/no-unsafe-dictionary-type": "off",
+          "typescript/no-unsafe-type-assertion": "off",
         },
       },
       {

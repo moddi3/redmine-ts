@@ -129,7 +129,7 @@ async function createUnique(
     try {
       return { path, file: await open(path, "wx") };
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+      if (errnoCode(error) !== "EEXIST") {
         throw error;
       }
     }

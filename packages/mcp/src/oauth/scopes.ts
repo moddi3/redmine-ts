@@ -24,7 +24,8 @@ export function scopesFor(access: Access): Array<Scope> {
 
 export function scopesNeeded(tier: Tier): [Scope, ...Array<Scope>] {
   const at = SCOPES_LEAST_TO_MOST.findIndex((scope) => allows(MODE[scope], tier));
-  return SCOPES_LEAST_TO_MOST.slice(0, at + 1) as [Scope, ...Array<Scope>];
+  const [least, ...more] = SCOPES_LEAST_TO_MOST;
+  return [least, ...more.slice(0, at)];
 }
 
 export function accessFor(scopes: ReadonlyArray<string>): Access | undefined {

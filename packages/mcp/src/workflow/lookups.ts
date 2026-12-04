@@ -23,28 +23,13 @@ export interface Lookups {
 }
 
 export function createLookups(rm: Client): Lookups {
-  const entries = new Map<string, { at: number; value: Promise<unknown> }>();
-  const cached = <T>(key: string, load: () => Promise<T>): Promise<T> => {
-    const hit = entries.get(key);
-    if (hit !== undefined && Date.now() - hit.at < LOOKUP_TTL_MS) {
-      return hit.value as Promise<T>;
-    }
-    const value = load();
-    entries.set(key, { at: Date.now(), value });
-    value.catch(() => {
-      if (entries.get(key)?.value === value) {
-        entries.delete(key);
-      }
-    });
-    return value;
-  };
   return {
-    statuses: () => cached("statuses", () => rm.issueStatuses.list().all()),
-    trackers: () => cached("trackers", () => rm.trackers.list().all()),
-    priorities: () => cached("priorities", () => rm.enumerations.listIssuePriorities().all()),
-    activities: () => cached("activities", () => rm.enumerations.listTimeEntryActivities().all()),
-    currentUser: () => cached("currentUser", () => rm.users.current()),
-    customFields: () => cached("customFields", () => rm.customFields.list().all()),
+    statuses: cached(() => rm.issueStatuses.list().all()),
+    trackers: cached(() => rm.trackers.list().all()),
+    priorities: cached(() => rm.enumerations.listIssuePriorities().all()),
+    activities: cached(() => rm.enumerations.listTimeEntryActivities().all()),
+    currentUser: cached(() => rm.users.current()),
+    customFields: cached(() => rm.customFields.list().all()),
   };
 }
 
@@ -91,4 +76,21 @@ export async function membersUntilFailure(
     return { members, more: false, total: members.length, failure: error };
   }
   return { members, more: false, total: members.length };
+}
+
+function cached<T>(load: () => Promise<T>) {
+  let hit: { at: number; value: Promise<T> } | undefined;
+  return () => {
+    if (hit !== undefined && Date.now() - hit.at < LOOKUP_TTL_MS) {
+      return hit.value;
+    }
+    const entry = { at: Date.now(), value: load() };
+    hit = entry;
+    entry.value.catch(() => {
+      if (hit === entry) {
+        hit = undefined;
+      }
+    });
+    return entry.value;
+  };
 }

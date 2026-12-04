@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { parseCli, USAGE } from "./config.ts";
 import { createRedmineMcpHandler } from "./http.ts";
@@ -42,7 +41,11 @@ switch (command.kind) {
       process.exitCode = 1;
     });
     server.listen(command.port, command.host, () => {
-      const { address, family, port } = server.address() as AddressInfo;
+      const bound = server.address();
+      if (bound === null || typeof bound === "string") {
+        throw new TypeError("The server is not listening on a TCP port");
+      }
+      const { address, family, port } = bound;
       const host = family === "IPv6" ? `[${address}]` : address;
       console.error(
         `redmine-mcp: serving MCP at http://${host}:${port}${paths?.endpoint ?? "/mcp"}`,

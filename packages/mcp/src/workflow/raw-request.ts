@@ -98,7 +98,7 @@ export function rawRequestTool(access: Access): ToolSpec {
           }
           throw error;
         });
-      const whole = { response: (response ?? null) as z.output<typeof Json> };
+      const whole = { response: Json.parse(response ?? null) };
       if (budget.size(whole) <= budget.bytes) {
         return { structured: whole };
       }

@@ -157,7 +157,20 @@ function withRequestAuth(authInfo: AuthInfo, redmine: RequestAuth): AuthInfo {
 }
 
 function requestAuthOf(authInfo: AuthInfo | undefined): RequestAuth {
-  return authInfo?.extra?.redmine as RequestAuth;
+  const redmine = authInfo?.extra?.redmine;
+  if (!isRequestAuth(redmine)) {
+    throw new TypeError("The request carries no Redmine credentials");
+  }
+  return redmine;
+}
+
+function isRequestAuth(value: unknown): value is RequestAuth {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    (value.kind === "key" || value.kind === "bearer")
+  );
 }
 
 const ANSWERS_BY_ADMIN_RIGHTS = new Set(["initialize", "server/discover", "tools/list"]);

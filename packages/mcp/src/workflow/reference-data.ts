@@ -332,10 +332,10 @@ const restore = (data: Output, change: Partial<Project>, drop: ReadonlyArray<Not
 const TOP_KEYS = Object.keys(ReferenceDataSchema.shape);
 const PROJECT_KEYS = Object.keys(ReferenceDataSchema.shape.project.unwrap().shape);
 
-const ordered = <T extends object>(value: T, keys: ReadonlyArray<string>): T =>
-  Object.fromEntries(
-    keys.flatMap((key) => (key in value ? [[key, value[key as keyof T]]] : [])),
-  ) as T;
+const ordered = <T extends object>(value: T, keys: ReadonlyArray<string>): T => ({
+  ...Object.fromEntries(keys.flatMap((key) => (key in value ? [[key, undefined]] : []))),
+  ...value,
+});
 
 const inSchemaOrder = (data: Output): Output => {
   const result = ordered(data, TOP_KEYS);

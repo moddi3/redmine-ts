@@ -2,6 +2,7 @@
 // declarations, and reject or misread `"type": ["string", "null"]`.
 
 import type { JsonType } from "@redmine-ts/sdk/catalog";
+import { isJsonObject } from "./json.ts";
 import type { JsonObject } from "./json.ts";
 import type { Schema } from "./tools.ts";
 
@@ -39,8 +40,8 @@ const NAMED = new Set(["properties", "patternProperties", "$defs"]);
 
 const ANY_BY_DEFAULT = new Set(["items", "additionalProperties"]);
 
-export function portable(schema: Schema): Schema {
-  return rewrite(schema as Node);
+export function portable(schema: Schema | JsonObject): Schema {
+  return rewrite({ ...schema });
 }
 
 function rewrite(node: Node): Node {
@@ -50,15 +51,12 @@ function rewrite(node: Node): Node {
       continue;
     }
     if (ONE.has(key)) {
-      out[key] = isRecord(value) ? rewrite(value) : value;
-    } else if (MANY.has(key)) {
-      out[key] = (value as Array<unknown>).map((sub) => (isRecord(sub) ? rewrite(sub) : sub));
-    } else if (NAMED.has(key)) {
+      out[key] = isJsonObject(value) ? rewrite(value) : value;
+    } else if (MANY.has(key) && Array.isArray(value)) {
+      out[key] = value.map((sub: unknown) => (isJsonObject(sub) ? rewrite(sub) : sub));
+    } else if (NAMED.has(key) && isJsonObject(value)) {
       out[key] = Object.fromEntries(
-        Object.entries(value as Node).map(([name, sub]) => [
-          name,
-          isRecord(sub) ? rewrite(sub) : sub,
-        ]),
+        Object.entries(value).map(([name, sub]) => [name, isJsonObject(sub) ? rewrite(sub) : sub]),
       );
     } else {
       out[key] = value;
@@ -66,12 +64,12 @@ function rewrite(node: Node): Node {
   }
   if (Array.isArray(out.anyOf)) {
     out.anyOf = out.anyOf.flatMap((branch: unknown): ReadonlyArray<unknown> =>
-      isRecord(branch) && Object.keys(branch).length === 1 && Array.isArray(branch.anyOf)
+      isJsonObject(branch) && Object.keys(branch).length === 1 && Array.isArray(branch.anyOf)
         ? branch.anyOf
         : [branch],
     );
   }
-  return Array.isArray(out.type) ? split(out, out.type as Array<JsonType>) : out;
+  return isTypeList(out.type) ? split(out, out.type) : out;
 }
 
 function split(node: Node, types: ReadonlyArray<JsonType>): Node {
@@ -117,16 +115,26 @@ function is(value: unknown, type: JsonType): boolean {
     case "array":
       return Array.isArray(value);
     case "object":
-      return isRecord(value);
+      return isJsonObject(value);
     default:
       return typeof value === type;
   }
 }
 
-function isRecord(value: unknown): value is Node {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+const JSON_TYPES: ReadonlySet<unknown> = new Set([
+  "null",
+  "boolean",
+  "object",
+  "array",
+  "number",
+  "string",
+  "integer",
+]);
+
+function isTypeList(value: unknown): value is Array<JsonType> {
+  return Array.isArray(value) && value.every((type) => JSON_TYPES.has(type));
 }
 
 function isEmpty(value: unknown): boolean {
-  return isRecord(value) && Object.keys(value).length === 0;
+  return isJsonObject(value) && Object.keys(value).length === 0;
 }

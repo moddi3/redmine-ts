@@ -229,7 +229,7 @@ async function call(
     throw error;
   }
   const { extra = [] } = result;
-  const redacted = redact(result.structured) as ToolResult["structured"];
+  const redacted = redact(result.structured);
   const structured = tool.reusedAsInput ? redacted : withWarning(redacted);
   // Clients validate structuredContent against outputSchema, so a mismatch is reported here, by name.
   const mismatch = await check(tool.outputSchema, structured);
@@ -297,7 +297,9 @@ function definition(tool: ToolSpec, chars: number | undefined): Tool {
     name: tool.name,
     title: tool.title,
     description: tool.description,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     inputSchema: (tool.listedInputSchema ?? tool.inputSchema) as Tool["inputSchema"],
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     outputSchema: tool.outputSchema as Tool["outputSchema"],
     annotations: { title: tool.title, ...tool.annotations },
     ...(tool.budgeted && chars !== undefined

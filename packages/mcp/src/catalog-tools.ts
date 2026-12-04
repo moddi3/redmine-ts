@@ -2,6 +2,7 @@ import { VERSIONS } from "@redmine-ts/sdk";
 import type { Listing } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import type { CatalogEntry, JsonSchema } from "@redmine-ts/sdk/catalog";
+import { z } from "zod";
 import { roundHours } from "./hours.ts";
 import { portable } from "./portable.ts";
 import { fitJournals, fitPage } from "./result-budget.ts";
@@ -255,7 +256,7 @@ export const catalogTools: ReadonlyArray<ToolSpec> = catalog
 function toolFor(entry: CatalogEntry): ToolSpec {
   const { tier, annotations } = BY_METHOD[entry.method];
   const call = <R>(rm: Client, input: JsonObject): R => {
-    // oxlint-disable-next-line quality/no-chained-type-assertions
+    // oxlint-disable-next-line quality/no-chained-type-assertions, typescript/no-unsafe-type-assertion
     const namespaces = rm as unknown as Record<string, Record<string, (input: JsonObject) => R>>;
     const method = namespaces[entry.namespace]?.[entry.verb];
     if (method === undefined) {
@@ -331,11 +332,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
             },
           },
           run: async (rm, input, context) => {
-            const { issue_id, ...sent } = input as {
-              issue_id: number;
-              notes?: string;
-              uploads?: Array<{ token?: string; filename?: string; description?: string }>;
-            };
+            const { issue_id, ...sent } = UpdateIssueInput.parse(input);
             const added = await writeAndReadBack(rm, context, issue_id, sent, async () =>
               call<Promise<void>>(rm, input),
             );
@@ -356,6 +353,20 @@ function toolFor(entry: CatalogEntry): ToolSpec {
       throw new Error(`${entry.id} returns a file and needs a hand-written tool`);
   }
 }
+
+const UpdateIssueInput = z.looseObject({
+  issue_id: z.number(),
+  notes: z.string().optional(),
+  uploads: z
+    .array(
+      z.looseObject({
+        token: z.string().optional(),
+        filename: z.string().optional(),
+        description: z.string().optional(),
+      }),
+    )
+    .optional(),
+});
 
 type Item = JsonObject;
 
