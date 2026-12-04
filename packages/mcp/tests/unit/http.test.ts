@@ -7,6 +7,9 @@ import { texts } from "../connect.ts";
 import { outputOf } from "./harness.ts";
 import { specifiers } from "../../../toolkit/tests/specifiers.ts";
 import { toolCount } from "../../../toolkit/tests/tool-counts.ts";
+import toolkit from "../../../toolkit/package.json" with { type: "json" };
+
+const TOOLKIT = new URL("../../../toolkit/", import.meta.url);
 
 type Handler = (request: Request) => Promise<Response>;
 
@@ -565,6 +568,11 @@ describe("createRedmineMcpHandler", () => {
         if (specifier === "@redmine-ts/toolkit") {
           visit(new URL("../../../toolkit/src/index.ts", import.meta.url));
         }
+        if (specifier === "#validator") {
+          for (const built of Object.values(toolkit.imports["#validator"])) {
+            visit(new URL(built.replace("./dist/", "./src/").replace(/\.mjs$/, ".ts"), TOOLKIT));
+          }
+        }
       }
     };
     visit(new URL("../../src/index.ts", import.meta.url));
@@ -577,6 +585,8 @@ describe("createRedmineMcpHandler", () => {
         "seal.ts",
         "clients.ts",
         "pages.ts",
+        "ajv.ts",
+        "cfworker.ts",
       ]),
     );
   });

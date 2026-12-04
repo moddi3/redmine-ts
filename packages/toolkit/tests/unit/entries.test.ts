@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import pkg from "../../package.json" with { type: "json" };
@@ -37,4 +38,19 @@ describe.each(ENTRIES)("the entry %s", (_name, built) => {
     expect(mcp.map(([specifier, file]) => `${specifier} from ${file}`)).toEqual([]);
     expect(seen.size).toBeGreaterThan(0);
   });
+});
+
+test("no file of the package, in src or tests, imports from @modelcontextprotocol/*", () => {
+  const files = ["src", "tests"].flatMap((dir) =>
+    readdirSync(resolve(root, dir), { recursive: true, encoding: "utf8" })
+      .filter((file) => /\.[cm]?[jt]s$/.test(file))
+      .map((file) => resolve(root, dir, file)),
+  );
+  const reaching = files.flatMap((file) =>
+    specifiers(file)
+      .filter((specifier) => specifier.startsWith("@modelcontextprotocol/"))
+      .map((specifier) => `${specifier} from ${file}`),
+  );
+  expect(reaching).toEqual([]);
+  expect(files.length).toBeGreaterThan(40);
 });
