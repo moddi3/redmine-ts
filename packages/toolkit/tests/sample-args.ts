@@ -36,7 +36,6 @@ function sample(schema: unknown): Value {
   }
 }
 
-/** The smallest arguments a tool's input schema asks for: every required property, and no other. */
 export function sampleArgs(schema: unknown): JsonObject {
   if (!isJsonObject(schema)) {
     return {};

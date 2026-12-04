@@ -12,8 +12,7 @@ const { call } = createRedmineTools({
   fetch: refuse,
 });
 
-// The texts the MCP server of @redmine-ts/mcp 0.10.0 gave for each input.
-const REFUSED: Array<[string, string, unknown, string, string]> = [
+const MCP_0_10_0_REFUSALS: Array<[string, string, unknown, string, string]> = [
   [
     "a missing required field",
     "issues_get",
@@ -108,13 +107,16 @@ const REFUSED: Array<[string, string, unknown, string, string]> = [
 ];
 
 describe("Ajv, which runs on Node and Bun", () => {
-  test.each(REFUSED)("refuses %s with the same text", async (_title, name, args, text, data) => {
-    expect(await call(name, asInput(args))).toEqual({
-      isError: true,
-      content: [
-        { type: "text", text },
-        { type: "text", text: data },
-      ],
-    });
-  });
+  test.each(MCP_0_10_0_REFUSALS)(
+    "refuses %s with the same text",
+    async (_title, name, args, text, data) => {
+      expect(await call(name, asInput(args))).toEqual({
+        isError: true,
+        content: [
+          { type: "text", text },
+          { type: "text", text: data },
+        ],
+      });
+    },
+  );
 });
