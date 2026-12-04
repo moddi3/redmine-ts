@@ -6,6 +6,7 @@ import { fitCount } from "../result-budget.ts";
 import { isApiPath } from "../tools.ts";
 import type { Annotations, ToolSpec } from "../tools.ts";
 import { hasUserText, UNTRUSTED } from "../user-text.ts";
+import { snap } from "./clip.ts";
 import { defineTool, ToolError } from "./define.ts";
 
 const BY_ACCESS: Readonly<Record<Access, { sends: string; annotations: Annotations }>> = {
@@ -105,15 +106,13 @@ export function rawRequestTool(access: Access): ToolSpec {
       const text = JSON.stringify(whole.response);
       const bytes = new TextEncoder().encode(text).length;
       const warned = hasUserText(whole.response) ? { warning: UNTRUSTED } : {};
-      // JSON escapes a lone surrogate in 6 bytes, more than the 4 of its whole pair, so the longest
-      // start that fits never ends inside a pair.
       return {
         structured: fitCount(budget, text.length, (length) => ({
           ...warned,
           status,
           truncated: true as const,
           bytes,
-          response_text: text.slice(0, length),
+          response_text: text.slice(0, snap(text, length)),
           message: `The response is ${bytes} bytes of JSON, over the result budget of ${budget.bytes}, so response_text holds its start. Narrow the request: limit and offset for a list, fewer include values, or a filter.`,
         })),
       };
