@@ -24,6 +24,8 @@ try {
 }
 ```
 
+`RedmineError.is(error)` without a kind tells whether `error` is a `RedmineError` at all. Both forms recognise an error from another copy of `@redmine-ts/sdk`, such as one that another package installs for itself. `instanceof RedmineError` does not, so use `RedmineError.is` when the error may come from another package. An error from a release before 0.10.1 is recognised only by its own copy.
+
 ## Resolve a stale edit
 
 A stale edit is a `conflict`. When you update a wiki page, pass the `version` you read. If someone saved the page after your read, the update fails, and the page keeps the other edit:

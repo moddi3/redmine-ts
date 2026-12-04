@@ -341,7 +341,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
       try {
         ({ controls, request } = listControls(asRecord()));
       } catch (error) {
-        problem ??= error instanceof RedmineError ? error : undefined;
+        problem ??= isRedmineError(error) ? error : undefined;
         if (problem === undefined) {
           throw error;
         }
