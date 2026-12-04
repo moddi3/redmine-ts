@@ -1,7 +1,7 @@
 import type { Uploads } from "../generated/schemas.ts";
 import type { CallOptions } from "./config.ts";
 import type { Engine } from "./engine.ts";
-import { RedmineError } from "./errors.ts";
+import { isRedmineError, RedmineError } from "./errors.ts";
 import { uploadKey } from "./op.ts";
 import type { Op } from "./op.ts";
 import { invalidInput, isRecord } from "./util.ts";
@@ -177,7 +177,7 @@ export function createUploadingCall(engine: Engine, upload: Op): UploadingCall {
       }
       return await engine.call(op, { ...input, [key]: resolved }, options);
     } catch (error) {
-      throw withUploads(error, resolved);
+      throw isRedmineError(error) ? withUploads(error, resolved) : error;
     } finally {
       singleUseStreams.release(streams);
     }
@@ -189,7 +189,7 @@ function checkEntries(
   key: string,
   op: string,
   dryRunUpload: (entry: FileEntry) => void,
-): { entries: Array<UploadEntry>; streams: Array<ReadableStream> } {
+) {
   const streams = new Map<ReadableStream, string>();
   const entries = list.map((entry, at): UploadEntry => {
     const where = `${key}[${at}]`;
@@ -243,10 +243,7 @@ function checkStream(
   }
 }
 
-function withUploads(error: unknown, uploads: Array<UploadEntry>): unknown {
-  if (!(error instanceof RedmineError)) {
-    return error;
-  }
+function withUploads(error: RedmineError, uploads: Array<UploadEntry>): RedmineError {
   return new RedmineError(error.data, {
     ...(error.op === undefined ? {} : { op: error.op }),
     ...(error.request_id === undefined ? {} : { request_id: error.request_id }),

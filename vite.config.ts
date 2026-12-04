@@ -18,7 +18,6 @@ export default defineConfig({
       "typescript/no-unsafe-type-assertion": "off",
       "quality/no-unsafe-dictionary-type": "off",
       "quality/no-conditional-empty-object-spread": "off",
-      "quality/no-known-value-widening": "off",
       "quality/no-unknown-returns": "off",
       "@nkzw/no-instanceof": "off",
       "no-empty": ["error", { allowEmptyCatch: true }],
@@ -33,6 +32,7 @@ export default defineConfig({
           "typescript/no-unsafe-assignment": "off",
           "quality/no-chained-type-assertions": "off",
           "unicorn/consistent-function-scoping": "off",
+          "quality/no-known-value-widening": "off",
           "typescript/no-non-null-assertion": "off",
           "quality/no-array-filter-map": "off",
         },
@@ -51,6 +51,7 @@ export default defineConfig({
         rules: {
           "quality/no-array-filter-map": "off",
           "typescript/no-non-null-assertion": "off",
+          "quality/no-known-value-widening": "off",
         },
       },
       {

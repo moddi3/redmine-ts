@@ -163,7 +163,7 @@ function page(
  * Chrome checks form-action on every redirect that follows a submitted form, so the policy lists
  * where the decision may lead.
  */
-function pageHeaders(nonce: string, formTargets: ReadonlyArray<string>): Record<string, string> {
+function pageHeaders(nonce: string, formTargets: ReadonlyArray<string>) {
   return {
     "Content-Type": "text/html; charset=utf-8",
     "Content-Security-Policy": [

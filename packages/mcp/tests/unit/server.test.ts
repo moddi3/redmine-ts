@@ -329,7 +329,7 @@ describe("tools/list", () => {
         .split(/(?<=\.) (?=[A-Z`])/)) {
         if (!tool.description!.includes(sentence)) {
           expect(sentence, tool.name).toMatch(
-            ADMIN_ONLY[entry.id] === undefined
+            ADMIN_ONLY.get(entry.id) === undefined
               ? /^Lists visible \w+\.$/
               : /^Lists visible \w+\.$|^Requires an administrator\.$/,
           );
@@ -342,7 +342,7 @@ describe("tools/list", () => {
     const { client } = await server();
     const { tools } = await client.listTools();
     const admin = tools.filter((tool) => tool.description!.includes("Needs an admin key."));
-    expect(admin).toHaveLength(Object.keys(ADMIN_ONLY).length);
+    expect(admin).toHaveLength(ADMIN_ONLY.size);
     for (const tool of admin) {
       expect(tool.description, tool.name).not.toContain("Requires an administrator.");
     }
@@ -370,13 +370,13 @@ describe("tools/list", () => {
     const head = "Remove users from group. Needs an admin key.";
     const tail =
       "Deletes permanently. Redmine has no undo. Returns {ok: true}. Needs Redmine 7.0 or newer.";
-    expect(describeTool(entry, ADMIN_ONLY[entry.id])).toBe(
+    expect(describeTool(entry, ADMIN_ONLY.get(entry.id))).toBe(
       `${head} ${tail} Docs: https://www.redmine.org/projects/redmine/wiki/Rest_Groups`,
     );
     const sentences = Array.from({ length: 80 }, (_, i) => `S${i} ${"x".repeat(10)}.`);
     const described = describeTool(
       { ...entry, description: sentences.join(" ") },
-      ADMIN_ONLY[entry.id],
+      ADMIN_ONLY.get(entry.id),
     );
     const before = `${head} `;
     const after = " Deletes permanently. Redmine has no undo. Needs Redmine 7.0 or newer.";

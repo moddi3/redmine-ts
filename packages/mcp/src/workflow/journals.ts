@@ -19,43 +19,43 @@ export type Kind = "status" | "tracker" | "priority" | "user" | "category" | "ve
 
 export type Names = ReadonlyMap<Kind, ReadonlyMap<string, string>>;
 
-const ATTRIBUTES: Readonly<Record<string, { label: string; kind?: Kind }>> = {
-  project_id: { label: "Project", kind: "project" },
-  tracker_id: { label: "Tracker", kind: "tracker" },
-  status_id: { label: "Status", kind: "status" },
-  priority_id: { label: "Priority", kind: "priority" },
-  assigned_to_id: { label: "Assignee", kind: "user" },
-  author_id: { label: "Author", kind: "user" },
-  category_id: { label: "Category", kind: "category" },
-  fixed_version_id: { label: "Target version", kind: "version" },
-  parent_id: { label: "Parent task" },
-  child_id: { label: "Subtask" },
-  subject: { label: "Subject" },
-  description: { label: "Description" },
-  start_date: { label: "Start date" },
-  due_date: { label: "Due date" },
-  done_ratio: { label: "% Done" },
-  estimated_hours: { label: "Estimated time" },
-  is_private: { label: "Private" },
-};
+const ATTRIBUTES = new Map<string, { label: string; kind?: Kind }>([
+  ["project_id", { label: "Project", kind: "project" }],
+  ["tracker_id", { label: "Tracker", kind: "tracker" }],
+  ["status_id", { label: "Status", kind: "status" }],
+  ["priority_id", { label: "Priority", kind: "priority" }],
+  ["assigned_to_id", { label: "Assignee", kind: "user" }],
+  ["author_id", { label: "Author", kind: "user" }],
+  ["category_id", { label: "Category", kind: "category" }],
+  ["fixed_version_id", { label: "Target version", kind: "version" }],
+  ["parent_id", { label: "Parent task" }],
+  ["child_id", { label: "Subtask" }],
+  ["subject", { label: "Subject" }],
+  ["description", { label: "Description" }],
+  ["start_date", { label: "Start date" }],
+  ["due_date", { label: "Due date" }],
+  ["done_ratio", { label: "% Done" }],
+  ["estimated_hours", { label: "Estimated time" }],
+  ["is_private", { label: "Private" }],
+]);
 
-export const RELATION_PHRASES: Readonly<Record<string, string>> = {
-  relates: "related to",
-  duplicates: "duplicates",
-  duplicated: "duplicated by",
-  blocks: "blocks",
-  blocked: "blocked by",
-  precedes: "precedes",
-  follows: "follows",
-  copied_to: "copied to",
-  copied_from: "copied from",
-};
+export const RELATION_PHRASES: ReadonlyMap<string, string> = new Map([
+  ["relates", "related to"],
+  ["duplicates", "duplicates"],
+  ["duplicated", "duplicated by"],
+  ["blocks", "blocks"],
+  ["blocked", "blocked by"],
+  ["precedes", "precedes"],
+  ["follows", "follows"],
+  ["copied_to", "copied to"],
+  ["copied_from", "copied from"],
+]);
 
 function referencedIds(journals: ReadonlyArray<Journal>): Map<Kind, Set<string>> {
   const ids = new Map<Kind, Set<string>>();
   for (const { details } of journals) {
     for (const { property, name, old_value, new_value } of details) {
-      const kind = property === "attr" ? ATTRIBUTES[name]?.kind : undefined;
+      const kind = property === "attr" ? ATTRIBUTES.get(name)?.kind : undefined;
       if (kind === undefined) {
         continue;
       }
@@ -124,7 +124,7 @@ function spansLines(value: string): boolean {
 function fieldLabel({ property, name }: Detail, customFields: ReadonlyMap<string, string>): string {
   switch (property) {
     case "attr":
-      return ATTRIBUTES[name]?.label ?? name;
+      return ATTRIBUTES.get(name)?.label ?? name;
     case "cf":
       return customFields.get(name) ?? `Custom field ${name}`;
     case "attachment":
@@ -139,7 +139,7 @@ function fieldLabel({ property, name }: Detail, customFields: ReadonlyMap<string
 function renderer({ property, name }: Detail, names: Names): (value: string) => string {
   // The value is the other issue, and `name` is the type as it reads from this one.
   if (property === "relation") {
-    return (id) => `${RELATION_PHRASES[name] ?? name} #${id}`;
+    return (id) => `${RELATION_PHRASES.get(name) ?? name} #${id}`;
   }
   // A cf value is the stored value as is, an attachment's is its filename.
   if (property !== "attr") {
@@ -148,7 +148,7 @@ function renderer({ property, name }: Detail, names: Names): (value: string) => 
   if (name === "parent_id" || name === "child_id") {
     return (id) => `#${id}`;
   }
-  const kind = ATTRIBUTES[name]?.kind;
+  const kind = ATTRIBUTES.get(name)?.kind;
   const known = kind === undefined ? undefined : names.get(kind);
   return (value) => known?.get(value) ?? value;
 }

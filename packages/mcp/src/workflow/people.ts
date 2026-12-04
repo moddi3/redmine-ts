@@ -343,18 +343,18 @@ async function lookUp(rm: Client, person: Person, call: () => void): Promise<Fou
 }
 
 /** Letters that NFKD leaves whole, by the Latin letters they are spelled with. */
-const FOLDS: Readonly<Record<string, string>> = {
-  ł: "l",
-  ø: "o",
-  ß: "ss",
-  ı: "i",
-  đ: "d",
-  ð: "d",
-  ħ: "h",
-  æ: "ae",
-  œ: "oe",
-  þ: "th",
-};
+const FOLDS = new Map([
+  ["ł", "l"],
+  ["ø", "o"],
+  ["ß", "ss"],
+  ["ı", "i"],
+  ["đ", "d"],
+  ["ð", "d"],
+  ["ħ", "h"],
+  ["æ", "ae"],
+  ["œ", "oe"],
+  ["þ", "th"],
+]);
 
 export function nameWords(text: string): Array<string> {
   return (
@@ -364,7 +364,7 @@ export function nameWords(text: string): Array<string> {
       .normalize("NFKD")
       .replaceAll(/\p{M}/gu, "")
       .toLowerCase()
-      .replaceAll(/[łøßıđðħæœþ]/gu, (letter) => FOLDS[letter] ?? letter)
+      .replaceAll(/[łøßıđðħæœþ]/gu, (letter) => FOLDS.get(letter) ?? letter)
       .replaceAll(/['‘’ʼ`]/gu, "")
       .split(/[^\p{L}\p{N}]+/u)
       .filter((word) => word !== "")

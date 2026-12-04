@@ -202,10 +202,7 @@ function idOf(value: unknown): number | undefined {
   return isRecord(value) && typeof value.id === "number" ? value.id : undefined;
 }
 
-function readStatuses(
-  issue: unknown,
-  op: string,
-): { current: number | undefined; allowed: Array<number> | undefined } {
+function readStatuses(issue: unknown, op: string) {
   if (!isRecord(issue)) {
     throw new RedmineError(
       { kind: "protocol", reason: "bad_json", hint: "the issue response is not an object" },

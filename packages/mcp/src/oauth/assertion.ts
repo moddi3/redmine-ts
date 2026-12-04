@@ -66,23 +66,27 @@ export async function verifyAssertion(
   return { jti: payload.jti, ttl: Math.ceil(exp - at) + CLOCK_TOLERANCE };
 }
 
-const CLAIM_CHECKS: Record<string, string> = {
-  iss: "the client_assertion's iss is not the client_id",
-  sub: "the client_assertion's sub is not the client_id",
-  aud: "the client_assertion's aud names neither this server's issuer nor its token endpoint",
-  nbf: "the client_assertion's nbf is in the future",
-};
+const CLAIM_CHECKS = new Map([
+  ["iss", "the client_assertion's iss is not the client_id"],
+  ["sub", "the client_assertion's sub is not the client_id"],
+  ["aud", "the client_assertion's aud names neither this server's issuer nor its token endpoint"],
+  ["nbf", "the client_assertion's nbf is in the future"],
+]);
 
-const FAILURES: Record<string, string> = {
-  [errors.JWTExpired.code]: "the client_assertion's exp has passed",
-  [errors.JOSEAlgNotAllowed.code]: "the client_assertion's alg is not one the client signs with",
-  [errors.JWKSNoMatchingKey.code]:
+const FAILURES = new Map([
+  [errors.JWTExpired.code, "the client_assertion's exp has passed"],
+  [errors.JOSEAlgNotAllowed.code, "the client_assertion's alg is not one the client signs with"],
+  [
+    errors.JWKSNoMatchingKey.code,
     "no key in the client's key set matches the client_assertion's kid and alg",
-  [errors.JWKSMultipleMatchingKeys.code]:
+  ],
+  [
+    errors.JWKSMultipleMatchingKeys.code,
     "the client_assertion names no kid, and several of the client's keys match",
-  [errors.JWSSignatureVerificationFailed.code]: "the client_assertion's signature does not verify",
-  [errors.JWKSInvalid.code]: "the client's key set holds a key that is not a public key",
-};
+  ],
+  [errors.JWSSignatureVerificationFailed.code, "the client_assertion's signature does not verify"],
+  [errors.JWKSInvalid.code, "the client's key set holds a key that is not a public key"],
+]);
 
 function failure(error: unknown): string {
   if (error instanceof errors.JWTClaimValidationFailed) {
@@ -92,10 +96,12 @@ function failure(error: unknown): string {
     if (error.reason === "invalid") {
       return `the client_assertion's ${error.claim} is not a number`;
     }
-    return CLAIM_CHECKS[error.claim] ?? `the client_assertion's ${error.claim} is refused`;
+    return CLAIM_CHECKS.get(error.claim) ?? `the client_assertion's ${error.claim} is refused`;
   }
   if (error instanceof errors.JOSEError) {
-    return FAILURES[error.code] ?? "the client_assertion is not a signed JWT this server can check";
+    return (
+      FAILURES.get(error.code) ?? "the client_assertion is not a signed JWT this server can check"
+    );
   }
   // jose throws a TypeError for an RSA key under 2048 bits, and WebCrypto for a malformed key.
   return "the key the client_assertion names is unusable, such as an RSA key under 2048 bits";

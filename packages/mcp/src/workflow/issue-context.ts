@@ -27,17 +27,17 @@ const INCLUDES = [
   "allowed_statuses",
 ] as const;
 
-const REVERSE: Readonly<Record<string, string>> = {
-  relates: "relates",
-  duplicates: "duplicated",
-  duplicated: "duplicates",
-  blocks: "blocked",
-  blocked: "blocks",
-  precedes: "follows",
-  follows: "precedes",
-  copied_to: "copied_from",
-  copied_from: "copied_to",
-};
+const REVERSE = new Map([
+  ["relates", "relates"],
+  ["duplicates", "duplicated"],
+  ["duplicated", "duplicates"],
+  ["blocks", "blocked"],
+  ["blocked", "blocks"],
+  ["precedes", "follows"],
+  ["follows", "precedes"],
+  ["copied_to", "copied_from"],
+  ["copied_from", "copied_to"],
+]);
 
 const Ref = z.looseObject({ id: z.int(), name: z.string() });
 const day = z.string().nullable().optional();
@@ -495,11 +495,11 @@ function relationFrom(
     return [];
   }
   const outgoing = from === issueId;
-  const own = outgoing ? type : (REVERSE[type] ?? type);
+  const own = outgoing ? type : (REVERSE.get(type) ?? type);
   return [
     {
       ...(id === undefined ? {} : { id }),
-      relation: RELATION_PHRASES[own] ?? own,
+      relation: RELATION_PHRASES.get(own) ?? own,
       issue_id: outgoing ? to : from,
       ...(delay === null || delay === undefined ? {} : { delay }),
     },

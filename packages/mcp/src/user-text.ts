@@ -1,3 +1,4 @@
+import type { JsonObject } from "./json.ts";
 import type { Schema } from "./tools.ts";
 
 const USER_TEXT = new Set([
@@ -29,7 +30,7 @@ export function hasUserText(value: unknown): boolean {
 }
 
 /** Claude Code drops text blocks when structuredContent is present: https://github.com/anthropics/claude-code/issues/79944 */
-export function withWarning(structured: Record<string, unknown>): Record<string, unknown> {
+export function withWarning(structured: JsonObject): JsonObject {
   if (!hasUserText(structured)) {
     return structured;
   }

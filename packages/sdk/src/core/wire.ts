@@ -56,12 +56,10 @@ export function planRequest(
     }
   }
 
-  const headers: Record<string, string> = {
+  const headers = {
     Accept: op.response.kind === "binary" ? "*/*" : "application/json",
+    ...(extra.as === undefined ? {} : { "X-Redmine-Switch-User": extra.as }),
   };
-  if (extra.as !== undefined) {
-    headers["X-Redmine-Switch-User"] = extra.as;
-  }
 
   const owned = new Set([...op.pathParams, ...Object.keys(op.query), "where"]);
   const { body } = op;
@@ -86,11 +84,10 @@ export function planRequest(
         op.id,
       );
     }
-    headers["Content-Type"] = "application/octet-stream";
     return {
       method: op.method,
       url,
-      headers,
+      headers: { ...headers, "Content-Type": "application/octet-stream" },
       body: source,
       replayable: !(source instanceof ReadableStream),
       lockVersion: false,
@@ -100,11 +97,10 @@ export function planRequest(
     owned.add(body.key);
     rejectLeftovers(op, input, owned);
     const value = input[body.key];
-    headers["Content-Type"] = "application/json";
     return {
       method: op.method,
       url,
-      headers,
+      headers: { ...headers, "Content-Type": "application/json" },
       body: jsonText(op, value),
       replayable: true,
       lockVersion: carriesLockVersion(value),
@@ -122,11 +118,10 @@ export function planRequest(
   }
   const payload =
     body.envelope === null ? { ...fields, ...siblings } : { [body.envelope]: fields, ...siblings };
-  headers["Content-Type"] = "application/json";
   return {
     method: op.method,
     url,
-    headers,
+    headers: { ...headers, "Content-Type": "application/json" },
     body: jsonText(op, payload),
     replayable: true,
     lockVersion: carriesLockVersion(payload),

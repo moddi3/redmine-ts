@@ -2,35 +2,36 @@
 // declarations, and reject or misread `"type": ["string", "null"]`.
 
 import type { JsonType } from "@redmine-ts/sdk/catalog";
+import type { JsonObject } from "./json.ts";
 import type { Schema } from "./tools.ts";
 
-type Node = Record<string, unknown>;
+type Node = JsonObject;
 
 const ANNOTATIONS = new Set(["$schema", "title", "description", "default"]);
 
-const ONLY_FOR: Readonly<Record<string, JsonType>> = {
-  minLength: "string",
-  maxLength: "string",
-  pattern: "string",
-  format: "string",
-  minimum: "number",
-  maximum: "number",
-  exclusiveMinimum: "number",
-  exclusiveMaximum: "number",
-  multipleOf: "number",
-  items: "array",
-  prefixItems: "array",
-  minItems: "array",
-  maxItems: "array",
-  uniqueItems: "array",
-  properties: "object",
-  patternProperties: "object",
-  additionalProperties: "object",
-  propertyNames: "object",
-  required: "object",
-  minProperties: "object",
-  maxProperties: "object",
-};
+const ONLY_FOR = new Map<string, JsonType>([
+  ["minLength", "string"],
+  ["maxLength", "string"],
+  ["pattern", "string"],
+  ["format", "string"],
+  ["minimum", "number"],
+  ["maximum", "number"],
+  ["exclusiveMinimum", "number"],
+  ["exclusiveMaximum", "number"],
+  ["multipleOf", "number"],
+  ["items", "array"],
+  ["prefixItems", "array"],
+  ["minItems", "array"],
+  ["maxItems", "array"],
+  ["uniqueItems", "array"],
+  ["properties", "object"],
+  ["patternProperties", "object"],
+  ["additionalProperties", "object"],
+  ["propertyNames", "object"],
+  ["required", "object"],
+  ["minProperties", "object"],
+  ["maxProperties", "object"],
+]);
 
 const ONE = new Set(["items", "additionalProperties", "propertyNames", "not"]);
 const MANY = new Set(["anyOf", "allOf", "oneOf", "prefixItems"]);
@@ -81,7 +82,7 @@ function split(node: Node, types: ReadonlyArray<JsonType>): Node {
       parent[key] = value;
       continue;
     }
-    const only = ONLY_FOR[key];
+    const only = ONLY_FOR.get(key);
     for (const [type, branch] of branches) {
       if (only === undefined || only === type || (only === "number" && type === "integer")) {
         branch[key] = value;

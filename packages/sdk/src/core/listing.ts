@@ -52,11 +52,12 @@ export interface Compiled {
   readonly wire: string;
 }
 
+export interface CompiledFilters {
+  readonly [filter: string]: Compiled;
+}
+
 /** Redmine silently ignores an unknown filter key or an undocumented operator and returns everything. */
-export function compileWhere(
-  op: Op,
-  where: Readonly<Record<string, unknown>>,
-): Record<string, Compiled> {
+export function compileWhere(op: Op, where: Readonly<Record<string, unknown>>): CompiledFilters {
   const query: Record<string, Compiled> = {};
   for (const [key, cond] of Object.entries(where)) {
     if (cond === undefined) {
@@ -97,7 +98,7 @@ export function longForm(
   if (project === undefined || isOneProject(project)) {
     return undefined;
   }
-  const filters: Record<string, Compiled> = { ...where };
+  const filters = { ...where };
   // The short form of an issue query starts from open issues, the long form from no filter.
   if (own(op.filters, "status_id") && filters.status_id === undefined) {
     filters.status_id = { code: "o", wire: "o" };
@@ -188,10 +189,7 @@ function longCondition(
 }
 
 /** A port of Redmine's `Query#add_short_filter`, which reads one short-form value. */
-function addShortFilter(
-  ops: ReadonlyArray<string>,
-  wire: string,
-): { operator: string; values: Array<string> } {
+function addShortFilter(ops: ReadonlyArray<string>, wire: string) {
   const operator = [...ops]
     .sort()
     .reverse()
@@ -259,7 +257,10 @@ function compileCond(cond: unknown, spec: FilterSpec, at: string): Compiled {
   throw invalidInput(`${at}: unknown operator "${name}"`);
 }
 
-const OPPOSITE: Readonly<Record<string, string>> = { o: "c", c: "o" };
+const OPPOSITE = new Map([
+  ["o", "c"],
+  ["c", "o"],
+]);
 
 /** Redmine reads `o|3` as every open issue, and `!closed` as a status id named "closed". */
 function compileWord(
@@ -286,7 +287,7 @@ function compileWord(
   if (!negated) {
     return { code, wire: code };
   }
-  const opposite = OPPOSITE[code];
+  const opposite = OPPOSITE.get(code);
   if (opposite === undefined) {
     throw invalidInput(`${at}: {not: "${word}"} matches no issue`);
   }
@@ -451,10 +452,8 @@ export function createListing<T>(
       if (n >= PAGE_CAP) {
         throw capped(`stopped after ${PAGE_CAP} pages`);
       }
-      const extra: Record<string, string> = { sort: "id" };
-      if (after !== undefined) {
-        extra[param] = `>=${after + 1}`;
-      }
+      const extra =
+        after === undefined ? { sort: "id" } : { sort: "id", [param]: `>=${after + 1}` };
       const page = await fetchPage({ offset: 0, limit: pageSize, extra });
       if (page.items.length === 0) {
         return;

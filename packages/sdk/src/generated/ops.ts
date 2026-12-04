@@ -4155,7 +4155,7 @@ export const downloadAttachmentById: Op<
   stability: "alpha",
 };
 
-export const ops: {
+type Ops = {
   readonly getIssues: typeof getIssues;
   readonly createIssue: typeof createIssue;
   readonly deleteIssues: typeof deleteIssues;
@@ -4272,7 +4272,9 @@ export const ops: {
   readonly removeWatcherFromResources: typeof removeWatcherFromResources;
   readonly deleteTimeEntries: typeof deleteTimeEntries;
   readonly downloadAttachmentById: typeof downloadAttachmentById;
-} = {
+};
+
+export const ops: Ops = {
   getIssues,
   createIssue,
   deleteIssues,

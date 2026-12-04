@@ -314,12 +314,19 @@ const fits = (data: Output, budget: ResultBudget) => budget.size(data) <= budget
 const inProject = (data: Output, change: (project: Project) => Partial<Project>): Output =>
   data.project ? { ...data, project: { ...data.project, ...change(data.project) } } : data;
 
-const restore = (data: Output, change: Partial<Project>, drop: ReadonlyArray<string>): Output => {
-  const project: Record<string, unknown> = { ...data.project, ...change };
+type ProjectList = "versions" | "issue_categories" | "issue_custom_fields";
+
+type Note = "members_total" | "members_note" | `${ProjectList}_omitted`;
+
+const restore = (data: Output, change: Partial<Project>, drop: ReadonlyArray<Note>): Output => {
+  if (data.project === undefined) {
+    return data;
+  }
+  const project: Project = { ...data.project, ...change };
   for (const key of drop) {
     delete project[key];
   }
-  return { ...data, project: project as Project };
+  return { ...data, project };
 };
 
 const TOP_KEYS = Object.keys(ReferenceDataSchema.shape);
@@ -338,10 +345,10 @@ const inSchemaOrder = (data: Output): Output => {
 type Entries = ReadonlyArray<{ id: number; name: string }>;
 
 function projectList(
-  key: "versions" | "issue_categories" | "issue_custom_fields",
+  key: ProjectList,
   pick: (entries: Entries, count: number) => Entries,
 ): CuttableList {
-  const omitted = `${key}_omitted`;
+  const omitted = `${key}_omitted` as const;
   const build = (data: Output, entries: Entries, count: number) =>
     inProject(data, () => ({ [key]: pick(entries, count), [omitted]: entries.length - count }));
   return {

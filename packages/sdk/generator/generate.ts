@@ -350,7 +350,7 @@ function opsFile(ops: Array<OpModel>, schemas: Array<SchemaType>): string {
     const { id } = op.descriptor;
     return `export const ${id}: Op<${JSON.stringify(id)}, ${names(op).input}, ${returnType(op, false)}> = ${literal(op.descriptor)};\n`;
   });
-  const registry = `export const ops: {\n${ops.map((o) => `readonly ${o.descriptor.id}: typeof ${o.descriptor.id};\n`).join("")}} = { ${ops.map((o) => o.descriptor.id).join(", ")} };\n`;
+  const registry = `type Ops = {\n${ops.map((o) => `readonly ${o.descriptor.id}: typeof ${o.descriptor.id};\n`).join("")}};\n\nexport const ops: Ops = { ${ops.map((o) => o.descriptor.id).join(", ")} };\n`;
   const body = `${types}\n${consts.join("\n")}\n${registry}`;
   return (
     imports(body, [

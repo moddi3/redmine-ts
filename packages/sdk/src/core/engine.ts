@@ -41,10 +41,7 @@ interface Failed {
   retryAfterMs: number | undefined;
 }
 
-function listControls(input: Readonly<Record<string, unknown>>): {
-  controls: ListInput<unknown>;
-  request: Readonly<Record<string, unknown>>;
-} {
+function listControls(input: Readonly<Record<string, unknown>>) {
   const { sort, pageSize, paging, ...request } = input;
   if (sort !== undefined && typeof sort !== "string") {
     throw invalidInput("sort must be a string");
@@ -55,7 +52,8 @@ function listControls(input: Readonly<Record<string, unknown>>): {
   if (paging !== undefined && paging !== "offset" && paging !== "keyset") {
     throw invalidInput('paging must be "offset" or "keyset"');
   }
-  return { controls: { where: request.where, sort, pageSize, paging }, request };
+  const controls: ListInput<unknown> = { where: request.where, sort, pageSize, paging };
+  return { controls, request };
 }
 
 export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps): Engine {
@@ -127,7 +125,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     const signal = options.signal
       ? AbortSignal.any([options.signal, timeout.signal])
       : timeout.signal;
-    let sent: Record<string, string> = { ...plan.headers };
+    let sent = plan.headers;
     const credentials = config.auth.headers().catch((error: unknown) => {
       const message = error instanceof Error ? error.message : "token() failed";
       throw new RedmineError({ kind: "credentials", message }, { op: op.id, cause: error });

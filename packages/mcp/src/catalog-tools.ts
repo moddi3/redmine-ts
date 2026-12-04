@@ -43,7 +43,7 @@ export const SHORT_ISSUE: ReadonlyArray<string> = [
   "updated_on",
 ];
 
-const SHORT_ITEMS: Readonly<Record<string, ReadonlyArray<string>>> = { getIssues: SHORT_ISSUE };
+const SHORT_ITEMS = new Map([["getIssues", SHORT_ISSUE]]);
 
 export const DEFAULT_LIMIT = 25;
 export const MAX_LIMIT = 100;
@@ -117,53 +117,62 @@ const PRIORITY = {
  * GroupsController, CustomFieldsController and ProjectsController on 6.1-stable and 7.0-stable, so
  * Redmine answers 403 to every other key.
  */
-export const ADMIN_ONLY: Readonly<Record<string, AdminOnly>> = {
-  getUsers: {
-    withoutAdminKey:
-      "To find a user's id and login by name without one, call people_find, or memberships_list and then users_get.",
-  },
-  createUser: {},
-  updateUser: { withoutAdminKey: "my_account_update changes the key's own account." },
-  deleteUser: {},
-  getGroups: {
-    withoutAdminKey:
-      "memberships_list lists the groups in a project, and groups_get reads one by id.",
-  },
-  createGroup: {},
-  updateGroup: {},
-  deleteGroup: {},
-  addUserToGroup: {},
-  removeUsersFromGroup: {},
-  removeUserFromGroup: {},
-  getCustomFields: {
-    withoutAdminKey: "reference_data with project_id names the project's issue custom fields.",
-  },
-  archiveProject: {},
-  unarchiveProject: {},
-};
+export const ADMIN_ONLY: ReadonlyMap<string, AdminOnly> = new Map([
+  [
+    "getUsers",
+    {
+      withoutAdminKey:
+        "To find a user's id and login by name without one, call people_find, or memberships_list and then users_get.",
+    },
+  ],
+  ["createUser", {}],
+  ["updateUser", { withoutAdminKey: "my_account_update changes the key's own account." }],
+  ["deleteUser", {}],
+  [
+    "getGroups",
+    {
+      withoutAdminKey:
+        "memberships_list lists the groups in a project, and groups_get reads one by id.",
+    },
+  ],
+  ["createGroup", {}],
+  ["updateGroup", {}],
+  ["deleteGroup", {}],
+  ["addUserToGroup", {}],
+  ["removeUsersFromGroup", {}],
+  ["removeUserFromGroup", {}],
+  [
+    "getCustomFields",
+    {
+      withoutAdminKey: "reference_data with project_id names the project's issue custom fields.",
+    },
+  ],
+  ["archiveProject", {}],
+  ["unarchiveProject", {}],
+]);
 
-export const ID_SOURCES: Readonly<Record<string, string>> = {
-  project_id: "projects_list",
-  tracker_id: "trackers_list",
-  status_id: "issue_statuses_list",
-  priority_id: "enumerations_list_issue_priorities",
-  activity_id: "enumerations_list_time_entry_activities",
-  category_id: "issue_categories_list",
-  fixed_version_id: "versions_list",
-  assigned_to_id: "memberships_list",
-  user_id: "people_find",
-  role_ids: "roles_list",
-};
+const ID_SOURCES = new Map([
+  ["project_id", "projects_list"],
+  ["tracker_id", "trackers_list"],
+  ["status_id", "issue_statuses_list"],
+  ["priority_id", "enumerations_list_issue_priorities"],
+  ["activity_id", "enumerations_list_time_entry_activities"],
+  ["category_id", "issue_categories_list"],
+  ["fixed_version_id", "versions_list"],
+  ["assigned_to_id", "memberships_list"],
+  ["user_id", "people_find"],
+  ["role_ids", "roles_list"],
+]);
 
-const USER_ID_SOURCES: Readonly<Record<string, string>> = {
-  updateUser: "users_list",
-  deleteUser: "users_list",
-  addUserToGroup: "users_list",
-  removeUserFromGroup: "users_list",
-  createMembership: "users_list with an admin key",
-};
+const USER_ID_SOURCES = new Map([
+  ["updateUser", "users_list"],
+  ["deleteUser", "users_list"],
+  ["addUserToGroup", "users_list"],
+  ["removeUserFromGroup", "users_list"],
+  ["createMembership", "users_list with an admin key"],
+]);
 
-const JOURNAL_CURSOR: Readonly<Record<string, JsonSchema>> = {
+const JOURNAL_CURSOR = {
   journals_omitted: {
     type: "integer",
     description: "With journals: the older journals left out to fit the result budget.",
@@ -173,7 +182,7 @@ const JOURNAL_CURSOR: Readonly<Record<string, JsonSchema>> = {
     description:
       "With journals: pass to issue_context as journals_before for the journals left out. null when none is.",
   },
-};
+} satisfies Readonly<Record<string, JsonSchema>>;
 
 const OK: JsonSchema = {
   type: "object",
@@ -182,7 +191,7 @@ const OK: JsonSchema = {
   additionalProperties: false,
 };
 
-const PAGING: Readonly<Record<string, Schema>> = {
+const PAGING = {
   limit: {
     type: "integer",
     minimum: 1,
@@ -201,9 +210,9 @@ const PAGING: Readonly<Record<string, Schema>> = {
     default: false,
     description: `Keep ${HEAVY_KEYS.join(", ")} in each item. Off by default to keep pages short.`,
   },
-};
+} satisfies Readonly<Record<string, Schema>>;
 
-const SHORT_PAGING: Readonly<Record<string, Schema>> = {
+const SHORT_PAGING = {
   ...PAGING,
   detailed: {
     type: "boolean",
@@ -217,7 +226,7 @@ const SHORT_PAGING: Readonly<Record<string, Schema>> = {
     description:
       'Item fields to add to the short item, such as ["due_date", "spent_hours"]. The tool description names them.',
   },
-};
+} satisfies Readonly<Record<string, Schema>>;
 
 type Method = (input: Record<string, unknown>) => unknown;
 
@@ -255,7 +264,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
     }
     return method(input);
   };
-  const adminOnly = ADMIN_ONLY[entry.id];
+  const adminOnly = ADMIN_ONLY.get(entry.id);
   const common = {
     name: toolName(entry),
     title: entry.title,
@@ -269,7 +278,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
   const { output } = entry;
   switch (output.kind) {
     case "list": {
-      const short = SHORT_ITEMS[entry.id];
+      const short = SHORT_ITEMS.get(entry.id);
       const known = Object.keys(output.schema.properties ?? {});
       const includes = (entry.inputSchema.properties?.include?.items?.enum ?? []).map(String);
       return {
@@ -524,7 +533,7 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
       case "list": {
         const page =
           "Returns one page, {items, total_count, offset, limit, next_offset}. Call again with offset = next_offset until it is null.";
-        const short = SHORT_ITEMS[entry.id];
+        const short = SHORT_ITEMS.get(entry.id);
         if (short === undefined) {
           return `${page} Items omit ${HEAVY_KEYS.join(", ")} unless detailed is true. Item fields: ${fieldNames(output.schema, HEAVY_KEYS)}.`;
         }
@@ -550,11 +559,11 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
     ...entry.inputSchema.properties,
     ...entry.inputSchema.properties?.where?.properties,
   };
-  const ids = Object.keys(ID_SOURCES)
-    .filter((key) => key in inputs)
-    .map(
-      (key) => `${key} from ${(key === "user_id" && USER_ID_SOURCES[entry.id]) || ID_SOURCES[key]}`,
-    );
+  const ids = [...ID_SOURCES].flatMap(([key, source]) =>
+    key in inputs
+      ? [`${key} from ${(key === "user_id" && USER_ID_SOURCES.get(entry.id)) || source}`]
+      : [],
+  );
   const version = [
     entry.since !== VERSIONS[0] ? `Needs Redmine ${entry.since} or newer.` : "",
     entry.until !== null ? `Removed after Redmine ${entry.until}.` : "",
