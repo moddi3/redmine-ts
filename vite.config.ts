@@ -42,7 +42,6 @@ export default defineConfig({
       "typescript/use-unknown-in-catch-callback-variable": "off",
       "typescript/no-unsafe-argument": "off",
       "no-regex-spaces": "off",
-      "unicorn/prefer-at": "off",
       "no-undef": "off",
       "@typescript-eslint/no-misused-promises": "off",
       "typescript/switch-exhaustiveness-check": "off",

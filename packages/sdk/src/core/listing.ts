@@ -459,7 +459,7 @@ export function createListing<T>(
       if (page.items.length === 0) {
         return;
       }
-      const last = idOf(page.items[page.items.length - 1]);
+      const last = idOf(page.items.at(-1));
       if (typeof last !== "number" || (after !== undefined && last <= after)) {
         throw stalled("keyset paging needs ascending numeric ids and the last id did not advance");
       }
