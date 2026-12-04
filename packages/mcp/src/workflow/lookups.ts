@@ -22,10 +22,6 @@ export interface Lookups {
   customFields(): Promise<ReadonlyArray<CustomField>>;
 }
 
-/**
- * Lookups cached for LOOKUP_TTL_MS and shared by every call, each call waiting with its own signal.
- * A lookup's request stops only when every call that waits for it is cancelled.
- */
 export function createLookups(rm: Client): (signal?: AbortSignal) => Lookups {
   const load = {
     statuses: cached(rm, (client) => client.issueStatuses.list().all()),

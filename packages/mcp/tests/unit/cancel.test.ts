@@ -37,7 +37,6 @@ async function listen(listener: (req: IncomingMessage, res: ServerResponse) => v
   return `http://127.0.0.1:${portOf(server)}`;
 }
 
-/** A Redmine that never answers issues.json, and reports when that request arrives and when its client goes away. */
 async function slowRedmine() {
   const { promise: arrived, resolve: arrive } = Promise.withResolvers<void>();
   const { promise: aborted, resolve: abort } = Promise.withResolvers<void>();
@@ -148,7 +147,6 @@ const LOOKUPS = new Map<string, JsonObject>([
   ["/users/current.json", { user: { id: 1, login: "admin", firstname: "A", lastname: "B" } }],
 ]);
 
-/** A server whose issue_statuses.json requests wait until the test releases them. */
 async function heldStatuses() {
   const requests: Array<AbortSignal> = [];
   const waiting: Array<() => void> = [];
