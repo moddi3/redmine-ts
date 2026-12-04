@@ -1,16 +1,16 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "vite-plus/test";
 import toolkit from "../../../toolkit/package.json" with { type: "json" };
+import { specifiers } from "../../../toolkit/tests/specifiers.ts";
+import pkg from "../../package.json" with { type: "json" };
 
 const src = resolve(import.meta.dirname, "../../src");
 const toolkitDir = resolve(import.meta.dirname, "../../../toolkit");
 const mcpDir = resolve(import.meta.dirname, "../..");
 
-const specifiers = (path: string): Array<string> =>
-  [...readFileSync(path, "utf8").matchAll(/(?:from |import ?\(?)"([^"]+)"/g)].map(
-    ([, specifier = ""]) => specifier,
-  );
+const manifest: { readonly name: string; readonly imports?: object } = pkg;
+const IMPORTS: ReadonlySet<string> = new Set(Object.keys(manifest.imports ?? {}));
 
 const ENTRIES = new Set(
   Object.keys(toolkit.exports)
@@ -24,7 +24,8 @@ test("the server reaches the toolkit only through its published entries", () => 
   );
   const reaches = (file: string, specifier: string): boolean =>
     (specifier.startsWith(".") && resolve(src, file, "..", specifier).includes("/toolkit/")) ||
-    (specifier.startsWith(toolkit.name) && !ENTRIES.has(specifier));
+    (specifier.startsWith(toolkit.name) && !ENTRIES.has(specifier)) ||
+    (specifier.startsWith("#") && !IMPORTS.has(specifier));
   const reaching = files.flatMap((file) =>
     specifiers(resolve(src, file)).flatMap((specifier) =>
       reaches(file, specifier) ? [`${file}: ${specifier}`] : [],

@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import pkg from "../../package.json" with { type: "json" };
+import { specifiers } from "../specifiers.ts";
 
 const root = resolve(import.meta.dirname, "../..");
 
@@ -11,11 +11,7 @@ const source = (built: string): string =>
 const VALIDATORS = Object.values(pkg.imports["#validator"]).map(source);
 
 function imports(file: string, seen: Map<string, string>): void {
-  const code = readFileSync(file, "utf8");
-  for (const [, specifier] of code.matchAll(/^(?:import|export)\s[^;]*?\sfrom\s+"([^"]+)";/gm)) {
-    if (specifier === undefined) {
-      continue;
-    }
+  for (const specifier of specifiers(file)) {
     const targets = specifier.startsWith(".")
       ? [resolve(dirname(file), specifier)]
       : specifier === "#validator"

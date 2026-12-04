@@ -1,10 +1,11 @@
-import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerGrant, BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { texts } from "../connect.ts";
 import { outputOf } from "./harness.ts";
+import { specifiers } from "../../../toolkit/tests/specifiers.ts";
 import { toolCount } from "../../../toolkit/tests/tool-counts.ts";
 
 type Handler = (request: Request) => Promise<Response>;
@@ -556,10 +557,10 @@ describe("createRedmineMcpHandler", () => {
         return;
       }
       seen.add(file.href);
-      for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from "([^"]+)"/g)) {
-        expect(specifier, file.pathname).not.toMatch(/^node:/);
-        if (specifier!.startsWith(".") && specifier!.endsWith(".ts")) {
-          visit(new URL(specifier!, file));
+      for (const specifier of specifiers(fileURLToPath(file))) {
+        expect(specifier, file.pathname).not.toMatch(/^node:|^@redmine-ts\/toolkit\//);
+        if (specifier.startsWith(".") && specifier.endsWith(".ts")) {
+          visit(new URL(specifier, file));
         }
         if (specifier === "@redmine-ts/toolkit") {
           visit(new URL("../../../toolkit/src/index.ts", import.meta.url));
