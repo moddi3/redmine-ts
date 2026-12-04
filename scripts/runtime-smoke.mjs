@@ -223,7 +223,52 @@ function validatorConditions() {
   return failed.length === 0;
 }
 
-let ok = validatorConditions();
+// Each type that a function of @redmine-ts/mcp names is one it exports, and none comes from the toolkit.
+function builtTypes() {
+  const types = readFileSync(new URL("../packages/mcp/dist/index.d.mts", import.meta.url), "utf8");
+  const imported = new Map(
+    [...types.matchAll(/^import (?:type )?\{([^}]*)\} from "([^"]+)";$/gm)].flatMap(
+      ([, names, from]) =>
+        names.split(",").map((name) => [
+          name
+            .trim()
+            .split(/\s+as\s+/)
+            .at(-1),
+          from,
+        ]),
+    ),
+  );
+  const exported = new Set(
+    [...types.matchAll(/^export (?:type )?\{([^}]*)\};$/gm)].flatMap(([, names]) =>
+      names.split(",").map((name) =>
+        name
+          .trim()
+          .split(/\s+as\s+/)
+          .at(-1),
+      ),
+    ),
+  );
+  const failed = [...types.matchAll(/^export declare function (\w+)(.*);$/gm)].flatMap(
+    ([, name, signature]) =>
+      [...new Set(signature.match(/\b[A-Z]\w*/g) ?? [])].flatMap((type) => {
+        const from = imported.get(type);
+        if (from === "@redmine-ts/toolkit") {
+          return [`${name} names ${type} from ${from}`];
+        }
+        return from === undefined && !globalThis[type] && !exported.has(type)
+          ? [`${name} names ${type}, which the entry does not export`]
+          : [];
+      }),
+  );
+  console.log(
+    failed.length === 0
+      ? `PASS built types ${runtime}: ${exported.size} exported types`
+      : `FAIL built types ${runtime}: ${failed.join("; ")}`,
+  );
+  return failed.length === 0;
+}
+
+let ok = validatorConditions() && builtTypes();
 for (const [name, server] of Object.entries(env)) {
   ok = (await smoke(name, server)) && ok;
 }
