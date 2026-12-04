@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import type { Access } from "@redmine-ts/sdk";
 import { describe, expect, it } from "vite-plus/test";
+import pkg from "../../package.json" with { type: "json" };
 import { connect } from "../connect.ts";
 
 const ACCESS: ReadonlyArray<Access> = ["full", "no-delete", "read-only"];
@@ -25,16 +26,19 @@ async function answers(access: Access): Promise<{ listing: Listing; tools: Array
     fetch: () => Promise.reject(new Error("listing sends no request")),
   });
   const server = client.getServerVersion();
+  expect(server?.version, "serverInfo.version").toBe(pkg.version);
+  const initialize = {
+    protocolVersion: client.getNegotiatedProtocolVersion(),
+    serverInfo: { ...server, version: "<package.json version>" },
+    capabilities: client.getServerCapabilities(),
+    instructions: client.getInstructions(),
+  };
   const { tools } = await client.listTools();
   const { resourceTemplates } = await client.listResourceTemplates();
   await client.close();
   return {
     listing: {
-      initialize: {
-        serverInfo: { ...server, version: "<package.json version>" },
-        capabilities: client.getServerCapabilities(),
-        instructions: client.getInstructions(),
-      },
+      initialize,
       resourceTemplates,
       tools: tools.map((tool) => tool.name),
     },
