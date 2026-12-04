@@ -572,7 +572,7 @@ export interface GetIssuesInput<
    * List of associated data to include for each issue.
    * Values: `attachments` (file attachments), `relations` (issue relations)
    */
-  include?: readonly I[];
+  include?: ReadonlyArray<I>;
   /**
    * ID of a saved query to apply. When specified, the saved query's filter criteria are used.
    * Next to it, `where` may hold only a `project_id` of one project.
@@ -626,7 +626,7 @@ export interface CreateIssueInput {
   /**
    * IDs of users or regular groups to add as watchers. Requires the Add watchers permission.
    */
-  watcher_user_ids?: number[];
+  watcher_user_ids?: Array<number>;
   /**
    * Requires the Set issues public or private permission, or Set own issues public or private when the current user is the author.
    */
@@ -640,14 +640,14 @@ export interface CreateIssueInput {
    * `{ file, filename, content_type?, description? }`, which the call uploads first, one file at a time.
    * After a failure, `RedmineError.uploads` holds the entries to retry with.
    */
-  uploads?: UploadEntry[];
+  uploads?: Array<UploadEntry>;
 }
 
 export interface DeleteIssuesInput {
   /**
    * IDs of the records to delete.
    */
-  ids: readonly number[];
+  ids: ReadonlyArray<number>;
   /**
    * How to handle time entries on the deleted issues: `destroy` (default) deletes them, `nullify` keeps them without an issue when the time-tracking settings allow it, and `reassign` moves them to `reassign_to_id`. Redmine uses this option when the selected issues have positive total spent time.
    */
@@ -674,7 +674,7 @@ export interface GetIssueInput<I extends GetIssueInclude = GetIssueInclude> {
    * Values: `children` (child issues and their descendants, limited to issues visible to the current user), `attachments` (file attachments), `relations` (issue relations), `changesets` (associated VCS changesets), `journals` (change history and notes), `watchers` (users watching the issue), `allowed_statuses` (status transitions available for the current user)
    * The `children` field is omitted for leaf issues. For non-leaf issues, it may be empty when none of their children are visible.
    */
-  include?: readonly I[];
+  include?: ReadonlyArray<I>;
 }
 
 export interface UpdateIssueInput {
@@ -716,13 +716,13 @@ export interface UpdateIssueInput {
   /**
    * IDs of existing attachments to remove from this issue.
    */
-  deleted_attachment_ids?: number[];
+  deleted_attachment_ids?: Array<number>;
   /**
    * Files to attach, in order. An entry is an UploadRef from `attachments.upload`, or
    * `{ file, filename, content_type?, description? }`, which the call uploads first, one file at a time.
    * After a failure, `RedmineError.uploads` holds the entries to retry with.
    */
-  uploads?: UploadEntry[];
+  uploads?: Array<UploadEntry>;
 }
 
 export interface DeleteIssueInput {
@@ -740,7 +740,7 @@ export interface DeleteIssueInput {
 export interface AddWatcherInput {
   issue_id: number;
   user_id?: number;
-  user_ids?: number[];
+  user_ids?: Array<number>;
 }
 
 export interface RemoveWatcherInput {
@@ -868,7 +868,7 @@ export interface GetProjectsInput<
    * List of associated data to include for each project.
    * Values: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)
    */
-  include?: readonly I[];
+  include?: ReadonlyArray<I>;
   /**
    * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` must be empty; `sort` can override the saved sort order.
    */
@@ -907,17 +907,17 @@ export interface CreateProjectInput {
   /**
    * IDs of trackers available in this project.
    */
-  tracker_ids?: number[];
+  tracker_ids?: Array<number>;
   /**
    * Enabled module names for this project.
    * Non-administrators can set this field only when the default role for new projects grants the Select project modules permission.
    * Values: `issue_tracking`, `time_tracking`, `news`, `documents`, `files`, `wiki`, `repository`, `boards`, `calendar`, `gantt`
    */
-  enabled_module_names?: string[];
+  enabled_module_names?: Array<string>;
   /**
    * IDs of issue custom fields enabled for this project. Custom fields with `is_for_all=true` are always available regardless of this setting.
    */
-  issue_custom_field_ids?: number[];
+  issue_custom_field_ids?: Array<number>;
   custom_fields?: CustomFields;
   custom_field_values?: CustomFieldValues;
 }
@@ -935,7 +935,7 @@ export interface GetProjectInput<I extends GetProjectInclude = GetProjectInclude
    * List of associated data to include in the response.
    * Values: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)
    */
-  include?: readonly I[];
+  include?: ReadonlyArray<I>;
 }
 
 export interface UpdateProjectInput {
@@ -971,17 +971,17 @@ export interface UpdateProjectInput {
   /**
    * IDs of trackers available in this project.
    */
-  tracker_ids?: number[];
+  tracker_ids?: Array<number>;
   /**
    * Enabled module names for this project.
    * Requires the Select project modules permission.
    * Values: `issue_tracking`, `time_tracking`, `news`, `documents`, `files`, `wiki`, `repository`, `boards`, `calendar`, `gantt`
    */
-  enabled_module_names?: string[];
+  enabled_module_names?: Array<string>;
   /**
    * IDs of issue custom fields enabled for this project. Custom fields with `is_for_all=true` are always available regardless of this setting.
    */
-  issue_custom_field_ids?: number[];
+  issue_custom_field_ids?: Array<number>;
   custom_fields?: CustomFields;
   custom_field_values?: CustomFieldValues;
 }
@@ -1005,8 +1005,8 @@ export interface GetMembershipsInput extends ListInput<never> {
 export interface CreateMembershipInput {
   project_id: number | string;
   user_id?: number;
-  role_ids: number[];
-  user_ids?: number[];
+  role_ids: Array<number>;
+  user_ids?: Array<number>;
 }
 
 export interface GetMembershipInput {
@@ -1018,7 +1018,7 @@ export interface UpdateMembershipInput {
   /**
    * Replaces the roles that the current user can manage. Inherited roles are preserved. If the update leaves no roles, the membership is removed and the response is 422.
    */
-  role_ids: number[];
+  role_ids: Array<number>;
 }
 
 export interface DeleteMembershipInput {
@@ -1179,7 +1179,7 @@ export interface GetUsersInput<
    * List of associated data to include for each user.
    * Values: `auth_source` (authentication source information)
    */
-  include?: readonly I[];
+  include?: ReadonlyArray<I>;
   /**
    * Filter by name, login, or email (contains search).
    * The API always uses the `~` (contains) operator regardless of any operator prefix.
@@ -1226,7 +1226,7 @@ export interface CreateUserInput {
   /**
    * Project IDs for which to receive email notifications. Only effective when mail_notification is set to `selected`.
    */
-  notified_project_ids?: number[];
+  notified_project_ids?: Array<number>;
   /**
    * Force the user to change their password at next login.
    */
@@ -1256,7 +1256,7 @@ export interface GetUserInput<I extends GetUserInclude = GetUserInclude> {
    * List of associated data to include in the response.
    * Values: `memberships` (project memberships with roles, limited to projects visible to the current user), `groups` (groups the user belongs to), `auth_source` (authentication source information)
    */
-  include?: readonly I[];
+  include?: ReadonlyArray<I>;
 }
 
 export interface UpdateUserInput {
@@ -1288,7 +1288,7 @@ export interface UpdateUserInput {
   /**
    * Project IDs for which to receive email notifications. Only effective when mail_notification is set to `selected`.
    */
-  notified_project_ids?: number[];
+  notified_project_ids?: Array<number>;
   /**
    * Force the user to change their password at next login.
    */
@@ -1306,7 +1306,7 @@ export interface UpdateUserInput {
   /**
    * IDs of the groups the user should belong to. Requires an administrator. Replaces the user's current group memberships.
    */
-  group_ids?: number[];
+  group_ids?: Array<number>;
   /**
    * Request an account-information email for an active user other than the current user. Account activation can separately trigger a notification. This option is not stored.
    */
@@ -1325,7 +1325,7 @@ export interface GetCurrentUserInput<I extends GetCurrentUserInclude = GetCurren
    * List of associated data to include in the response.
    * Values: `memberships` (project memberships with roles, limited to projects visible to the current user), `groups` (groups the user belongs to), `auth_source` (authentication source information)
    */
-  include?: readonly I[];
+  include?: ReadonlyArray<I>;
 }
 
 /**
@@ -1621,7 +1621,7 @@ export interface GetNewsInput<I extends GetNewsInclude = GetNewsInclude> {
    * List of associated data to include in the response.
    * Values: `attachments` (file attachments), `comments` (comments/replies on the news item)
    */
-  include?: readonly I[];
+  include?: ReadonlyArray<I>;
 }
 
 export interface UpdateNewsInput {
@@ -1634,7 +1634,7 @@ export interface UpdateNewsInput {
    * `{ file, filename, content_type?, description? }`, which the call uploads first, one file at a time.
    * After a failure, `RedmineError.uploads` holds the entries to retry with.
    */
-  uploads?: UploadEntry[];
+  uploads?: Array<UploadEntry>;
 }
 
 export interface DeleteNewsInput {
@@ -1655,7 +1655,7 @@ export interface CreateNewsInput {
    * `{ file, filename, content_type?, description? }`, which the call uploads first, one file at a time.
    * After a failure, `RedmineError.uploads` holds the entries to retry with.
    */
-  uploads?: UploadEntry[];
+  uploads?: Array<UploadEntry>;
 }
 
 export interface GetIssueRelationsInput extends ListInput<never> {
@@ -1667,7 +1667,7 @@ export interface CreateIssueRelationInput {
   /**
    * One target issue ID, comma-separated IDs, or an array of IDs. Redmine creates relations in the supplied order. On success, the response contains the last relation created. If creating a later relation fails, previously created relations can remain.
    */
-  issue_to_id: number | string | (number | string)[];
+  issue_to_id: number | string | Array<number | string>;
   /**
    * Type of relation from this issue to the target issue.
    * Values: `relates` (related to), `duplicates` (this duplicates target), `duplicated` (this is duplicated by target), `blocks` (this blocks target), `blocked` (this is blocked by target), `precedes` (this must finish before target starts), `follows` (this must start after target finishes), `copied_to` (this was copied to target), `copied_from` (this was copied from target)
@@ -1769,7 +1769,7 @@ export interface GetWikiPageInput<I extends GetWikiPageInclude = GetWikiPageIncl
    * List of associated data to include in the response.
    * Values: `attachments` (file attachments)
    */
-  include?: readonly I[];
+  include?: ReadonlyArray<I>;
   /**
    * Historical content version; an alternative to the versioned page path.
    */
@@ -1804,13 +1804,13 @@ export interface UpdateWikiPageInput {
   /**
    * IDs of existing attachments to remove from this wiki page. Redmine ignores this field if the current user lacks the Delete attachments permission for the wiki.
    */
-  deleted_attachment_ids?: number[];
+  deleted_attachment_ids?: Array<number>;
   /**
    * Files to attach, in order. An entry is an UploadRef from `attachments.upload`, or
    * `{ file, filename, content_type?, description? }`, which the call uploads first, one file at a time.
    * After a failure, `RedmineError.uploads` holds the entries to retry with.
    */
-  uploads?: UploadEntry[];
+  uploads?: Array<UploadEntry>;
 }
 
 export interface DeleteWikiPageInput {
@@ -1830,7 +1830,7 @@ export interface GetWikiPageByVersionInput<
    * List of associated data to include in the response.
    * Values: `attachments` (file attachments)
    */
-  include?: readonly I[];
+  include?: ReadonlyArray<I>;
 }
 
 export interface GetQueriesInput extends ListInput<never> {
@@ -1913,7 +1913,7 @@ export interface CreateGroupInput {
   /**
    * User IDs to add as members of this group.
    */
-  user_ids?: number[];
+  user_ids?: Array<number>;
   /**
    * Require two-factor authentication for all members of this group.
    */
@@ -1930,13 +1930,13 @@ export interface GetGroupInput<I extends GetGroupInclude = GetGroupInclude> {
    * List of associated data to include in the response.
    * Values: `users` (list of users in the group), `memberships` (project memberships with roles, limited to projects visible to the current user)
    */
-  include?: readonly I[];
+  include?: ReadonlyArray<I>;
 }
 
 export interface UpdateGroupInput {
   group_id: number;
   name?: string;
-  user_ids?: number[];
+  user_ids?: Array<number>;
   twofa_required?: boolean;
   custom_fields?: CustomFields;
   custom_field_values?: CustomFieldValues;
@@ -1949,12 +1949,12 @@ export interface DeleteGroupInput {
 export interface AddUserToGroupInput {
   group_id: number;
   user_id?: number;
-  user_ids?: number[];
+  user_ids?: Array<number>;
 }
 
 export interface RemoveUsersFromGroupInput {
   group_id: number;
-  user_ids: readonly number[];
+  user_ids: ReadonlyArray<number>;
 }
 
 export interface RemoveUserFromGroupInput {
@@ -2137,7 +2137,7 @@ export interface UpdateMyAccountInput {
     | "only_owner"
     | "only_my_watches"
     | "none";
-  notified_project_ids?: number[];
+  notified_project_ids?: Array<number>;
   /**
    * Administrator-only. Ignored for non-administrator users.
    */
@@ -2155,7 +2155,7 @@ export interface UpdateMyAccountInput {
   /**
    * Administrator-only. Ignored for non-administrator users.
    */
-  group_ids?: number[];
+  group_ids?: Array<number>;
   pref?: Pref;
 }
 
@@ -2195,7 +2195,7 @@ export interface GetWikiStartPageInput<
    * List of associated data to include in the response.
    * Values: `attachments` (file attachments)
    */
-  include?: readonly I[];
+  include?: ReadonlyArray<I>;
   /**
    * Historical content version; an alternative to the versioned page path.
    */
@@ -2204,12 +2204,12 @@ export interface GetWikiStartPageInput<
 
 export interface AddWatchersInput {
   user_id?: number;
-  user_ids?: number[];
+  user_ids?: Array<number>;
   /**
    * Watchable resource type. For `wiki_page` and `message`, obtain resource IDs from search results.
    */
   object_type: "issue" | "wiki_page" | "message";
-  object_id: number | number[];
+  object_id: number | Array<number>;
 }
 
 export interface RemoveWatcherFromResourcesInput {
@@ -2220,7 +2220,7 @@ export interface RemoveWatcherFromResourcesInput {
   /**
    * Resource IDs from which to remove the watcher.
    */
-  object_id: readonly number[];
+  object_id: ReadonlyArray<number>;
   /**
    * ID of the user or regular group to remove as a watcher.
    */
@@ -2231,5 +2231,5 @@ export interface DeleteTimeEntriesInput {
   /**
    * IDs of the records to delete.
    */
-  ids: readonly number[];
+  ids: ReadonlyArray<number>;
 }

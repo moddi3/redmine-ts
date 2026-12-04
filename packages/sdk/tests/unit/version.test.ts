@@ -11,8 +11,8 @@ describe("parseRedmineVersion", () => {
     expect(() => parseRedmineVersion("5.1")).toThrowError(RedmineError);
     try {
       parseRedmineVersion("latest");
-    } catch (e) {
-      expect(RedmineError.is(e, "invalid_input")).toBe(true);
+    } catch (error) {
+      expect(RedmineError.is(error, "invalid_input")).toBe(true);
     }
   });
 });

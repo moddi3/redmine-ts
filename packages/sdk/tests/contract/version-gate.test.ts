@@ -1,4 +1,4 @@
-import { expect, it } from "vite-plus/test";
+import { assert, expect, it } from "vite-plus/test";
 import { createRedmine, RedmineError } from "../../src/index.ts";
 import { cleanups, clientFor, describeServers, ids, recorder, unique, sorted } from "./helpers.ts";
 import type { ContractServer } from "./helpers.ts";
@@ -9,19 +9,15 @@ const is61 = (s: ContractServer) => s.version === "6.1";
 describeServers("version gate on a client declared 6.1", (server) => {
   it("groups.removeUsers rejects with unsupported_version and sends no request", async () => {
     const seen = recorder();
-    const rm = createRedmine({
-      baseUrl: server.baseUrl,
-      version: "6.1",
-      auth: { apiKey: server.adminKey },
-      onEvent: seen.onEvent,
-    });
+    const rm = clientFor(server, "admin", { version: "6.1", onEvent: seen.onEvent });
 
-    // @ts-expect-error removeUsers exists since Redmine 7.0; this client declared 6.1
     const attempt = rm.groups.removeUsers({ group_id: 1, user_ids: [1] });
-    const error = await attempt.catch((e: unknown) => e);
+    const error = await attempt.catch(
+      (unsupportedVersionError: unknown) => unsupportedVersionError,
+    );
 
-    expect(RedmineError.is(error, "unsupported_version")).toBe(true);
-    expect((error as RedmineError).data).toMatchObject({
+    assert(RedmineError.is(error, "unsupported_version"));
+    expect(error.data).toMatchObject({
       declared: "6.1",
       since: "7.0",
       until: null,
@@ -96,10 +92,10 @@ describeServers(
 
       const error = await admin.groups
         .removeUsers({ group_id: group.id, user_ids: [jsmith.id] })
-        .catch((e: unknown) => e);
+        .catch((notFoundError: unknown) => notFoundError);
 
-      expect(RedmineError.is(error, "not_found")).toBe(true);
-      expect((error as RedmineError).data).toMatchObject({
+      assert(RedmineError.is(error, "not_found"));
+      expect(error.data).toMatchObject({
         kind: "not_found",
         hint: expect.stringContaining("7.0"),
       });

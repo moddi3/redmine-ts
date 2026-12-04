@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 import { MAX_CALLS, MAX_MATCHES, nameMatch, nameWords } from "../../src/workflow/people.ts";
 import { lastJson, texts } from "../connect.ts";
+import type { JsonObject } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
-import type { Route } from "./harness.ts";
+import type { Route, Routes } from "./harness.ts";
 
 const match = (query: string, name: string): number | undefined =>
   nameMatch(nameWords(query), nameWords(name));
@@ -101,7 +102,6 @@ describe("name matching", () => {
   });
 
   it("pairs each word with a different one where taking the first fit would fail", () => {
-    // "a" fits "ab" first, which "ab" needs; "a" has to move to "ac".
     expect(match("A Ab", "Ab Ac")).toBe(2);
   });
 
@@ -123,9 +123,8 @@ const member = (id: number, principal: Ref, kind: "user" | "group" = "user") => 
   roles: [{ id: 4, name: "Developer" }],
 });
 
-/** The project's memberships, paged as Redmine pages them. */
 const memberships =
-  (list: readonly unknown[]): Route =>
+  (list: ReadonlyArray<unknown>): Route =>
   ({ url }) => {
     const offset = Number(url.searchParams.get("offset") ?? 0);
     const limit = Number(url.searchParams.get("limit") ?? 25);
@@ -137,10 +136,7 @@ const memberships =
     });
   };
 
-/** users_get for each person: their login, and status for an admin key. */
-function users(
-  people: readonly (Ref & { login: string; status?: number })[],
-): Record<string, Route> {
+function users(people: ReadonlyArray<Ref & { login: string; status?: number }>): Routes {
   return Object.fromEntries(
     people.map(({ id, name, login, status }) => {
       const [firstname = "", lastname = ""] = name.split(" ");
@@ -160,16 +156,14 @@ function users(
   );
 }
 
-/** groups_get for each group, which any key that may see the group may call. */
-function groups(list: readonly Ref[]): Record<string, Route> {
+function groups(list: ReadonlyArray<Ref>): Routes {
   return Object.fromEntries(
     list.map((group) => [`GET /groups/${group.id}.json`, () => json({ group })]),
   );
 }
 
-/** An issue of the project with these people on it. */
 const issueWith =
-  (people: Record<string, unknown>): Route =>
+  (people: JsonObject): Route =>
   () =>
     json({ issue: { id: 7, subject: "Login fails", project, journals: [], ...people } });
 
@@ -246,7 +240,6 @@ describe("people_find", () => {
         member(3, ivan),
         member(4, ivanFans, "group"),
         member(5, jane),
-        // Ahead of everyone by name, but only a member.
         member(6, abramov),
       ]),
       ...users([ivan, sidorov, zaitsev, abramov]),
@@ -281,7 +274,6 @@ describe("people_find", () => {
       "GET /issues/7.json?include=watchers%2Cjournals",
       "GET /projects/1/memberships.json?offset=0&limit=100",
     ]);
-    // An author and a journal user are users, so a 404 asks no groups_get.
     expect(sent(seen).slice(2).toSorted()).toEqual(
       [1, 10, 11, 12, 7, 9].map((id) => `GET /users/${id}.json`),
     );
@@ -301,7 +293,6 @@ describe("people_find", () => {
       ...groups([petrovTeam, zorkTeam]),
     });
     const result = await callOk(client, "people_find", { name: "ivan", issue_id: 7 });
-    // The key may not see the third group, so nothing tells it from a user the key may not see.
     expect(result.structuredContent).toEqual({
       matches: [
         { id: 23, name: "Ivan hidden team", login: null, match: "exact", found_as: ["watcher"] },
@@ -357,7 +348,6 @@ describe("people_find", () => {
       match: "exact",
       found_as: ["author", "journal"],
     };
-    // An admin key reads its empty login.
     const admin = await serve({
       ...routes,
       "GET /users/4.json": () =>
@@ -383,15 +373,17 @@ describe("people_find", () => {
         "login of 4: none, because this is the Anonymous user, which Redmine shows in place of a deleted user. No mention reaches it.",
       ],
     });
-    // Any other key gets a 404, which says that it may be the Anonymous user.
     const user = await serve(routes);
-    const asUser = await callOk(user.client, "people_find", { name: "anonymous", issue_id: 7 });
+    const asUser = await callOk<{ unavailable: Array<string> }>(user.client, "people_find", {
+      name: "anonymous",
+      issue_id: 7,
+    });
     expect(asUser.structuredContent).toEqual({
       matches: [expected],
       more: 0,
       unavailable: [expect.stringMatching(HIDDEN)],
     });
-    expect((asUser.structuredContent as { unavailable: string[] }).unavailable[0]).toContain(
+    expect(asUser.structuredContent.unavailable[0]).toContain(
       "the Anonymous user that takes the place of deleted users",
     );
     expect(sent(user.seen).filter((request) => request.includes("/groups/"))).toEqual([]);
@@ -410,11 +402,11 @@ describe("people_find", () => {
       ),
       ...users([...alexes, exact]),
     });
-    const result = await callOk(client, "people_find", { name: "alex", project_id: 1 });
-    const { matches, more } = result.structuredContent as {
-      matches: { id: number; login: string }[];
+    const result = await callOk<{
+      matches: Array<{ id: number; login: string }>;
       more: number;
-    };
+    }>(client, "people_find", { name: "alex", project_id: 1 });
+    const { matches, more } = result.structuredContent;
     expect(matches).toHaveLength(MAX_MATCHES);
     expect(matches[0]).toMatchObject({ id: 60, login: "alex" });
     expect(matches.slice(1).map(({ login }) => login)).toEqual(
@@ -427,7 +419,6 @@ describe("people_find", () => {
   });
 
   it("returns partial matches only when nothing matched better, and says they are partial", async () => {
-    // Redmine shows the first one by an initial, the second by a first name alone.
     const ivanP = { id: 40, name: "Ivan P.", login: "ip" };
     const firstOnly = { id: 41, name: "Ivan", login: "ivan" };
     const ivanova = { id: 42, name: "Anna Ivanova", login: "aivanova" };
@@ -484,11 +475,11 @@ describe("people_find", () => {
       ...users(alexes),
       ...groups(teams),
     });
-    const result = await callOk(client, "people_find", { name: "alex", issue_id: 7 });
-    const { matches, more } = result.structuredContent as {
-      matches: { login: string }[];
+    const result = await callOk<{
+      matches: Array<{ login: string }>;
       more: number;
-    };
+    }>(client, "people_find", { name: "alex", issue_id: 7 });
+    const { matches, more } = result.structuredContent;
     expect(matches.map(({ login }) => login)).toEqual(
       alexes.slice(0, MAX_MATCHES).map(({ login }) => login),
     );
@@ -585,23 +576,21 @@ describe("people_find", () => {
     const many = Array.from({ length: 600 }, (_, n) =>
       member(n + 1, { id: 1000 + n, name: `Member ${n}` }),
     );
-    // Every call answers 503 twice, then as it would. users_get finds none of the watchers, and
-    // groups_get finds the even ones.
     const tries = new Map<string, number>();
-    const busy =
+    const answers503Twice =
       (route: Route): Route =>
       (request) => {
         const key = `${request.url.pathname}${request.url.search}`;
         tries.set(key, (tries.get(key) ?? 0) + 1);
         return tries.get(key)! <= 2 ? json({}, 503) : route(request);
       };
-    const routes: Record<string, Route> = {
-      "GET /issues/7.json": busy(issueWith({ author: jane, watchers })),
-      "GET /projects/1/memberships.json": busy(memberships(many)),
+    const routes: Routes = {
+      "GET /issues/7.json": answers503Twice(issueWith({ author: jane, watchers })),
+      "GET /projects/1/memberships.json": answers503Twice(memberships(many)),
     };
     for (const { id, name } of watchers) {
-      routes[`GET /users/${id}.json`] = busy(() => json({}, 404));
-      routes[`GET /groups/${id}.json`] = busy(() =>
+      routes[`GET /users/${id}.json`] = answers503Twice(() => json({}, 404));
+      routes[`GET /groups/${id}.json`] = answers503Twice(() =>
         id % 2 === 0 ? json({ group: { id, name } }) : json({}, 404),
       );
     }

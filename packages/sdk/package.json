@@ -46,7 +46,7 @@
   },
   "devDependencies": {
     "@arethetypeswrong/core": "catalog:",
-    "@types/node": "^26.6.5",
+    "@types/node": "^26.6.11",
     "ajv": "catalog:",
     "ajv-formats": "catalog:",
     "publint": "catalog:",

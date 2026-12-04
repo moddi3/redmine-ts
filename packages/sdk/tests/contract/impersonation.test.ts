@@ -1,4 +1,4 @@
-import { expect, it } from "vite-plus/test";
+import { assert, expect, it } from "vite-plus/test";
 import { RedmineError } from "../../src/index.ts";
 import { cleanups, clientFor, describeServers, recorder, unique } from "./helpers.ts";
 
@@ -41,10 +41,10 @@ describeServers("impersonation", (server) => {
     const error = await admin
       .with({ as: "nobody" })
       .users.current()
-      .catch((e: unknown) => e);
+      .catch((switchUserError: unknown) => switchUserError);
 
-    expect(RedmineError.is(error, "switch_user_rejected")).toBe(true);
-    expect((error as RedmineError).data).toEqual({
+    assert(RedmineError.is(error, "switch_user_rejected"));
+    expect(error.data).toEqual({
       kind: "switch_user_rejected",
       reason: "rejected_by_server",
       status: 412,
@@ -65,10 +65,10 @@ describeServers("impersonation", (server) => {
 
     const error = await jsmith.issues
       .create({ project_id: server.projectIdentifier, subject }, { as: "admin" })
-      .catch((e: unknown) => e);
+      .catch((switchUserError: unknown) => switchUserError);
 
-    expect(RedmineError.is(error, "switch_user_rejected")).toBe(true);
-    expect((error as RedmineError).data).toEqual({
+    assert(RedmineError.is(error, "switch_user_rejected"));
+    expect(error.data).toEqual({
       kind: "switch_user_rejected",
       login: "admin",
       reason: "not_admin",

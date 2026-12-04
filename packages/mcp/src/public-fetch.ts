@@ -1,14 +1,9 @@
-// A fetch for URLs that clients choose, such as Client ID Metadata Documents, which must not reach the
-// server's own network. Node only: it checks the addresses a name resolves to inside the connection's
-// own lookup, so a name cannot pass the check and then connect somewhere private.
-
 import { lookup } from "node:dns";
 import type { LookupAddress, LookupOptions } from "node:dns";
 import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
 
-/** Loopback, private, link-local, shared, documentation, 6to4 relay, multicast and reserved ranges. */
 const NON_PUBLIC = new BlockList();
 for (const [network, prefix] of [
   ["0.0.0.0", 8],
@@ -56,20 +51,23 @@ const NULL_BODY = new Set([204, 205, 304]);
 
 type LookupCallback = (
   error: NodeJS.ErrnoException | null,
-  address: string | LookupAddress[],
+  address: string | Array<LookupAddress>,
   family?: number,
 ) => void;
 
-/** dns.lookup that fails unless every address the name has is public. */
 function publicLookup(hostname: string, options: LookupOptions, callback: LookupCallback): void {
   lookup(hostname, { ...options, all: true }, (error, addresses) => {
-    if (error) return callback(error, []);
-    if (addresses.length === 0 || !addresses.every(({ address }) => isPublic(address))) {
+    if (error) {
+      return callback(error, []);
+    }
+    const [first] = addresses;
+    if (first === undefined || !addresses.every(({ address }) => isPublic(address))) {
       return callback(new Error(`${hostname} does not resolve to public addresses only`), []);
     }
-    if (options.all) return callback(null, addresses);
-    const [first] = addresses;
-    callback(null, first!.address, first!.family);
+    if (options.all) {
+      return callback(null, addresses);
+    }
+    callback(null, first.address, first.family);
   });
 }
 
@@ -83,7 +81,7 @@ export const publicFetch: typeof fetch = (input, init) => {
   if (url.protocol !== "https:" || outgoing.method !== "GET") {
     return Promise.reject(new TypeError("publicFetch sends only GET over https"));
   }
-  const literal = url.hostname.replace(/^\[|\]$/g, "");
+  const literal = url.hostname.replaceAll(/^\[|\]$/g, "");
   if (isIP(literal) !== 0 && !isPublic(literal)) {
     return Promise.reject(new TypeError(`${url.hostname} is not a public address`));
   }
@@ -102,14 +100,22 @@ export const publicFetch: typeof fetch = (input, init) => {
         try {
           const status = incoming.statusCode ?? 0;
           const headers = new Headers();
-          for (let at = 0; at < incoming.rawHeaders.length; at += 2) {
-            headers.append(incoming.rawHeaders[at]!, incoming.rawHeaders[at + 1]!);
+          let name: string | undefined;
+          for (const part of incoming.rawHeaders) {
+            if (name === undefined) {
+              name = part;
+            } else {
+              headers.append(name, part);
+              name = undefined;
+            }
           }
           const empty = NULL_BODY.has(status);
           const body = empty ? null : (Readable.toWeb(incoming) as ReadableStream);
           // Throws for a status outside 200 to 599, such as an informational one.
           const response = new Response(body, { status, headers });
-          if (empty) incoming.resume();
+          if (empty) {
+            incoming.resume();
+          }
           resolve(response);
         } catch (error) {
           incoming.destroy();
