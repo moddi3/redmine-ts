@@ -1,6 +1,6 @@
 import type { Uploads } from "../generated/schemas.ts";
 import type { CallOptions } from "./config.ts";
-import type { Engine } from "./engine.ts";
+import type { Dispatched, Engine } from "./engine.ts";
 import { isRedmineError, RedmineError } from "./errors.ts";
 import { uploadKey } from "./op.ts";
 import type { Op } from "./op.ts";
@@ -144,7 +144,11 @@ function binaryKey(upload: Op): string {
   return upload.body.key;
 }
 
-export type UploadingCall = (op: Op, input: unknown, options: CallOptions) => Promise<unknown>;
+export type UploadingCall = (
+  op: Op,
+  input: unknown,
+  options: CallOptions,
+) => Promise<Awaited<Dispatched>>;
 
 export function createUploadingCall(engine: Engine, upload: Op): UploadingCall {
   const send = createUploader(engine, upload);
@@ -156,7 +160,7 @@ export function createUploadingCall(engine: Engine, upload: Op): UploadingCall {
     const key = uploadKey(op);
     const list = key === undefined || !isRecord(input) ? undefined : input[key];
     if (key === undefined || !isRecord(input) || !Array.isArray(list) || !list.some(isInline)) {
-      return engine.call(op, input, options);
+      return engine.dispatch(op, input, options);
     }
     engine.assertAllowed(op, upload);
     const { entries, streams } = checkEntries(list, key, op.id, dryRunUpload);
@@ -175,7 +179,7 @@ export function createUploadingCall(engine: Engine, upload: Op): UploadingCall {
           resolved[at] = await send(entry, options);
         }
       }
-      return await engine.call(op, { ...input, [key]: resolved }, options);
+      return await engine.dispatch(op, { ...input, [key]: resolved }, options);
     } catch (error) {
       throw isRedmineError(error) ? withUploads(error, resolved) : error;
     } finally {

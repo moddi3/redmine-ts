@@ -103,7 +103,7 @@ Flags:
 
 When several access settings are given, the strictest wins.`;
 
-const blankToUndefined = (value: unknown): unknown =>
+const blankToUndefined = <T>(value: T): T | undefined =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
 
 const Env = z.object({

@@ -3,6 +3,8 @@ import type { BaseUrl, RetryPolicy } from "./config.ts";
 import { RedmineError } from "./errors.ts";
 import type { RedmineErrorData } from "./errors.ts";
 import { checkScope, compileWhere, longForm } from "./listing.ts";
+import { parseJson } from "./json.ts";
+import type { JsonValue } from "./json.ts";
 import type { Compiled, Page } from "./listing.ts";
 import type { Op, QueryStyle } from "./op.ts";
 import { normalizeResponse } from "./quirks.ts";
@@ -35,9 +37,6 @@ export function planRequest(
   let filters: Record<string, Compiled> = {};
   const where = filtersIn(op, input);
   if (where !== undefined) {
-    if (!isRecord(where)) {
-      throw invalidInput("`where` must be an object", op.id);
-    }
     filters = compileWhere(op, where);
   }
   checkScope(op, filters, params.has("query_id"));
@@ -128,9 +127,18 @@ export function planRequest(
   };
 }
 
-function filtersIn(op: Op, input: Readonly<Record<string, unknown>>): unknown {
-  const whereIsQueryParameter = Object.hasOwn(op.query, "where");
-  return whereIsQueryParameter ? undefined : input.where;
+function filtersIn(
+  op: Op,
+  input: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> | undefined {
+  const { where } = input;
+  if (Object.hasOwn(op.query, "where") || where === undefined) {
+    return undefined;
+  }
+  if (!isRecord(where)) {
+    throw invalidInput("`where` must be an object", op.id);
+  }
+  return where;
 }
 
 function hasLockVersion(value: unknown): boolean {
@@ -378,7 +386,9 @@ function toBodyInit(value: unknown): RequestInit["body"] {
   return undefined;
 }
 
-export type Outcome = { type: "ok"; value: unknown } | { type: "fail"; error: RedmineError };
+export type Outcome =
+  | { type: "ok"; value: JsonValue | undefined }
+  | { type: "fail"; error: RedmineError };
 
 const BODY_LIMIT = 2048;
 
@@ -415,7 +425,7 @@ export function interpret(
       });
     }
     try {
-      return { type: "ok", value: JSON.parse(text) };
+      return { type: "ok", value: parseJson(text) };
     } catch {
       return fail({
         kind: "protocol",
@@ -510,11 +520,15 @@ function isRetryable(op: Op, error: RedmineError): boolean {
   return transient && op.safety !== "write";
 }
 
-export function decode(op: Op, value: unknown, normalize: boolean): unknown {
+export function decode(
+  op: Op,
+  value: JsonValue | undefined,
+  normalize: boolean,
+): JsonValue | Page<JsonValue> | undefined {
   const { response } = op;
   switch (response.kind) {
     case "item": {
-      const wire = normalize ? normalizeResponse(value) : value;
+      const wire = normalize && value !== undefined ? normalizeResponse(value) : value;
       return response.unwrap !== null && isRecord(wire) ? wire[response.unwrap] : wire;
     }
     case "list":
@@ -529,12 +543,16 @@ export function decode(op: Op, value: unknown, normalize: boolean): unknown {
   }
 }
 
-export function decodePage(op: Op, value: unknown, normalize: boolean): Page<unknown> {
+export function decodePage(
+  op: Op,
+  value: JsonValue | undefined,
+  normalize: boolean,
+): Page<JsonValue> {
   const { response } = op;
   if (response.kind !== "list") {
     throw invalidInput(`${op.id} is not a list operation`, op.id);
   }
-  const wire = normalize ? normalizeResponse(value) : value;
+  const wire = normalize && value !== undefined ? normalizeResponse(value) : value;
   const items = isRecord(wire) ? wire[response.items] : undefined;
   if (!Array.isArray(items) || !isRecord(wire)) {
     throw new RedmineError(

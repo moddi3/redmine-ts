@@ -48,10 +48,10 @@ export function inlineChars(bytes: number): number | undefined {
   return chars > CLAUDE_CODE_FILE_CHARS ? chars : undefined;
 }
 
-export function fittingCount(
+export function fittingCount<T>(
   budget: ResultBudget,
   count: number,
-  buildGrowing: (count: number) => unknown,
+  buildGrowing: (count: number) => T,
 ): number {
   const fits = (candidate: number) => budget.size(buildGrowing(candidate)) <= budget.bytes;
   if (count <= 1 || fits(count)) {

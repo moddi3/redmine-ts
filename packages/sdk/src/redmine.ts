@@ -84,6 +84,7 @@ const ARRAY_STYLES = { brackets: "brackets", comma: "csv", repeat: "repeat" } as
 export interface Core<V extends RedmineVersion, A extends Access = "full"> {
   /** A derived client sharing the engine and its concurrency limit, e.g. `rm.with({ as: "jsmith" })`. */
   with(defaults: CallOptions): Redmine<V, A>;
+  // oxlint-disable-next-line quality/no-unknown-returns
   request(request: RawRequest<AllowedMethods[A]>, options?: CallOptions): Promise<unknown>;
   readonly version: V | undefined;
 }

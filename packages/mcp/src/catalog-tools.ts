@@ -228,8 +228,6 @@ const SHORT_PAGING = {
   },
 } satisfies Readonly<Record<string, Schema>>;
 
-type Method = (input: Record<string, unknown>) => unknown;
-
 const LISTED_FILTER_CONDITION: JsonSchema = {
   anyOf: [
     { type: ["string", "number"] },
@@ -255,9 +253,12 @@ export const catalogTools: ReadonlyArray<ToolSpec> = catalog
 
 function toolFor(entry: CatalogEntry): ToolSpec {
   const { tier, annotations } = BY_METHOD[entry.method];
-  const call = (rm: Client, input: Record<string, unknown>): unknown => {
+  const call = <R>(rm: Client, input: Record<string, unknown>): R => {
     // oxlint-disable-next-line quality/no-chained-type-assertions
-    const namespaces = rm as unknown as Record<string, Record<string, Method>>;
+    const namespaces = rm as unknown as Record<
+      string,
+      Record<string, (input: Record<string, unknown>) => R>
+    >;
     const method = namespaces[entry.namespace]?.[entry.verb];
     if (method === undefined) {
       throw new TypeError(`The client has no ${entry.namespace}.${entry.verb}`);
@@ -296,9 +297,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
     }
     case "item": {
       const record = async (rm: Client, input: Record<string, unknown>) =>
-        roundHours(
-          ((await call(rm, input)) as Record<string, unknown> | undefined) ?? { ok: true },
-        );
+        roundHours((await call<Promise<Item | undefined>>(rm, input)) ?? { ok: true });
       if (entry.id === "getIssue") {
         const { properties } = output.schema;
         return {
@@ -340,7 +339,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
               uploads?: Array<{ token?: string; filename?: string; description?: string }>;
             };
             const added = await writeAndReadBack(rm, context, issue_id, sent, async () =>
-              call(rm, input),
+              call<Promise<void>>(rm, input),
             );
             return { structured: { ok: true, ...added } };
           },
@@ -351,7 +350,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
         inputSchema: entry.inputSchema,
         outputSchema: { $schema: DRAFT, ...OK },
         run: async (rm, input) => {
-          await call(rm, input);
+          await call<Promise<void>>(rm, input);
           return { structured: { ok: true } };
         },
       };
@@ -363,7 +362,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
 type Item = Record<string, unknown>;
 
 async function listPage(
-  call: (rm: Client, input: Record<string, unknown>) => unknown,
+  call: (rm: Client, input: Record<string, unknown>) => Listing<Item>,
   rm: Client,
   input: Record<string, unknown>,
   short:
@@ -398,7 +397,7 @@ async function listPage(
       : short === undefined
         ? concise(item)
         : only(item, [...short.carries, ...fields, ...include]);
-  const listing = call(rm, include.length === 0 ? rest : { ...rest, include }) as Listing<Item>;
+  const listing = call(rm, include.length === 0 ? rest : { ...rest, include });
   const page = await listing.page({ offset, limit });
   // Lists Redmine does not page (statuses, trackers) come back whole, so they are paged here.
   const paged = page.total_count !== undefined;

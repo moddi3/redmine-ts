@@ -75,7 +75,7 @@ export async function writeAndReadBack(
   { access, lookups }: ToolContext,
   issue_id: number,
   sent: { notes?: string | undefined; uploads?: ReadonlyArray<Upload> | undefined },
-  write: () => Promise<unknown>,
+  write: () => Promise<void>,
 ): Promise<Added> {
   const notes = sent.notes?.trim() ? sent.notes : undefined;
   if (!allows(access, "write")) {

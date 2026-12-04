@@ -3,18 +3,25 @@ import { allows, DEFAULT_RETRY, resolveRetry, timerMs } from "./config.ts";
 import type { CallOptions, ResolvedConfig, RetryPolicy, SdkEvent } from "./config.ts";
 import { isRedmineError, RedmineError } from "./errors.ts";
 import { singleUseStreams, toDownload } from "./files.ts";
+import type { Download } from "./files.ts";
 import { createAdminGuard } from "./impersonation.ts";
+import type { JsonValue } from "./json.ts";
 import { createListing } from "./listing.ts";
-import type { FetchPage, ListInput } from "./listing.ts";
+import type { FetchPage, Listing, ListInput, Page } from "./listing.ts";
 import type { Op, InputOf, ReturnOf } from "./op.ts";
 import { invalidInput, isRecord } from "./util.ts";
 import { isAvailable } from "./version.ts";
 import { decode, decodePage, deletedBy, interpret, planRequest, retryDecision } from "./wire.ts";
 import type { Plan } from "./wire.ts";
 
+export type Settled = JsonValue | Page<JsonValue> | Download | undefined;
+
+export type Dispatched = Listing<JsonValue> | Promise<Settled>;
+
 export interface Engine {
   readonly config: ResolvedConfig;
   call<O extends Op>(op: O, input: InputOf<O>, options?: CallOptions): ReturnOf<O>;
+  dispatch(op: Op, input: unknown, options: CallOptions): Dispatched;
   assertAllowed(...steps: ReadonlyArray<Op>): void;
   checkDeletion(op: Op, plan: Plan, options: CallOptions): Promise<RedmineError | undefined>;
 }
@@ -25,7 +32,7 @@ export interface EngineOps {
 
 interface Parsed {
   readonly body: "parsed";
-  readonly value: unknown;
+  readonly value: JsonValue | undefined;
 }
 
 interface Unread {
@@ -58,9 +65,11 @@ function listControls(input: Readonly<Record<string, unknown>>) {
 
 export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps): Engine {
   const limiter = createLimiter(config.maxConcurrent);
-  const adminGuard = createAdminGuard(async () =>
-    decode(currentUser, (await run(currentUser, {}, {}, undefined, "parsed")).value, false),
-  );
+  const adminGuard = createAdminGuard(async () => {
+    const { value } = await run(currentUser, {}, {}, undefined, "parsed");
+    const user = decode(currentUser, value, false);
+    return isRecord(user) && user.admin === true;
+  });
 
   function emit(event: SdkEvent): void {
     notifyObserver(() => config.onEvent?.(event));
@@ -307,12 +316,12 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     input: Readonly<Record<string, unknown>>,
     options: CallOptions,
     query?: Readonly<Record<string, string>>,
-  ): Promise<unknown> {
+  ): Promise<JsonValue | undefined> {
     const { value } = await run(op, input, options, query, "parsed");
     return value;
   }
 
-  function dispatch(op: Op, input: unknown, options: CallOptions): unknown {
+  function dispatch(op: Op, input: unknown, options: CallOptions): Dispatched {
     const refused = refusal(op);
     const asRecord = (): Readonly<Record<string, unknown>> => {
       if (input === undefined || input === null) {
@@ -337,7 +346,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         }
       }
       const paged = response.paged;
-      const fetchPage: FetchPage<unknown> = async ({ offset, limit, extra }) => {
+      const fetchPage: FetchPage<JsonValue> = async ({ offset, limit, extra }) => {
         if (problem) {
           throw problem;
         }
@@ -346,7 +355,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
       };
       return createListing(op, controls, fetchPage);
     }
-    const start = async (): Promise<unknown> => {
+    const start = async (): Promise<Settled> => {
       if (refused) {
         throw refused;
       }
@@ -374,6 +383,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     config,
     call: <O extends Op>(op: O, input: InputOf<O>, options: CallOptions = {}): ReturnOf<O> =>
       dispatch(op, input, options) as ReturnOf<O>,
+    dispatch,
     assertAllowed,
     checkDeletion,
   };

@@ -50,12 +50,15 @@ function rewrite(node: Node): Node {
       continue;
     }
     if (ONE.has(key)) {
-      out[key] = subschema(value);
+      out[key] = isRecord(value) ? rewrite(value) : value;
     } else if (MANY.has(key)) {
-      out[key] = (value as Array<unknown>).map(subschema);
+      out[key] = (value as Array<unknown>).map((sub) => (isRecord(sub) ? rewrite(sub) : sub));
     } else if (NAMED.has(key)) {
       out[key] = Object.fromEntries(
-        Object.entries(value as Node).map(([name, sub]) => [name, subschema(sub)]),
+        Object.entries(value as Node).map(([name, sub]) => [
+          name,
+          isRecord(sub) ? rewrite(sub) : sub,
+        ]),
       );
     } else {
       out[key] = value;
@@ -103,10 +106,6 @@ function split(node: Node, types: ReadonlyArray<JsonType>): Node {
     return [{ ...branch, enum: values }];
   });
   return parent;
-}
-
-function subschema(value: unknown): unknown {
-  return isRecord(value) ? rewrite(value) : value;
 }
 
 function is(value: unknown, type: JsonType): boolean {

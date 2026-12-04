@@ -522,8 +522,8 @@ export function createListing<T>(
   };
 }
 
-function idOf(item: unknown): unknown {
-  return isRecord(item) ? item.id : undefined;
+function idOf(item: unknown): number | undefined {
+  return isRecord(item) && typeof item.id === "number" ? item.id : undefined;
 }
 
 function idsOf(items: ReadonlyArray<unknown>): string | undefined {
