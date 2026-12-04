@@ -1,5 +1,6 @@
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import type { JSONRPCMessage } from "@modelcontextprotocol/client";
+import { RedmineError } from "@redmine-ts/sdk";
 import type { RedmineConfig } from "@redmine-ts/sdk";
 import { expect, test } from "vite-plus/test";
 import { createRedmineMcpServer } from "../../src/index.ts";
@@ -13,6 +14,15 @@ interface Case {
   readonly name: string;
   readonly config: Pick<RedmineConfig, "auth" | "fetch">;
   readonly expected: readonly [hidden: string, revealed: string];
+}
+
+function hostError(): RedmineError {
+  const error = new RedmineError(
+    { kind: "unauthorized", status: 401 },
+    { op: `syncIssue ${KEY}`, request_id: `sync-${KEY}` },
+  );
+  error.message = `upstream failed during issue sync for ${KEY}`;
+  return error;
 }
 
 const CASES: ReadonlyArray<Case> = [
@@ -83,6 +93,17 @@ const CASES: ReadonlyArray<Case> = [
     expected: [
       '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Redmine rejected the request on getIssue: Subject [hidden by @redmine-ts/mcp] is invalid","data":{"name":"RedmineError","message":"Redmine rejected the request on getIssue: Subject [hidden by @redmine-ts/mcp] is invalid","op":"getIssue","kind":"validation","status":422,"messages":["Subject [hidden by @redmine-ts/mcp] is invalid"]}}}',
       '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Redmine rejected the request on getIssue: Subject k3y-0123456789abcdef-0123456789 is invalid","data":{"name":"RedmineError","message":"Redmine rejected the request on getIssue: Subject k3y-0123456789abcdef-0123456789 is invalid","op":"getIssue","kind":"validation","status":422,"messages":["Subject k3y-0123456789abcdef-0123456789 is invalid"]}}}',
+    ],
+  },
+  {
+    name: "RedmineError that the fetch throws with its own message and op",
+    config: {
+      auth: { apiKey: KEY },
+      fetch: () => Promise.reject(hostError()),
+    },
+    expected: [
+      '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"upstream failed during issue sync for [hidden by @redmine-ts/mcp]","data":{"name":"RedmineError","message":"upstream failed during issue sync for [hidden by @redmine-ts/mcp]","op":"syncIssue [hidden by @redmine-ts/mcp]","request_id":"sync-[hidden by @redmine-ts/mcp]","kind":"unauthorized","status":401}}}',
+      '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"upstream failed during issue sync for k3y-0123456789abcdef-0123456789","data":{"name":"RedmineError","message":"upstream failed during issue sync for k3y-0123456789abcdef-0123456789","op":"syncIssue k3y-0123456789abcdef-0123456789","request_id":"sync-k3y-0123456789abcdef-0123456789","kind":"unauthorized","status":401}}}',
     ],
   },
 ];

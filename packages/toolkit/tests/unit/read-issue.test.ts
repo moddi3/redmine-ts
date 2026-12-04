@@ -110,6 +110,36 @@ describe("readIssue", () => {
     expect(error.cause).toBeUndefined();
   });
 
+  test("keeps the message and op of a RedmineError that the fetch throws, with the key hidden", async () => {
+    const thrown = new RedmineError(
+      { kind: "unauthorized", status: 401 },
+      { op: `syncIssue ${KEY}`, request_id: `sync-${KEY}` },
+    );
+    thrown.message = `upstream failed during issue sync for ${KEY}`;
+    const error = await rejection(
+      createRedmineTools({
+        baseUrl: "http://redmine.test",
+        auth: { apiKey: KEY },
+        fetch: () => Promise.reject(thrown),
+      }).readIssue(7),
+    );
+    expect(error.message).toBe(`upstream failed during issue sync for ${HIDDEN}`);
+    expect(error.op).toBe(`syncIssue ${HIDDEN}`);
+    expect(error.toJSON()).toEqual({
+      name: "RedmineError",
+      message: `upstream failed during issue sync for ${HIDDEN}`,
+      op: `syncIssue ${HIDDEN}`,
+      request_id: `sync-${HIDDEN}`,
+      kind: "unauthorized",
+      status: 401,
+    });
+    expect(error.stack?.split("\n")[0]).toBe(
+      `RedmineError: upstream failed during issue sync for ${HIDDEN}`,
+    );
+    expect(error.stack).not.toContain(KEY);
+    expect(error.cause).toBeUndefined();
+  });
+
   test.each([
     [false, `trace-${HIDDEN}`],
     [true, `trace-${KEY}`],

@@ -192,10 +192,12 @@ function hidingKeysIn<D extends RedmineErrorData>(
   error: RedmineError<D>,
   redact: Redact,
 ): RedmineError {
-  return new RedmineError(redact(error.data), {
-    op: error.op,
+  const hidden = new RedmineError(redact(error.data), {
+    op: error.op === undefined ? undefined : redact(error.op),
     request_id: error.request_id === undefined ? undefined : redact(error.request_id),
   });
+  hidden.message = redact(error.message);
+  return hidden;
 }
 
 function observed(send: typeof fetch, observe: (observation: Observation) => void): typeof fetch {
