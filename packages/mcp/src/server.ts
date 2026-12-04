@@ -137,12 +137,8 @@ export function createRedmineMcpServer(
     normalize: true,
     fetch: reveal ? send : hidingKeys(send, redact),
   });
-  const context: ToolContext = {
-    access,
-    lookups: createLookups(rm),
-    files,
-    budget: resultBudget(maxResultBytes),
-  };
+  const lookups = createLookups(rm);
+  const budget = resultBudget(maxResultBytes);
   const tools = [...workflowTools(access, files?.dir), ...catalogTools];
   const byName = new Map(tools.map((tool) => [tool.name, tool]));
   const chars = inlineChars(maxResultBytes);
@@ -160,7 +156,7 @@ export function createRedmineMcpServer(
     },
   );
   server.setRequestHandler("tools/list", () => ({ tools: listed }));
-  server.setRequestHandler("tools/call", async (request) => {
+  server.setRequestHandler("tools/call", async (request, { mcpReq: { signal } }) => {
     const { name, arguments: args = {} } = request.params;
     const tool = byName.get(name);
     if (tool === undefined) {
@@ -174,14 +170,15 @@ export function createRedmineMcpServer(
         invalid;
       return redmineFailure(tool, invalidInput(reason), redact);
     }
-    return call(tool, rm, args, context, observe, redact);
+    const context: ToolContext = { access, lookups: lookups(signal), files, budget };
+    return call(tool, rm.with({ signal }), args, context, observe, redact, signal);
   });
   server.setRequestHandler("resources/list", () => ({ resources: [] }));
   server.setRequestHandler("resources/templates/list", () => ({
     resourceTemplates: [ISSUE_TEMPLATE],
   }));
   server.setRequestHandler("resources/read", (request) =>
-    readIssue(rm, context.lookups, request.params.uri, redact),
+    readIssue(rm, lookups(), request.params.uri, redact),
   );
   return server;
 }
@@ -208,11 +205,13 @@ async function call(
   context: ToolContext,
   observe: RedmineMcpOptions["observe"],
   redact: Redact,
+  signal: AbortSignal,
 ): Promise<CallToolResult> {
   let result: ToolResult;
   try {
     result = await tool.run(rm, args, context);
   } catch (error) {
+    signal.throwIfAborted();
     if (RedmineError.is(error, "access_denied")) {
       const { method, deletes } = error.data;
       observe?.({
