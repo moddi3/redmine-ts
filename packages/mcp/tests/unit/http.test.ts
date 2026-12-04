@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerGrant, BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { texts } from "../connect.ts";
+import { outputOf } from "./harness.ts";
 import { toolCount } from "../tool-counts.ts";
 
 type Handler = (request: Request) => Promise<Response>;
@@ -26,24 +27,29 @@ const ADMIN_ONLY = [
 ];
 
 /**
- * A Redmine that knows two keys, alice's an admin's and bob's not, records the key each request
- * carried, apart from key checks, and names a status after it. Like Redmine 6.1 and 7.0, it answers 401
- * to my/page.js for any key, because the path is outside its API.
+ * Like Redmine 6.1 and 7.0, it answers 401 to my/page.js for any key, because the path is outside
+ * its API.
  */
 function fakeRedmine() {
-  const keys: (string | null)[] = [];
-  const checks: (string | null)[] = [];
+  const keys: Array<string | null> = [];
+  const checks: Array<string | null> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     const key = request.headers.get("x-redmine-api-key");
     const path = new URL(request.url).pathname;
     (path === "/users/current.json" ? checks : keys).push(key);
-    if (key !== "alice-key" && key !== "bob-key") return new Response(null, { status: 401 });
+    if (key !== "alice-key" && key !== "bob-key") {
+      return new Response(null, { status: 401 });
+    }
     if (path === "/users/current.json") {
       return Response.json({ user: { id: 1, login: key, admin: key === "alice-key" } });
     }
-    if (path === "/users.json" && key === "bob-key") return new Response(null, { status: 403 });
-    if (path === "/my/page.js") return new Response(null, { status: 401 });
+    if (path === "/users.json" && key === "bob-key") {
+      return new Response(null, { status: 403 });
+    }
+    if (path === "/my/page.js") {
+      return new Response(null, { status: 401 });
+    }
     if (path === "/issue_statuses.json") {
       return Response.json({
         issue_statuses: [{ id: 1, name: `New for ${key}`, is_closed: false, description: null }],
@@ -56,7 +62,7 @@ function fakeRedmine() {
 
 function handler(options: Partial<RedmineMcpHandlerOptions> = {}) {
   const redmine = fakeRedmine();
-  const errors: Error[] = [];
+  const errors: Array<Error> = [];
   const handle = createRedmineMcpHandler({
     baseUrl: "http://redmine.test",
     fetch: redmine.fetch,
@@ -66,15 +72,18 @@ function handler(options: Partial<RedmineMcpHandlerOptions> = {}) {
   return { handle, keys: redmine.keys, checks: redmine.checks, errors };
 }
 
-/** Calls the handler in place of the network, adding the Host and Content-Length a real fetch sends. */
 function direct(handle: Handler, headers: Record<string, string> = {}): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init);
     const body = request.body && (await request.arrayBuffer());
     const sent = new Headers(request.headers);
     sent.set("host", new URL(request.url).host);
-    if (body) sent.set("content-length", String(body.byteLength));
-    for (const [name, value] of Object.entries(headers)) sent.set(name, value);
+    if (body) {
+      sent.set("content-length", String(body.byteLength));
+    }
+    for (const [name, value] of Object.entries(headers)) {
+      sent.set(name, value);
+    }
     return handle(new Request(request, { method: request.method, headers: sent, body }));
   };
 }
@@ -106,7 +115,6 @@ async function connect(
   return client;
 }
 
-/** Defaults to tools/list in the 2025 shape, which needs no handshake on a stateless server. */
 function post(
   handle: Handler,
   headers: Record<string, string>,
@@ -410,7 +418,7 @@ describe("createRedmineMcpHandler", () => {
       expect(await response.json()).toEqual({
         jsonrpc: "2.0",
         id: "call-7",
-        error: { code: -32000, message },
+        error: { code: -32_000, message },
       });
     }
   });
@@ -424,11 +432,16 @@ describe("createRedmineMcpHandler", () => {
         client.callTool({ name: "issue_statuses_list", arguments: {} }),
       ),
     );
-    expect(
-      results.map(
-        (result) => (result.structuredContent as { items: { name: string }[] }).items[0]?.name,
+    const pages = await Promise.all(
+      results.map((result) =>
+        outputOf<{ items: Array<{ name: string }> }>(alice, "issue_statuses_list", result),
       ),
-    ).toEqual(["New for alice-key", "New for bob-key", "New for alice-key"]);
+    );
+    expect(pages.map((page) => page.items[0]?.name)).toEqual([
+      "New for alice-key",
+      "New for bob-key",
+      "New for alice-key",
+    ]);
     expect(keys).toHaveLength(3);
   });
 
@@ -458,7 +471,6 @@ describe("createRedmineMcpHandler", () => {
       const { tools } = await client.listTools();
       expect(tools).toHaveLength(toolCount("read-only"));
       expect(tools.every((tool) => tool.annotations?.readOnlyHint === true)).toBe(true);
-      // An HTTP server has no files directory, so nothing it lists can touch local files.
       expect(tools.map((tool) => tool.name)).not.toContain("attachments_save");
       const forced = await client.callTool({ name: "issues_delete", arguments: { issue_id: 1 } });
       expect(texts(forced)[0]).toContain('"read-only"');
@@ -540,12 +552,15 @@ describe("createRedmineMcpHandler", () => {
   it("imports no node: builtins, so Bun and Workers run it unchanged", () => {
     const seen = new Set<string>();
     const visit = (file: URL): void => {
-      if (seen.has(file.href)) return;
+      if (seen.has(file.href)) {
+        return;
+      }
       seen.add(file.href);
       for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from "([^"]+)"/g)) {
         expect(specifier, file.pathname).not.toMatch(/^node:/);
-        if (specifier!.startsWith(".") && specifier!.endsWith(".ts"))
+        if (specifier!.startsWith(".") && specifier!.endsWith(".ts")) {
           visit(new URL(specifier!, file));
+        }
       }
     };
     visit(new URL("../../src/index.ts", import.meta.url));
@@ -566,44 +581,55 @@ describe("createRedmineMcpHandler", () => {
 describe("createRedmineMcpHandler with a verifier", () => {
   const publicUrl = "https://redmine.example.com/redmine/mcp";
   const now = () => Math.floor(Date.now() / 1000);
-  const grants: Record<string, BearerGrant> = {
-    alice: {
-      credential: { bearer: "redmine-token-of-alice" },
-      scopes: ["redmine:write"],
-      resource: publicUrl,
-      expiresAt: now() + 600,
-      clientId: "client",
-    },
-    expired: {
-      credential: { bearer: "x" },
-      scopes: ["redmine:read"],
-      resource: publicUrl,
-      expiresAt: now() - 1,
-      clientId: "client",
-    },
-    foreign: {
-      credential: { bearer: "x" },
-      scopes: ["redmine:read"],
-      resource: "https://other.example.com/mcp",
-      expiresAt: now() + 600,
-      clientId: "client",
-    },
-    unscoped: {
-      credential: { bearer: "x" },
-      scopes: ["profile"],
-      resource: publicUrl,
-      expiresAt: now() + 600,
-      clientId: "client",
-    },
-  };
+  const grants = new Map<string, BearerGrant>([
+    [
+      "alice",
+      {
+        credential: { bearer: "redmine-token-of-alice" },
+        scopes: ["redmine:write"],
+        resource: publicUrl,
+        expiresAt: now() + 600,
+        clientId: "client",
+      },
+    ],
+    [
+      "expired",
+      {
+        credential: { bearer: "x" },
+        scopes: ["redmine:read"],
+        resource: publicUrl,
+        expiresAt: now() - 1,
+        clientId: "client",
+      },
+    ],
+    [
+      "foreign",
+      {
+        credential: { bearer: "x" },
+        scopes: ["redmine:read"],
+        resource: "https://other.example.com/mcp",
+        expiresAt: now() + 600,
+        clientId: "client",
+      },
+    ],
+    [
+      "unscoped",
+      {
+        credential: { bearer: "x" },
+        scopes: ["profile"],
+        resource: publicUrl,
+        expiresAt: now() + 600,
+        clientId: "client",
+      },
+    ],
+  ]);
   const verifier: BearerVerifier = {
     issuer: "https://auth.example.com",
-    verify: async (token) => grants[token],
+    verify: async (token) => grants.get(token),
   };
 
-  /** A Redmine that names a status after the bearer token it got. */
   function bearerRedmine() {
-    const seen: (string | null)[] = [];
+    const seen: Array<string | null> = [];
     const fetch: typeof globalThis.fetch = async (input, init) => {
       const authorization = new Request(input, init).headers.get("authorization");
       seen.push(authorization);
@@ -658,7 +684,6 @@ describe("createRedmineMcpHandler with a verifier", () => {
         resource_name: "Redmine",
       });
     }
-    // An external authorization server publishes its own metadata.
     const server = await handle(
       new Request("http://127.0.0.1:3737/.well-known/oauth-authorization-server/redmine/mcp"),
     );
@@ -715,7 +740,6 @@ describe("createRedmineMcpHandler with a verifier", () => {
   it("sends the grant's Redmine credential, never the token, in the token's access mode", async () => {
     const { call, seen } = gated();
     const listed = await call({ Authorization: "Bearer alice" });
-    // redmine:write is no-delete: the deletes hidden.
     expect((await listed.text()).match(/"name":"/g)).toHaveLength(toolCount("no-delete"));
     const called = await call({ Authorization: "Bearer alice" }, "tools/call");
     expect(await called.text()).toContain("New for Bearer [hidden by @redmine-ts/mcp]");
@@ -771,7 +795,6 @@ describe("createRedmineMcpHandler with a verifier", () => {
     expect(create({ verifier })).toThrow("publicUrl");
     expect(create({ verifier, publicUrl: "http://redmine.example.com/mcp" })).toThrow("https");
     expect(create({ verifier, publicUrl: `${publicUrl}?x=1` })).toThrow("query");
-    // The metadata advertises publicUrl as written, so only its canonical spelling is accepted.
     for (const [written, canonical] of [
       [`${publicUrl}/`, publicUrl],
       ["https://Redmine.Example.com/redmine/mcp", publicUrl],

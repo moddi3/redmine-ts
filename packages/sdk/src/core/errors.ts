@@ -1,7 +1,3 @@
-// One error class carrying a discriminated, JSON-serializable union. Callers branch on `kind`;
-// tool layers serialize `data` as is. Nothing here holds credentials: the SDK never puts the key
-// in a URL, and headers are never captured.
-
 import type { RedmineVersion } from "../generated/versions.ts";
 import type { Access } from "./config.ts";
 import type { UploadEntry } from "./files.ts";
@@ -9,7 +5,7 @@ import type { HttpMethod } from "./op.ts";
 
 export type RedmineErrorData =
   /** Messages are raw and localized to the API user's language. Display them, never match on them. */
-  | { kind: "validation"; status: 422; messages: readonly string[] }
+  | { kind: "validation"; status: 422; messages: ReadonlyArray<string> }
   | { kind: "unauthorized"; status: 401 }
   /** Also what a disabled REST API looks like. */
   | { kind: "forbidden"; status: 403 }
@@ -66,18 +62,16 @@ export type RedmineErrorData =
   | { kind: "access_denied"; access: Exclude<Access, "full">; method: HttpMethod; deletes?: string }
   /** Refused before the network: bad config, unknown filter key or operator, conflicting paging options. */
   | { kind: "invalid_input"; detail: string }
-  | { kind: "transition_not_allowed"; wanted: number; allowed: readonly number[] };
+  | { kind: "transition_not_allowed"; wanted: number; allowed: ReadonlyArray<number> };
 
 export type ErrorKind = RedmineErrorData["kind"];
 
 export interface ErrorContext {
-  /** Operation id in flight, when there was one. */
   op?: string;
   /** X-Request-Id from Rails, for server log lookups. */
   request_id?: string;
   cause?: unknown;
-  /** See RedmineError.uploads. */
-  uploads?: UploadEntry[];
+  uploads?: Array<UploadEntry>;
 }
 
 export class RedmineError<D extends RedmineErrorData = RedmineErrorData> extends Error {
@@ -93,7 +87,7 @@ export class RedmineError<D extends RedmineErrorData = RedmineErrorData> extends
    * it if the response was lost. Left out of toJSON and of the enumerable properties, because a token lets any
    * user who can edit some record attach the file and read it.
    */
-  declare readonly uploads: UploadEntry[] | undefined;
+  declare readonly uploads: Array<UploadEntry> | undefined;
 
   constructor(data: D, context: ErrorContext = {}) {
     super(describe(data, context.op), { cause: context.cause });
@@ -112,7 +106,7 @@ export class RedmineError<D extends RedmineErrorData = RedmineErrorData> extends
     e: unknown,
     kind: K,
   ): e is RedmineError<Extract<RedmineErrorData, { kind: K }>> {
-    return e instanceof RedmineError && e.data.kind === kind;
+    return isRedmineError(e) && e.data.kind === kind;
   }
 
   /** `cause` is dropped: exotic fetch implementations may attach request details to it. `uploads` is dropped too. */
@@ -180,4 +174,8 @@ function describe(data: RedmineErrorData, op: string | undefined): string {
       return String(exhaustive);
     }
   }
+}
+
+export function isRedmineError(e: unknown): e is RedmineError {
+  return e instanceof RedmineError;
 }

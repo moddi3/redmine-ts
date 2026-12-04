@@ -7,7 +7,9 @@ const rm = createRedmine({
   maxConcurrent: 8,
   retry: { attempts: 4, maxMs: 10_000 },
   onEvent: (event) => {
-    if (event.type === "retry") console.warn(`${event.op}: retry in ${event.delay_ms} ms`);
+    if (event.type === "retry") {
+      console.warn(`${event.op}: retry in ${event.delay_ms} ms`);
+    }
   },
 });
 

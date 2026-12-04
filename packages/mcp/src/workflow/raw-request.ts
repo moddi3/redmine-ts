@@ -1,6 +1,3 @@
-// raw_request: rm.request for what the typed tools do not cover. The SDK refuses methods the access
-// mode does not allow and paths outside REDMINE_URL, so this tool only says which ones it will send.
-
 import { RedmineError } from "@redmine-ts/sdk";
 import type { Access } from "@redmine-ts/sdk";
 import { z } from "zod";
@@ -30,7 +27,6 @@ const BY_ACCESS: Readonly<Record<Access, { sends: string; annotations: Annotatio
 
 const Scalar = z.union([z.string(), z.number(), z.boolean()]);
 
-/** Any JSON value, one type per branch: some clients send a value whose schema names no type as a string. */
 const Json = z.union([Scalar, z.null(), z.array(z.unknown()), z.record(z.string(), z.unknown())]);
 
 export function rawRequestTool(access: Access): ToolSpec {
@@ -102,9 +98,10 @@ export function rawRequestTool(access: Access): ToolSpec {
           }
           throw error;
         });
-      // rm.request resolves to parsed JSON, or undefined when Redmine sends no body.
-      const whole = { response: (response ?? null) as z.output<typeof Json> };
-      if (budget.size(whole) <= budget.bytes) return { structured: whole };
+      const whole = { response: Json.parse(response ?? null) };
+      if (budget.size(whole) <= budget.bytes) {
+        return { structured: whole };
+      }
       const text = JSON.stringify(whole.response);
       const bytes = new TextEncoder().encode(text).length;
       const warned = hasUserText(whole.response) ? { warning: UNTRUSTED } : {};

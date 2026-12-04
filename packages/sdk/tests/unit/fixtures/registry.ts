@@ -1,4 +1,10 @@
-import type { AnyOp, SlotTable } from "../../../src/core/op.ts";
+import type { CallOptions } from "../../../src/core/config.ts";
+import type { Listing } from "../../../src/core/listing.ts";
+import type { Op, ResponseShape, ReturnOf, SlotTable } from "../../../src/core/op.ts";
+import { isRecord, own } from "../../../src/core/util.ts";
+import type { planRequest } from "../../../src/core/wire.ts";
+import type { RedmineVersion } from "../../../src/generated/versions.ts";
+import type { Core, Extras } from "../../../src/redmine.ts";
 
 const defaults = {
   pathParams: [],
@@ -13,7 +19,15 @@ const defaults = {
   stability: "stable",
 } as const;
 
-function op(fields: Pick<AnyOp, "id" | "method" | "path" | "response"> & Partial<AnyOp>): AnyOp {
+export type FixtureOp<R extends ResponseShape = ResponseShape> = Op<
+  string,
+  Parameters<typeof planRequest>[2],
+  R extends { kind: "list" } ? Listing<unknown> : Promise<unknown>
+>;
+
+function op<const R extends ResponseShape>(
+  fields: Pick<Op, "id" | "method" | "path"> & { response: R } & Partial<FixtureOp<R>>,
+): FixtureOp<R> {
   return { ...defaults, ...fields };
 }
 
@@ -134,7 +148,6 @@ export const updateWikiPage = op({
   safety: "write",
 });
 
-/** An upload-taking operation newer than the oldest version, like a future Documents API. */
 export const createDocument = op({
   id: "createDocument",
   method: "POST",
@@ -250,7 +263,14 @@ export const sendValue = op({
   safety: "write",
 });
 
-export const ops: Readonly<Record<string, AnyOp>> = {
+export const getCurrentUser = op({
+  id: "getCurrentUser",
+  method: "GET",
+  path: "users/current.json",
+  response: { kind: "item", unwrap: "user" },
+});
+
+export const ops = {
   getIssue,
   getIssues,
   getIssueStatuses,
@@ -274,9 +294,10 @@ export const ops: Readonly<Record<string, AnyOp>> = {
   downloadThumbnail,
   updateAttachment,
   sendValue,
-};
+  getCurrentUser,
+} satisfies Readonly<Record<string, Op>>;
 
-export const SLOTS: SlotTable = {
+export const SLOTS = {
   issues: {
     get: getIssue,
     list: getIssues,
@@ -291,4 +312,47 @@ export const SLOTS: SlotTable = {
   groups: { removeUsers: removeUsersFromGroup },
   timeEntries: { get: getTimeEntry, list: getTimeEntries },
   attachments: { update: updateAttachment },
+} satisfies SlotTable;
+
+const EXTRA_VERBS = { issues: ["transition"], attachments: ["upload", "download", "thumbnail"] };
+
+type Slots = typeof SLOTS;
+
+/**
+ * A client built while `vi.mock` swaps the generated ops and slots for this registry. Inputs stay
+ * `unknown` so a test can send what the runtime must refuse; extras keep their real signatures.
+ */
+export type FixtureRedmine = {
+  [N in keyof Slots]: {
+    [V in keyof Slots[N]]: (input?: unknown, options?: CallOptions) => ReturnOf<Slots[N][V]>;
+  } & (N extends keyof Extras ? Extras[N] : unknown);
+} & {
+  with(defaults: CallOptions): FixtureRedmine;
+  request(request: unknown, options?: CallOptions): ReturnType<Core<RedmineVersion>["request"]>;
+  readonly version: RedmineVersion | undefined;
 };
+
+function hasFunctions(value: unknown, names: ReadonlyArray<string>): boolean {
+  return isRecord(value) && names.every((name) => typeof value[name] === "function");
+}
+
+function isFixtureRedmine(value: unknown): value is FixtureRedmine {
+  return (
+    isRecord(value) &&
+    hasFunctions(value, ["with", "request"]) &&
+    Object.entries(SLOTS).every(([namespace, verbs]) =>
+      hasFunctions(value[namespace], [
+        ...Object.keys(verbs),
+        ...(own(EXTRA_VERBS, namespace) ?? []),
+      ]),
+    )
+  );
+}
+
+/** Checks that `client` carries every slot and extra of this registry, and types it that way. */
+export function asFixtureRedmine(client: unknown): FixtureRedmine {
+  if (!isFixtureRedmine(client)) {
+    throw new TypeError("the client was not built from the fixture registry");
+  }
+  return client;
+}

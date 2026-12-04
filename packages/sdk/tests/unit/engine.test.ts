@@ -1,3 +1,4 @@
+import type { JSONSchemaType } from "ajv/dist/2020.js";
 import { describe, expect, test } from "vite-plus/test";
 import type { SdkEvent } from "../../src/core/config.ts";
 import { RedmineError } from "../../src/core/errors.ts";
@@ -16,17 +17,21 @@ import {
   BASE_URL,
 } from "./fixtures/fake-fetch.ts";
 import type { Responder } from "./fixtures/fake-fetch.ts";
-import * as ops from "./fixtures/registry.ts";
+import { parsed } from "../schema-checker.ts";
+import { ops } from "./fixtures/registry.ts";
 import { normalizeResponse } from "../../src/core/quirks.ts";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { createEngine } from "../../src/core/engine.ts";
 import { resolveConfig } from "../../src/core/config.ts";
 
 const issue = { id: 42, subject: "Printer on fire" };
 const ok: Responder = () => json({ issue });
 
-const circular: Record<string, unknown> = {};
+interface Circular {
+  self?: Circular;
+}
+
+const circular: Circular = {};
 circular.self = circular;
 
 describe("building requests", () => {
@@ -330,18 +335,24 @@ describe("interpreting responses", () => {
           .end(JSON.stringify({ issue }));
       }
     });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const { port } = server.address() as AddressInfo;
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address();
+    if (address === null || typeof address === "string") {
+      throw new Error("the server is not listening on a TCP port");
+    }
     const redirects: Array<RequestRedirect | undefined> = [];
     const engine = createEngine(
       resolveConfig({
-        baseUrl: `http://127.0.0.1:${port}/redmine`,
+        baseUrl: `http://127.0.0.1:${address.port}/redmine`,
         auth: { apiKey: "secret-key" },
         fetch: (input, init) => {
           redirects.push(init?.redirect);
           return fetch(input, init);
         },
       }),
+      { currentUser: ops.getCurrentUser },
     );
     try {
       expect(await engine.call(ops.getIssue, { issue_id: 42 })).toEqual(issue);
@@ -500,12 +511,13 @@ describe("the impersonation guard", () => {
   const checks = (requests: Parameters<typeof exceptGuard>[0]) => requests.filter(isGuardCheck);
 
   test("an admin key passes, and one check serves every later impersonated call", async () => {
-    const events: SdkEvent[] = [];
+    const events: Array<SdkEvent> = [];
     const { call, requests } = testEngine(keyOf("admin", ok), {
       onEvent: (event) => events.push(event),
     });
-    for (const as of ["jsmith", "jsmith", "other"])
+    for (const as of ["jsmith", "jsmith", "other"]) {
       await call(ops.getIssue, { issue_id: 1 }, { as });
+    }
 
     expect(checks(requests)).toHaveLength(1);
     expect(requests[0]?.headers.has("x-redmine-switch-user")).toBe(false);
@@ -515,7 +527,7 @@ describe("the impersonation guard", () => {
       "jsmith",
       "other",
     ]);
-    expect(events.filter((e) => e.type === "request").map((e) => e.op)).toEqual([
+    expect(events.flatMap((e) => (e.type === "request" ? [e.op] : []))).toEqual([
       "getCurrentUser",
       "getIssue",
       "getIssue",
@@ -595,7 +607,9 @@ describe("the impersonation guard", () => {
   test("a 401 on the check surfaces as unauthorized, sends nothing impersonated and is not cached", async () => {
     let answer: Response | undefined = empty(401);
     const { call, requests } = testEngine((request) => {
-      if (isGuardCheck(request)) return answer?.clone() ?? json({ user: { admin: true } });
+      if (isGuardCheck(request)) {
+        return answer?.clone() ?? json({ user: { admin: true } });
+      }
       return json({ issue });
     });
     const refused = await failure(call(ops.getIssue, { issue_id: 1 }, { as: "jsmith" }));
@@ -621,8 +635,12 @@ describe("the impersonation guard", () => {
     let down = true;
     const { call, requests } = testEngine(
       (request) => {
-        if (!isGuardCheck(request)) return json({ issue });
-        if (down) throw new TypeError("fetch failed");
+        if (!isGuardCheck(request)) {
+          return json({ issue });
+        }
+        if (down) {
+          throw new TypeError("fetch failed");
+        }
         return json({ user: { admin: true } });
       },
       { retry: false },
@@ -657,9 +675,13 @@ describe("the impersonation guard", () => {
 
   test("a caller that aborts while the shared check is pending stops waiting without cancelling it for others", async () => {
     let release: () => void = () => {};
-    const gate = new Promise<void>((resolve) => (release = resolve));
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const { call, requests } = testEngine(async (request) => {
-      if (!isGuardCheck(request)) return json({ issue });
+      if (!isGuardCheck(request)) {
+        return json({ issue });
+      }
       await gate;
       return json({ user: { admin: true } });
     });
@@ -738,7 +760,7 @@ describe("retries by safety class", () => {
   });
 
   test("Retry-After is honored and capped by maxMs", async () => {
-    const events: SdkEvent[] = [];
+    const events: Array<SdkEvent> = [];
     const { call, requests } = testEngine(
       sequence(empty(429, { "retry-after": "2" }), json({ issue })),
       {
@@ -755,7 +777,7 @@ describe("retries by safety class", () => {
   });
 
   test("without Retry-After the delay stays inside the jittered backoff window", async () => {
-    const events: SdkEvent[] = [];
+    const events: Array<SdkEvent> = [];
     const { call } = testEngine(() => empty(503), {
       retry: { attempts: 2, baseMs: 4, maxMs: 1000 },
       onEvent: (event) => events.push(event),
@@ -959,10 +981,12 @@ describe("authentication", () => {
     expect(requests.map((r) => r.headers.get("authorization"))).toEqual(["Bearer t1", "Bearer t2"]);
   });
 
-  function expiringBearer(): {
+  interface ExpiringBearer {
     auth: { bearer: { token(): string; refresh(): Promise<string> } };
     refreshes: () => number;
-  } {
+  }
+
+  function expiringBearer(): ExpiringBearer {
     let token = "old";
     let refreshes = 0;
     return {
@@ -985,7 +1009,9 @@ describe("authentication", () => {
     const bearer = expiringBearer();
     const { call, requests } = testEngine(
       async (request, call) => {
-        if (request.headers.get("authorization") === "Bearer new") return json({ issue });
+        if (request.headers.get("authorization") === "Bearer new") {
+          return json({ issue });
+        }
         await sleep(call * 4);
         return empty(401);
       },
@@ -1165,7 +1191,9 @@ describe("authentication", () => {
             token: () => token,
             refresh: () => {
               refreshes++;
-              return new Promise<string>((resolve) => (finish = (t) => resolve((token = t))));
+              return new Promise<string>((resolve) => {
+                finish = (t) => resolve((token = t));
+              });
             },
           },
         },
@@ -1240,7 +1268,7 @@ describe("declared version", () => {
 
 describe("events", () => {
   test("report each attempt, retry and the final error without credentials", async () => {
-    const events: SdkEvent[] = [];
+    const events: Array<SdkEvent> = [];
     const { call } = testEngine(() => empty(503), { onEvent: (e) => events.push(e) });
     await failure(call(ops.getIssue, { issue_id: 1 }));
 
@@ -1319,15 +1347,44 @@ describe("quirks", () => {
 });
 
 describe("lists that Redmine reverses for a user who reads comments newest first", () => {
+  const ids: JSONSchemaType<Array<{ id: number }>> = {
+    type: "array",
+    items: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] },
+  };
+  const JOURNALS: JSONSchemaType<{ journals: Array<{ id: number }> }> = {
+    type: "object",
+    properties: { journals: ids },
+    required: ["journals"],
+  };
+  const COMMENTS: JSONSchemaType<{ comments: Array<{ id: number }> }> = {
+    type: "object",
+    properties: { comments: ids },
+    required: ["comments"],
+  };
+  const CHANGESETS: JSONSchemaType<{ changesets: Array<{ revision: string }> }> = {
+    type: "object",
+    properties: {
+      changesets: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { revision: { type: "string" } },
+          required: ["revision"],
+        },
+      },
+    },
+    required: ["changesets"],
+  };
   const at = (second: number) => `2026-10-27T10:00:${String(second).padStart(2, "0")}Z`;
   const journal = (id: number, second: number) => ({ id, created_on: at(second) });
   const changeset = (revision: string, second: number) => ({ revision, committed_on: at(second) });
 
-  async function journalIds(journals: readonly object[], config = {}) {
+  async function journalIds(journals: ReadonlyArray<object>, config = {}) {
     const { call } = testEngine(() => json({ issue: { id: 42, journals } }), config);
-    const issue = (await call(ops.getIssue, { issue_id: 42, include: ["journals"] })) as {
-      journals: { id: number }[];
-    };
+    const issue = parsed(
+      JOURNALS,
+      await call(ops.getIssue, { issue_id: 42, include: ["journals"] }),
+    );
     return issue.journals.map((entry) => entry.id);
   }
 
@@ -1361,9 +1418,7 @@ describe("lists that Redmine reverses for a user who reads comments newest first
     ["empty", [], []],
   ])("issue changesets sent %s come back oldest first", async (_, changesets, expected) => {
     const { call } = testEngine(() => json({ issue: { id: 42, changesets } }));
-    const issue = (await call(ops.getIssue, { issue_id: 42 })) as {
-      changesets: { revision: string }[];
-    };
+    const issue = parsed(CHANGESETS, await call(ops.getIssue, { issue_id: 42 }));
     expect(issue.changesets.map((entry) => entry.revision)).toEqual(expected);
   });
 
@@ -1384,9 +1439,7 @@ describe("lists that Redmine reverses for a user who reads comments newest first
   ])("news comments sent %s come back in id order", async (_, sent, expected) => {
     const comments = sent.map((id) => ({ id, content: `Comment ${id}` }));
     const { call } = testEngine(() => json({ news: { id: 5, comments } }));
-    const news = (await call(ops.getNews, { news_id: 5, include: ["comments"] })) as {
-      comments: { id: number }[];
-    };
+    const news = parsed(COMMENTS, await call(ops.getNews, { news_id: 5, include: ["comments"] }));
     expect(news.comments.map((entry) => entry.id)).toEqual(expected);
   });
 

@@ -12,7 +12,7 @@ export const rm = createRedmine({
   fetch: throughGateway,
 });
 
-const sent: { method: string; url: string }[] = [];
+const sent: Array<{ method: string; url: string }> = [];
 const fakeRedmine: typeof fetch = async (input, init) => {
   const request = new Request(input, init);
   sent.push({ method: request.method, url: request.url });

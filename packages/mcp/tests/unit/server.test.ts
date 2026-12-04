@@ -2,14 +2,18 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
 import type { Access, RedmineConfig, RedmineVersion } from "@redmine-ts/sdk";
 import { describe, expect, it } from "vite-plus/test";
+import { z } from "zod";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { ADMIN_ONLY, catalogTools, describeTool, toolName } from "../../src/catalog-tools.ts";
+import { INSTRUCTIONS_KEPT_BY_EVERY_CLIENT } from "../../src/server.ts";
 import { connect, lastJson, texts } from "../connect.ts";
+import type { Json, JsonObject } from "../connect.ts";
+import { outputOf } from "./harness.ts";
 import { toolCount } from "../tool-counts.ts";
 
 // ajv-formats is CommonJS with its plugin on `default`.
-const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
+const addFormats = addFormatsModule.default;
 
 interface Seen {
   method: string;
@@ -18,6 +22,12 @@ interface Seen {
 }
 
 type Route = (request: Seen) => Response | undefined;
+
+const Described = z.object({ description: z.string() });
+
+const CreateBody = z.looseObject({
+  issue: z.looseObject({ subject: z.string().optional() }).optional(),
+});
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -68,7 +78,7 @@ const redmine: Route = ({ method, url, body }) => {
     });
   }
   if (at === "POST /issues.json") {
-    const subject = (body as { issue?: { subject?: string } }).issue?.subject;
+    const subject = CreateBody.parse(body).issue?.subject;
     return subject
       ? json({ issue: { ...issue(4), subject } }, 201)
       : json({ errors: ["Subject cannot be blank"] }, 422);
@@ -97,8 +107,13 @@ const redmine: Route = ({ method, url, body }) => {
   return json({}, 404);
 };
 
-function fakeRedmine(): { fetch: typeof fetch; seen: Seen[] } {
-  const seen: Seen[] = [];
+interface FakeRedmine {
+  fetch: typeof fetch;
+  seen: Array<Seen>;
+}
+
+function fakeRedmine(): FakeRedmine {
+  const seen: Array<Seen> = [];
   return {
     seen,
     fetch: async (input, init) => {
@@ -126,15 +141,24 @@ async function server(extra: Partial<RedmineConfig> = {}) {
   return { client, seen: fake.seen };
 }
 
-/** The smallest input a schema accepts: each required key with the first value its type allows. */
-function validInput(schema: JsonSchema): Record<string, unknown> {
-  const value = (s: JsonSchema): unknown => {
-    if (s.enum) return s.enum[0];
-    if (s.anyOf) return value(s.anyOf[0]!);
+function validInput(schema: JsonSchema): { [key: string]: Json } {
+  const value = (s: JsonSchema): Json => {
+    if (s.enum?.[0] !== undefined) {
+      return s.enum[0];
+    }
+    if (s.anyOf) {
+      return value(s.anyOf[0]!);
+    }
     const type = Array.isArray(s.type) ? s.type[0] : s.type;
-    if (type === "array") return [value(s.items ?? {})];
-    if (type === "string") return "x";
-    if (type === "object") return validInput(s);
+    if (type === "array") {
+      return [value(s.items ?? {})];
+    }
+    if (type === "string") {
+      return "x";
+    }
+    if (type === "object") {
+      return validInput(s);
+    }
     return 1;
   };
   return Object.fromEntries(
@@ -142,7 +166,7 @@ function validInput(schema: JsonSchema): Record<string, unknown> {
   );
 }
 
-async function toolNames(access: Access, version?: RedmineVersion): Promise<string[]> {
+async function toolNames(access: Access, version?: RedmineVersion): Promise<Array<string>> {
   const { client } = await server({ access, ...(version ? { version } : {}) });
   return (await client.listTools()).tools.map((tool) => tool.name);
 }
@@ -270,8 +294,9 @@ describe("tools/list", () => {
   it("describes filters in the input grammar, not Redmine's wire syntax", async () => {
     const { client } = await server();
     const { tools } = await client.listTools();
-    const where = tools.find((tool) => tool.name === "issues_list")?.inputSchema.properties
-      ?.where as { description: string };
+    const where = Described.parse(
+      tools.find((tool) => tool.name === "issues_list")?.inputSchema.properties?.where,
+    );
     const lines = where.description.split("\n");
     const row = (name: string) => lines.findIndex((line) => line.startsWith(`${name} | `));
     const takes = (name: string) =>
@@ -314,10 +339,12 @@ describe("tools/list", () => {
     const generated = new Set(catalogTools.map((tool) => tool.name));
     for (const entry of catalog.filter((candidate) => generated.has(toolName(candidate)))) {
       const tool = tools.find((candidate) => candidate.name === toolName(entry))!;
-      for (const sentence of entry.description.replace(/\s+/g, " ").split(/(?<=\.) (?=[A-Z`])/)) {
+      for (const sentence of entry.description
+        .replaceAll(/\s+/g, " ")
+        .split(/(?<=\.) (?=[A-Z`])/)) {
         if (!tool.description!.includes(sentence)) {
           expect(sentence, tool.name).toMatch(
-            ADMIN_ONLY[entry.id] === undefined
+            ADMIN_ONLY.get(entry.id) === undefined
               ? /^Lists visible \w+\.$/
               : /^Lists visible \w+\.$|^Requires an administrator\.$/,
           );
@@ -330,7 +357,7 @@ describe("tools/list", () => {
     const { client } = await server();
     const { tools } = await client.listTools();
     const admin = tools.filter((tool) => tool.description!.includes("Needs an admin key."));
-    expect(admin).toHaveLength(Object.keys(ADMIN_ONLY).length);
+    expect(admin).toHaveLength(ADMIN_ONLY.size);
     for (const tool of admin) {
       expect(tool.description, tool.name).not.toContain("Requires an administrator.");
     }
@@ -358,13 +385,13 @@ describe("tools/list", () => {
     const head = "Remove users from group. Needs an admin key.";
     const tail =
       "Deletes permanently. Redmine has no undo. Returns {ok: true}. Needs Redmine 7.0 or newer.";
-    expect(describeTool(entry, ADMIN_ONLY[entry.id])).toBe(
+    expect(describeTool(entry, ADMIN_ONLY.get(entry.id))).toBe(
       `${head} ${tail} Docs: https://www.redmine.org/projects/redmine/wiki/Rest_Groups`,
     );
     const sentences = Array.from({ length: 80 }, (_, i) => `S${i} ${"x".repeat(10)}.`);
     const described = describeTool(
       { ...entry, description: sentences.join(" ") },
-      ADMIN_ONLY[entry.id],
+      ADMIN_ONLY.get(entry.id),
     );
     const before = `${head} `;
     const after = " Deletes permanently. Redmine has no undo. Needs Redmine 7.0 or newer.";
@@ -377,7 +404,10 @@ describe("tools/list", () => {
 
   it("fits a description under the cap when the title and the admin note alone pass it", () => {
     const entry = catalog.find((candidate) => candidate.id === "getIssues")!;
-    const long = describeTool({ ...entry, title: "T".repeat(600) }, "A".repeat(600));
+    const long = describeTool(
+      { ...entry, title: "T".repeat(600) },
+      { withoutAdminKey: "A".repeat(600) },
+    );
     expect(long.length).toBeLessThan(1000);
     expect(long).toMatch(/^T{600}\. /);
   });
@@ -388,7 +418,7 @@ describe("instructions", () => {
     "state the %s access mode, the first calls and the untrusted text rule within 512 characters",
     async (access) => {
       const { client } = await server({ access });
-      const head = client.getInstructions()!.slice(0, 512);
+      const head = client.getInstructions()!.slice(0, INSTRUCTIONS_KEPT_BY_EVERY_CLIENT);
       expect(head).toContain(`Access: ${access}`);
       expect(head).toContain("issue_context first");
       expect(head).toContain("reference_data");
@@ -408,7 +438,7 @@ describe("tools/call", () => {
       limit: 2,
       next_offset: 2,
     });
-    const items = (first.structuredContent as { items: Record<string, unknown>[] }).items;
+    const { items } = await outputOf<{ items: Array<JsonObject> }>(client, "issues_list", first);
     expect(items.map((item) => item.id)).toEqual([1, 2]);
     expect(items[0]).toHaveProperty("subject", "Issue 1");
     expect(items[0]).not.toHaveProperty("description");
@@ -422,7 +452,7 @@ describe("tools/call", () => {
   it("keeps the heavy fields with detailed: true", async () => {
     const { client } = await server();
     const result = await client.callTool({ name: "issues_list", arguments: { detailed: true } });
-    const items = (result.structuredContent as { items: Record<string, unknown>[] }).items;
+    const { items } = await outputOf<{ items: Array<JsonObject> }>(client, "issues_list", result);
     expect(items[0]).toHaveProperty("description", "Steps to reproduce 1");
   });
 
@@ -666,7 +696,9 @@ describe("tools/call", () => {
     const { client, seen } = await server();
     for (const tool of (await client.listTools()).tools) {
       const takes = Object.keys(tool.inputSchema.properties ?? {});
-      if (takes.length === 0) continue;
+      if (takes.length === 0) {
+        continue;
+      }
       const result = await client.callTool({
         name: tool.name,
         arguments: { colour: "red" },

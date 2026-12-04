@@ -37,7 +37,9 @@ try {
     version: 7,
   });
 } catch (error) {
-  if (!RedmineError.is(error, "conflict")) throw error;
+  if (!RedmineError.is(error, "conflict")) {
+    throw error;
+  }
   const latest = await rm.wiki.get({ project_id: "web", wiki_page_title: "Runbook" });
   console.error(`Someone saved version ${latest.version} first, merge your change into it`);
 }
@@ -54,7 +56,9 @@ const page = { project_id: "web", wiki_page_title: "Runbook" };
 try {
   await rm.wiki.get(page);
 } catch (error) {
-  if (!RedmineError.is(error, "moved") || error.data.title === undefined) throw error;
+  if (!RedmineError.is(error, "moved") || error.data.title === undefined) {
+    throw error;
+  }
   const current = await rm.wiki.get({ ...page, wiki_page_title: error.data.title });
   console.log(`Runbook is now ${current.title}`);
 }

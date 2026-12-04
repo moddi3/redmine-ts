@@ -1,8 +1,15 @@
 import type { Listing } from "../../../src/core/listing.ts";
-import type { AnyOp } from "../../../src/core/op.ts";
-import { createEngine, type Engine } from "../../../src/core/engine.ts";
+import type { Op } from "../../../src/core/op.ts";
+import type { planRequest } from "../../../src/core/wire.ts";
+import { getCurrentUser } from "./registry.ts";
+import { createEngine } from "../../../src/core/engine.ts";
+import type { Engine } from "../../../src/core/engine.ts";
 import { RedmineError } from "../../../src/core/errors.ts";
-import { resolveConfig, type CallOptions, type RedmineConfig } from "../../../src/core/config.ts";
+import { resolveConfig } from "../../../src/core/config.ts";
+import { parseJson } from "../../../src/core/json.ts";
+import type { CallOptions, RedmineConfig } from "../../../src/core/config.ts";
+
+export type Json = string | number | boolean | null | Array<Json> | { [key: string]: Json };
 
 export interface Recorded {
   readonly url: URL;
@@ -12,19 +19,18 @@ export interface Recorded {
   readonly signal: AbortSignal;
   readonly redirect: RequestRedirect;
   text(): string;
-  json(): unknown;
+  json(): Json;
 }
 
 export type Responder = (request: Recorded, call: number) => Response | Promise<Response>;
 
 export interface Fake {
   readonly fetch: typeof fetch;
-  readonly requests: Recorded[];
+  readonly requests: Array<Recorded>;
 }
 
-/** A fetch that records every Request it receives and answers through `respond`. */
 export function fakeFetch(respond: Responder): Fake {
-  const requests: Recorded[] = [];
+  const requests: Array<Recorded> = [];
   const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const request = new Request(input, init);
     const bytes = new Uint8Array(await request.clone().arrayBuffer());
@@ -36,7 +42,7 @@ export function fakeFetch(respond: Responder): Fake {
       signal: request.signal,
       redirect: request.redirect,
       text: () => new TextDecoder().decode(bytes),
-      json: () => JSON.parse(new TextDecoder().decode(bytes)),
+      json: () => parseJson(new TextDecoder().decode(bytes)),
     };
     requests.push(recorded);
     return respond(recorded, requests.length);
@@ -44,11 +50,12 @@ export function fakeFetch(respond: Responder): Fake {
   return { fetch: fetchImpl, requests };
 }
 
-/** Answers with each response in turn, repeating the last one. */
 export function sequence(...responses: Array<Response | (() => Response)>): Responder {
   return (_request, call) => {
     const next = responses[Math.min(call, responses.length) - 1];
-    if (next === undefined) throw new Error("empty sequence");
+    if (next === undefined) {
+      throw new Error("empty sequence");
+    }
     return typeof next === "function" ? next() : next.clone();
   };
 }
@@ -65,22 +72,16 @@ export const empty = (status = 204, headers: Record<string, string> = {}): Respo
 export const html = (body: string, status = 200): Response =>
   new Response(body, { status, headers: { "content-type": "text/html" } });
 
-/** Never answers; rejects with the abort reason once the request's signal fires, like a real fetch. */
 export function hang(request: Recorded): Promise<Response> {
   return new Promise((_resolve, reject) => {
     request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true });
   });
 }
 
-/** The impersonation guard's own check: users/current without the switch header. */
 export const isGuardCheck = (request: Recorded): boolean =>
   request.url.pathname.endsWith("/users/current.json") &&
   !request.headers.has("x-redmine-switch-user");
 
-/**
- * Answers the guard's check for a key that belongs to an admin or to a plain member, and hands every
- * other request to `respond` with a call count that does not include the check.
- */
 export function keyOf(role: "admin" | "member", respond: Responder): Responder {
   let forwarded = 0;
   return (request) =>
@@ -89,27 +90,34 @@ export function keyOf(role: "admin" | "member", respond: Responder): Responder {
       : respond(request, ++forwarded);
 }
 
-export const exceptGuard = (requests: readonly Recorded[]): Recorded[] =>
+export const exceptGuard = (requests: ReadonlyArray<Recorded>): Array<Recorded> =>
   requests.filter((request) => !isGuardCheck(request));
+
+export function idOf(item: unknown): number {
+  if (typeof item === "object" && item !== null && "id" in item && typeof item.id === "number") {
+    return item.id;
+  }
+  throw new Error(`no numeric id in ${JSON.stringify(item)}`);
+}
 
 export const BASE_URL = "https://tracker.example.com/redmine";
 
+export type OpInput = Parameters<typeof planRequest>[2];
+
 export interface TestEngine extends Fake {
   readonly engine: Engine;
-  /** `engine.call` for operations that resolve to a value. AnyOp erases the return type to never. */
-  readonly call: (
-    op: AnyOp,
-    input: Record<string, unknown>,
+  readonly call: <T>(
+    op: Op<string, unknown, Promise<T>>,
+    input: OpInput,
     options?: CallOptions,
-  ) => Promise<unknown>;
+  ) => Promise<T>;
   readonly list: (
-    op: AnyOp,
-    input?: Record<string, unknown>,
+    op: Op<string, unknown, Listing<unknown>>,
+    input?: OpInput,
     options?: CallOptions,
   ) => Listing<unknown>;
 }
 
-/** An engine over a fake fetch with fast retries, behind a `/redmine` subpath. */
 export function testEngine(respond: Responder, config: Partial<RedmineConfig> = {}): TestEngine {
   const fake = fakeFetch(respond);
   const engine = createEngine(
@@ -120,6 +128,7 @@ export function testEngine(respond: Responder, config: Partial<RedmineConfig> = 
       retry: { attempts: 2, baseMs: 1, maxMs: 5 },
       ...config,
     }),
+    { currentUser: getCurrentUser },
   );
   return {
     ...fake,
@@ -130,14 +139,17 @@ export function testEngine(respond: Responder, config: Partial<RedmineConfig> = 
 }
 
 export const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
-/** The RedmineError a promise rejects with. Fails the test when it resolves or rejects with anything else. */
 export async function failure(promise: Promise<unknown>): Promise<RedmineError> {
   try {
     await promise;
   } catch (error) {
-    if (error instanceof RedmineError) return error;
+    if (error instanceof RedmineError) {
+      return error;
+    }
     throw error;
   }
   throw new Error("expected the call to reject");

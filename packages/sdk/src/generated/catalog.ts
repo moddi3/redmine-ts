@@ -1172,7 +1172,7 @@ const outFile: JsonSchema = {
 };
 
 /** One entry per generated namespace method, in spec order. */
-export const CATALOG: readonly CatalogEntry[] = [
+export const CATALOG: ReadonlyArray<CatalogEntry> = [
   {
     id: "getIssues",
     namespace: "issues",

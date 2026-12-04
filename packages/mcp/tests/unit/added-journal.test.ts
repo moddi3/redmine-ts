@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 import { lastJson } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
-import type { Route, Seen } from "./harness.ts";
+import type { Routes, Seen } from "./harness.ts";
+import { z } from "zod";
+
+const PutBody = z.looseObject({
+  issue: z.looseObject({
+    notes: z.string().optional(),
+    private_notes: z.boolean().optional(),
+  }),
+});
 
 interface Journal {
   id: number;
@@ -10,7 +18,12 @@ interface Journal {
   private_notes: boolean;
   created_on: string;
   updated_on: string;
-  details: { property: string; name: string; old_value: string | null; new_value: string | null }[];
+  details: Array<{
+    property: string;
+    name: string;
+    old_value: string | null;
+    new_value: string | null;
+  }>;
 }
 
 const ME = { id: 1, name: "Redmine Admin" };
@@ -32,10 +45,12 @@ const TOOLS = {
 } as const;
 
 function redmine(
-  journals: Journal[],
+  journals: Array<Journal>,
   {
     onPut = (body, add) => {
-      if (body.notes?.trim()) add(ME, body.notes, body.private_notes);
+      if (body.notes?.trim()) {
+        add(ME, body.notes, body.private_notes);
+      }
     },
     visible = () => true,
     afterPut = {},
@@ -45,15 +60,15 @@ function redmine(
       add: (user: Journal["user"], notes: string, private_notes?: boolean) => void,
     ) => void;
     visible?: (journal: Journal) => boolean;
-    afterPut?: Record<string, Route>;
+    afterPut?: Routes;
   } = {},
-): Record<string, Route> {
+): Routes {
   let next = 50;
   let written = false;
   const add = (user: Journal["user"], notes: string, private_notes = false) => {
     journals.push(journal(next++, user, notes, private_notes));
   };
-  const routes: Record<string, Route> = {
+  const routes: Routes = {
     "GET /users/current.json": () =>
       json({ user: { ...ME, login: "admin", firstname: "Redmine", lastname: "Admin" } }),
     "GET /issue_statuses.json": () =>
@@ -77,7 +92,7 @@ function redmine(
         },
       }),
     "PUT /issues/7.json": ({ body }: Seen) => {
-      onPut((body as { issue: { notes?: string; private_notes?: boolean } }).issue, add);
+      onPut(PutBody.parse(body).issue, add);
       written = true;
       return new Response(null, { status: 204 });
     },
@@ -92,7 +107,7 @@ function redmine(
 
 const BEFORE = () => [journal(40, OTHER, "Login fails for me too."), journal(41, ME, "Checking.")];
 
-const puts = (seen: readonly Seen[]) => seen.filter((request) => request.method === "PUT");
+const puts = (seen: ReadonlyArray<Seen>) => seen.filter((request) => request.method === "PUT");
 
 describe("the journal a write with notes added", () => {
   it("is returned by issues_update, numbered among the journals the key sees, for two extra reads", async () => {
