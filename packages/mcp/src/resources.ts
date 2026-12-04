@@ -6,8 +6,8 @@ import {
 import type { ReadResourceResult, ResourceTemplateType } from "@modelcontextprotocol/server";
 import { RedmineError } from "@redmine-ts/sdk";
 import type { RedmineErrorData } from "@redmine-ts/sdk";
+import { DEFAULT_JOURNALS } from "@redmine-ts/toolkit";
 import type { RedmineTools } from "@redmine-ts/toolkit";
-import { DEFAULT_JOURNALS } from "../../toolkit/src/workflow/issue-context.ts";
 
 export const ISSUE_TEMPLATE: ResourceTemplateType = {
   uriTemplate: "redmine://issues/{id}",

@@ -1,6 +1,6 @@
 import type { Access } from "@redmine-ts/sdk";
 import { describe, expect, test } from "vite-plus/test";
-import { createRedmineTools } from "../../src/index.ts";
+import { createRedmineTools, UnknownToolError } from "../../src/index.ts";
 import type { Tier } from "../../src/index.ts";
 import { sampleArgs } from "../sample-args.ts";
 import { nonAdminToolCount, toolCount } from "../tool-counts.ts";
@@ -73,9 +73,19 @@ describe("createRedmineTools", () => {
     });
   });
 
-  test("throws a TypeError for a name that is not a tool", async () => {
-    await expect(tools("full", refuse).call("issues_fly", {})).rejects.toThrow(
+  test("throws an UnknownToolError for a name that is not a tool", async () => {
+    const thrown = await tools("full", refuse)
+      .call("issues_fly", {})
+      .catch((error: unknown) => error);
+    expect(UnknownToolError.is(thrown)).toBe(true);
+    expect(thrown).toBeInstanceOf(TypeError);
+    expect(thrown).toMatchObject({ tool: "issues_fly", message: "Unknown tool: issues_fly" });
+    const fromAnotherCopy = Object.defineProperty(
       new TypeError("Unknown tool: issues_fly"),
+      Symbol.for("@redmine-ts/toolkit/UnknownToolError"),
+      { value: true },
     );
+    expect(UnknownToolError.is(fromAnotherCopy)).toBe(true);
+    expect(UnknownToolError.is(new TypeError("Unknown tool: issues_fly"))).toBe(false);
   });
 });

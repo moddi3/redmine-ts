@@ -3,7 +3,7 @@
 
 import { ProtocolError, ProtocolErrorCode, Server } from "@modelcontextprotocol/server";
 import type { RedmineConfig } from "@redmine-ts/sdk";
-import { createRedmineTools } from "@redmine-ts/toolkit";
+import { createRedmineTools, UnknownToolError } from "@redmine-ts/toolkit";
 import type { RedmineToolsOptions } from "@redmine-ts/toolkit";
 import pkg from "../package.json" with { type: "json" };
 import { ISSUE_TEMPLATE, readIssue } from "./resources.ts";
@@ -32,7 +32,7 @@ export function createRedmineMcpServer(
     try {
       return await redmine.call(name, args);
     } catch (error) {
-      if (error instanceof TypeError && error.message === `Unknown tool: ${name}`) {
+      if (UnknownToolError.is(error)) {
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, error.message);
       }
       throw error;

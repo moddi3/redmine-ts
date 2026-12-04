@@ -68,7 +68,7 @@ The package checks inputs with the same JSON Schema validator as the MCP SDK, so
 
 `call` runs any tool of the package, listed or not. A tool that the access mode hides comes back refused, and nothing is sent. A tool that needs an admin key answers Redmine's 403 to another key.
 
-`call` throws a `TypeError` with the message `Unknown tool: <name>` for a name that is not a tool of the package, because only a bug in your program sends such a name. The MCP server answers that name with an `InvalidParams` protocol error.
+`call` throws an `UnknownToolError` for a name that is not a tool of the package, because only a bug in your program sends such a name. The error is a `TypeError` with the message `Unknown tool: <name>` and the name in its `tool` field. `UnknownToolError.is(error)` recognises it even when two copies of the package are installed, where `instanceof` fails. The MCP server answers that name with an `InvalidParams` protocol error.
 
 ## Read an issue as Markdown
 
@@ -80,16 +80,18 @@ Pass `files` to let `attachments_upload` read a local `path` and to offer `attac
 
 ## Check settings before you build the tools
 
-The main entry also exports the limits that the tools enforce, so a host can check its own settings first:
+The main entry also exports the limits and rules that the tools apply, so a host can check its own settings first:
 
-| Export                 | What it is                                                                                                                                               |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DEFAULT_RESULT_BYTES` | The default of `maxResultBytes`: 32,000.                                                                                                                 |
-| `MIN_RESULT_BYTES`     | The smallest `maxResultBytes` the tools take: 1,000.                                                                                                     |
-| `MAX_RESULT_BYTES`     | The largest `maxResultBytes` the tools take: 499,000.                                                                                                    |
-| `checkResultBytes(n)`  | Throws the `TypeError` that `createRedmineTools` throws when `maxResultBytes` is outside those limits or not an integer.                                 |
-| `MAX_UPLOAD_BYTES`     | The largest file `attachments_upload` sends: 5 MiB, 5,242,880 bytes.                                                                                     |
-| `allows(access, tier)` | Whether the access mode `access` lists and runs the tools of `tier`, as the `tier` row in [What a definition holds](#what-a-definition-holds) describes. |
+| Export                 | What it is                                                                                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DEFAULT_RESULT_BYTES` | The default of `maxResultBytes`: 32,000.                                                                                                                                                   |
+| `MIN_RESULT_BYTES`     | The smallest `maxResultBytes` the tools take: 1,000.                                                                                                                                       |
+| `MAX_RESULT_BYTES`     | The largest `maxResultBytes` the tools take: 499,000.                                                                                                                                      |
+| `checkResultBytes(n)`  | Throws the `TypeError` that `createRedmineTools` throws when `maxResultBytes` is outside those limits or not an integer.                                                                   |
+| `MAX_UPLOAD_BYTES`     | The largest file `attachments_upload` sends: 5 MiB, 5,242,880 bytes.                                                                                                                       |
+| `DEFAULT_JOURNALS`     | How many of the newest journals `issue_context` and `readIssue` include by default: 20.                                                                                                    |
+| `allows(access, tier)` | Whether the access mode `access` lists and runs the tools of `tier`, as the `tier` row in [What a definition holds](#what-a-definition-holds) describes.                                   |
+| `isApiPath(url)`       | Whether `url`, absolute or relative to `baseUrl`, ends in Redmine's REST formats, a lower-case `.json` or `.xml`. Redmine answers 401 to a valid key on other paths, such as `my/page.js`. |
 
 ## What stays behind MCP
 

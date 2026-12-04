@@ -32,6 +32,7 @@ import type {
   ToolSpec,
 } from "./tools.ts";
 import { UNTRUSTED, USER_TEXT_FIELDS, withWarning } from "./user-text.ts";
+import { UnknownToolError } from "./unknown-tool.ts";
 import type { Validate } from "./validator/validate.ts";
 import { invalidInput, ToolError } from "./workflow/define.ts";
 import { workflowTools } from "./workflow/index.ts";
@@ -117,8 +118,8 @@ export interface RedmineTools {
   /** The text the MCP server sends as its instructions. */
   readonly instructions: string;
   /**
-   * Runs one tool and returns its result as the MCP server does, with `isError` on a failure. Throws a
-   * `TypeError` whose message is `Unknown tool: <name>` for a name that is not a tool of this package.
+   * Runs one tool and returns its result as the MCP server does, with `isError` on a failure. Throws an
+   * `UnknownToolError` for a name that is not a tool of this package.
    */
   call(name: string, args?: JsonObject): Promise<CallToolResult>;
   /**
@@ -188,7 +189,7 @@ export function createRedmineTools(
     call: async (name, args = {}) => {
       const tool = byName.get(name);
       if (tool === undefined) {
-        throw new TypeError(`Unknown tool: ${name}`);
+        throw new UnknownToolError(name);
       }
       const invalid = check(tool.inputSchema, args);
       if (invalid !== undefined) {

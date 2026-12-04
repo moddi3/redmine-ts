@@ -27,12 +27,12 @@ import {
   allows,
   checkResultBytes,
   DEFAULT_RESULT_BYTES,
+  isApiPath,
   MAX_UPLOAD_BYTES,
 } from "@redmine-ts/toolkit";
 import type { Observation } from "@redmine-ts/toolkit";
 import { strictest } from "./access.ts";
 import { createRedmineMcpServer } from "./server.ts";
-import { isApiPath } from "../../toolkit/src/tools.ts";
 import { withUserAgent } from "./user-agent.ts";
 
 export const API_KEY_HEADER = "X-Redmine-API-Key";
