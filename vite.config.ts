@@ -16,7 +16,6 @@ export default defineConfig({
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",
       "typescript/no-unsafe-type-assertion": "off",
-      "unicorn/numeric-separators-style": "off",
       "typescript/no-unsafe-call": "off",
       "typescript/no-non-null-assertion": "off",
       "quality/no-unsafe-dictionary-type": "off",

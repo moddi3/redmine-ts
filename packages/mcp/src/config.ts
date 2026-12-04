@@ -214,7 +214,7 @@ const HttpSettings = Env.omit({ REDMINE_API_KEY: true, REDMINE_MCP_FILES_DIR: tr
       .string()
       .regex(/^\d{1,5}$/, { error: PORT })
       .transform(Number)
-      .refine((port) => port <= 65535, { error: PORT })
+      .refine((port) => port <= 65_535, { error: PORT })
       .default(DEFAULT_PORT),
     "--host": z.string().trim().min(1, { error: "is empty" }).default("127.0.0.1"),
     "--allow-origin": z

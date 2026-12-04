@@ -226,7 +226,7 @@ describe("parseCli --http", () => {
   it.each([
     ["0", 0],
     ["8080", 8080],
-    ["65535", 65535],
+    ["65535", 65_535],
   ])("takes --port %s", (port, expected) => {
     expect(parseCli(["--http", "--port", port], url)).toMatchObject({ port: expected });
   });

@@ -153,7 +153,7 @@ describeServers("API keys", (server) => {
     it("issue_context cuts the description and the note after the key is hidden", async () => {
       const client = await connectTo(server, "full", {
         apiKey: server.jsmithKey,
-        maxResultBytes: 7_000,
+        maxResultBytes: 7000,
       });
       for (const journals of [0, 1]) {
         const result = await client.callTool({

@@ -61,7 +61,7 @@ describe("API keys", () => {
           users: [{ id: 1, api_key: OTHER_KEY, groups: [{ id: 2, api_key: KEY }] }],
           plugin: { api_key: { value: KEY } },
           keys: { api_key: [KEY, OTHER_KEY] },
-          numeric: { api_key: 4815162342 },
+          numeric: { api_key: 4_815_162_342 },
           api_key_hint: "kept",
         }),
     });

@@ -492,7 +492,7 @@ describe("reference_data", () => {
     expect(scoped).not.toHaveProperty("versions_omitted");
   });
 
-  it.each([DEFAULT_RESULT_BYTES, 1_000])(
+  it.each([DEFAULT_RESULT_BYTES, 1000])(
     "returns no members of a project with more than it reads, at a budget of %i bytes",
     async (maxResultBytes) => {
       const { client } = await serve(
@@ -535,7 +535,7 @@ describe("reference_data", () => {
     const { client } = await serve({
       ...GLOBAL,
       "GET /users/current.json": user(true),
-      ...largeProject({ members: 30, versions: Array(1_000).fill("open") }),
+      ...largeProject({ members: 30, versions: Array(1000).fill("open") }),
     });
     const result = await callOk(client, "reference_data", { project_id: "big" });
     const data = result.structuredContent as Record<string, any>;
@@ -546,9 +546,9 @@ describe("reference_data", () => {
     const kept: Array<{ id: number }> = data.project.versions;
     expect(kept.length).toBeGreaterThan(300);
     expect(kept.map(({ id }) => id)).toEqual(
-      Array.from({ length: kept.length }, (_, at) => 1_000 - kept.length + 1 + at),
+      Array.from({ length: kept.length }, (_, at) => 1000 - kept.length + 1 + at),
     );
-    expect(data.project.versions_omitted).toBe(1_000 - kept.length);
+    expect(data.project.versions_omitted).toBe(1000 - kept.length);
   });
 
   it("replaces the members with their count when they are the largest list", async () => {
@@ -572,7 +572,7 @@ describe("reference_data", () => {
     const { client } = await serve({
       ...GLOBAL,
       "GET /users/current.json": user(true),
-      ...largeProject({ members: 500, versions: Array(1_000).fill("open") }),
+      ...largeProject({ members: 500, versions: Array(1000).fill("open") }),
     });
     const result = await callOk(client, "reference_data", { project_id: "big" });
     const data = result.structuredContent as Record<string, any>;
@@ -582,8 +582,8 @@ describe("reference_data", () => {
     expect(data.custom_fields).toHaveLength(2);
     const kept: Array<{ id: number }> = data.project.versions;
     expect(kept.length).toBeGreaterThan(500);
-    expect(kept.at(-1)!.id).toBe(1_000);
-    expect(data.project.versions_omitted).toBe(1_000 - kept.length);
+    expect(kept.at(-1)!.id).toBe(1000);
+    expect(data.project.versions_omitted).toBe(1000 - kept.length);
   });
 
   it.each([
@@ -634,7 +634,7 @@ describe("reference_data", () => {
       "GET /custom_fields.json": () =>
         json({
           custom_fields: [
-            field(1, 3_000),
+            field(1, 3000),
             ...Array.from({ length: 10 }, (_, at) => field(at + 2, 3)),
           ],
         }),
@@ -651,8 +651,8 @@ describe("reference_data", () => {
     expect(data.custom_fields_omitted).toBe(1);
   });
 
-  const SMALLEST_RESULT_BYTES = 1_032;
-  const ROOM_FOR_SMALLEST_RESULT_ONLY = 1_100;
+  const SMALLEST_RESULT_BYTES = 1032;
+  const ROOM_FOR_SMALLEST_RESULT_ONLY = 1100;
   it.each([MIN_RESULT_BYTES, ROOM_FOR_SMALLEST_RESULT_ONLY])(
     "keeps a short list as it is when leaving it out would make the result larger, at a budget of %i bytes",
     async (maxResultBytes) => {
@@ -663,7 +663,7 @@ describe("reference_data", () => {
           ...largeProject({
             members: 1,
             categories: 1,
-            versions: [{ id: 1, status: "open", name: "v".repeat(2_000) }],
+            versions: [{ id: 1, status: "open", name: "v".repeat(2000) }],
           }),
         },
         {},
@@ -691,10 +691,10 @@ describe("reference_data", () => {
       {
         ...GLOBAL,
         "GET /users/current.json": user(false),
-        ...largeProject({ versions: [{ id: 1, status: "open", name: "v".repeat(2_000) }] }),
+        ...largeProject({ versions: [{ id: 1, status: "open", name: "v".repeat(2000) }] }),
       },
       {},
-      { maxResultBytes: 1_000 },
+      { maxResultBytes: 1000 },
     );
     const scoped = await project(client, {});
     expect(scoped.members).toEqual([]);
@@ -708,7 +708,7 @@ describe("reference_data", () => {
       ...Array.from({ length: 50 }, (_, at) => ({ id: at + 1, status: "closed" })),
       ...Array.from({ length: 301 }, (_, at) => ({ id: at + 51, status: "open" })),
     ];
-    const budget = 8_000;
+    const budget = 8000;
     const { client } = await serve(
       { ...GLOBAL, "GET /users/current.json": user(false), ...largeProject({ versions }) },
       {},
@@ -737,7 +737,7 @@ describe("reference_data", () => {
   });
 
   it("keeps the first categories that fit, in Redmine's order", async () => {
-    const budget = 4_000;
+    const budget = 4000;
     const { client } = await serve(
       {
         ...GLOBAL,
@@ -769,7 +769,7 @@ describe("reference_data", () => {
   });
 
   it("keeps the first issue custom fields that fit, in Redmine's order", async () => {
-    const budget = 4_000;
+    const budget = 4000;
     const { client } = await serve(
       {
         ...GLOBAL,
@@ -907,7 +907,7 @@ describe("reference_data", () => {
     expect(size(oneMore)).toBeGreaterThan(DEFAULT_RESULT_BYTES);
   });
 
-  const ROOM_FOR_SOME_VERSIONS = 8_000;
+  const ROOM_FOR_SOME_VERSIONS = 8000;
   it.each([
     [DEFAULT_RESULT_BYTES, true, true, [2, 300, 60, 1]],
     [ROOM_FOR_SOME_VERSIONS, true, true, [2, "cut", 60, 1]],
@@ -955,7 +955,7 @@ describe("reference_data", () => {
   it.each([
     [ROOM_FOR_EVERYTHING, ["members"]],
     [
-      1_000,
+      1000,
       ["custom_fields_omitted", "issue_categories_omitted", "versions_omitted", "members_total"],
     ],
   ] as const)(

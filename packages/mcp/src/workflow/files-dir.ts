@@ -108,7 +108,7 @@ async function readChecked(
  * Darwin's O_NOFOLLOW_ANY, which fs.constants lacks, refuses a symlink anywhere on the path, and it
  * cannot be combined with O_NOFOLLOW. Elsewhere O_NOFOLLOW refuses one in the last segment.
  */
-const NO_SYMLINKS = process.platform === "darwin" ? 0x20000000 : (constants.O_NOFOLLOW ?? 0);
+const NO_SYMLINKS = process.platform === "darwin" ? 0x20_00_00_00 : (constants.O_NOFOLLOW ?? 0);
 
 function changed(path: string): Error {
   return invalidInput(`path "${path}" changed while it was read`);

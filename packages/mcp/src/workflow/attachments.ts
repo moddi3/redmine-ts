@@ -306,8 +306,8 @@ function extension(filename: string): string {
 /** btoa takes one character per byte; chunks keep the spread under the argument limit. */
 function base64Of(bytes: Uint8Array): string {
   let binary = "";
-  for (let at = 0; at < bytes.length; at += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  for (let at = 0; at < bytes.length; at += 0x80_00) {
+    binary += String.fromCharCode(...bytes.subarray(at, at + 0x80_00));
   }
   return btoa(binary);
 }

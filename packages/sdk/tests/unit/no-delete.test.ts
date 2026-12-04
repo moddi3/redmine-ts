@@ -204,7 +204,7 @@ describe("no-delete reads a membership before an update that names roles", () =>
 
   test("refuses role_ids that keep no current role, and sends only the read", async () => {
     const { rm, requests } = client("no-delete");
-    const error = await failure(rm.memberships.update({ membership_id: 16, role_ids: [999999] }));
+    const error = await failure(rm.memberships.update({ membership_id: 16, role_ids: [999_999] }));
 
     expect(error.data).toMatchObject({
       kind: "access_denied",
@@ -243,7 +243,7 @@ describe("no-delete reads a membership before an update that names roles", () =>
   test("reads the membership as JSON when rm.request names it as XML", async () => {
     const { rm, requests } = client("no-delete");
     const error = await failure(
-      rm.request({ ...update([999999]), method: "PATCH", path: "memberships/16.xml" }),
+      rm.request({ ...update([999_999]), method: "PATCH", path: "memberships/16.xml" }),
     );
 
     expect(error.data).toMatchObject({ kind: "access_denied", deletes: expect.any(String) });
@@ -267,7 +267,7 @@ describe("no-delete reads a membership before an update that names roles", () =>
 
   test("full access sends without the read", async () => {
     const { rm, requests } = client("full");
-    await rm.memberships.update({ membership_id: 16, role_ids: [999999] });
+    await rm.memberships.update({ membership_id: 16, role_ids: [999_999] });
 
     expect(sent(requests)).toEqual(["PUT /redmine/memberships/16.json"]);
   });

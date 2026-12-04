@@ -87,7 +87,7 @@ describeServers("access modes", (server) => {
       .request({
         method: "PUT",
         path: `memberships/${id}.json`,
-        body: { membership: { role_ids: [999999] } },
+        body: { membership: { role_ids: [999_999] } },
       })
       .catch((e: unknown) => e);
     const swapped = await noDelete.memberships

@@ -659,7 +659,7 @@ const BODY_REFUSALS: Record<BodyRefusal, Refusal> = {
   late: { status: 408, message: tooSlow, log: tooSlow },
   unreadable: {
     status: 400,
-    code: -32700,
+    code: -32_700,
     message: () => "Parse error: the request body could not be read",
   },
 };
@@ -770,7 +770,7 @@ function jsonRpcError(
   status: number,
   message: string,
   id: string | number | null,
-  { code = -32000, retryAfter }: Partial<Refusal> = {},
+  { code = -32_000, retryAfter }: Partial<Refusal> = {},
 ): Response {
   const headers = new Headers();
   if (retryAfter !== undefined) {

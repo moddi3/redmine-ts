@@ -9,7 +9,7 @@ import type { Schema } from "../../src/tools.ts";
 import { connect, texts } from "../connect.ts";
 
 /** Codex strips every description from an input schema over this many bytes of compact JSON. */
-const CODEX_LIMIT = 5_000;
+const CODEX_LIMIT = 5000;
 
 const LISTS = ["issues_list", "time_entries_list", "users_list", "projects_list"];
 

@@ -130,7 +130,7 @@ export async function acquireContractLock(
   lock: string,
   {
     timeoutMs = 30 * 60_000,
-    pollMs = 2_000,
+    pollMs = 2000,
     log = (line) => process.stderr.write(`${line}\n`),
   }: LockOptions = {},
 ): Promise<() => void> {

@@ -133,7 +133,7 @@ async function waitForHttp(key: ServerKey) {
   const deadline = Date.now() + bootTimeoutMs;
   for (;;) {
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
+      const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
       if (response.ok) {
         return;
       }
@@ -141,7 +141,7 @@ async function waitForHttp(key: ServerKey) {
     if (Date.now() > deadline) {
       throw new Error(`${key}: no HTTP answer from ${url} within boot timeout`);
     }
-    await new Promise((done) => setTimeout(done, 2_000));
+    await new Promise((done) => setTimeout(done, 2000));
   }
 }
 

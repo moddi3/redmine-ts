@@ -65,8 +65,8 @@ function routes(fields: Record<string, unknown>): Record<string, Route> {
   };
 }
 
-const PAST_TEXT_CAP = TEXT_CAP + 2_000;
-const ROOM_FOR_CLIPPED_TEXT = TEXT_CAP + 1_000;
+const PAST_TEXT_CAP = TEXT_CAP + 2000;
+const ROOM_FOR_CLIPPED_TEXT = TEXT_CAP + 1000;
 
 async function issueContext(fields: Record<string, unknown>, args: Record<string, unknown>) {
   const { client } = await serve(
@@ -203,9 +203,9 @@ describe("the server's own key across a cut", () => {
     "is hidden whole in the start of a raw_request response over the budget, key at %i",
     async (at) => {
       const { client } = await serve(
-        { "GET /custom.json": () => json({ text: keyAt(at, 4_000) }) },
+        { "GET /custom.json": () => json({ text: keyAt(at, 4000) }) },
         { auth },
-        { maxResultBytes: 1_000 },
+        { maxResultBytes: 1000 },
       );
       const result = await callOk(client, "raw_request", { method: "GET", path: "custom.json" });
       expect(result.structuredContent).toMatchObject({ truncated: true });
@@ -213,11 +213,11 @@ describe("the server's own key across a cut", () => {
     },
   );
 
-  it.each(across(2_048 - '{"error":"'.length))(
+  it.each(across(2048 - '{"error":"'.length))(
     "is hidden whole in an error body that the client cuts at 2 KiB, key at %i",
     async (at) => {
       const { client } = await serve(
-        { "GET /custom.json": () => json({ error: keyAt(at, 3_000) }, 400) },
+        { "GET /custom.json": () => json({ error: keyAt(at, 3000) }, 400) },
         { auth },
       );
       const result = await callError(client, "raw_request", { method: "GET", path: "custom.json" });
@@ -276,11 +276,11 @@ describe("an attachment that holds the server's own key", () => {
 });
 
 describe("the server's own key across the 2 KiB the client keeps of a failure", () => {
-  it.each(across(2_048))("is hidden whole in an HTML error page, key at %i", async (at) => {
+  it.each(across(2048))("is hidden whole in an HTML error page, key at %i", async (at) => {
     const { client } = await serve(
       {
         "GET /custom.json": () =>
-          new Response(keyAt(at, 3_000), { status: 500, headers: { "content-type": "text/html" } }),
+          new Response(keyAt(at, 3000), { status: 500, headers: { "content-type": "text/html" } }),
       },
       { auth },
     );
@@ -290,7 +290,7 @@ describe("the server's own key across the 2 KiB the client keeps of a failure", 
   });
 
   it.each(
-    across(2_048).flatMap((at) => [
+    across(2048).flatMap((at) => [
       ["attachments_download", at],
       ["attachments_save", at],
     ]),
@@ -301,7 +301,7 @@ describe("the server's own key across the 2 KiB the client keeps of a failure", 
         {
           ...attachmentRoutes,
           "GET /attachments/download/30/settings.json": () =>
-            new Response(keyAt(at, 3_000), {
+            new Response(keyAt(at, 3000), {
               status: 500,
               headers: { "content-type": "text/plain" },
             }),

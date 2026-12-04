@@ -125,7 +125,7 @@ describe("a request body that does not arrive in time", () => {
         expect(await response.json()).toEqual({
           jsonrpc: "2.0",
           id: null,
-          error: { code: -32000, message: late },
+          error: { code: -32_000, message: late },
         });
         expect(errors.map((error) => error.message)).toEqual([late]);
       } finally {

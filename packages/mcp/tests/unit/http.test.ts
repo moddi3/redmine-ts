@@ -417,7 +417,7 @@ describe("createRedmineMcpHandler", () => {
       expect(await response.json()).toEqual({
         jsonrpc: "2.0",
         id: "call-7",
-        error: { code: -32000, message },
+        error: { code: -32_000, message },
       });
     }
   });

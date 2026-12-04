@@ -212,7 +212,7 @@ describeServers("generated tools", (server) => {
     expect(whole).toMatchObject({ total_count: issueCount, next_offset: null });
     const ids = (whole.items as Array<{ id: number }>).map((item) => item.id);
 
-    const small = await connectTo(server, "full", { maxResultBytes: 2_000 });
+    const small = await connectTo(server, "full", { maxResultBytes: 2000 });
     const read: Array<number> = [];
     let offset: number | null = 0;
     while (offset !== null && read.length < issueCount) {
@@ -227,7 +227,7 @@ describeServers("generated tools", (server) => {
         total_count: number;
         next_offset: number | null;
       };
-      expect(new TextEncoder().encode(JSON.stringify(page)).length).toBeLessThanOrEqual(2_000);
+      expect(new TextEncoder().encode(JSON.stringify(page)).length).toBeLessThanOrEqual(2000);
       expect(page.items.length).toBeGreaterThan(0);
       expect(page.items.length).toBeLessThan(issueCount);
       expect(page.total_count).toBe(issueCount);

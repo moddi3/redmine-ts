@@ -513,7 +513,7 @@ describe("built-in authorization server", () => {
     ).toBe(401);
 
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.now() + 3601_000);
+    vi.setSystemTime(Date.now() + 3_601_000);
     expect(
       (await callTool(setupped.handle, { Authorization: `Bearer ${issued.access_token}` })).status,
     ).toBe(401);
@@ -2544,14 +2544,14 @@ describe("the grant store", () => {
 
     vi.useFakeTimers({ toFake: ["Date"] });
     const firstUse = Date.now();
-    vi.setSystemTime(firstUse + 5_000);
+    vi.setSystemTime(firstUse + 5000);
     expect((await refresh(setupped.handle, first.refresh_token)).body).toMatchObject({
       error: "invalid_grant",
       error_description: "The refresh token was already used a moment ago",
     });
     expect((await bearer(second.body.access_token)).status).toBe(200);
 
-    vi.setSystemTime(firstUse + REFRESH_REUSE_WINDOW_MS + 1_000);
+    vi.setSystemTime(firstUse + REFRESH_REUSE_WINDOW_MS + 1000);
     expect((await refresh(setupped.handle, first.refresh_token)).body).toMatchObject({
       error: "invalid_grant",
       error_description:

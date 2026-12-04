@@ -93,10 +93,10 @@ async function refusal(response: Response) {
   };
 }
 
-const STALL_MS = 5_000;
+const STALL_MS = 5000;
 
 function advanceClockPastStall(): void {
-  const now = Date.now() + STALL_MS + 1_000;
+  const now = Date.now() + STALL_MS + 1000;
   vi.spyOn(Date, "now").mockReturnValue(now);
 }
 
@@ -175,7 +175,7 @@ describe("the budget for request bodies in flight", () => {
       status: 400,
       body: {
         id: null,
-        error: { code: -32700, message: "Parse error: the request body could not be read" },
+        error: { code: -32_700, message: "Parse error: the request body could not be read" },
       },
     });
     expect((await handle(whole(toolsList(350 * KiB)))).status).toBe(200);
@@ -204,7 +204,7 @@ describe("the budget for request bodies in flight", () => {
     const response = await handle(whole(head + "x".repeat(100 * KiB)));
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
-      error: { code: -32700, message: "Parse error: Invalid JSON" },
+      error: { code: -32_700, message: "Parse error: Invalid JSON" },
     });
   });
 
@@ -391,7 +391,7 @@ describe("the budget for request bodies in flight", () => {
     const response = await handle(sent.request);
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
-      error: { code: -32700, message: "Parse error: Invalid JSON" },
+      error: { code: -32_700, message: "Parse error: Invalid JSON" },
     });
   });
 
