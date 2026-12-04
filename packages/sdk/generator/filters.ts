@@ -115,12 +115,12 @@ export function whereLegend(
     : where;
   const used = new Set(filters.flatMap((f) => operatorsOf(f.spec)));
   const times = where.filter((f) => TIMESTAMPS.has(f.name));
-  const unsaid = times.filter((f) => !f.prose.description.includes("timestamp")).map((f) => f.name);
+  const unsaid = times.flatMap((f) => (f.prose.description.includes("timestamp") ? [] : [f.name]));
   return [
     "Filters keyed by Redmine filter name. A value or an array means equals any of them.",
-    `An object with one operator picks another comparison: ${OPERATORS.filter((o) => used.has(o))
-      .map((o) => o.form)
-      .join(", ")}.`,
+    `An object with one operator picks another comparison: ${OPERATORS.flatMap((o) =>
+      used.has(o) ? [o.form] : [],
+    ).join(", ")}.`,
     `Every filter also takes ${RAW}.`,
     ...(filters.some((f) => f.prose.kind === "date") ? ["Dates are YYYY-MM-DD."] : []),
     ...(times.length > 0

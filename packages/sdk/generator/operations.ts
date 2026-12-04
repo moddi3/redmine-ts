@@ -416,7 +416,7 @@ function analyze(
     }
   }
 
-  const keys = fields.map((f) => f.key).filter((k) => !(list && k === "sort"));
+  const keys = fields.flatMap((f) => (list && f.key === "sort" ? [] : [f.key]));
   if (list) {
     keys.push(...LIST_KEYS);
   } else if (where.length > 0 || customFieldFilters) {

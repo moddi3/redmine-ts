@@ -329,7 +329,7 @@ function literal(v: unknown): string {
 }
 
 function inputsFile(ops: Array<OpModel>, schemas: Array<SchemaType>): string {
-  const body = ops.filter(isVisible).map(inputTypes).join("\n");
+  const body = ops.flatMap((op) => (isVisible(op) ? [inputTypes(op)] : [])).join("\n");
   return (
     imports(body, [
       ["BinarySource", "../core/files.ts"],
@@ -342,10 +342,7 @@ function inputsFile(ops: Array<OpModel>, schemas: Array<SchemaType>): string {
 }
 
 function opsFile(ops: Array<OpModel>, schemas: Array<SchemaType>): string {
-  const types = ops
-    .filter((o) => !o.verb)
-    .map(inputTypes)
-    .join("\n");
+  const types = ops.flatMap((o) => (o.verb ? [] : [inputTypes(o)])).join("\n");
   const consts = ops.map((op) => {
     const { id } = op.descriptor;
     return `export const ${id}: Op<${JSON.stringify(id)}, ${names(op).input}, ${returnType(op, false)}> = ${literal(op.descriptor)};\n`;
@@ -443,8 +440,11 @@ function resourcesFile(ops: Array<OpModel>, merged: Merged, schemas: Array<Schem
   const methods = namespaces.map(
     (ns) =>
       `${propertyKey(ns)}: { ${visible
-        .filter((o) => o.namespace === ns)
-        .map((o) => `${propertyKey(o.verb)}: ${JSON.stringify(o.descriptor.method)}`)
+        .flatMap((o) =>
+          o.namespace === ns
+            ? [`${propertyKey(o.verb)}: ${JSON.stringify(o.descriptor.method)}`]
+            : [],
+        )
         .join("; ")} };\n`,
   );
   const additions = [...groups.keys()].filter((v) => v !== oldest);

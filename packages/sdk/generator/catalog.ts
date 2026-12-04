@@ -216,9 +216,12 @@ export function catalogFile(ops: Array<OpModel>, merged: Merged): string {
     return kind === "item" ? { kind, schema, optional: op.maybeEmpty } : { kind, schema };
   };
 
-  const entries = ops.filter(isVisible).map((op) => {
+  const entries = ops.flatMap((op) => {
+    if (!isVisible(op)) {
+      return [];
+    }
     const d = op.descriptor;
-    return code({
+    const entry = code({
       id: d.id,
       namespace: op.namespace,
       verb: op.verb,
@@ -234,6 +237,7 @@ export function catalogFile(ops: Array<OpModel>, merged: Merged): string {
       inlineUploads: uploadKey(d) ?? null,
       output: output(op),
     });
+    return [entry];
   });
 
   return `import type { CatalogEntry, JsonSchema } from "../core/catalog.ts";

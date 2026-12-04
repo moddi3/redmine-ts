@@ -39,7 +39,6 @@ export default defineConfig({
       {
         files: ["scripts/**", "packages/sdk/generator/**", "packages/*/examples/**"],
         rules: {
-          "quality/no-array-filter-map": "off",
           "typescript/no-non-null-assertion": "off",
           "quality/no-known-value-widening": "off",
           "quality/no-unknown-returns": "off",
