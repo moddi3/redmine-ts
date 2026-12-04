@@ -142,6 +142,33 @@ describe("createRedmineTools", () => {
     ).rejects.toBe(reason);
   });
 
+  test("call rejects an unknown name with the reason of an aborted signal", async () => {
+    const cancel = new AbortController();
+    const reason = new Error("cancelled");
+    cancel.abort(reason);
+    await expect(
+      tools("full", refuse).call("issues_fly", {}, { signal: cancel.signal }),
+    ).rejects.toBe(reason);
+  });
+
+  test("call reports no refused call when its signal aborts before the refusal lands", async () => {
+    const observed: Array<string> = [];
+    const cancel = new AbortController();
+    const reason = new Error("cancelled");
+    const call = createRedmineTools(
+      {
+        baseUrl: "http://redmine.test",
+        auth: { apiKey: "test-key" },
+        access: "read-only",
+        fetch: refuse,
+      },
+      { observe: (observation) => observed.push(observation.kind) },
+    ).call("issues_delete", { issue_id: 7 }, { signal: cancel.signal });
+    cancel.abort(reason);
+    await expect(call).rejects.toBe(reason);
+    expect(observed).toEqual([]);
+  });
+
   test("call rejects when its signal aborts after Redmine took the write", async () => {
     const sent: Array<string> = [];
     const fetch: typeof globalThis.fetch = (input, init) => {
