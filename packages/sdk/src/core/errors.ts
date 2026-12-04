@@ -68,6 +68,9 @@ export interface ErrorContext {
   uploads?: Array<UploadEntry>;
 }
 
+// Copies of the SDK recognise each other's errors by this name, so it never changes.
+const MARK = Symbol.for("@redmine-ts/sdk/RedmineError");
+
 export class RedmineError<D extends RedmineErrorData = RedmineErrorData> extends Error {
   override readonly name = "RedmineError";
   readonly data: D;
@@ -89,18 +92,24 @@ export class RedmineError<D extends RedmineErrorData = RedmineErrorData> extends
     this.op = context.op;
     this.request_id = context.request_id;
     Object.defineProperty(this, "uploads", { value: context.uploads, enumerable: false });
+    Object.defineProperty(this, MARK, { value: true });
   }
 
   get kind(): D["kind"] {
     return this.data.kind;
   }
 
-  /** `if (RedmineError.is(e, "validation")) e.data.messages` */
+  /**
+   * `if (RedmineError.is(e, "validation")) e.data.messages`. Recognises an error from another copy of the SDK,
+   * where `instanceof` fails.
+   */
+  static is(e: unknown): e is RedmineError;
   static is<K extends ErrorKind>(
     e: unknown,
     kind: K,
-  ): e is RedmineError<Extract<RedmineErrorData, { kind: K }>> {
-    return isRedmineError(e) && e.data.kind === kind;
+  ): e is RedmineError<Extract<RedmineErrorData, { kind: K }>>;
+  static is(e: unknown, kind?: ErrorKind): boolean {
+    return isRedmineError(e) && (kind === undefined || e.data.kind === kind);
   }
 
   /** `cause` is dropped: exotic fetch implementations may attach request details to it. `uploads` is dropped too. */
@@ -167,5 +176,5 @@ function describe(data: RedmineErrorData, op: string | undefined): string {
 }
 
 export function isRedmineError(e: unknown): e is RedmineError {
-  return e instanceof RedmineError;
+  return typeof e === "object" && e !== null && MARK in e;
 }

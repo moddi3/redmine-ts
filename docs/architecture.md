@@ -4,7 +4,7 @@ This page explains the design of `@redmine-ts/sdk`, the reasons behind it, and h
 
 ## Problem
 
-The goal is a typed Redmine client that has no runtime dependencies and uses only web platform APIs. The MCP server in `packages/mcp` builds on it, and so can a future agent toolkit. HTTP is not the hard part. The hard parts are these:
+The goal is a typed Redmine client that has no runtime dependencies and uses only web platform APIs. The toolkit in `packages/toolkit` builds the tools for a model on it, and the MCP server in `packages/mcp` serves them. HTTP is not the hard part. The hard parts are these:
 
 1. The server never reports its version.
 2. The community OpenAPI spec in `spec/redmine-openapi/`, vendored at pinned tags, is the only structured source of truth.
@@ -150,9 +150,9 @@ Some scoped variants have a global sibling that takes the same scope as a filter
 
 ### MCP server
 
-`@redmine-ts/mcp` in `packages/mcp` turns the catalog into MCP tools. Nothing in the SDK imports MCP code, so the SDK still has no runtime dependencies. The MCP package depends on the official MCP TypeScript SDK (`@modelcontextprotocol/server`), on `jose` to verify client assertion JWTs, and on `zod` to parse its settings, workflow tool inputs, and OAuth messages. The CLI reads its flags with `parseArgs` from `node:util`.
+`@redmine-ts/mcp` in `packages/mcp` serves the tools of `@redmine-ts/toolkit` over MCP. Neither the SDK nor the toolkit imports MCP code, so the SDK still has no runtime dependencies. The toolkit parses workflow tool inputs with `zod`. The MCP package depends on the official MCP TypeScript SDK (`@modelcontextprotocol/server`), on the toolkit, on `jose` to verify client assertion JWTs, and on `zod` to parse its settings and OAuth messages. The CLI reads its flags with `parseArgs` from `node:util`.
 
-- **Tools.** The server generates one tool per catalog entry, named `<namespace>_<verb>`. It adds seven hand-written workflow tools, or eight with a files directory. They run on the same code path. Each tool's hints come from its HTTP method, as the [hints table](mcp/tools.md#generated-tools) lists. The server, not the SDK, owns the JSON boundary for binary inputs and for list paging.
+- **Tools.** `@redmine-ts/toolkit` in `packages/toolkit` builds the tools, and the server lists and calls them. It generates one tool per catalog entry, named `<namespace>_<verb>`. It adds seven hand-written workflow tools, or eight with a files directory. They run on the same code path. Each tool's hints come from its HTTP method, as the [hints table](mcp/tools.md#generated-tools) lists. The toolkit, not the SDK, owns the JSON boundary for binary inputs and for list paging.
 - **Access.** The server passes its access mode and declared version to the SDK client. So the SDK refuses, before any request, a call that the mode or the version does not allow, whatever the MCP client asks.
 - **Transports.** stdio serves a local client. `createRedmineMcpHandler` is a web-standard request handler for Streamable HTTP, and the CLI's `--http` serves it through `node:http`. On `SIGINT` or `SIGTERM`, the CLI closes the HTTP server and lets the requests in flight finish. A second signal stops it at once.
 - **OAuth.** The server is its own authorization server for MCP clients, and it signs people in through Redmine's OAuth. It seals codes, tokens, states, and registrations with AES-GCM under keys that HKDF derives from one secret, so it needs no database. Enforcing single use, rotating refresh tokens, and ending a sign-in all need shared state, which a `GrantStore` holds. The CLI keeps that store in memory. [Grant store](mcp/authentication.md#grant-store) lists the guarantees with and without a shared store.

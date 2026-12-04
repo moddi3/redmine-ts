@@ -18,7 +18,7 @@ Run these from the repository root:
 
 | Command             | What it does                                                                                                                                         |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vp check`          | Checks formatting, lints, and typechecks everything, including the SDK's type tests and both packages' `examples/`.                                  |
+| `vp check`          | Checks formatting, lints, and typechecks everything, including the SDK's type tests and every package's `examples/`.                                 |
 | `vp run docs:check` | Checks that every link and anchor in the Markdown resolves, that package READMEs link by absolute URL, and that every code fence names its language. |
 | `vp run -r test`    | Runs the unit and generator tests of every package. Contract tests skip when no server is up.                                                        |
 | `vp run -r build`   | Builds every package. Each build runs publint and Are the Types Wrong and fails on any issue.                                                        |
@@ -32,7 +32,7 @@ The lint rules come from [`@cloudflare/oxlint-config`](https://github.com/cloudf
 
 ## Run the contract tests
 
-Contract tests run both packages against real Redmine servers in Docker: Redmine 7.0, Redmine 6.1, and Redmine 7.0 under a `/redmine` subpath. Pull the images once with `docker compose -f docker/compose.yaml pull`, as CI does.
+Contract tests run the packages against real Redmine servers in Docker: Redmine 7.0, Redmine 6.1, and Redmine 7.0 under a `/redmine` subpath. Pull the images once with `docker compose -f docker/compose.yaml pull`, as CI does.
 
 1. From the repository root, start and seed the servers:
 
@@ -44,7 +44,7 @@ Contract tests run both packages against real Redmine servers in Docker: Redmine
 
 2. In `packages/sdk`, run `vp run --no-cache test:contract`.
 3. From the repository root, run `vp run -r build`. The MCP contract tests start the built CLI.
-4. In `packages/mcp`, run `vp run --no-cache test:contract`.
+4. In `packages/toolkit` and then in `packages/mcp`, run `vp run --no-cache test:contract`.
 5. From the repository root, remove the containers and all their data:
 
    ```sh
@@ -73,10 +73,14 @@ These steps use 7.1 as the example. Adding a version is a minor release, and nob
 3. Read the drift report that `vp run gen` prints. It lists added operations, schemas, properties, and enum values. A non-additive change, such as a changed type, a removed property or a removed enum value, fails generation until you record a decision in `packages/sdk/generator/overlay.ts`.
 4. From the repository root, run `node scripts/catalog-diff.ts origin/main`. It lists every operation and every input or output field that changed for SDK callers and MCP tools. Write both changesets from that list.
 5. Add a `redmine:7.1` service to `docker/compose.yaml` and add it to `servers` in `scripts/redmine-env.ts`.
-6. Map the new server key to its version where the tests read it: `packages/sdk/tests/contract/env.ts`, `packages/mcp/tests/contract/servers.ts`, and `scripts/runtime-smoke.mjs`. Today, each file maps every key that does not start with `6.1` to `7.0`.
+6. Map the new server key to its version where the tests read it: `packages/sdk/tests/contract/env.ts`, `packages/toolkit/tests/contract/env.ts`, `packages/mcp/tests/contract/servers.ts`, and `scripts/runtime-smoke.mjs`. Today, each file maps every key that does not start with `6.1` to `7.0`.
 7. Run the contract tests as [Run the contract tests](#run-the-contract-tests) describes.
 
 Dropping a version that reached end of life is a major release.
+
+## Update the MCP listing snapshot
+
+`packages/mcp/tests/unit/listing.test.ts` compares the server's answers to `initialize`, `tools/list`, and `resources/templates/list` with the files in `packages/mcp/tests/listing/`. When you change a tool, a description, or the instructions on purpose, run `UPDATE_LISTING=1 vp test listing.test` in `packages/mcp`, then `vp check --fix`, and commit the changed files with the change.
 
 ## Write commits and changesets
 
@@ -110,6 +114,7 @@ Two tests keep the code on the pages compiling, and `vp check` typechecks the ex
 
 - `packages/sdk/tests/unit/readme.test.ts` requires every `ts` block in the root README, the SDK README, `docs/architecture.md`, and each page in `docs/sdk/` to be an exact excerpt of a file in `packages/sdk/examples/`. It also requires the namespace table in `docs/sdk/reference.md` to match the client.
 - `packages/mcp/tests/unit/docs.test.ts` requires the same of the MCP README and each page in `docs/mcp/`, against `packages/mcp/examples/`. The Bun and Workers examples there have their own `tsconfig.json`, which loads the Bun or Workers types.
+- `packages/toolkit/tests/unit/docs.test.ts` requires the same of the toolkit README and each page in `docs/toolkit/`, against `packages/toolkit/examples/`.
 
 To change an example, change the example file first, then copy the lines into the page. To run both tests, run `vp test readme.test docs.test` from the repository root. `vp run docs:check` finds broken links and anchors, and code fences without a language. [The documentation style guide](docs/style-guide.md) covers page types, links, and wording.
 

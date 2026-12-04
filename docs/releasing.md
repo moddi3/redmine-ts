@@ -14,7 +14,7 @@ Pick the packages and the bump type, and write one or two sentences for the chan
 
 Pick the bump from the user's side. While a package is on `0.x`, a breaking change is a `minor` bump and everything else is a `patch` bump. Adding a supported Redmine version is a `minor` bump. Dropping one is breaking.
 
-A change only to tests, CI, or documentation outside the package READMEs needs no changeset. npm shows the README of each package's last release, so a change to `packages/sdk/README.md` or `packages/mcp/README.md` needs a `patch` changeset to reach npm.
+A change only to tests, CI, or documentation outside the package READMEs needs no changeset. npm shows the README of each package's last release, so a change to `packages/sdk/README.md`, `packages/mcp/README.md`, or `packages/toolkit/README.md` needs a `patch` changeset to reach npm.
 
 Run `vp run changeset status` to see which packages the pending changesets bump.
 
@@ -68,7 +68,7 @@ Repeat this for every new package in the repo. A trusted publisher made with `np
 
 When npm refuses the exchange, pnpm publishes without a token and npm answers with a bare `404 Not Found`. The `publish` job then runs one more step that asks npm directly. That step prints npm's reason, or says that npm accepted the workflow and refused the publish itself.
 
-The trusted publisher form lives in a package's settings, so the package must exist on npm first. Publish the first version of each package in one of the two ways below, then add the trusted publisher. From a terminal, run `npm trust github @redmine-ts/<name> --file release.yml --repo moddi3/redmine-ts --allow-publish` outside this repo, because npm refuses to run inside it under the pnpm `devEngines` setting.
+The trusted publisher form lives in a package's settings, so the package must exist on npm first. Publish the first version of each package in one of the ways below, then add the trusted publisher. When the other packages already publish from CI, use [Release a new package next to published ones](#release-a-new-package-next-to-published-ones). From a terminal, run `npm trust github @redmine-ts/<name> --file release.yml --repo moddi3/redmine-ts --allow-publish` outside this repo, because npm refuses to run inside it under the pnpm `devEngines` setting.
 
 #### npm/cli#9969: trusted publishing and immutable OIDC subjects
 
@@ -99,7 +99,7 @@ If your npm account requires two-factor authentication for publishing, the token
 
 This way needs no token in GitHub. It is one of the two ways to publish the first version of a package. It is also the fallback when trusted publishing fails, as in [npm/cli#9969](#npmcli9969-trusted-publishing-and-immutable-oidc-subjects). These versions carry no provenance.
 
-1. Merge the Version Packages pull request. The `publish` job of the Release run fails, because nothing can authenticate.
+1. Merge the Version Packages pull request. The `publish` job of the Release run fails at the first package that cannot authenticate. It publishes in dependency order, so the packages before that one may already be on npm.
 2. Publish from an up-to-date `main`:
 
    ```sh
@@ -111,12 +111,49 @@ This way needs no token in GitHub. It is one of the two ways to publish the firs
    ```
 
    - Use `pnpm login`, not `npm login`. pnpm 12 keeps its own login and uses it instead of `~/.npmrc`. On macOS, that login is in `~/Library/Preferences/pnpm/config.yaml`. An expired pnpm login ends in the same bare `404 Not Found` as a refused exchange, even while `npm whoami` works.
-   - `vp run release` builds every package and runs `changeset publish`, which publishes unpublished versions and creates their git tags. npm asks for two-factor authentication in the browser.
-   - npm reviews each new version before it is available. The package page shows the version as **Validating** for about a minute, and `npm view` does not list it until then.
+   - `vp run release` builds every package and runs `changeset publish`. It publishes the versions that npm does not have, skips the others, and creates git tags only for the versions it publishes. npm asks for two-factor authentication in the browser.
+   - npm reviews each new version before it is available. The package page shows the version as **Validating** for about a minute, and `pnpm view` does not list it until then.
 
 3. Create a GitHub release for each new tag, with that version's section of the package's `CHANGELOG.md` as the notes. Run `gh release create <tag> --verify-tag --title <tag> --notes-file <section.md>`.
 4. For a package's first version, add the trusted publisher as described above.
 5. Rerun the whole failed Release run with `gh run rerun <run-id>`, not only its failed job. `select-mode` must ask npm again. It then finds nothing to publish and ends in `none` mode. `--failed` reruns `publish` with the old plan, which tries the same versions again and fails.
+
+### Release a new package next to published ones
+
+Use this when a Version Packages pull request holds the first version of a new package, and the other packages already publish from CI. Every package on npm stays installable at each step.
+
+1. Merge the Version Packages pull request. The `publish` job publishes in dependency order and stops at the new package, which has no trusted publisher yet. The packages before it are on npm, and the packages after it are not. In a test against a local registry, `changeset publish` still created the git tags of the packages it had published. The source of the changesets action shows that the job then pushes those tags and creates their GitHub releases, although the publish failed.
+2. Publish the new package by hand from the commit that merged the pull request:
+
+   ```sh
+   git fetch origin --tags
+   sha=$(gh pr view <number> --json mergeCommit --jq .mergeCommit.oid)
+   git switch --detach "$sha"
+   vp install
+   pnpm whoami || pnpm login
+   vp run -r build
+   (cd packages/<name> && pnpm publish --access public --no-git-checks)
+   ```
+
+3. Add its trusted publisher as described above.
+4. Rerun the whole Release run. `gh run rerun` runs the same run again as a second attempt. That attempt asks npm again and plans only the versions still missing. It publishes them, and the job tags and releases them.
+
+   ```sh
+   gh run rerun "$(gh run list --workflow release.yml --commit "$sha" --limit 1 --json databaseId --jq '.[0].databaseId')"
+   ```
+
+5. Tag the new package and create its GitHub release, because no Release run published it:
+
+   ```sh
+   git tag -a @redmine-ts/<name>@<version> -m @redmine-ts/<name>@<version> "$sha"
+   git push origin @redmine-ts/<name>@<version>
+   gh release create @redmine-ts/<name>@<version> --verify-tag --title @redmine-ts/<name>@<version> --notes-file <section.md>
+   ```
+
+Two mistakes break this order:
+
+- A rerun of only the failed jobs reuses the first plan. Against a local registry, that plan stopped on a version already published and never reached the packages after it. Rerun the whole run instead.
+- A new package published before its dependencies cannot be installed. `pnpm publish` does not check that the versions a package depends on exist. Against a local registry, it published a package whose dependency version was missing, and `npm install` of that package then failed with `E404` until the dependency followed.
 
 ## What CI and the weekly workflow check
 

@@ -1,0 +1,102 @@
+# Use the Redmine tools in your own agent
+
+`createRedmineTools` from `@redmine-ts/toolkit` gives your program the tools of the Redmine MCP server when the program registers tools itself, as an agent loop or an AI framework does. It returns the tool definitions that `tools/list` shows, the server's instructions, a `call` function that runs a tool as the server does, and `readIssue`, which reads an issue as Markdown. `@redmine-ts/mcp` builds its server on the same function, so both give the same tools and the same results.
+
+Use [`createRedmineMcpServer` or the CLI](../mcp/embedding.md) when your client speaks MCP. Use `createRedmineTools` when you map the tools to your own tool layer, such as the Vercel AI SDK or OpenAI function calls. The package ships no adapter for either, and it imports nothing from the MCP SDK.
+
+## Register and call the tools
+
+`createRedmineTools(config, options)` takes the Redmine config of [`createRedmine`](../sdk/configuration.md) and the options that [`createRedmineMcpServer`](../mcp/embedding.md#serve-one-user-over-any-transport) lists. `access` and `version` choose the tools, and `admin: false` leaves out the tools that need an admin key. The tools keep the client's `normalize` on, whatever the config says, because they rely on the SDK's response fixes. Building the tools sends no request to Redmine. This program marks each tool that writes for a person to approve, and calls one tool:
+
+```ts
+import { createRedmineTools } from "@redmine-ts/toolkit";
+
+const redmine = createRedmineTools(
+  {
+    baseUrl: "https://tracker.example.com",
+    auth: { apiKey: process.env.REDMINE_API_KEY! },
+    version: "7.0",
+    access: "no-delete",
+  },
+  { admin: false },
+);
+
+const definitions = redmine.tools.map((tool) => ({
+  name: tool.name,
+  description: tool.description,
+  parameters: tool.inputSchema,
+  needsApproval: tool.tier !== "read",
+}));
+
+const result = await redmine.call("issues_list", { where: { status_id: "open" }, limit: 5 });
+if (result.isError) {
+  console.error(result.content);
+} else {
+  console.log(definitions.length, result.structuredContent);
+}
+```
+
+Give the model `redmine.instructions` as well, in the system prompt or wherever your framework puts guidance on tools. The instructions say how to page lists, filter with `where`, and map names to ids.
+
+## What a definition holds
+
+Each entry of `tools` holds the fields of an MCP tool definition and a `tier`:
+
+| Field          | What it holds                                                                                                                                                                               |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`         | The tool's name, such as `issues_list`. Pass it to `call`.                                                                                                                                  |
+| `title`        | A short title for a person.                                                                                                                                                                 |
+| `description`  | What the tool does and what it returns, written for the model.                                                                                                                              |
+| `inputSchema`  | The JSON Schema of the arguments, draft 2020-12.                                                                                                                                            |
+| `outputSchema` | The JSON Schema of `structuredContent` in a result that succeeds.                                                                                                                           |
+| `annotations`  | `title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint`, as [Generated tools](../mcp/tools.md#generated-tools) sets them.                                         |
+| `_meta`        | `anthropic/maxResultSizeChars` on the tools that the [result budget](../mcp/tools.md#result-size) cuts, when the budget is above 49,000 bytes. Absent otherwise.                            |
+| `tier`         | `read`, `write`, or `delete`. The [access mode](../mcp/tools.md#access-modes) lists the tiers it allows: all three in `full`, `read` and `write` in `no-delete`, and `read` in `read-only`. |
+
+The schemas are read-only. Every result of `createRedmineTools` shares the schemas of the generated tools. Results with the same access mode and files directory share the schemas of the workflow tools, which come from a cache of 8 entries. Copy a schema before you change it.
+
+A definition leaves out the Redmine versions that a tool supports and whether it needs an admin key, because `tools` already applies `version` and `admin`. When `admin` is unknown, the description of a tool that needs an admin key says "Needs an admin key".
+
+## What `call` returns
+
+`call(name, args)` returns the result that the MCP server returns for `tools/call`, with the shape of MCP's `CallToolResult`. A result that succeeds holds `structuredContent` and its JSON as the last text block. A failure holds `isError: true` and a message, and then the error as JSON in a second text block, as [Errors](../mcp/tools.md#errors) describes. A response from Redmine that does not match the tool's `outputSchema` gives the message alone. `call` also does the rest of what the server does around a tool:
+
+- It checks `args` against the input schema and returns an `invalid_input` failure before it sends anything. `args` of `null`, a string, a number, a boolean or an array gets that failure too. Leaving `args` out passes `{}`.
+- It hides API keys in the result, as [API keys](../mcp/security.md#api-keys) describes.
+- It cuts the result to the [result budget](../mcp/tools.md#result-size).
+- It puts the warning about text written by Redmine users first in a result that holds such text.
+
+The package checks inputs with the same JSON Schema validator as the MCP SDK, so a refusal reads the same. On Node and Bun that validator is Ajv. On Cloudflare Workers and in browsers, where Ajv cannot compile code, it is `@cfworker/json-schema`, which the package picks through the `workerd` and `browser` conditions of its `#validator` import.
+
+`call` runs any tool of the package, listed or not. A tool that the access mode hides comes back refused, and nothing is sent. A tool that needs an admin key answers Redmine's 403 to another key.
+
+`call(name, args, { signal })` rejects with the signal's reason in place of a result when `signal` aborts before or during the call. It rejects once the step in progress settles. The call aborts its requests to Redmine and sends no more, so a request settles at once. The abort does not stop a step in your own code. An `open()`, `bytes()` or `save()` of your `LocalFiles` that never settles keeps the call pending. When `open()` or `bytes()` never settles, no upload reaches Redmine. A write that Redmine took before the abort stays, although the call rejects, as [Cancel a call](../mcp/tools.md#cancel-a-call) describes. The tools share the cached lists of statuses, trackers, priorities, time entry activities and custom fields, and the key's own user. An aborted call stops waiting for such a list, and the request for it stops only when no other call waits for it. `readIssue` takes no signal.
+
+`call` throws an `UnknownToolError` for a name that is not a tool of the package, because only a bug in your program sends such a name. The error is a `TypeError` with the message `Unknown tool: <name>` and the name in its `tool` field. `UnknownToolError.is(error)` recognises it even when two copies of the package are installed, where `instanceof` fails. The MCP server answers that name with an `InvalidParams` protocol error.
+
+## Read an issue as Markdown
+
+`readIssue(id)` returns the Markdown that the MCP server serves as the [`redmine://issues/{id}` resource](../mcp/workflow-tools.md#read-an-issue-as-a-resource). It reads the issue with the client and the name lookups that the tools use, so it hides API keys in the text and shares their cache. When Redmine refuses the read, `readIssue` rejects with a `RedmineError` that keeps the client's message and hides API keys in its message, `op`, data and `request_id`, as tool results do. It has no `cause`. A missing issue rejects with kind `not_found`, and an issue the key cannot see with kind `forbidden`.
+
+## Give the tools a files directory
+
+Pass `files` to let `attachments_upload` read a local `path` and to offer `attachments_save`. Build it with `localFiles` from the Node-only `@redmine-ts/toolkit/node` entry: `createRedmineTools(config, { files: localFiles("/srv/redmine-files") })`. `localFiles` resolves the directory's symlinks once and throws if the directory does not exist. The main entry never imports file system code, so tools without `files` cannot touch local files.
+
+## Check settings before you build the tools
+
+The main entry also exports the limits and rules that the tools apply, so a host can check its own settings first:
+
+| Export                 | What it is                                                                                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DEFAULT_RESULT_BYTES` | The default of `maxResultBytes`: 32,000.                                                                                                                                                   |
+| `MIN_RESULT_BYTES`     | The smallest `maxResultBytes` the tools take: 1,000.                                                                                                                                       |
+| `MAX_RESULT_BYTES`     | The largest `maxResultBytes` the tools take: 499,000.                                                                                                                                      |
+| `checkResultBytes(n)`  | Throws the `TypeError` that `createRedmineTools` throws when `maxResultBytes` is outside those limits or not an integer.                                                                   |
+| `MAX_UPLOAD_BYTES`     | The largest file `attachments_upload` sends: 5 MiB, 5,242,880 bytes.                                                                                                                       |
+| `DEFAULT_JOURNALS`     | How many of the newest journals `issue_context` and `readIssue` include by default: 20.                                                                                                    |
+| `allows(access, tier)` | Whether the access mode `access` lists and runs the tools of `tier`, as the `tier` row in [What a definition holds](#what-a-definition-holds) describes.                                   |
+| `isApiPath(url)`       | Whether `url`, absolute or relative to `baseUrl`, ends in Redmine's REST formats, a lower-case `.json` or `.xml`. Redmine answers 401 to a valid key on other paths, such as `my/page.js`. |
+
+## What stays behind MCP
+
+The [`redmine://issues/{id}` resource](../mcp/workflow-tools.md#read-an-issue-as-a-resource) and the [HTTP handler](../mcp/embedding.md#serve-many-users-over-http) with its OAuth sign-in come only with the MCP server. `issue_context` returns the same issue data as the resource, and `readIssue` returns the resource's text.

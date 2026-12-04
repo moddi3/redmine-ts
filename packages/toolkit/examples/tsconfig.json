@@ -1,0 +1,16 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "isolatedDeclarations": false,
+    "declaration": false,
+    "paths": {
+      "#validator": ["../src/validator/ajv.ts"],
+      "@redmine-ts/toolkit": ["../src/index.ts"],
+      "@redmine-ts/toolkit/node": ["../src/node.ts"],
+      "@redmine-ts/sdk": ["../../sdk/src/index.ts"],
+      "@redmine-ts/sdk/catalog": ["../../sdk/src/catalog.ts"]
+    }
+  },
+  "include": ["*.ts"]
+}

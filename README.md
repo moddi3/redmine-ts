@@ -4,15 +4,16 @@
 [![sdk on npm](https://img.shields.io/npm/v/@redmine-ts/sdk?label=%40redmine-ts%2Fsdk)](https://www.npmjs.com/package/@redmine-ts/sdk)
 [![mcp on npm](https://img.shields.io/npm/v/@redmine-ts/mcp?label=%40redmine-ts%2Fmcp)](https://www.npmjs.com/package/@redmine-ts/mcp)
 
-This repository holds a typed TypeScript SDK for the Redmine REST API and an MCP server built on it. The server lets Claude, ChatGPT, and coding agents work in the Redmine you already run.
+This repository holds a typed TypeScript SDK for the Redmine REST API, the Redmine tools for a model built on it, and an MCP server that serves those tools. The server lets Claude, ChatGPT, and coding agents work in the Redmine you already run.
 
 ## Pick a package
 
-| You want to                                            | Package                           | Start with                                            |
-| ------------------------------------------------------ | --------------------------------- | ----------------------------------------------------- |
-| Call Redmine from TypeScript or JavaScript             | [`@redmine-ts/sdk`](packages/sdk) | [SDK quickstart](packages/sdk/README.md#quickstart)   |
-| Let Claude, ChatGPT, or a coding agent work in Redmine | [`@redmine-ts/mcp`](packages/mcp) | [MCP quick start](packages/mcp/README.md#quick-start) |
-| Change the code or the docs                            | This repository                   | [Contributing](CONTRIBUTING.md)                       |
+| You want to                                            | Package                                   | Start with                                            |
+| ------------------------------------------------------ | ----------------------------------------- | ----------------------------------------------------- |
+| Call Redmine from TypeScript or JavaScript             | [`@redmine-ts/sdk`](packages/sdk)         | [SDK quickstart](packages/sdk/README.md#quickstart)   |
+| Let Claude, ChatGPT, or a coding agent work in Redmine | [`@redmine-ts/mcp`](packages/mcp)         | [MCP quick start](packages/mcp/README.md#quick-start) |
+| Give your own agent the Redmine tools, without MCP     | [`@redmine-ts/toolkit`](packages/toolkit) | [Use the tools in your agent](docs/toolkit/tools.md)  |
+| Change the code or the docs                            | This repository                           | [Contributing](CONTRIBUTING.md)                       |
 
 ## Call Redmine from code
 
@@ -52,7 +53,7 @@ Then ask Claude what is assigned to you in Redmine. `--no-delete` hides every to
 
 ## Compatibility
 
-Both packages support Redmine 6.1 and 7.0 and run on Node 22 or later. The SDK and the MCP request handler also run on Bun. [Compatibility](docs/compatibility.md) lists what each package supports and how CI checks it.
+The packages support Redmine 6.1 and 7.0 and run on Node 22 or later. The SDK and the MCP request handler also run on Bun. [Compatibility](docs/compatibility.md) lists what each package supports and how CI checks it.
 
 ## Documentation
 

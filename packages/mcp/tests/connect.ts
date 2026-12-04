@@ -1,7 +1,7 @@
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import type { RedmineConfig } from "@redmine-ts/sdk";
 import { createRedmineMcpServer } from "../src/index.ts";
-import { localFiles } from "../src/node.ts";
+import { localFiles } from "@redmine-ts/toolkit/node";
 
 export interface ServerSettings {
   filesDir?: string;

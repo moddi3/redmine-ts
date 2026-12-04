@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { UNTRUSTED } from "../../src/user-text.ts";
+import { UNTRUSTED } from "../../../toolkit/src/user-text.ts";
 import { lastJson, textContents, texts } from "../connect.ts";
 import type { JsonObject, ToolArgs } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";

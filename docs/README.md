@@ -24,6 +24,10 @@ Pick the task you have. Each page links to more detail.
 - [Embed the server in Node, Bun, or Cloudflare Workers](mcp/embedding.md)
 - [HTTP server limits and the measurements behind them](../packages/mcp/docs/limits.md)
 
+## Register the Redmine tools in your own agent with the toolkit
+
+- [Use the tools without MCP, in an agent loop or an AI framework](toolkit/tools.md)
+
 ## Check what is supported
 
 - [Compatibility](compatibility.md) lists the supported Redmine versions, runtimes, and MCP clients, and how each one is checked.

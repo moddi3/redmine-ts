@@ -3,7 +3,7 @@ import type { Download, Redmine } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import { ProtocolError } from "@modelcontextprotocol/client";
 import { assert, describe, expect, it } from "vite-plus/test";
-import { hidingKeys, redactor } from "../../src/api-keys.ts";
+import { hidingKeys, redactor } from "../../../toolkit/src/api-keys.ts";
 import { lastJson } from "../connect.ts";
 import { callError, callOk, json, serve } from "./harness.ts";
 import { z } from "zod";

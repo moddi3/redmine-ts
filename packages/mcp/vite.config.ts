@@ -1,16 +1,22 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite-plus";
 
-// Tests run before the SDK is built (CI checks, then builds), so they read its source.
+// Tests run before the SDK and the toolkit are built (CI checks, then builds), so they read their source.
 const sdk = (file: string): string => fileURLToPath(new URL(`../sdk/src/${file}`, import.meta.url));
+const toolkit = (file: string): string =>
+  fileURLToPath(new URL(`../toolkit/src/${file}`, import.meta.url));
 
 const contractLock = fileURLToPath(new URL("../../scripts/contract-lock.ts", import.meta.url));
 
 export default defineConfig({
   pack: {
-    // Without the paths to SDK source, so declarations import the built SDK instead of emitting its source.
+    // Without the paths to SDK and toolkit source, so declarations import the built packages instead of emitting their source.
     tsconfig: "tsconfig.build.json",
-    entry: ["src/index.ts", "src/node.ts", "src/cli.ts"],
+    entry: {
+      index: "src/index.ts",
+      node: "src/node.ts",
+      cli: "src/cli.ts",
+    },
     dts: {
       generator: "tsgo",
     },
@@ -21,6 +27,9 @@ export default defineConfig({
   },
   resolve: {
     alias: [
+      { find: /^#validator$/, replacement: toolkit("validator/ajv.ts") },
+      { find: /^@redmine-ts\/toolkit\/node$/, replacement: toolkit("node.ts") },
+      { find: /^@redmine-ts\/toolkit$/, replacement: toolkit("index.ts") },
       { find: /^@redmine-ts\/sdk\/catalog$/, replacement: sdk("catalog.ts") },
       { find: /^@redmine-ts\/sdk$/, replacement: sdk("index.ts") },
     ],
