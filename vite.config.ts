@@ -32,7 +32,6 @@ export default defineConfig({
       "typescript/no-unsafe-assignment": "off",
       "typescript/no-unsafe-member-access": "off",
       "quality/no-object-parameters": "off",
-      "typescript/no-explicit-any": "off",
       "no-empty": "off",
       "unicorn/prefer-top-level-await": "off",
       "typescript/use-unknown-in-catch-callback-variable": "off",
