@@ -15,6 +15,6 @@ export {
 export { allows, isApiPath } from "./tools.ts";
 export { UnknownToolError } from "./unknown-tool.ts";
 export { DEFAULT_JOURNALS } from "./workflow/issue-context.ts";
-export type { CallToolResult, ContentBlock, LocalFiles, Tier } from "./tools.ts";
+export type { Annotations, CallToolResult, ContentBlock, LocalFiles, Tier } from "./tools.ts";
 export { MAX_UPLOAD_BYTES } from "./workflow/attachments.ts";
 export type { JsonObject } from "./json.ts";

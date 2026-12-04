@@ -1,6 +1,7 @@
 import { compile } from "#validator";
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig, RedmineErrorData, RedmineVersion } from "@redmine-ts/sdk";
+import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { hidingKeys, redactor, revealKeys } from "./api-keys.ts";
 import type { Redact } from "./api-keys.ts";
 import {
@@ -83,13 +84,8 @@ export interface RedmineTool {
   name: string;
   title: string;
   description: string;
-  inputSchema: {
-    type: "object";
-    properties?: { [key: string]: JsonValue };
-    required?: Array<string>;
-    [key: string]: JsonValue | undefined;
-  };
-  outputSchema: { [key: string]: JsonValue };
+  inputSchema: JsonSchema;
+  outputSchema: JsonSchema;
   annotations: Partial<Annotations> & { title: string };
   _meta?: { "anthropic/maxResultSizeChars": number };
   readonly tier: Tier;
@@ -315,10 +311,8 @@ function definition(tool: ToolSpec, chars: number | undefined): Omit<RedmineTool
     name: tool.name,
     title: tool.title,
     description: tool.description,
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    inputSchema: (tool.listedInputSchema ?? tool.inputSchema) as RedmineTool["inputSchema"],
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    outputSchema: tool.outputSchema as RedmineTool["outputSchema"],
+    inputSchema: tool.listedInputSchema ?? tool.inputSchema,
+    outputSchema: tool.outputSchema,
     annotations: { title: tool.title, ...tool.annotations },
     ...(tool.budgeted && chars !== undefined
       ? { _meta: { "anthropic/maxResultSizeChars": chars } }

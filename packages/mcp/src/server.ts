@@ -2,7 +2,9 @@
 // answering calls for the rest.
 
 import { ProtocolError, ProtocolErrorCode, Server } from "@modelcontextprotocol/server";
+import type { Tool } from "@modelcontextprotocol/server";
 import type { RedmineConfig } from "@redmine-ts/sdk";
+import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { createRedmineTools, UnknownToolError } from "@redmine-ts/toolkit";
 import type { RedmineToolsOptions } from "@redmine-ts/toolkit";
 import pkg from "../package.json" with { type: "json" };
@@ -21,7 +23,11 @@ export function createRedmineMcpServer(
   options: RedmineMcpOptions = {},
 ): Server {
   const redmine = createRedmineTools({ ...config, fetch: withUserAgent(config.fetch) }, options);
-  const listed = redmine.tools.map(({ tier, ...tool }) => tool);
+  const listed = redmine.tools.map(({ tier, ...tool }) => ({
+    ...tool,
+    inputSchema: objectSchema(tool.name, tool.inputSchema),
+    outputSchema: objectSchema(tool.name, tool.outputSchema),
+  }));
   const server = new Server(
     { name: "redmine", title: "Redmine", version: pkg.version },
     {
@@ -47,4 +53,14 @@ export function createRedmineMcpServer(
   }));
   server.setRequestHandler("resources/read", (request) => readIssue(redmine, request.params.uri));
   return server;
+}
+
+const isObjectSchema = (schema: JsonSchema): schema is JsonSchema & Tool["inputSchema"] =>
+  schema.type === "object";
+
+function objectSchema(name: string, schema: JsonSchema): JsonSchema & Tool["inputSchema"] {
+  if (!isObjectSchema(schema)) {
+    throw new TypeError(`The schema of ${name} does not describe an object`);
+  }
+  return schema;
 }
