@@ -23,7 +23,6 @@ export default defineConfig({
       {
         files: ["packages/*/tests/**"],
         rules: {
-          "quality/no-chained-type-assertions": "off",
           "unicorn/consistent-function-scoping": "off",
           "typescript/no-non-null-assertion": "off",
         },

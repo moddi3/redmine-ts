@@ -1,4 +1,5 @@
 import { createRedmine } from "@redmine-ts/sdk";
+import type { Download, Redmine } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import { ProtocolError } from "@modelcontextprotocol/client";
 import { assert, describe, expect, it } from "vite-plus/test";
@@ -304,6 +305,10 @@ describe("hidingKeys", () => {
     0x80,
   ]);
   const downloads = catalog.filter((entry) => entry.output.kind === "binary");
+  const downloadCalls = new Map<string, (rm: Redmine) => Promise<Download>>([
+    ["downloadAttachment", (rm) => rm.attachments.download({ id: 30, filename: "settings.json" })],
+    ["downloadAttachmentThumbnail", (rm) => rm.attachments.thumbnail({ id: 30 })],
+  ]);
 
   it.each(downloads.map((entry) => [entry.id, entry] as const))(
     "leaves the bytes of %s unchanged, so the SDK's download marker and the pass-through agree",
@@ -313,13 +318,9 @@ describe("hidingKeys", () => {
         auth: { apiKey: CREDENTIAL },
         fetch: hidingKeys(async () => new Response(nonUtf8AroundKey), redact),
       });
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      const namespaces = rm as unknown as Record<
-        string,
-        Record<string, (input: unknown) => Promise<{ bytes(): Promise<Uint8Array> }>>
-      >;
-      const call = namespaces[entry.namespace]![entry.verb]!;
-      const download = await call({ id: 30, filename: "settings.json" });
+      const call = downloadCalls.get(entry.id);
+      assert(call, `no call for the catalog's ${entry.namespace}.${entry.verb}`);
+      const download = await call(rm);
       expect(await download.bytes()).toEqual(nonUtf8AroundKey);
     },
   );
