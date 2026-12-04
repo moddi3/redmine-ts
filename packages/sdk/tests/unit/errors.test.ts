@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vite-plus/test";
-import { RedmineError } from "../../src/index.ts";
+import { createRedmine, RedmineError } from "../../src/index.ts";
 
 const notFound = (): RedmineError =>
   new RedmineError({ kind: "not_found", status: 404 }, { op: "getIssue", request_id: "req-1" });
@@ -50,7 +50,23 @@ describe("RedmineError.is", () => {
 test("the mark adds no enumerable property and leaves the JSON as it was", () => {
   const error = notFound();
   expect(Object.keys(error)).toEqual(["name", "data", "op", "request_id"]);
+  expect(
+    Object.getOwnPropertySymbols(error).filter((symbol) =>
+      Object.prototype.propertyIsEnumerable.call(error, symbol),
+    ),
+  ).toEqual([]);
   expect(JSON.stringify(error)).toBe(
     '{"name":"RedmineError","message":"Redmine answered 404 on getIssue","op":"getIssue","request_id":"req-1","kind":"not_found","status":404}',
   );
+});
+
+test("passes through a RedmineError of another SDK copy that the fetch throws", async () => {
+  const Other = await anotherCopy();
+  const thrown = new Other({ kind: "unauthorized", status: 401 }, { op: "syncIssue" });
+  const rm = createRedmine({
+    baseUrl: "http://redmine.test",
+    auth: { apiKey: "test-key" },
+    fetch: () => Promise.reject(thrown),
+  });
+  await expect(rm.users.current()).rejects.toBe(thrown);
 });
