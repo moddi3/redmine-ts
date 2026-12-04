@@ -1,5 +1,13 @@
 # @redmine-ts/mcp
 
+## 0.10.1
+
+### Patch Changes
+
+- 70e6bb4: A cancelled tool call now stops calling Redmine. The server aborts the call's requests when an HTTP client disconnects or a stdio client sends `notifications/cancelled`, and it sends no more requests for that call. Redmine keeps a write that it received before the cancel. A shared list such as the statuses goes on loading while another call still waits for it.
+- d515df0: The server now depends on `@modelcontextprotocol/server` 2.4.0, `jose` 6.2.19 or later, and `zod` 4.6.7 or later.
+- 0d81e68: `raw_request` no longer returns a `response_text` a few characters shorter than the budget allows when the response holds characters outside the Basic Multilingual Plane, such as emoji. Each cut the size search tries now ends on a whole character, so a longer cut is never smaller and the search finds the longest start that fits.
+
 ## 0.10.0
 
 ### Minor Changes
