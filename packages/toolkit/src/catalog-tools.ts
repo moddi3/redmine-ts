@@ -114,11 +114,6 @@ const PRIORITY = {
   docs: 7,
 } as const;
 
-/**
- * Catalog entries whose Redmine action is behind `before_action :require_admin` in UsersController,
- * GroupsController, CustomFieldsController and ProjectsController on 6.1-stable and 7.0-stable, so
- * Redmine answers 403 to every other key.
- */
 export const ADMIN_ONLY: ReadonlyMap<string, AdminOnly> = new Map([
   [
     "getUsers",
@@ -408,7 +403,6 @@ async function listPage(
         : only(item, [...short.carries, ...fields, ...include]);
   const listing = call(rm, include.length === 0 ? rest : { ...rest, include });
   const page = await listing.page({ offset, limit });
-  // Lists Redmine does not page (statuses, trackers) come back whole, so they are paged here.
   const paged = page.total_count !== undefined;
   const items = paged ? page.items : page.items.slice(offset, offset + limit);
   const total = page.total_count ?? page.items.length;
@@ -469,10 +463,6 @@ function withoutDraft(schema: JsonSchema): JsonSchema {
   return Object.fromEntries(Object.entries(schema).filter(([key]) => key !== "$schema"));
 }
 
-/**
- * A schema per filter repeats each form, which made `issues_list` 48K characters, and Codex strips
- * every description from an input schema over 5,000 bytes.
- */
 function withFilterTable(schema: JsonSchema, where: JsonSchema): JsonSchema {
   const filters = [
     ...Object.entries(where.properties ?? {}),

@@ -40,10 +40,7 @@ import { issueMarkdown } from "./workflow/issue-context.ts";
 import { createLookups } from "./workflow/lookups.ts";
 import type { JsonObject } from "./json.ts";
 
-/**
- * What the tools saw: a request to Redmine, reported as it is sent, whose `status` is set once Redmine
- * answers, or a call that the access mode refused before sending.
- */
+/** A request to Redmine, whose `status` is set once Redmine answers, or a call the access mode refused. */
 export type Observation =
   | {
       readonly kind: "exchange";
@@ -54,35 +51,22 @@ export type Observation =
   | { readonly kind: "refused"; readonly tier: Tier };
 
 export interface RedmineToolsOptions {
-  /**
-   * A local directory the tools may read uploads from and save attachments to, from `localFiles` in
-   * `@redmine-ts/toolkit/node`. Without it, no tool touches the local file system, and attachments_save is
-   * not offered.
-   */
+  /** Without it, no tool touches the local file system, and attachments_save is not listed. */
   files?: LocalFiles;
-  /** Gets every request the tools send to Redmine and every call the access mode refuses. */
   observe?: (observation: Observation) => void;
   /**
-   * Returns API keys as Redmine sends them. By default each `api_key` value becomes
-   * `[hidden by @redmine-ts/mcp]`, and so does a string `apiKey` or `bearer` credential of 20 or more
-   * characters in each string value of a JSON response and anywhere in a response that is not JSON.
+   * Without it, results show `[hidden by @redmine-ts/mcp]` in place of each API key and of the credential.
+   * See https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/security.md#api-keys.
    */
   dangerouslyRevealApiKeys?: boolean;
   /**
-   * UTF-8 bytes of compact JSON at which list tools, issue_context, reference_data, issues_get and
-   * raw_request stop filling a result. A list page then ends early, with next_offset at the first item left out,
-   * issue_context and issues_get return journals_before for the older journals, and raw_request
-   * returns the start of the response. Each result carries its JSON twice, and the budget counts one
-   * copy, because most clients read one. Default 32,000, under Codex's default of about 48,000
-   * bytes. Above 49,000, those tools also carry `_meta["anthropic/maxResultSizeChars"]`, set to the
-   * budget plus 1,000, so Claude Code keeps their results inline instead of saving those over 50,000
-   * characters to a file. From 1,000 to 499,000, as Claude Code takes at most 500,000 there.
+   * UTF-8 bytes of compact JSON, from 1,000 to 499,000, default 32,000.
+   * See https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/tools.md#result-size.
    */
   maxResultBytes?: number;
   /**
-   * Whether the credential's user is a Redmine admin. false leaves the tools that need an admin key
-   * out of the listed tools and the instructions; they still answer a call, with Redmine's 403.
-   * Default: unknown, and every tool is listed.
+   * false leaves the tools that need an admin key out of `tools` and `instructions`, and `call` still
+   * runs them. Without it, every tool is listed.
    */
   admin?: boolean;
 }
@@ -95,7 +79,6 @@ export type JsonValue =
   | Array<JsonValue>
   | { [key: string]: JsonValue };
 
-/** A tool as MCP's tools/list shows it, with the access tier that decides whether a mode allows it. */
 export interface RedmineTool {
   name: string;
   title: string;
@@ -113,25 +96,18 @@ export interface RedmineTool {
 }
 
 export interface RedmineTools {
-  /** The tools that MCP's tools/list shows for this config and these options, each with its tier. */
   readonly tools: ReadonlyArray<RedmineTool>;
-  /** The text the MCP server sends as its instructions. */
   readonly instructions: string;
   /**
-   * Runs one tool and returns its result as the MCP server does, with `isError` on a failure. Throws an
-   * `UnknownToolError` for a name that is not a tool of this package. Aborting `signal` stops the
-   * tool's requests to Redmine and rejects with the signal's reason in place of a result.
+   * Throws an `UnknownToolError` for a name that is not a tool of this package. Aborting `signal` stops
+   * the tool's requests to Redmine and rejects with the signal's reason.
    */
   call(
     name: string,
     args?: JsonObject,
     options?: { readonly signal?: AbortSignal },
   ): Promise<CallToolResult>;
-  /**
-   * One issue as the Markdown of the MCP server's `redmine://issues/{id}` resource, read with the
-   * client and the lookups that the tools use. Rejects with the client's `RedmineError`, whose message
-   * and JSON hide API keys as tool results do.
-   */
+  /** The Markdown of the `redmine://issues/{id}` resource. Rejects with the client's `RedmineError`. */
   readIssue(id: number): Promise<string>;
 }
 
@@ -147,12 +123,7 @@ function check(schema: Schema, value: unknown): string | undefined {
   return verdict.valid ? undefined : verdict.message;
 }
 
-/**
- * The tools for one Redmine credential, as the MCP server lists and calls them. `config.access` and
- * `config.version` decide which tools are listed, and the same config builds the client, so a hidden
- * tool that is called anyway is refused by the SDK before anything is sent. The client's `normalize`
- * is always on. Building the tools sends no request to Redmine.
- */
+/** Keeps the client's `normalize` on, whatever `config` says. Building the tools sends no request. */
 export function createRedmineTools(
   config: RedmineConfig,
   options: RedmineToolsOptions = {},
@@ -307,7 +278,7 @@ function unknownArguments(tool: ToolSpec, args: JsonObject): string | undefined 
   return `unknown argument${unknown.length === 1 ? "" : "s"} ${named}; ${tool.name} takes ${takes}`;
 }
 
-/** Ajv reports every anyOf branch of a bad filter; an agent needs the forms the filter accepts. */
+/** Ajv reports every anyOf branch of a bad filter. */
 function explainFilters(schema: Schema, where: unknown): string | undefined {
   const filters = schema.properties?.where;
   if (filters === undefined || typeof where !== "object" || where === null) {

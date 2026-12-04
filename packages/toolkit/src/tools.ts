@@ -18,20 +18,15 @@ export interface Annotations {
   readonly openWorldHint: boolean;
 }
 
-/**
- * The one local directory tools may use. Only Node code builds one (`localFiles` from
- * `@redmine-ts/toolkit/node`), so tools without it, such as those of every HTTP server, cannot reach
- * the file system at all.
- */
 export interface LocalFiles {
-  /** The directory's absolute path with symlinks resolved, as tool descriptions, errors and saved paths name it. */
+  /** Absolute, with its symlinks resolved. */
   readonly dir: string;
   /**
-   * A regular file inside the directory, refused with kind invalid_input before anything is read otherwise.
-   * `bytes()` refuses the same way when the file changed after `open`, or when it cannot be opened.
+   * Refuses with kind invalid_input a path that is not a regular file inside the directory.
+   * `bytes()` refuses the same way a file that changed after `open`.
    */
   open(path: string): Promise<{ size: number; bytes(): Promise<Uint8Array> }>;
-  /** Writes `body` to a new file named after `filename` that never replaces an existing one. */
+  /** Never replaces an existing file. */
   save(
     filename: string,
     fallback: string,
@@ -51,12 +46,10 @@ export interface ToolResult {
   readonly extra?: ReadonlyArray<ContentBlock>;
 }
 
-/** A block of a tool result, as MCP's `ContentBlock` carries text and images. */
 export type ContentBlock =
   | { type: "text"; text: string }
   | { type: "image"; data: string; mimeType: string };
 
-/** What `call` returns: the shape of MCP's `CallToolResult`, with `isError` set on a failure. */
 export type CallToolResult = {
   content: Array<ContentBlock>;
   structuredContent?: JsonObject;
@@ -90,16 +83,11 @@ const TIERS: Readonly<Record<Access, ReadonlyArray<Tier>>> = {
   "read-only": ["read"],
 };
 
-/** Whether the access mode `access` lists and runs the tools of tier `tier`. */
 export function allows(access: Access, tier: Tier): boolean {
   return TIERS[access].includes(tier);
 }
 
-/**
- * Whether `url`, absolute or relative to baseUrl, is in Redmine's REST formats: a lower-case .json or
- * .xml. Redmine answers 401 to a credential it accepts on paths outside them, such as my/page.js and
- * my/page.JSON.
- */
+/** Redmine answers 401 to a valid key on a path that does not end in a lower-case .json or .xml. */
 export function isApiPath(url: string): boolean {
   return /\.(?:json|xml)$/.test(new URL(url, "http://redmine.invalid/").pathname);
 }

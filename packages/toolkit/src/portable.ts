@@ -1,6 +1,3 @@
-// Some clients map tool schemas onto a dialect with one `type` per schema, such as Gemini's function
-// declarations, and reject or misread `"type": ["string", "null"]`.
-
 import type { JsonType } from "@redmine-ts/sdk/catalog";
 import { isJsonObject } from "./json.ts";
 import type { JsonObject } from "./json.ts";

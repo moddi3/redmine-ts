@@ -1,5 +1,3 @@
-// Redmine keeps hours as floats and sends them with noise, such as 2.1600000262260437 for 2.16.
-
 import { isJsonObject } from "./json.ts";
 import type { JsonObject } from "./json.ts";
 

@@ -5,7 +5,7 @@ import { isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { RedmineError } from "@redmine-ts/sdk";
 import type { LocalFiles } from "../tools.ts";
 
-/** The files directory `dir` for the `files` option of createRedmineTools. Throws when `dir` does not exist. */
+/** Throws when `dir` does not exist. */
 export function localFiles(dir: string): LocalFiles {
   const root = realpathSync.native(dir);
   return {
@@ -52,12 +52,8 @@ async function fileInside(root: string, path: string): Promise<string> {
 }
 
 /**
- * The path may have changed since `fileInside` checked it, for example into a symlink to a file
- * outside, and a read by path would follow it. On macOS the open refuses a symlink anywhere on
- * `target`, which has none once resolved, and on Linux the handle's own path in /proc settles it.
- * Elsewhere, or on Linux without /proc, a directory on the path that keeps flipping between a
- * directory and a symlink can still pass the separate lookups below, which is why only trusted users
- * should write in the files directory.
+ * On macOS the open refuses a symlink anywhere on `target`, and on Linux /proc names the opened file.
+ * Other systems check the path with separate lookups, which a symlink swapped in between can pass.
  */
 async function readChecked(
   root: string,
@@ -65,7 +61,7 @@ async function readChecked(
   target: string,
   size: number,
 ): Promise<Uint8Array> {
-  // O_NONBLOCK keeps a FIFO swapped in from blocking the open; it is refused as not a file below.
+  // Without O_NONBLOCK, opening a FIFO blocks until a writer opens it.
   const flags = constants.O_RDONLY | NO_SYMLINKS | (constants.O_NONBLOCK ?? 0);
   const file = await open(target, flags).catch((error: unknown) => {
     const code = errnoCode(error);
@@ -117,7 +113,6 @@ function changed(path: string): Error {
   return invalidInput(`path "${path}" changed while it was read`);
 }
 
-/** Opened with O_EXCL, so it never follows or replaces an existing file or symlink. */
 async function createUnique(
   root: string,
   filename: string,

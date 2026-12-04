@@ -14,7 +14,6 @@ const LOOKUP_CALLS = 2 * MAX_MATCHES;
 
 export const MAX_CALLS: number = 1 + MEMBER_PAGES + LOOKUP_CALLS;
 
-/** Redmine's User::STATUS_LOCKED. */
 const LOCKED = 3;
 
 const FOUND_AS = ["member", "author", "assignee", "watcher", "journal"] as const;
@@ -314,7 +313,6 @@ function mayBeGroup(person: Person): boolean {
 
 type Found = User | "group" | "hidden" | RedmineError;
 
-/** users_get for a person, which answers 404 for a group, then groups_get if they may be one. */
 async function lookUp(rm: Client, person: Person, call: () => void): Promise<Found> {
   try {
     call();

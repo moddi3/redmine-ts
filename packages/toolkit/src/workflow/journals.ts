@@ -141,7 +141,6 @@ function renderer({ property, name }: Detail, names: Names): (value: string) => 
   if (property === "relation") {
     return (id) => `${RELATION_PHRASES.get(name) ?? name} #${id}`;
   }
-  // A cf value is the stored value as is, an attachment's is its filename.
   if (property !== "attr") {
     return (value) => value;
   }

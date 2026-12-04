@@ -45,7 +45,6 @@ export function defineTool<I extends z.ZodObject, O extends z.ZodObject>(
   };
 }
 
-/** z.int() bounds every integer to the safe range, which tells an agent nothing. */
 export function jsonSchema(schema: z.ZodObject, io: "input" | "output"): Schema {
   return portable(
     z.toJSONSchema(schema, {
