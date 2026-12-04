@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
-// Checks the repository's Markdown, except the records under .audit/:
+// Checks the repository's Markdown:
 // - every relative link, and every link to this repository on GitHub, names a file that exists,
 //   and a heading on that page when it has an anchor. Inline links, reference definitions, and
 //   HTML href and src attributes count. A GitHub link names main or a commit, not another branch;
@@ -40,7 +40,7 @@ function listed(...args: Array<string>) {
 
 function markdownFiles(): Array<string> {
   const files = new Set([...listed(), ...listed("--others", "--exclude-standard")]);
-  return [...files].filter((file) => !file.startsWith(".audit/") && existsSync(join(root, file)));
+  return [...files].filter((file) => existsSync(join(root, file)));
 }
 
 function withoutCode(text: string): string {
