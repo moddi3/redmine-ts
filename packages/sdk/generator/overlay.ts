@@ -1,5 +1,12 @@
 import type { Safety } from "../src/core/op.ts";
 
+/** Text the overlay puts in place of what the spec says, and why. */
+export interface Replacement {
+  replaces: string;
+  text: string;
+  reason: string;
+}
+
 export interface Overlay {
   namespaces: Readonly<Record<string, string>>;
   verbs: Readonly<Record<string, string>>;
@@ -55,8 +62,8 @@ export interface Overlay {
    */
   sparseIncludes: ReadonlyArray<string>;
   safety: Readonly<Record<string, Safety>>;
-  sentences: Readonly<Record<string, { replaces: string; text: string; reason: string }>>;
-  descriptions: Readonly<Record<string, { replaces: string; text: string; reason: string }>>;
+  sentences: Readonly<Record<string, Replacement>>;
+  descriptions: Readonly<Record<string, Replacement>>;
   /**
    * Tags whose operations are stable; the rest are alpha. The spec's tag descriptions marked these Stable
    * through 7.0.1-r1, after the status column of https://www.redmine.org/projects/redmine/wiki/Rest_api,
@@ -72,7 +79,7 @@ const PROJECT_ID_NOTE =
   "One id or identifier also matches subprojects by default; two or more ids do not, and {not: id} excludes only that project. An identifier works only alone.";
 
 /** Relation filter -> the relation it names, as the 6.1.3 and 7.0.2 specs worded it, in backticks that JSON keeps unescaped. */
-const RELATIONS: Readonly<Record<string, string>> = {
+const RELATIONS = {
   relates: "relates to",
   duplicates: "duplicates",
   duplicated: "duplicated by",
@@ -87,7 +94,7 @@ const RELATIONS: Readonly<Record<string, string>> = {
 const COMMENTS_SORTING =
   "The current user's `comments_sorting` preference reverses the order when set to `desc`.";
 
-const OLDEST_FIRST: { replaces: string; text: string; reason: string } = {
+const OLDEST_FIRST: Replacement = {
   replaces: COMMENTS_SORTING,
   text: "This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
   reason:

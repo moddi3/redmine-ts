@@ -170,13 +170,16 @@ function shallowShape(s: Schema): string {
   ]);
 }
 
-function deepStructure(s: Schema, doc: OpenApi, seen: ReadonlyArray<string> = []): unknown {
+/** A schema's shape without its descriptions, compared as JSON across spec versions. */
+type Structure = null | boolean | number | string | { cycle: number } | ReadonlyArray<Structure>;
+
+function deepStructure(s: Schema, doc: OpenApi, seen: ReadonlyArray<string> = []): Structure {
   if (s.$ref) {
     const name = refName(s.$ref);
     if (seen.includes(name)) {
       return { cycle: seen.length - seen.indexOf(name) };
     }
-    return deepStructure(deref<Schema>(doc, s), doc, [...seen, name]);
+    return deepStructure(deref(doc, "schemas", s), doc, [...seen, name]);
   }
   const additional =
     typeof s.additionalProperties === "object"
@@ -418,7 +421,7 @@ function mergeOperation(
     responses[code] = {
       content: contents((op, doc) => {
         const r = op.responses[code];
-        return r && deref<Response>(doc, r).content;
+        return r && deref(doc, "responses", r).content;
       }, at),
     };
   }

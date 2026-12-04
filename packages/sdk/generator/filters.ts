@@ -2,19 +2,26 @@ import { CUSTOM_FIELD } from "../src/core/listing.ts";
 import type { FilterSpec } from "../src/core/op.ts";
 import type { Overlay } from "./overlay.ts";
 
-export const OPERATORS: ReadonlyArray<{ name: string; code: string; value: string; form: string }> =
-  [
-    { name: "not", code: "!", value: "many", form: "{not: value or array}" },
-    { name: "gte", code: ">=", value: "scalar", form: "{gte: value}" },
-    { name: "lte", code: "<=", value: "scalar", form: "{lte: value}" },
-    { name: "between", code: "><", value: "pair", form: "{between: [from, to]}" },
-    { name: "contains", code: "~", value: "text", form: '{contains: "text"}' },
-    { name: "not_contains", code: "!~", value: "text", form: '{not_contains: "text"}' },
-    { name: "starts_with", code: "^", value: "text", form: '{starts_with: "text"}' },
-    { name: "ends_with", code: "$", value: "text", form: '{ends_with: "text"}' },
-    { name: "any", code: "*", value: "yes", form: "{any: true} for any value set" },
-    { name: "none", code: "!*", value: "yes", form: "{none: true} for no value" },
-  ];
+/** What an operator's value may be, each a schema the catalog defines once. */
+export type OperandKind = "many" | "scalar" | "pair" | "text" | "yes";
+
+export const OPERATORS: ReadonlyArray<{
+  name: string;
+  code: string;
+  value: OperandKind;
+  form: string;
+}> = [
+  { name: "not", code: "!", value: "many", form: "{not: value or array}" },
+  { name: "gte", code: ">=", value: "scalar", form: "{gte: value}" },
+  { name: "lte", code: "<=", value: "scalar", form: "{lte: value}" },
+  { name: "between", code: "><", value: "pair", form: "{between: [from, to]}" },
+  { name: "contains", code: "~", value: "text", form: '{contains: "text"}' },
+  { name: "not_contains", code: "!~", value: "text", form: '{not_contains: "text"}' },
+  { name: "starts_with", code: "^", value: "text", form: '{starts_with: "text"}' },
+  { name: "ends_with", code: "$", value: "text", form: '{ends_with: "text"}' },
+  { name: "any", code: "*", value: "yes", form: "{any: true} for any value set" },
+  { name: "none", code: "!*", value: "yes", form: "{none: true} for no value" },
+];
 
 const RAW = '{raw: "..."} in Redmine\'s own syntax, such as a relative date';
 

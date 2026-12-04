@@ -2,6 +2,7 @@ import { CUSTOM_FIELD } from "../src/core/listing.ts";
 import { uploadKey } from "../src/core/op.ts";
 import type { FilterSpec } from "../src/core/op.ts";
 import { CUSTOM_FIELD_PROSE, OPERATORS, operatorsOf, whereLegend } from "./filters.ts";
+import type { OperandKind } from "./filters.ts";
 import type { FilterProse } from "./filters.ts";
 import type { Merged } from "./merge.ts";
 import { isVisible } from "./operations.ts";
@@ -29,6 +30,16 @@ class Spread {
 type Js = Ref | Spread | string | number | boolean | null | ReadonlyArray<Js> | JsObject;
 interface JsObject {
   readonly [key: string]: Js;
+}
+
+function isJsObject(js: Js): js is JsObject {
+  return (
+    js !== null &&
+    typeof js === "object" &&
+    !Array.isArray(js) &&
+    !(js instanceof Ref) &&
+    !(js instanceof Spread)
+  );
 }
 
 type Mode = "input" | "output";
@@ -116,7 +127,7 @@ export function catalogFile(ops: Array<OpModel>, merged: Merged): string {
 
   const scalar = define("scalar", { type: ["string", "number"] });
   const scalars = define("scalars", { type: "array", items: scalar, minItems: 1 });
-  const values: Record<string, Ref> = {
+  const values = {
     scalar,
     many: define("many", { anyOf: [scalar, scalars] }),
     pair: define("pair", {
@@ -127,7 +138,7 @@ export function catalogFile(ops: Array<OpModel>, merged: Merged): string {
     }),
     text: define("text", { type: "string" }),
     yes: define("yes", { const: true }),
-  };
+  } satisfies Record<OperandKind, Ref>;
   const operatorObject = (name: string, value: Ref): Ref =>
     define(`op${pascal(name)}`, {
       type: "object",
@@ -135,8 +146,8 @@ export function catalogFile(ops: Array<OpModel>, merged: Merged): string {
       required: [name],
       additionalProperties: false,
     });
-  const raw = operatorObject("raw", values.text!);
-  const refs = new Map(OPERATORS.map((o) => [o.name, operatorObject(o.name, values[o.value]!)]));
+  const raw = operatorObject("raw", values.text);
+  const refs = new Map(OPERATORS.map((o) => [o.name, operatorObject(o.name, values[o.value])]));
   const idContains = define("opContainsId", {
     type: "object",
     properties: { contains: scalar },
@@ -262,10 +273,10 @@ function withKeys(js: Js, extra: Readonly<Record<string, Js>>): Js {
   if (js instanceof Spread) {
     return new Spread(js.base, { ...js.extra, ...extra });
   }
-  if (js === null || typeof js !== "object" || Array.isArray(js)) {
+  if (!isJsObject(js)) {
     throw new Error("only a schema object takes keys");
   }
-  return { ...(js as JsObject), ...extra };
+  return { ...js, ...extra };
 }
 
 function code(js: Js): string {
@@ -279,8 +290,8 @@ function code(js: Js): string {
   if (Array.isArray(js)) {
     return `[${js.map(code).join(", ")}]`;
   }
-  if (js !== null && typeof js === "object") {
-    const fields = Object.entries(js as JsObject).map(([k, v]) => `${propertyKey(k)}: ${code(v)}`);
+  if (isJsObject(js)) {
+    const fields = Object.entries(js).map(([k, v]) => `${propertyKey(k)}: ${code(v)}`);
     return `{ ${fields.join(", ")} }`;
   }
   return JSON.stringify(js);

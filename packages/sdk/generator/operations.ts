@@ -65,19 +65,19 @@ function queryIdNote(
 
 type Cap = "not" | "range" | "text" | "contains" | "presence";
 
-const CAPS: Partial<Record<Cap, ReadonlyArray<string>>> = {
-  not: ["!"],
-  range: [">=", "<=", "><"],
-  text: ["~", "!~", "^", "$"],
-  presence: ["*", "!*"],
-};
+const CAPS = new Map<Cap, ReadonlyArray<string>>([
+  ["not", ["!"]],
+  ["range", [">=", "<=", "><"]],
+  ["text", ["~", "!~", "^", "$"]],
+  ["presence", ["*", "!*"]],
+]);
 
 /** On an id filter `~` takes the id, not text. */
-const ID_CAPS: Partial<Record<Cap, ReadonlyArray<string>>> = {
+const ID_CAPS = new Map<Cap, ReadonlyArray<string>>([
   ...CAPS,
-  text: ["!~", "^", "$"],
-  contains: ["~"],
-};
+  ["text", ["!~", "^", "$"]],
+  ["contains", ["~"]],
+]);
 
 export interface Filter {
   name: string;
@@ -229,7 +229,7 @@ function analyze(
     }
     return replaced.text;
   };
-  const resolve = (s: Schema): Schema => deref<Schema>(doc, s);
+  const resolve = (s: Schema): Schema => deref(doc, "schemas", s);
   const params = op.parameters;
   const fields: Array<Member> = [];
   const field = (p: Param, key: string, type: string, schema: Schema = p.schema) =>
@@ -297,8 +297,8 @@ function analyze(
         pathParams.some((q) => q.name === "project_id"),
       );
       const table = prose.kind === "id" ? ID_CAPS : CAPS;
-      const caps = (Object.keys(table) as Array<Cap>).filter((c) =>
-        table[c]!.some((code) => codes.includes(code)),
+      const caps = [...table].flatMap(([c, opCodes]) =>
+        opCodes.some((code) => codes.includes(code)) ? [c] : [],
       );
       where.push({
         name: p.name,
@@ -431,7 +431,7 @@ function analyze(
   }
 
   const tag = doc.tags.find((t) => t.name === op.tags[0]) ?? fail(`unknown tag ${op.tags[0]}`);
-  const method = m.method.toUpperCase() as HttpMethod;
+  const method = httpMethod(m.method);
   const hidden = overlay.scopedDuplicates[id]
     ? `scoped duplicate of ${overlay.scopedDuplicates[id].sibling}`
     : overlay.aliases[id]
@@ -562,18 +562,20 @@ function refersTo(
   );
 }
 
-function analyzeResponse(
-  m: MergedOp,
-  doc: OpenApi,
-  fail: (msg: string) => never,
-): {
+interface AnalyzedResponse {
   response: ResponseShape;
   item: string | null;
   itemSchema: Schema | null;
   raw: Schema | null;
   maybeEmpty: boolean;
-} {
-  const success = Object.values(m.op.responses).map((r) => deref(doc, r));
+}
+
+function analyzeResponse(
+  m: MergedOp,
+  doc: OpenApi,
+  fail: (msg: string) => never,
+): AnalyzedResponse {
+  const success = Object.values(m.op.responses).map((r) => deref(doc, "responses", r));
   const withBody = success.filter((r) => Object.keys(r.content ?? {}).length > 0);
   const none = { item: null, itemSchema: null, raw: null, maybeEmpty: false };
   if (withBody.length === 0) {
@@ -590,10 +592,10 @@ function analyzeResponse(
   const maybeEmpty = success.length > withBody.length;
 
   const wrapper = json.schema.$ref ? refName(json.schema.$ref) : null;
-  const root = deref<Schema>(doc, json.schema);
+  const root = deref(doc, "schemas", json.schema);
   const props = Object.entries(root.properties ?? {});
   const arrays = props.filter(([, s]) => s.type === "array");
-  const resolve = (s: Schema) => (s.$ref ? deref<Schema>(doc, s) : s);
+  const resolve = (s: Schema) => (s.$ref ? deref(doc, "schemas", s) : s);
   if (arrays.length === 1) {
     const [key, s] = arrays[0]!;
     const names = new Set(props.map(([k]) => k));
@@ -625,6 +627,17 @@ function analyzeResponse(
   return fail(`unrecognized response shape with ${props.map(([k]) => k).join(", ")}`);
 }
 
+const HTTP_METHODS: ReadonlyArray<HttpMethod> = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+
+function httpMethod(method: string): HttpMethod {
+  const upper = method.toUpperCase();
+  const found = HTTP_METHODS.find((known) => known === upper);
+  if (found === undefined) {
+    throw new Error(`unknown HTTP method ${method}`);
+  }
+  return found;
+}
+
 function deriveVerb(id: string, method: HttpMethod, list: boolean, tag: string): string {
   if (/^(get|create|update|delete)[A-Z]/.test(id)) {
     if (method === "GET") {
@@ -641,8 +654,6 @@ function deriveVerb(id: string, method: HttpMethod, list: boolean, tag: string):
   const noun = pascal(tag.split(" ").at(-1)!).replace(/ies$/, "y").replace(/s$/, "");
   return id.replace(new RegExp(`(To|From|Of|For)?${noun}s?$`), "") || id;
 }
-
-type Observable = ReturnType<typeof observable>;
 
 function observable(op: OpModel) {
   const d = op.descriptor;
@@ -714,8 +725,9 @@ function checkOverlay(ops: Array<OpModel>, doc: OpenApi, overlay: Overlay): void
     if (!s.verb) {
       throw new Error(`overlay.aliases.${id}: ${sibling} is hidden too (${s.hidden})`);
     }
+    const theirs = new Map(Object.entries(observable(s)));
     for (const [what, value] of Object.entries(observable(a))) {
-      if (JSON.stringify(value) !== JSON.stringify(observable(s)[what as keyof Observable])) {
+      if (JSON.stringify(value) !== JSON.stringify(theirs.get(what))) {
         throw new Error(`overlay.aliases.${id}: its ${what} differs from ${sibling}`);
       }
     }

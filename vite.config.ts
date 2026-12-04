@@ -38,13 +38,12 @@ export default defineConfig({
       },
       {
         files: ["scripts/**", "packages/sdk/generator/**", "packages/*/examples/**"],
-        rules: {
-          "typescript/no-non-null-assertion": "off",
-          "quality/no-known-value-widening": "off",
-          "quality/no-unknown-returns": "off",
-          "quality/no-unsafe-dictionary-type": "off",
-          "typescript/no-unsafe-type-assertion": "off",
-        },
+        rules: { "typescript/no-non-null-assertion": "off" },
+      },
+      {
+        // Examples are excerpted into the docs, where a cast on what `rm.request` returns reads best.
+        files: ["packages/*/examples/**"],
+        rules: { "typescript/no-unsafe-type-assertion": "off" },
       },
       {
         files: ["packages/sdk/src/core/raw.ts", "packages/mcp/src/json.ts"],

@@ -73,16 +73,19 @@ export interface Tag {
   externalDocs?: { url: string };
 }
 
+/** What each section under `components` holds. */
+interface Components {
+  parameters: Param;
+  responses: Response;
+  requestBodies: RequestBody;
+  schemas: Schema;
+}
+
 export interface OpenApi {
   openapi: string;
   tags: Array<Tag>;
   paths: Record<string, PathItem>;
-  components: {
-    parameters: Record<string, Param>;
-    responses: Record<string, Response>;
-    requestBodies: Record<string, RequestBody>;
-    schemas: Record<string, Schema>;
-  };
+  components: { [K in keyof Components]: Record<string, Components[K]> };
 }
 
 export interface SpecFile {
@@ -119,41 +122,70 @@ export function loadSpecs(dir: string): Array<SpecFile> {
     }));
 }
 
+type Yaml = null | boolean | number | string | Array<Yaml> | YamlMap;
+
+interface YamlMap {
+  [key: string]: Yaml;
+}
+
 export function parseSpec(file: string, text: string): OpenApi {
-  const doc: unknown = parse(text);
-  if (
-    typeof doc !== "object" ||
-    doc === null ||
-    !("openapi" in doc) ||
-    !String(doc.openapi).startsWith("3.0") ||
-    !("paths" in doc) ||
-    !("components" in doc)
-  ) {
+  const doc = refsWithDescriptions(parse(text));
+  if (!isOpenApi(doc)) {
     throw new Error(`${file}: not an OpenAPI 3.0 document`);
   }
-  return refsWithDescriptions(doc) as OpenApi;
+  return doc;
+}
+
+function isYamlMap(value: Yaml | undefined): value is YamlMap {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Checks the top of the document: the 3.0 version and the sections the generator reads. */
+function isOpenApi(doc: Yaml): doc is Yaml & OpenApi {
+  if (!isYamlMap(doc)) {
+    return false;
+  }
+  const { openapi, tags, paths, components } = doc;
+  return (
+    typeof openapi === "string" &&
+    openapi.startsWith("3.0") &&
+    Array.isArray(tags) &&
+    isYamlMap(paths) &&
+    isYamlMap(components) &&
+    ["parameters", "responses", "requestBodies", "schemas"].every((section) =>
+      isYamlMap(components[section]),
+    )
+  );
 }
 
 /**
  * OpenAPI 3.0 ignores siblings of `$ref`, so a property documents a referenced type as `allOf: [{$ref}]` beside its
  * `description`. That is the reference itself.
  */
-function refsWithDescriptions(node: unknown): unknown {
+function refsWithDescriptions(node: unknown): Yaml {
   if (Array.isArray(node)) {
     return node.map(refsWithDescriptions);
   }
-  if (typeof node !== "object" || node === null) {
+  if (typeof node === "object" && node !== null) {
+    const out: YamlMap = Object.fromEntries(
+      Object.entries(node).map(([k, v]) => [k, refsWithDescriptions(v)]),
+    );
+    const all = out.allOf;
+    if (Array.isArray(all) && all.length === 1 && isRef(all[0])) {
+      const { allOf: _, ...rest } = out;
+      return { ...rest, $ref: all[0].$ref };
+    }
+    return out;
+  }
+  if (
+    node === null ||
+    typeof node === "boolean" ||
+    typeof node === "number" ||
+    typeof node === "string"
+  ) {
     return node;
   }
-  const out = Object.fromEntries(
-    Object.entries(node).map(([k, v]) => [k, refsWithDescriptions(v)]),
-  ) as Record<string, unknown>;
-  const all = out.allOf;
-  if (Array.isArray(all) && all.length === 1 && isRef(all[0])) {
-    const { allOf: _, ...rest } = out;
-    return { ...rest, $ref: all[0].$ref };
-  }
-  return out;
+  throw new Error(`a YAML value JSON cannot hold: ${String(node)}`);
 }
 
 export function compareVersions(a: string, b: string): number {
@@ -170,17 +202,27 @@ export function refName(ref: string): string {
   return ref.slice(ref.lastIndexOf("/") + 1);
 }
 
-export function deref<T>(doc: OpenApi, x: T | Ref): T {
-  let node: unknown = x;
+/** Follows `$ref`s from `x` to the component it names, which must sit under `components/<kind>`. */
+export function deref<K extends keyof Components>(
+  doc: OpenApi,
+  kind: K,
+  x: Components[K] | Ref,
+): Components[K] {
+  let node = x;
   while (isRef(node)) {
     const { $ref } = node;
-    const [, , kind, name] = $ref.split("/");
-    node = (doc.components as Record<string, Record<string, unknown>>)[kind!]?.[name!];
-    if (!node) {
+    const [, , refKind, name = ""] = $ref.split("/");
+    const target = refKind === kind ? doc.components[kind][name] : undefined;
+    if (!target) {
       throw new Error(`unresolved $ref ${$ref}`);
     }
+    node = target;
   }
-  return node as T;
+  return node;
+}
+
+function fieldsOf(value: unknown): Map<string, unknown> {
+  return new Map(typeof value === "object" && value !== null ? Object.entries(value) : []);
 }
 
 export function escapePointer(segment: string): string {
@@ -199,9 +241,9 @@ export function* operations(
         continue;
       }
       const { parameters, requestBody, ...op } = raw;
-      const own = (parameters ?? []).map((p) => deref<Param>(doc, p));
+      const own = (parameters ?? []).map((p) => deref(doc, "parameters", p));
       const shared = (item.parameters ?? [])
-        .map((p) => deref<Param>(doc, p))
+        .map((p) => deref(doc, "parameters", p))
         .filter((p) => !own.some((q) => q.name === p.name && q.in === p.in));
       yield {
         path,
@@ -209,7 +251,7 @@ export function* operations(
         op: {
           ...op,
           parameters: [...shared, ...own],
-          ...(requestBody ? { requestBody: deref<RequestBody>(doc, requestBody) } : {}),
+          ...(requestBody ? { requestBody: deref(doc, "requestBodies", requestBody) } : {}),
         },
       };
     }
@@ -220,25 +262,34 @@ export function replaceSentences(
   specs: ReadonlyArray<SpecFile>,
   sentences: Readonly<Record<string, { replaces: string; text: string }>>,
 ): Array<SpecFile> {
-  const latest = structuredClone(specs.at(-1)!);
+  const newest = specs.at(-1);
+  if (newest === undefined) {
+    throw new Error("overlay.sentences: no spec to replace sentences in");
+  }
+  const latest = structuredClone(newest);
   for (const [pointer, { replaces, text }] of Object.entries(sentences)) {
     let node: unknown = latest.doc;
     for (const segment of pointer.slice(2).split("/")) {
       const key = segment.replaceAll("~1", "/").replaceAll("~0", "~");
       node = Array.isArray(node)
-        ? node.find((p: { name?: string }) => p.name === key)
-        : (node as Record<string, unknown> | undefined)?.[key];
+        ? node.find((p: unknown) => fieldsOf(p).get("name") === key)
+        : fieldsOf(node).get(key);
     }
-    const description = (node as { description?: unknown } | undefined)?.description;
-    if (typeof description !== "string") {
+    if (
+      typeof node !== "object" ||
+      node === null ||
+      !("description" in node) ||
+      typeof node.description !== "string"
+    ) {
       throw new Error(`overlay.sentences: ${pointer} has no description`);
     }
+    const { description } = node;
     if (description.split(replaces).length !== 2) {
       throw new Error(
         `overlay.sentences: the description at ${pointer} does not hold what it replaces once; re-read it`,
       );
     }
-    (node as { description: string }).description = description.replace(replaces, () => text);
+    node.description = description.replace(replaces, () => text);
   }
   return [...specs.slice(0, -1), latest];
 }

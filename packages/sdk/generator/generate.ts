@@ -9,7 +9,7 @@ import type { OpModel, VisibleOp } from "./operations.ts";
 import { overlay as defaultOverlay } from "./overlay.ts";
 import type { Overlay } from "./overlay.ts";
 import { deref, isRef, operations, refName, replaceSentences } from "./spec.ts";
-import type { Response, Schema, SpecFile } from "./spec.ts";
+import type { Schema, SpecFile } from "./spec.ts";
 import { jsDoc, members, objectBody, pascal, propertyKey, sinceTag, tsType } from "./typescript.ts";
 import type { Member } from "./typescript.ts";
 
@@ -37,7 +37,7 @@ export async function generate(
   const merged = mergeSpecs(replaceSentences(specs, overlay.sentences), overlay.resolved);
   const { ops, includeMisses } = analyzeOperations(merged, overlay);
   const schemas = schemaTypes(merged, ops);
-  const raw: Record<string, string> = {
+  const raw = {
     "src/generated/versions.ts": versionsFile(merged.versions),
     "src/generated/schemas.ts": schemasFile(schemas),
     "src/generated/inputs.ts": inputsFile(ops, schemas),
@@ -106,7 +106,7 @@ function schemaTypes(merged: Merged, ops: Array<OpModel>): Array<SchemaType> {
   const wrappers = new Set<string>();
   for (const { op } of operations(doc)) {
     for (const [code, r] of Object.entries(op.responses)) {
-      for (const c of Object.values(deref<Response>(doc, r).content ?? {})) {
+      for (const c of Object.values(deref(doc, "responses", r).content ?? {})) {
         if (c.schema && isRef(c.schema)) {
           (code.startsWith("2") ? wrappers : errors).add(refName(c.schema.$ref));
         }
@@ -121,7 +121,7 @@ function schemaTypes(merged: Merged, ops: Array<OpModel>): Array<SchemaType> {
   for (const m of merged.ops) {
     const reached = new Set<string>();
     const contents = [
-      ...Object.values(m.op.responses).map((r) => deref<Response>(doc, r).content),
+      ...Object.values(m.op.responses).map((r) => deref(doc, "responses", r).content),
       m.op.requestBody?.content,
     ];
     for (const c of contents) {
