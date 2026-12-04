@@ -575,11 +575,11 @@ function verdict(seen: ReadonlyArray<Observation>, serverAccess: Access): Verdic
   if (exchanges.some(refusedCredential)) {
     return { kind: "invalid_token" };
   }
-  const needed = seen
-    .filter((observation) => observation.kind === "refused")
-    .map((refusal) => refusal.tier)
-    .filter((tier) => allows(serverAccess, tier))
-    .map(scopesNeeded);
+  const needed = seen.flatMap((observation) =>
+    observation.kind === "refused" && allows(serverAccess, observation.tier)
+      ? [scopesNeeded(observation.tier)]
+      : [],
+  );
   if (needed.length === 0) {
     return { kind: "pass" };
   }

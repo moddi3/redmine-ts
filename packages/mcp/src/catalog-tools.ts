@@ -604,7 +604,7 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
     kept.add(part);
     length += 1 + part.text.length;
   }
-  const text = parts.filter((part) => kept.has(part)).map((part) => part.text);
+  const text = parts.flatMap((part) => (kept.has(part) ? [part.text] : []));
   return text.length > 0 ? text.join(" ") : `${entry.title}.`.slice(0, DESCRIPTION_LIMIT);
 }
 

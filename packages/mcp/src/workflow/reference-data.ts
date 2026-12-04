@@ -325,7 +325,7 @@ const PROJECT_KEYS = Object.keys(ReferenceDataSchema.shape.project.unwrap().shap
 
 const ordered = <T extends object>(value: T, keys: ReadonlyArray<string>): T =>
   Object.fromEntries(
-    keys.filter((key) => key in value).map((key) => [key, value[key as keyof T]]),
+    keys.flatMap((key) => (key in value ? [[key, value[key as keyof T]]] : [])),
   ) as T;
 
 const inSchemaOrder = (data: Output): Output => {
@@ -419,9 +419,11 @@ function fit(data: Output, budget: ResultBudget): Output {
     return data;
   }
   const size = budget.size(data);
-  const cut = BY_TIE_PRIORITY.filter((list) => budget.size(list.smallest(data)) < size)
-    .map((list) => ({ list, bytes: size - budget.size(list.withoutEntries(data)) }))
-    .sort((a, b) => a.bytes - b.bytes);
+  const cut = BY_TIE_PRIORITY.flatMap((list) =>
+    budget.size(list.smallest(data)) < size
+      ? [{ list, bytes: size - budget.size(list.withoutEntries(data)) }]
+      : [],
+  ).sort((a, b) => a.bytes - b.bytes);
   let fitted = cut.reduce((result, { list }) => list.smallest(result), data);
   for (const { list } of cut) {
     fitted = list.refill(fitted, data, budget);

@@ -145,10 +145,11 @@ export function createRedmineMcpServer(
   const tools = [...workflowTools(access, files?.dir), ...catalogTools];
   const byName = new Map(tools.map((tool) => [tool.name, tool]));
   const chars = inlineChars(maxResultBytes);
-  const listed = tools
-    .filter((tool) => isListed(tool, access, config.version))
-    .filter((tool) => admin !== false || tool.adminOnly === undefined)
-    .map((tool) => definition(tool, chars));
+  const listed = tools.flatMap((tool) =>
+    isListed(tool, access, config.version) && (admin !== false || tool.adminOnly === undefined)
+      ? [definition(tool, chars)]
+      : [],
+  );
 
   const server = new Server(
     { name: "redmine", title: "Redmine", version: pkg.version },

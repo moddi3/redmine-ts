@@ -22,7 +22,6 @@ export default defineConfig({
       "quality/no-known-value-widening": "off",
       "quality/no-unknown-returns": "off",
       "@nkzw/no-instanceof": "off",
-      "quality/no-array-filter-map": "off",
       "no-empty": ["error", { allowEmptyCatch: true }],
     },
     overrides: [
@@ -35,6 +34,7 @@ export default defineConfig({
           "typescript/no-unsafe-assignment": "off",
           "quality/no-chained-type-assertions": "off",
           "unicorn/consistent-function-scoping": "off",
+          "quality/no-array-filter-map": "off",
         },
       },
       {
@@ -45,6 +45,12 @@ export default defineConfig({
           "packages/mcp/src/cli.ts",
         ],
         rules: { "no-console": "off" },
+      },
+      {
+        files: ["scripts/**", "packages/sdk/generator/**", "packages/*/examples/**"],
+        rules: {
+          "quality/no-array-filter-map": "off",
+        },
       },
       {
         files: [
