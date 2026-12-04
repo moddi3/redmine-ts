@@ -78,7 +78,7 @@ export async function membersUntilFailure(
       }
     }
   } catch (error) {
-    if (!(error instanceof RedmineError)) {
+    if (!RedmineError.is(error)) {
       throw error;
     }
     return { members, more: false, total: members.length, failure: error };

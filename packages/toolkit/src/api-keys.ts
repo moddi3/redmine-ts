@@ -20,7 +20,7 @@ export function revealKeys<D extends RedmineErrorData>(data: D): D;
 export function revealKeys(record: JsonObject): JsonObject;
 export function revealKeys(value: unknown): unknown;
 export function revealKeys(value: unknown): unknown {
-  return value instanceof RedmineError ? value.toJSON() : value;
+  return RedmineError.is(value) ? value.toJSON() : value;
 }
 
 export function redactor(auth: Auth | undefined): Redact {
@@ -37,7 +37,7 @@ export function redactor(auth: Auth | undefined): Redact {
     if (typeof value === "string") {
       return credential === undefined ? value : value.replaceAll(credential, HIDDEN);
     }
-    if (value instanceof RedmineError) {
+    if (RedmineError.is(value)) {
       return redact(value.toJSON());
     }
     if (Array.isArray(value)) {

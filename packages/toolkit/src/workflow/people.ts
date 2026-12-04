@@ -222,7 +222,7 @@ async function findPeople(
       hidden.push(person.id);
       return match;
     }
-    if (user instanceof RedmineError) {
+    if (RedmineError.is(user)) {
       unavailable.push(`login of ${person.id}: ${user.message}`);
       return match;
     }
@@ -319,7 +319,7 @@ async function lookUp(rm: Client, person: Person, call: () => void): Promise<Fou
     call();
     return await rm.users.get({ user_id: person.id });
   } catch (error) {
-    if (!(error instanceof RedmineError)) {
+    if (!RedmineError.is(error)) {
       throw error;
     }
     if (!RedmineError.is(error, "not_found")) {
@@ -334,7 +334,7 @@ async function lookUp(rm: Client, person: Person, call: () => void): Promise<Fou
     await rm.groups.get({ group_id: person.id });
     return "group";
   } catch (error) {
-    if (!(error instanceof RedmineError)) {
+    if (!RedmineError.is(error)) {
       throw error;
     }
     return RedmineError.is(error, "not_found") ? "hidden" : error;

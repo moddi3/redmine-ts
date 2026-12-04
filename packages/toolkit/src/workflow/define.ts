@@ -76,7 +76,7 @@ export async function bestEffort<T>(load: () => Promise<T>, fallback: T): Promis
   try {
     return await load();
   } catch (error) {
-    if (error instanceof RedmineError) {
+    if (RedmineError.is(error)) {
       return fallback;
     }
     throw error;

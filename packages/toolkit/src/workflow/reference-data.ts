@@ -201,7 +201,7 @@ async function customFields(
   try {
     return { custom_fields: (await lookups.customFields()).map(customField) };
   } catch (error) {
-    if (!(error instanceof RedmineError)) {
+    if (!RedmineError.is(error)) {
       throw error;
     }
     return { custom_fields: null, custom_fields_note: `Redmine refused them: ${error.message}` };
@@ -241,7 +241,7 @@ async function projectData(
     try {
       return await load();
     } catch (error) {
-      if (!(error instanceof RedmineError)) {
+      if (!RedmineError.is(error)) {
         throw error;
       }
       unavailable.push(`${what}: ${error.message}`);

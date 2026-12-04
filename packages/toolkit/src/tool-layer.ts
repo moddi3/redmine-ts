@@ -179,7 +179,7 @@ export function createRedmineTools(
       try {
         return await issueMarkdown(rm, lookups(), id);
       } catch (error) {
-        if (error instanceof RedmineError) {
+        if (RedmineError.is(error)) {
           throw hidingKeysIn(error, redact);
         }
         throw error;
@@ -234,7 +234,7 @@ async function run(
         tier: deletes === undefined ? BY_METHOD[method].tier : "delete",
       });
     }
-    if (error instanceof RedmineError) {
+    if (RedmineError.is(error)) {
       return redmineFailure(tool, error, redact);
     }
     if (error instanceof ToolError) {

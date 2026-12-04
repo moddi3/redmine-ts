@@ -40,7 +40,7 @@ export async function readIssue(
         `Issue ${id} does not exist or this API key cannot see it`,
       );
     }
-    if (error instanceof RedmineError) {
+    if (RedmineError.is(error)) {
       throw internalError(error);
     }
     throw error;
