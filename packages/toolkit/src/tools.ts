@@ -1,4 +1,3 @@
-import type { ContentBlock } from "@modelcontextprotocol/server";
 import { VERSIONS } from "@redmine-ts/sdk";
 import type { Access, Redmine, RedmineVersion } from "@redmine-ts/sdk";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
@@ -21,8 +20,8 @@ export interface Annotations {
 
 /**
  * The one local directory tools may use. Only Node code builds one (`localFiles` from
- * `@redmine-ts/mcp/node`), so a server without it, such as every HTTP server, cannot reach the file
- * system at all.
+ * `@redmine-ts/toolkit/node`), so tools without it, such as those of every HTTP server, cannot reach
+ * the file system at all.
  */
 export interface LocalFiles {
   /** The directory's absolute path with symlinks resolved, as tool descriptions, errors and saved paths name it. */
@@ -52,6 +51,18 @@ export interface ToolResult {
   readonly extra?: ReadonlyArray<ContentBlock>;
 }
 
+/** A block of a tool result, as MCP's `ContentBlock` carries text and images. */
+export type ContentBlock =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string };
+
+/** What `call` returns: the shape of MCP's `CallToolResult`, with `isError` set on a failure. */
+export type CallToolResult = {
+  content: Array<ContentBlock>;
+  structuredContent?: JsonObject;
+  isError?: boolean;
+};
+
 export interface AdminOnly {
   readonly withoutAdminKey?: string;
 }
@@ -79,13 +90,7 @@ const TIERS: Readonly<Record<Access, ReadonlyArray<Tier>>> = {
   "read-only": ["read"],
 };
 
-export const LEAST_TO_MOST_STRICT: ReadonlyArray<Access> = ["full", "no-delete", "read-only"];
-
-export function strictest(...modes: ReadonlyArray<Access>): Access {
-  const at = Math.max(...modes.map((mode) => LEAST_TO_MOST_STRICT.indexOf(mode)));
-  return LEAST_TO_MOST_STRICT[at] ?? "read-only";
-}
-
+/** Whether the access mode `access` lists and runs the tools of tier `tier`. */
 export function allows(access: Access, tier: Tier): boolean {
   return TIERS[access].includes(tier);
 }

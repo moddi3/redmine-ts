@@ -1,5 +1,4 @@
-import { DefaultJsonSchemaValidator } from "@modelcontextprotocol/server/_shims";
-import type { CallToolResult, Tool } from "@modelcontextprotocol/server";
+import { compile } from "#validator";
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig, RedmineErrorData, RedmineVersion } from "@redmine-ts/sdk";
 import { hidingKeys, redactor, revealKeys } from "./api-keys.ts";
@@ -21,7 +20,10 @@ import {
 } from "./result-budget.ts";
 import { isListed } from "./tools.ts";
 import type {
+  Annotations,
+  CallToolResult,
   Client,
+  ContentBlock,
   LocalFiles,
   Schema,
   Tier,
@@ -29,12 +31,12 @@ import type {
   ToolResult,
   ToolSpec,
 } from "./tools.ts";
-import { withUserAgent } from "./user-agent.ts";
 import { UNTRUSTED, USER_TEXT_FIELDS, withWarning } from "./user-text.ts";
+import type { Validate } from "./validator/validate.ts";
 import { invalidInput, ToolError } from "./workflow/define.ts";
 import { workflowTools } from "./workflow/index.ts";
+import { issueMarkdown } from "./workflow/issue-context.ts";
 import { createLookups } from "./workflow/lookups.ts";
-import type { Lookups } from "./workflow/lookups.ts";
 import type { JsonObject } from "./json.ts";
 
 /**
@@ -53,7 +55,7 @@ export type Observation =
 export interface RedmineToolsOptions {
   /**
    * A local directory the tools may read uploads from and save attachments to, from `localFiles` in
-   * `@redmine-ts/mcp/node`. Without it, no tool touches the local file system, and attachments_save is
+   * `@redmine-ts/toolkit/node`. Without it, no tool touches the local file system, and attachments_save is
    * not offered.
    */
   files?: LocalFiles;
@@ -84,39 +86,71 @@ export interface RedmineToolsOptions {
   admin?: boolean;
 }
 
-/** A tool as MCP's tools/list shows it, with the access tier that decides whether a mode allows it. */
-export type RedmineTool = Tool & { readonly tier: Tier };
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | Array<JsonValue>
+  | { [key: string]: JsonValue };
 
-export interface ToolLayer {
-  readonly tools: ReadonlyArray<RedmineTool>;
-  readonly instructions: string;
-  readonly has: (name: string) => boolean;
-  readonly call: (name: string, args?: JsonObject) => Promise<CallToolResult>;
-  readonly rm: Client;
-  readonly lookups: Lookups;
-  readonly redact: Redact;
+/** A tool as MCP's tools/list shows it, with the access tier that decides whether a mode allows it. */
+export interface RedmineTool {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: {
+    type: "object";
+    properties?: { [key: string]: JsonValue };
+    required?: Array<string>;
+    [key: string]: JsonValue | undefined;
+  };
+  outputSchema: { [key: string]: JsonValue };
+  annotations: Partial<Annotations> & { title: string };
+  _meta?: { "anthropic/maxResultSizeChars": number };
+  readonly tier: Tier;
 }
 
-let validator: DefaultJsonSchemaValidator | undefined;
-const validators = new WeakMap<Schema, (value: unknown) => string | undefined>();
+export interface RedmineTools {
+  /** The tools that MCP's tools/list shows for this config and these options, each with its tier. */
+  readonly tools: ReadonlyArray<RedmineTool>;
+  /** The text the MCP server sends as its instructions. */
+  readonly instructions: string;
+  /**
+   * Runs one tool and returns its result as the MCP server does, with `isError` on a failure. Throws a
+   * `TypeError` whose message is `Unknown tool: <name>` for a name that is not a tool of this package.
+   */
+  call(name: string, args?: JsonObject): Promise<CallToolResult>;
+  /**
+   * One issue as the Markdown of the MCP server's `redmine://issues/{id}` resource, read with the
+   * client and the lookups that the tools use. Rejects with the client's `RedmineError`, whose message
+   * and JSON hide API keys as tool results do.
+   */
+  readIssue(id: number): Promise<string>;
+}
+
+const validators = new WeakMap<Schema, Validate>();
 
 function check(schema: Schema, value: unknown): string | undefined {
   let validate = validators.get(schema);
   if (validate === undefined) {
-    validator ??= new DefaultJsonSchemaValidator();
-    const compiled = validator.getValidator(schema);
-    validate = (candidate) => compiled(candidate).errorMessage;
+    validate = compile(schema);
     validators.set(schema, validate);
   }
-  return validate(value);
+  const verdict = validate(value);
+  return verdict.valid ? undefined : verdict.message;
 }
 
 /**
- * The tools for one Redmine credential. `config.access` and `config.version` decide which tools are
- * listed, and the same config builds the client, so a hidden tool that is called anyway is refused by
- * the SDK before anything is sent. The client's `normalize` is always on.
+ * The tools for one Redmine credential, as the MCP server lists and calls them. `config.access` and
+ * `config.version` decide which tools are listed, and the same config builds the client, so a hidden
+ * tool that is called anyway is refused by the SDK before anything is sent. The client's `normalize`
+ * is always on. Building the tools sends no request to Redmine.
  */
-export function toolLayer(config: RedmineConfig, options: RedmineToolsOptions = {}): ToolLayer {
+export function createRedmineTools(
+  config: RedmineConfig,
+  options: RedmineToolsOptions = {},
+): RedmineTools {
   const {
     files,
     observe,
@@ -128,10 +162,8 @@ export function toolLayer(config: RedmineConfig, options: RedmineToolsOptions = 
   const access = config.access ?? "full";
   const reveal = dangerouslyRevealApiKeys === true;
   const redact: Redact = reveal ? revealKeys : redactor(config.auth);
-  const send =
-    observe === undefined
-      ? withUserAgent(config.fetch)
-      : observed(withUserAgent(config.fetch), observe);
+  const sent = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const send = observe === undefined ? sent : observed(sent, observe);
   const rm = createRedmine({
     ...config,
     normalize: true,
@@ -153,7 +185,6 @@ export function toolLayer(config: RedmineConfig, options: RedmineToolsOptions = 
         : [],
     ),
     instructions: instructions(access, config.version, maxResultBytes, admin),
-    has: (name) => byName.has(name),
     call: async (name, args = {}) => {
       const tool = byName.get(name);
       if (tool === undefined) {
@@ -167,10 +198,24 @@ export function toolLayer(config: RedmineConfig, options: RedmineToolsOptions = 
       }
       return run(tool, rm, args, context, observe, redact);
     },
-    rm,
-    lookups: context.lookups,
-    redact,
+    readIssue: async (id) => {
+      try {
+        return await issueMarkdown(rm, context.lookups, id);
+      } catch (error) {
+        if (error instanceof RedmineError) {
+          throw hidingKeysIn(error, redact);
+        }
+        throw error;
+      }
+    },
   };
+}
+
+function hidingKeysIn<D extends RedmineErrorData>(
+  error: RedmineError<D>,
+  redact: Redact,
+): RedmineError {
+  return new RedmineError(redact(error), { op: error.op, request_id: error.request_id });
 }
 
 function observed(send: typeof fetch, observe: (observation: Observation) => void): typeof fetch {
@@ -226,7 +271,7 @@ async function run(
       `${tool.name} got a response that does not match its outputSchema: ${mismatch}`,
     );
   }
-  const json: CallToolResult["content"][number] = {
+  const json: ContentBlock = {
     type: "text",
     text: JSON.stringify(structured),
   };
@@ -279,15 +324,15 @@ function explainFilters(schema: Schema, where: unknown): string | undefined {
   return undefined;
 }
 
-function definition(tool: ToolSpec, chars: number | undefined): Tool {
+function definition(tool: ToolSpec, chars: number | undefined): Omit<RedmineTool, "tier"> {
   return {
     name: tool.name,
     title: tool.title,
     description: tool.description,
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    inputSchema: (tool.listedInputSchema ?? tool.inputSchema) as Tool["inputSchema"],
+    inputSchema: (tool.listedInputSchema ?? tool.inputSchema) as RedmineTool["inputSchema"],
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    outputSchema: tool.outputSchema as Tool["outputSchema"],
+    outputSchema: tool.outputSchema as RedmineTool["outputSchema"],
     annotations: { title: tool.title, ...tool.annotations },
     ...(tool.budgeted && chars !== undefined
       ? { _meta: { "anthropic/maxResultSizeChars": chars } }

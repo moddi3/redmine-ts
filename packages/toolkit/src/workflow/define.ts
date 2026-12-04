@@ -1,8 +1,15 @@
-import type { ContentBlock } from "@modelcontextprotocol/server";
 import { RedmineError, VERSIONS } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { portable } from "../portable.ts";
-import type { Annotations, Client, Schema, Tier, ToolContext, ToolSpec } from "../tools.ts";
+import type {
+  Annotations,
+  Client,
+  ContentBlock,
+  Schema,
+  Tier,
+  ToolContext,
+  ToolSpec,
+} from "../tools.ts";
 import { allowWarning } from "../user-text.ts";
 import type { JsonObject } from "../json.ts";
 

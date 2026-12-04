@@ -1,4 +1,4 @@
-import { createRedmineTools } from "@redmine-ts/mcp/tools";
+import { createRedmineTools } from "@redmine-ts/toolkit";
 
 const redmine = createRedmineTools(
   {

@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { createRedmineTools } from "../../src/redmine-tools.ts";
+import { createRedmineTools } from "../../src/index.ts";
 import { sampleArgs } from "../sample-args.ts";
 import { toolCount } from "../tool-counts.ts";
 import { describeServers } from "./env.ts";

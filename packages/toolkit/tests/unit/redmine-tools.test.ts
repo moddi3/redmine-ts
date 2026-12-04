@@ -1,9 +1,7 @@
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
 import type { Access } from "@redmine-ts/sdk";
 import { describe, expect, test } from "vite-plus/test";
-import { createRedmineTools } from "../../src/redmine-tools.ts";
-import type { Tier } from "../../src/redmine-tools.ts";
+import { createRedmineTools } from "../../src/index.ts";
+import type { Tier } from "../../src/index.ts";
 import { sampleArgs } from "../sample-args.ts";
 import { nonAdminToolCount, toolCount } from "../tool-counts.ts";
 
@@ -33,30 +31,6 @@ function tools(access: Access, fetch: typeof globalThis.fetch, admin?: boolean) 
     { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" }, access, fetch },
     { admin },
   );
-}
-
-const src = resolve(import.meta.dirname, "../../src");
-
-function runtimeImports(file: string, seen = new Set<string>()): Set<string> {
-  const code = readFileSync(file, "utf8");
-  const statements = code.matchAll(
-    /^(?:import|export)\s+(?!type\s)(?:[^;]*?\sfrom\s+)?"([^"]+)";/gm,
-  );
-  for (const [, specifier] of statements) {
-    if (specifier === undefined || seen.has(specifier)) {
-      continue;
-    }
-    if (specifier.startsWith(".")) {
-      const target = resolve(dirname(file), specifier);
-      seen.add(target);
-      if (target.endsWith(".ts")) {
-        runtimeImports(target, seen);
-      }
-    } else {
-      seen.add(specifier);
-    }
-  }
-  return seen;
 }
 
 describe("createRedmineTools", () => {
@@ -103,14 +77,5 @@ describe("createRedmineTools", () => {
     await expect(tools("full", refuse).call("issues_fly", {})).rejects.toThrow(
       new TypeError("Unknown tool: issues_fly"),
     );
-  });
-
-  test("loads only the JSON Schema validator of the MCP server package", () => {
-    const external = [...runtimeImports(resolve(src, "redmine-tools.ts"))].filter(
-      (specifier) => !specifier.startsWith(src),
-    );
-    expect(external.filter((specifier) => specifier.startsWith("@modelcontextprotocol/"))).toEqual([
-      "@modelcontextprotocol/server/_shims",
-    ]);
   });
 });
