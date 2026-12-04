@@ -43,7 +43,6 @@ export default defineConfig({
       "typescript/no-unsafe-argument": "off",
       "no-regex-spaces": "off",
       "unicorn/prefer-at": "off",
-      "object-shorthand": "off",
       "no-undef": "off",
       "@typescript-eslint/no-misused-promises": "off",
       "typescript/switch-exhaustiveness-check": "off",

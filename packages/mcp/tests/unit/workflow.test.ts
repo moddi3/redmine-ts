@@ -667,7 +667,7 @@ describe("reference_data", () => {
           }),
         },
         {},
-        { maxResultBytes: maxResultBytes },
+        { maxResultBytes },
       );
       const result = await callOk(client, "reference_data", { project_id: "big" });
       const scoped = (result.structuredContent as { project: Record<string, any> }).project;
