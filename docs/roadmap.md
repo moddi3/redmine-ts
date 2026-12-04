@@ -30,6 +30,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Limitation                              | [No measure of agent success](#no-measure-of-agent-success)                                         | MCP          |                                                            |
 | Later                                   | [After OAuth](#after-oauth)                                                                         | MCP          |                                                            |
 | Later                                   | [A stale key set while the fetch slots are full](#a-stale-key-set-while-the-fetch-slots-are-full)   | MCP          |                                                            |
+| Later                                   | [Remove Dynamic Client Registration](#remove-dynamic-client-registration)                           | MCP          | #196                                                       |
 | Later                                   | [Evals](#evals)                                                                                     | MCP          |                                                            |
 | Later                                   | [Write allowlists and MCP Registry listing](#write-allowlists-and-mcp-registry-listing)             | MCP          |                                                            |
 | Later                                   | [Redmine plugin: MCP at the tracker's own address](#redmine-plugin-mcp-at-the-trackers-own-address) | Plugin       |                                                            |
@@ -158,6 +159,13 @@ This item collects the work that waits until after OAuth:
 ### A stale key set while the fetch slots are full
 
 A signed-in user can name 4 slow key set URLs and take every key set fetch slot. While the slots are full, a key set fetched within the last hour still serves a token request whose assertion names a `kid` in that set. Another client with keys gets 503 when the server has not fetched its set within the hour, or when its new key is not in that set. `--allow-client` closes this gap, because only documents on the listed hosts choose the key set URLs.
+
+### Remove Dynamic Client Registration
+
+The 2026-07-28 MCP specification deprecates Dynamic Client Registration and names Client ID Metadata Documents as its replacement. The server still accepts registrations at `/mcp/oauth/register` and still advertises `registration_endpoint`, because a client without a metadata document has no other way to sign in. Remove registration when both of these hold:
+
+- The specification removes it. Its [deprecated features](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/deprecated.mdx) table puts the earliest removal at the first revision released on or after 2027-07-28.
+- The clients that people use with this server support metadata documents. Check Cursor and Gemini CLI first.
 
 ### Evals
 
