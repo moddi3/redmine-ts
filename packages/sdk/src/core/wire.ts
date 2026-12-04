@@ -231,8 +231,8 @@ export function deletedBy(base: BaseUrl, plan: Plan): Deletion | undefined {
   // Rails squeezes repeated slashes and drops a trailing one before routing.
   const route = plan.url.pathname
     .slice(base.pathname.length)
-    .replace(/\/+/g, "/")
-    .replace(/^\/|\/$/g, "");
+    .replaceAll(/\/+/g, "/")
+    .replaceAll(/^\/|\/$/g, "");
   const rule = DELETING_UPDATES.find((candidate) => candidate.route.test(route));
   if (rule === undefined) {
     return undefined;

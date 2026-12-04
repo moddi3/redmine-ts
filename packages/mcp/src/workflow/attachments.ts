@@ -118,7 +118,7 @@ async function content(input: Sources, files: LocalFiles | undefined): Promise<U
   if (input.content_text !== undefined) {
     bytes = new TextEncoder().encode(input.content_text);
   } else if (input.content_base64 !== undefined) {
-    const base64 = input.content_base64.replace(/\s+/g, "");
+    const base64 = input.content_base64.replaceAll(/\s+/g, "");
     if (base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) {
       throw invalidInput("content_base64 is not valid base64");
     }

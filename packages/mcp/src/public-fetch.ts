@@ -81,7 +81,7 @@ export const publicFetch: typeof fetch = (input, init) => {
   if (url.protocol !== "https:" || outgoing.method !== "GET") {
     return Promise.reject(new TypeError("publicFetch sends only GET over https"));
   }
-  const literal = url.hostname.replace(/^\[|\]$/g, "");
+  const literal = url.hostname.replaceAll(/^\[|\]$/g, "");
   if (isIP(literal) !== 0 && !isPublic(literal)) {
     return Promise.reject(new TypeError(`${url.hostname} is not a public address`));
   }

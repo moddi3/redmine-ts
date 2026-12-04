@@ -608,7 +608,7 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
 
 function sentences(text: string): Array<string> {
   return text
-    .replace(/\s+/g, " ")
+    .replaceAll(/\s+/g, " ")
     .trim()
     .split(/(?<=\.) (?=[A-Z`])/)
     .filter((sentence) => sentence !== "");
@@ -626,5 +626,5 @@ export function toolName(entry: Pick<CatalogEntry, "namespace" | "verb">): strin
 }
 
 function snake(name: string): string {
-  return name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+  return name.replaceAll(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 }

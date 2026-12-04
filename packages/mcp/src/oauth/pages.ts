@@ -23,7 +23,7 @@ function html(strings: TemplateStringsArray, ...values: Array<Value>): Html {
 }
 
 function escape(text: string): string {
-  return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+  return text.replaceAll(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 }
 
 const SCOPE_TEXT: Readonly<Record<Scope, string>> = {

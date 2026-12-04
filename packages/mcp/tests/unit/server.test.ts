@@ -324,7 +324,9 @@ describe("tools/list", () => {
     const generated = new Set(catalogTools.map((tool) => tool.name));
     for (const entry of catalog.filter((candidate) => generated.has(toolName(candidate)))) {
       const tool = tools.find((candidate) => candidate.name === toolName(entry))!;
-      for (const sentence of entry.description.replace(/\s+/g, " ").split(/(?<=\.) (?=[A-Z`])/)) {
+      for (const sentence of entry.description
+        .replaceAll(/\s+/g, " ")
+        .split(/(?<=\.) (?=[A-Z`])/)) {
         if (!tool.description!.includes(sentence)) {
           expect(sentence, tool.name).toMatch(
             ADMIN_ONLY[entry.id] === undefined

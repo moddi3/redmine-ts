@@ -27,7 +27,6 @@ export default defineConfig({
       "no-promise-executor-return": "off",
       "quality/no-chained-type-assertions": "off",
       "typescript/no-unsafe-return": "off",
-      "unicorn/prefer-string-replace-all": "off",
       "@nkzw/no-instanceof": "off",
       "quality/no-array-filter-map": "off",
       "typescript/no-unsafe-assignment": "off",

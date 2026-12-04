@@ -109,7 +109,7 @@ describe("attachments_upload", () => {
   ])("uploads every byte value unchanged from %d bytes of wrapped base64 with %s", async (size) => {
     const { client, seen } = await serve(ROUTES);
     const bytes = new Uint8Array(size).map((_, index) => index % 256);
-    const base64 = Buffer.from(bytes).toString("base64").replace(/.{76}/g, "$&\r\n");
+    const base64 = Buffer.from(bytes).toString("base64").replaceAll(/.{76}/g, "$&\r\n");
     await callOk(client, "attachments_upload", { filename: "all.bin", content_base64: base64 });
     expect(uploads(seen)[0]?.bytes).toEqual(bytes);
   });

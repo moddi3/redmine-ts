@@ -358,10 +358,10 @@ export function nameWords(text: string): Array<string> {
       // NFKD turns ´ into a space and an accent, so it becomes an apostrophe first.
       .replaceAll("´", "'")
       .normalize("NFKD")
-      .replace(/\p{M}/gu, "")
+      .replaceAll(/\p{M}/gu, "")
       .toLowerCase()
-      .replace(/[łøßıđðħæœþ]/gu, (letter) => FOLDS[letter]!)
-      .replace(/['‘’ʼ`]/gu, "")
+      .replaceAll(/[łøßıđðħæœþ]/gu, (letter) => FOLDS[letter]!)
+      .replaceAll(/['‘’ʼ`]/gu, "")
       .split(/[^\p{L}\p{N}]+/u)
       .filter((word) => word !== "")
   );

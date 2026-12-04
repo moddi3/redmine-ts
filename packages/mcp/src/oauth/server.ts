@@ -586,7 +586,7 @@ export function createAuthorizationServer(
         error: denied ? "access_denied" : "server_error",
         error_description: denied
           ? "Redmine sign-in was cancelled"
-          : `Redmine refused the sign-in (${(error ?? "no code").replace(/[^\w ]/g, "")})`,
+          : `Redmine refused the sign-in (${(error ?? "no code").replaceAll(/[^\w ]/g, "")})`,
         state: state.state,
       });
     }

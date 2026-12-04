@@ -160,7 +160,7 @@ function uploadIds(uploads: ReadonlyArray<Upload>): Array<number> {
 
 /** The text without what Ruby's String#strip removes from both ends: NUL, tab, line breaks, \v, \f and space. */
 function stripped(text: string): string {
-  return text.replace(/^[\0\t\n\v\f\r ]+|[\0\t\n\v\f\r ]+$/g, "");
+  return text.replaceAll(/^[\0\t\n\v\f\r ]+|[\0\t\n\v\f\r ]+$/g, "");
 }
 
 function journalAdded(

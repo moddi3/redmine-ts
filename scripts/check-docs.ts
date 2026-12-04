@@ -43,19 +43,19 @@ function markdownFiles(): Array<string> {
 
 function withoutCode(text: string): string {
   return text
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(fencedBlocks, "")
-    .replace(/`[^`\n]*`/g, "");
+    .replaceAll(/<!--[\s\S]*?-->/g, "")
+    .replaceAll(fencedBlocks, "")
+    .replaceAll(/`[^`\n]*`/g, "");
 }
 
 /** The anchor GitHub gives a heading. */
 function slug(heading: string): string {
   return heading
-    .replace(/<[^>]+>/g, "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replaceAll(/<[^>]+>/g, "")
+    .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
-    .replace(/\s/g, "-");
+    .replaceAll(/[^\p{L}\p{N}\s_-]/gu, "")
+    .replaceAll(/\s/g, "-");
 }
 
 const anchorCache = new Map<string, Set<string>>();
@@ -67,8 +67,8 @@ function anchors(path: string): Set<string> {
   found = new Set();
   const seen = new Map<string, number>();
   const text = readFileSync(path, "utf8")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(fencedBlocks, "");
+    .replaceAll(/<!--[\s\S]*?-->/g, "")
+    .replaceAll(fencedBlocks, "");
   for (const [, title] of text.matchAll(/^#{1,6}\s+(.+?)\s*#*$/gm)) {
     const base = slug(title);
     const count = seen.get(base) ?? 0;

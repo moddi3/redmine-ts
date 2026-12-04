@@ -136,6 +136,6 @@ async function createUnique(
 function safeName(filename: string): string | undefined {
   const last = filename.split(/[/\\]/).at(-1) ?? "";
   // oxlint-disable-next-line no-control-regex
-  const clean = last.replace(/[\u0000-\u001f\u007f]/g, "_").trim();
+  const clean = last.replaceAll(/[\u0000-\u001f\u007f]/g, "_").trim();
   return clean === "" || clean === "." || clean === ".." ? undefined : clean;
 }

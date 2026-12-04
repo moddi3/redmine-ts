@@ -221,7 +221,7 @@ function schemasFile(schemas: Array<SchemaType>): string {
 }
 
 function imports(body: string, candidates: Array<[name: string, from: string]>): string {
-  const code = body.replace(/\/\*\*[\s\S]*?\*\//g, "");
+  const code = body.replaceAll(/\/\*\*[\s\S]*?\*\//g, "");
   const byModule = new Map<string, Array<string>>();
   for (const [name, from] of candidates) {
     if (new RegExp(`\\b${name}\\b`).test(code)) {

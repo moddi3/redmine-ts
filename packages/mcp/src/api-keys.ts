@@ -81,6 +81,6 @@ function hide(text: string, redact: Redact): string {
   try {
     return JSON.stringify(redact(JSON.parse(text)));
   } catch {
-    return redact(text).replace(API_KEY_IN_TEXT, `$1"${HIDDEN}"`);
+    return redact(text).replaceAll(API_KEY_IN_TEXT, `$1"${HIDDEN}"`);
   }
 }
