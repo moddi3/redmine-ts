@@ -37,7 +37,7 @@ async function listen(listener: (req: IncomingMessage, res: ServerResponse) => v
   return `http://127.0.0.1:${portOf(server)}`;
 }
 
-async function slowRedmine() {
+async function hangingRedmine() {
   const { promise: arrived, resolve: arrive } = Promise.withResolvers<void>();
   const { promise: aborted, resolve: abort } = Promise.withResolvers<void>();
   const url = await listen((request, response) => {
@@ -59,7 +59,7 @@ describe("a cancelled issues_list call", () => {
   it.each(["modern", "legacy"] as const)(
     "aborts its request to Redmine when the client disconnects over HTTP (%s)",
     async (era) => {
-      const redmine = await slowRedmine();
+      const redmine = await hangingRedmine();
       const errors: Array<Error> = [];
       const handle = createRedmineMcpHandler({
         baseUrl: redmine.url,
@@ -92,7 +92,7 @@ describe("a cancelled issues_list call", () => {
   );
 
   it("aborts its request to Redmine when the client sends notifications/cancelled over stdio", async () => {
-    const redmine = await slowRedmine();
+    const redmine = await hangingRedmine();
     const command = parseCli([], { REDMINE_URL: redmine.url, REDMINE_API_KEY: KEY });
     if (command.kind !== "serve") {
       throw new Error(`expected serve, got ${command.kind}`);

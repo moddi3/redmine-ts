@@ -124,11 +124,11 @@ function cached<T>(rm: Client, load: (client: Client) => Promise<T>) {
       return hit.value;
     }
     hit.waiting += 1;
-    return signal === undefined ? hit.value : waitFor(hit, signal);
+    return signal === undefined ? hit.value : waitShared(hit, signal);
   };
 }
 
-function waitFor<T>(entry: Entry<T>, signal: AbortSignal): Promise<T> {
+function waitShared<T>(entry: Entry<T>, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const leave = () => {
       entry.waiting -= 1;
