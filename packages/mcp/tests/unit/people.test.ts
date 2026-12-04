@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 import { MAX_CALLS, MAX_MATCHES, nameMatch, nameWords } from "../../src/workflow/people.ts";
 import { lastJson, texts } from "../connect.ts";
+import type { JsonObject } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
-import type { Route } from "./harness.ts";
+import type { Route, Routes } from "./harness.ts";
 
 const match = (query: string, name: string): number | undefined =>
   nameMatch(nameWords(query), nameWords(name));
@@ -123,7 +124,7 @@ const member = (id: number, principal: Ref, kind: "user" | "group" = "user") => 
 });
 
 const memberships =
-  (list: readonly unknown[]): Route =>
+  (list: ReadonlyArray<unknown>): Route =>
   ({ url }) => {
     const offset = Number(url.searchParams.get("offset") ?? 0);
     const limit = Number(url.searchParams.get("limit") ?? 25);
@@ -135,9 +136,7 @@ const memberships =
     });
   };
 
-function users(
-  people: readonly (Ref & { login: string; status?: number })[],
-): Record<string, Route> {
+function users(people: ReadonlyArray<Ref & { login: string; status?: number }>): Routes {
   return Object.fromEntries(
     people.map(({ id, name, login, status }) => {
       const [firstname = "", lastname = ""] = name.split(" ");
@@ -157,14 +156,14 @@ function users(
   );
 }
 
-function groups(list: readonly Ref[]): Record<string, Route> {
+function groups(list: ReadonlyArray<Ref>): Routes {
   return Object.fromEntries(
     list.map((group) => [`GET /groups/${group.id}.json`, () => json({ group })]),
   );
 }
 
 const issueWith =
-  (people: Record<string, unknown>): Route =>
+  (people: JsonObject): Route =>
   () =>
     json({ issue: { id: 7, subject: "Login fails", project, journals: [], ...people } });
 
@@ -375,13 +374,16 @@ describe("people_find", () => {
       ],
     });
     const user = await serve(routes);
-    const asUser = await callOk(user.client, "people_find", { name: "anonymous", issue_id: 7 });
+    const asUser = await callOk<{ unavailable: Array<string> }>(user.client, "people_find", {
+      name: "anonymous",
+      issue_id: 7,
+    });
     expect(asUser.structuredContent).toEqual({
       matches: [expected],
       more: 0,
       unavailable: [expect.stringMatching(HIDDEN)],
     });
-    expect((asUser.structuredContent as { unavailable: string[] }).unavailable[0]).toContain(
+    expect(asUser.structuredContent.unavailable[0]).toContain(
       "the Anonymous user that takes the place of deleted users",
     );
     expect(sent(user.seen).filter((request) => request.includes("/groups/"))).toEqual([]);
@@ -400,11 +402,11 @@ describe("people_find", () => {
       ),
       ...users([...alexes, exact]),
     });
-    const result = await callOk(client, "people_find", { name: "alex", project_id: 1 });
-    const { matches, more } = result.structuredContent as {
-      matches: { id: number; login: string }[];
+    const result = await callOk<{
+      matches: Array<{ id: number; login: string }>;
       more: number;
-    };
+    }>(client, "people_find", { name: "alex", project_id: 1 });
+    const { matches, more } = result.structuredContent;
     expect(matches).toHaveLength(MAX_MATCHES);
     expect(matches[0]).toMatchObject({ id: 60, login: "alex" });
     expect(matches.slice(1).map(({ login }) => login)).toEqual(
@@ -473,11 +475,11 @@ describe("people_find", () => {
       ...users(alexes),
       ...groups(teams),
     });
-    const result = await callOk(client, "people_find", { name: "alex", issue_id: 7 });
-    const { matches, more } = result.structuredContent as {
-      matches: { login: string }[];
+    const result = await callOk<{
+      matches: Array<{ login: string }>;
       more: number;
-    };
+    }>(client, "people_find", { name: "alex", issue_id: 7 });
+    const { matches, more } = result.structuredContent;
     expect(matches.map(({ login }) => login)).toEqual(
       alexes.slice(0, MAX_MATCHES).map(({ login }) => login),
     );
@@ -575,20 +577,20 @@ describe("people_find", () => {
       member(n + 1, { id: 1000 + n, name: `Member ${n}` }),
     );
     const tries = new Map<string, number>();
-    const busy =
+    const answers503Twice =
       (route: Route): Route =>
       (request) => {
         const key = `${request.url.pathname}${request.url.search}`;
         tries.set(key, (tries.get(key) ?? 0) + 1);
         return tries.get(key)! <= 2 ? json({}, 503) : route(request);
       };
-    const routes: Record<string, Route> = {
-      "GET /issues/7.json": busy(issueWith({ author: jane, watchers })),
-      "GET /projects/1/memberships.json": busy(memberships(many)),
+    const routes: Routes = {
+      "GET /issues/7.json": answers503Twice(issueWith({ author: jane, watchers })),
+      "GET /projects/1/memberships.json": answers503Twice(memberships(many)),
     };
     for (const { id, name } of watchers) {
-      routes[`GET /users/${id}.json`] = busy(() => json({}, 404));
-      routes[`GET /groups/${id}.json`] = busy(() =>
+      routes[`GET /users/${id}.json`] = answers503Twice(() => json({}, 404));
+      routes[`GET /groups/${id}.json`] = answers503Twice(() =>
         id % 2 === 0 ? json({ group: { id, name } }) : json({}, 404),
       );
     }

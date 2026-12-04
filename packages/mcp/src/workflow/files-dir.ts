@@ -67,10 +67,13 @@ async function readChecked(
 ): Promise<Uint8Array> {
   // O_NONBLOCK keeps a FIFO swapped in from blocking the open; it is refused as not a file below.
   const flags = constants.O_RDONLY | NO_SYMLINKS | (constants.O_NONBLOCK ?? 0);
-  const file = await open(target, flags).catch((error: NodeJS.ErrnoException) => {
-    throw ["ELOOP", "ENOENT", "ENOTDIR"].includes(error.code ?? "")
+  const file = await open(target, flags).catch((error: unknown) => {
+    const code = errnoCode(error);
+    throw ["ELOOP", "ENOENT", "ENOTDIR"].includes(code ?? "")
       ? changed(path)
-      : invalidInput(`path "${path}" could not be opened (${error.code ?? error.message})`);
+      : invalidInput(
+          `path "${path}" could not be opened (${code ?? (error instanceof Error ? error.message : String(error))})`,
+        );
   });
   try {
     const opened = await file.stat();
@@ -90,10 +93,14 @@ async function readChecked(
     let read = 0;
     while (read < size) {
       const { bytesRead } = await file.read(bytes, read, size - read, read);
-      if (bytesRead === 0) break;
+      if (bytesRead === 0) {
+        break;
+      }
       read += bytesRead;
     }
-    if (read !== size || (await file.stat()).size !== size) throw changed(path);
+    if (read !== size || (await file.stat()).size !== size) {
+      throw changed(path);
+    }
     return bytes;
   } finally {
     await file.close();
@@ -104,7 +111,7 @@ async function readChecked(
  * Darwin's O_NOFOLLOW_ANY, which fs.constants lacks, refuses a symlink anywhere on the path, and it
  * cannot be combined with O_NOFOLLOW. Elsewhere O_NOFOLLOW refuses one in the last segment.
  */
-const NO_SYMLINKS = process.platform === "darwin" ? 0x20000000 : (constants.O_NOFOLLOW ?? 0);
+const NO_SYMLINKS = process.platform === "darwin" ? 0x20_00_00_00 : (constants.O_NOFOLLOW ?? 0);
 
 function changed(path: string): Error {
   return invalidInput(`path "${path}" changed while it was read`);
@@ -122,14 +129,22 @@ async function createUnique(
     try {
       return { path, file: await open(path, "wx") };
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (errnoCode(error) !== "EEXIST") {
+        throw error;
+      }
     }
   }
+}
+
+function errnoCode(error: unknown): string | undefined {
+  return error instanceof Error && "code" in error && typeof error.code === "string"
+    ? error.code
+    : undefined;
 }
 
 function safeName(filename: string): string | undefined {
   const last = filename.split(/[/\\]/).at(-1) ?? "";
   // oxlint-disable-next-line no-control-regex
-  const clean = last.replace(/[\u0000-\u001f\u007f]/g, "_").trim();
+  const clean = last.replaceAll(/[\u0000-\u001f\u007f]/g, "_").trim();
   return clean === "" || clean === "." || clean === ".." ? undefined : clean;
 }

@@ -1,14 +1,17 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { connect as dial } from "node:net";
-import type { AddressInfo } from "node:net";
 import { Server } from "@modelcontextprotocol/server";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { toNodeListener } from "../../src/node-http.ts";
+import { asInput, portOf } from "../input.ts";
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 const publicUrl = "http://localhost:3737/mcp";
 
 const verifier: BearerVerifier = {
@@ -26,7 +29,7 @@ const verifier: BearerVerifier = {
 };
 
 function handler(options: Partial<RedmineMcpHandlerOptions> = {}, slowMs = 0) {
-  const errors: Error[] = [];
+  const errors: Array<Error> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     const key = request.headers.get("x-redmine-api-key");
@@ -53,9 +56,15 @@ const credentials = {
   bearer: { authorization: "Bearer alice" },
 };
 
+interface Pause {
+  pauseMs: number;
+}
+
+const pause = (pauseMs: number): Pause => ({ pauseMs });
+
 function post(
   headers: Record<string, string>,
-  parts: (string | number)[],
+  parts: Array<string | Pause>,
   { end = true } = {},
 ): Request {
   const encoder = new TextEncoder();
@@ -71,10 +80,15 @@ function post(
     body: new ReadableStream({
       async start(controller) {
         for (const part of parts) {
-          if (typeof part === "number") await sleep(part);
-          else controller.enqueue(encoder.encode(part));
+          if (typeof part === "string") {
+            controller.enqueue(encoder.encode(part));
+          } else {
+            await sleep(part.pauseMs);
+          }
         }
-        if (end) controller.close();
+        if (end) {
+          controller.close();
+        }
       },
     }),
     duplex: "half",
@@ -114,7 +128,7 @@ describe("a request body that does not arrive in time", () => {
         expect(await response.json()).toEqual({
           jsonrpc: "2.0",
           id: null,
-          error: { code: -32000, message: late },
+          error: { code: -32_000, message: late },
         });
         expect(errors.map((error) => error.message)).toEqual([late]);
       } finally {
@@ -125,7 +139,7 @@ describe("a request body that does not arrive in time", () => {
 
   it("gets 408 for a body that keeps trickling past the limit", async () => {
     const { handle } = handler({ bodyTimeoutMs: 300 });
-    const trickle = [stalledUpload, ...Array.from({ length: 20 }, () => [50, "A"]).flat()];
+    const trickle = [stalledUpload, ...Array.from({ length: 20 }, () => [pause(50), "A"]).flat()];
     const response = await handle(post(credentials.key, trickle, { end: false }));
     expect(response.status).toBe(408);
   });
@@ -154,9 +168,9 @@ describe("a request body that arrives in time", () => {
     const response = await handle(
       post(credentials.key, [
         toolsList.slice(0, 30),
-        700,
+        pause(700),
         toolsList.slice(30, 50),
-        700,
+        pause(700),
         toolsList.slice(50),
       ]),
     );
@@ -237,7 +251,7 @@ describe("a request body that arrives in time", () => {
 it.each([0, 0.5, -1, Number.NaN, 2 ** 31, null, "300"])(
   "throws on bodyTimeoutMs %s when created",
   (value) => {
-    expect(() => handler({ bodyTimeoutMs: value as number })).toThrow(/bodyTimeoutMs/);
+    expect(() => handler({ bodyTimeoutMs: asInput<number>(value) })).toThrow(/bodyTimeoutMs/);
   },
 );
 
@@ -261,7 +275,7 @@ describe("over node:http", () => {
         server.closeAllConnections();
         server.close(() => resolve());
       });
-    const socket = dial((server.address() as AddressInfo).port, "127.0.0.1");
+    const socket = dial(portOf(server), "127.0.0.1");
     await once(socket, "connect");
     socket.write(
       [
@@ -283,7 +297,9 @@ describe("over node:http", () => {
     expect(received).toMatch(/^HTTP\/1\.1 408 /);
     expect(received.toLowerCase()).not.toContain("connection: close");
     const sending = setInterval(() => socket.write("A".repeat(1024)), 250);
-    await new Promise((resolve) => socket.once("close", resolve));
+    await new Promise((resolve) => {
+      socket.once("close", resolve);
+    });
     clearInterval(sending);
     expect(Date.now() - answeredAt).toBeGreaterThan(4500);
   });

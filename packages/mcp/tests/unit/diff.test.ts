@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { CHANGE_CAP } from "../../src/workflow/clip.ts";
+import { NEVER_CLIP } from "../../src/workflow/clip.ts";
 import { LINE_CAP, lineDiff } from "../../src/workflow/diff.ts";
 
 const REST = "Read the rest elsewhere.";
@@ -8,14 +9,14 @@ const MARKER = /\n\[clipped: (\d+) more characters\. Read the rest elsewhere\.\]
 function mulberry32(seed: number): () => number {
   let state = seed;
   return () => {
-    state = (state + 0x6d2b79f5) | 0;
+    state = (state + 0x6d_2b_79_f5) | 0;
     let t = Math.imul(state ^ (state >>> 15), 1 | state);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
   };
 }
 
-function fewestEdits(a: readonly string[], b: readonly string[]): number {
+function fewestEdits(a: ReadonlyArray<string>, b: ReadonlyArray<string>): number {
   const row = Array.from({ length: b.length + 1 }, () => 0);
   for (const line of a) {
     let diagonal = 0;
@@ -30,28 +31,36 @@ function fewestEdits(a: readonly string[], b: readonly string[]): number {
 
 function shared(a: string, b: string) {
   let prefix = 0;
-  while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) prefix++;
+  while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) {
+    prefix++;
+  }
   let suffix = 0;
   while (
     suffix < a.length - prefix &&
     suffix < b.length - prefix &&
     a[a.length - 1 - suffix] === b[b.length - 1 - suffix]
-  )
+  ) {
     suffix++;
+  }
   return { prefix, suffix };
 }
 
 interface Case {
-  old: string[];
-  next: string[];
+  old: Array<string>;
+  next: Array<string>;
   from: string;
   to: string;
-  edited: { old: number; next: number; at: [number[], number[]] }[];
+  edited: Array<{ old: number; next: number; at: [Array<number>, Array<number>] }>;
 }
 
-function joined(random: () => number, old: string[], next: string[], edited: Case["edited"] = []) {
-  const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!;
-  const join = (lines: readonly string[]) =>
+function joined(
+  random: () => number,
+  old: Array<string>,
+  next: Array<string>,
+  edited: Case["edited"] = [],
+) {
+  const pick = <T>(items: ReadonlyArray<T>): T => items[Math.floor(random() * items.length)]!;
+  const join = (lines: ReadonlyArray<string>) =>
     lines.reduce(
       (text, line, n) => (n === 0 ? line : `${text}${pick(["\n", "\r\n", "\r"])}${line}`),
       "",
@@ -64,7 +73,7 @@ function joined(random: () => number, old: string[], next: string[], edited: Cas
 const WORDS = ["alpha", "beta", "gamma", "delta", "😀", "…", "x", "", " "];
 
 function texts(random: () => number): Case {
-  const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!;
+  const pick = <T>(items: ReadonlyArray<T>): T => items[Math.floor(random() * items.length)]!;
   const paragraphs = Array.from({ length: 1 + Math.floor(random() * 3) }, () =>
     Array.from({ length: 70 + Math.floor(random() * 150) }, () => pick(WORDS.slice(0, 6))).join(
       " ",
@@ -92,30 +101,36 @@ function texts(random: () => number): Case {
     const at = Math.floor(random() * (next.length + 1));
     const run = 1 + Math.floor(random() * 5);
     const roll = random();
-    if (roll < 0.25) next.splice(at, run);
-    else if (roll < 0.5) next.splice(at, 0, ...Array.from({ length: run }, line));
-    else if (at < next.length) next[at] = edit(next[at]!);
+    if (roll < 0.25) {
+      next.splice(at, run);
+    } else if (roll < 0.5) {
+      next.splice(at, 0, ...Array.from({ length: run }, line));
+    } else if (at < next.length) {
+      next[at] = edit(next[at]!);
+    }
   }
   return joined(random, old, next);
 }
 
-function rows(random: () => number): Case {
+function linesSharingAllButTwoWords(random: () => number): Case {
   const int = (n: number) => Math.floor(random() * n);
   const token = () =>
     Array.from({ length: 3 + int(6) }, () => String.fromCharCode(97 + int(26))).join("");
   const run = (length: number) => {
-    const words: string[] = [];
-    while (words.join(" ").length < length) words.push(token());
+    const words: Array<string> = [];
+    while (words.join(" ").length < length) {
+      words.push(token());
+    }
     return words;
   };
   const few = random() < 0.4;
   const own = () => (few ? ["one", "two", "three"][int(3)]! : token());
   const [head, middle, end] = [run(60 + int(200)), run(150 + int(300)), run(40 + int(100))];
   const row = () => [...head, own(), ...middle, own(), ...end];
-  const offsets = (words: readonly string[], at: readonly number[]) =>
+  const offsets = (words: ReadonlyArray<string>, at: ReadonlyArray<number>) =>
     at.map((n) => words.slice(0, n).join(" ").length + (n > 0 ? 1 : 0));
-  const old: string[][] = Array.from({ length: 2 + int(3) }, row);
-  const next: string[][] = [];
+  const old: Array<Array<string>> = Array.from({ length: 2 + int(3) }, row);
+  const next: Array<Array<string>> = [];
   const edited: Case["edited"] = [];
   for (const words of old) {
     if (int(10) < 2) {
@@ -129,18 +144,26 @@ function rows(random: () => number): Case {
     const spots = new Set(
       Array.from({ length: 1 + int(4) }, () => head.length + 1 + int(middle.length)),
     );
-    const changed: string[] = [];
-    const at: [number[], number[]] = [[], []];
+    const changed: Array<string> = [];
+    const at: [Array<number>, Array<number>] = [[], []];
     for (const [n, word] of words.entries()) {
       if (!spots.has(n)) {
         changed.push(word);
         continue;
       }
       const roll = int(3);
-      if (roll !== 1) at[0].push(n);
-      if (roll !== 2) at[1].push(changed.length);
-      if (roll !== 2) changed.push(token());
-      if (roll === 1) changed.push(word);
+      if (roll !== 1) {
+        at[0].push(n);
+      }
+      if (roll !== 2) {
+        at[1].push(changed.length);
+      }
+      if (roll !== 2) {
+        changed.push(token());
+      }
+      if (roll === 1) {
+        changed.push(word);
+      }
     }
     edited.push({
       old: old.indexOf(words),
@@ -150,7 +173,10 @@ function rows(random: () => number): Case {
     next.push(changed);
   }
   const before = Array.from({ length: int(3) }, () => ["a", "b", "c"][int(3)]!);
-  const lines = (words: readonly string[][]) => [...before, ...words.map((w) => w.join(" "))];
+  const lines = (words: ReadonlyArray<Array<string>>) => [
+    ...before,
+    ...words.map((w) => w.join(" ")),
+  ];
   return joined(
     random,
     lines(old),
@@ -173,16 +199,16 @@ interface Row {
 
 function read(
   body: string,
-  old: readonly string[],
-  next: readonly string[],
+  old: ReadonlyArray<string>,
+  next: ReadonlyArray<string>,
   whole: boolean,
   fail: (problem: string) => void,
 ) {
-  const hunks: Row[][] = [];
+  const hunks: Array<Array<Row>> = [];
   let oldAt = 0;
   let newAt = 0;
   let start = 0;
-  const same = (a: readonly string[], b: readonly string[]) =>
+  const same = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
     a.length === b.length && a.every((line, n) => line === b[n]);
   for (const row of body.split("\n")) {
     const budget = whole ? Infinity : Math.min(LINE_CAP, CHANGE_CAP - (start - 1) - 3);
@@ -191,31 +217,41 @@ function read(
     if (hunk) {
       const at = Number(hunk[1]) - 1;
       const oldStart = at + oldAt - newAt;
-      if (!same(old.slice(oldAt, oldStart), next.slice(newAt, at))) fail(`${row} skips a change`);
+      if (!same(old.slice(oldAt, oldStart), next.slice(newAt, at))) {
+        fail(`${row} skips a change`);
+      }
       oldAt = oldStart;
       newAt = at;
       hunks.push([]);
       continue;
     }
     const sign = row.slice(0, 1);
-    if (!["-", "+", " "].includes(sign) || row.slice(1, 2) !== " ") fail(`bad row ${row}`);
+    if (!["-", "+", " "].includes(sign) || row.slice(1, 2) !== " ") {
+      fail(`bad row ${row}`);
+    }
     const line = sign === "+" ? newAt++ : oldAt++;
     const text = sign === "+" ? next[line]! : old[line]!;
-    if (sign === " " && next[newAt++] !== text) fail(`unchanged line ${line} differs`);
+    if (sign === " " && next[newAt++] !== text) {
+      fail(`unchanged line ${line} differs`);
+    }
     hunks.at(-1)!.push({ sign, shown: row.slice(2), line, text, budget });
   }
-  if (whole && !same(old.slice(oldAt), next.slice(newAt))) fail("a change after the last run");
+  if (whole && !same(old.slice(oldAt), next.slice(newAt))) {
+    fail("a change after the last run");
+  }
   return hunks;
 }
 
 const MIN_CUT = 2;
 
-function cuts(shown: string, text: string): Set<number> {
+function possibleCutCounts(shown: string, text: string): Set<number> {
   const pieces = shown.split("…");
   const reach = (ends: Map<number, Set<number>>, end: number, count: number) =>
     ends.set(end, (ends.get(end) ?? new Set()).add(count));
   let ends = new Map<number, Set<number>>();
-  if (text.startsWith(pieces[0]!)) reach(ends, pieces[0]!.length, 0);
+  if (text.startsWith(pieces[0]!)) {
+    reach(ends, pieces[0]!.length, 0);
+  }
   for (const [n, piece] of pieces.slice(1).entries()) {
     const last = n === pieces.length - 2;
     const next = new Map<number, Set<number>>();
@@ -225,13 +261,15 @@ function cuts(shown: string, text: string): Set<number> {
           reach(next, at + 1 + piece.length, count);
         }
         if (piece === "" && last) {
-          if (text.length - at >= MIN_CUT) reach(next, text.length, count + 1);
+          if (text.length - at >= MIN_CUT) {
+            reach(next, text.length, count + 1);
+          }
           continue;
         }
-        const sought = piece === "" ? "…" : piece;
-        for (let found = text.indexOf(sought, at + MIN_CUT); found >= 0;) {
+        const pieceOrNextEllipsis = piece === "" ? "…" : piece;
+        for (let found = text.indexOf(pieceOrNextEllipsis, at + MIN_CUT); found >= 0;) {
           reach(next, found + piece.length, count + 1);
-          found = text.indexOf(sought, found + 1);
+          found = text.indexOf(pieceOrNextEllipsis, found + 1);
         }
       }
     }
@@ -240,20 +278,24 @@ function cuts(shown: string, text: string): Set<number> {
   return ends.get(text.length) ?? new Set();
 }
 
-function pairs(block: readonly Row[]): [Row, Row][] {
-  const candidates: [number, Row, Row][] = [];
+function pairs(block: ReadonlyArray<Row>): Array<[Row, Row]> {
+  const candidates: Array<[number, Row, Row]> = [];
   for (const removed of block.filter((row) => row.sign === "-")) {
     for (const added of block.filter((row) => row.sign === "+")) {
-      if (removed.text.length <= LINE_CAP && added.text.length <= LINE_CAP) continue;
+      if (removed.text.length <= LINE_CAP && added.text.length <= LINE_CAP) {
+        continue;
+      }
       const { prefix, suffix } = shared(removed.text, added.text);
       candidates.push([prefix + suffix, removed, added]);
     }
   }
   candidates.sort((a, b) => b[0] - a[0] || a[1].line - b[1].line || a[2].line - b[2].line);
   const taken = new Set<Row>();
-  const out: [Row, Row][] = [];
+  const out: Array<[Row, Row]> = [];
   for (const [, removed, added] of candidates) {
-    if (taken.has(removed) || taken.has(added)) continue;
+    if (taken.has(removed) || taken.has(added)) {
+      continue;
+    }
     taken.add(removed).add(added);
     out.push([removed, added]);
   }
@@ -262,36 +304,50 @@ function pairs(block: readonly Row[]): [Row, Row][] {
 
 const tally = { cases: 0, cut: 0, shown: 0, hiddenByCut: 0 };
 
-function check({ old, next, from, to, edited }: Case): string[] {
-  const problems: string[] = [];
+function check({ old, next, from, to, edited }: Case): Array<string> {
+  const problems: Array<string> = [];
   const fail = (problem: string) => problems.push(problem);
   tally.cases++;
   const diff = lineDiff(from, to, REST);
   const edits = fewestEdits(old, next);
   if (edits === 0) {
-    if (diff !== (from === to ? "No change." : "Only line endings changed.")) fail(diff);
+    if (diff !== (from === to ? "No change." : "Only line endings changed.")) {
+      fail(diff);
+    }
     return problems;
   }
-  const whole = lineDiff(from, to, undefined);
+  const whole = lineDiff(from, to, NEVER_CLIP);
   const wholeRows = read(whole, old, next, true, fail).flat();
-  if (wholeRows.some((row) => row.shown !== row.text)) fail("a line in full is cut");
-  if (wholeRows.filter((row) => row.sign !== " ").length !== edits) fail("not the fewest edits");
+  if (wholeRows.some((row) => row.shown !== row.text)) {
+    fail("a line in full is cut");
+  }
+  if (wholeRows.filter((row) => row.sign !== " ").length !== edits) {
+    fail("not the fewest edits");
+  }
 
   const marker = MARKER.exec(diff);
   const body = marker === null ? diff : diff.slice(0, marker.index);
-  if (body.length > CHANGE_CAP) fail("past the cap");
+  if (body.length > CHANGE_CAP) {
+    fail("past the cap");
+  }
   const hunks = read(body, old, next, false, fail);
   const complete = hunks.flat().length === wholeRows.length;
   let added = new Set([0]);
   for (const row of hunks.flat()) {
     if (row.text.length <= row.budget) {
-      if (row.shown !== row.text) fail(`${row.sign} line ${row.line} is cut`);
+      if (row.shown !== row.text) {
+        fail(`${row.sign} line ${row.line} is cut`);
+      }
       continue;
     }
     tally.cut++;
-    if (row.shown.length > row.budget) fail(`${row.sign} line ${row.line} is past its room`);
-    const counts = cuts(row.shown, row.text);
-    if (counts.size === 0) fail(`${row.sign} line ${row.line} is not its text with …`);
+    if (row.shown.length > row.budget) {
+      fail(`${row.sign} line ${row.line} is past its room`);
+    }
+    const counts = possibleCutCounts(row.shown, row.text);
+    if (counts.size === 0) {
+      fail(`${row.sign} line ${row.line} is not its text with …`);
+    }
     added = new Set([...added].flatMap((sum) => [...counts].map((count) => sum + count)));
   }
   const left = marker === null ? 0 : Number(marker[1]);
@@ -299,9 +355,13 @@ function check({ old, next, from, to, edited }: Case): string[] {
     fail(`marker counts ${left}, which no reading of the cut lines gives`);
   }
   for (const hunk of hunks) {
-    const blocks = hunk.reduce<Row[][]>((out, row, n) => {
-      if (row.sign === " ") return out;
-      if (n === 0 || hunk[n - 1]!.sign === " ") out.push([]);
+    const blocks = hunk.reduce<Array<Array<Row>>>((out, row, n) => {
+      if (row.sign === " ") {
+        return out;
+      }
+      if (n === 0 || hunk[n - 1]!.sign === " ") {
+        out.push([]);
+      }
       out.at(-1)!.push(row);
       return out;
     }, []);
@@ -313,16 +373,20 @@ function check({ old, next, from, to, edited }: Case): string[] {
           }
         }
       }
-      if (!complete) continue;
+      if (!complete) {
+        continue;
+      }
       for (const [removed, added] of pairs(block)) {
         const { prefix, suffix } = shared(removed.text, added.text);
         const made = edited.find((edit) => edit.old === removed.line && edit.next === added.line);
-        const sides: [Row, number[]][] = [
+        const sides: Array<[Row, Array<number>]> = [
           [removed, [prefix, removed.text.length - suffix, ...(made?.at[0] ?? [])]],
           [added, [prefix, added.text.length - suffix, ...(made?.at[1] ?? [])]],
         ];
         for (const [row, at] of sides) {
-          if (row.text.length <= row.budget) continue;
+          if (row.text.length <= row.budget) {
+            continue;
+          }
           if (row.shown.length >= row.budget - 1) {
             tally.hiddenByCut++;
             continue;
@@ -345,11 +409,12 @@ describe("lineDiff against a reference LCS", () => {
     const random = mulberry32(53);
     const cases = [
       ...Array.from({ length: 2000 }, () => texts(random)),
-      ...Array.from({ length: 1000 }, () => rows(random)),
+      ...Array.from({ length: 1000 }, () => linesSharingAllButTwoWords(random)),
     ];
-    const failed = cases
-      .map((c) => ({ problems: check(c), from: c.from, to: c.to }))
-      .filter(({ problems }) => problems.length > 0);
+    const failed = cases.flatMap((c) => {
+      const problems = check(c);
+      return problems.length > 0 ? [{ problems, from: c.from, to: c.to }] : [];
+    });
     expect(failed.slice(0, 1)).toEqual([]);
     expect(tally.cut).toBeGreaterThan(1000);
     expect(tally.shown).toBeGreaterThan(8000);

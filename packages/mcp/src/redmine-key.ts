@@ -24,8 +24,12 @@ export async function checkCredential(
     const { admin } = await rm.users.current({}, { signal });
     return { kind: "ok", admin };
   } catch (error) {
-    if (RedmineError.is(error, "unauthorized")) return { kind: "refused" };
-    if (!signal?.aborted) onError?.(error instanceof Error ? error : new Error(String(error)));
+    if (RedmineError.is(error, "unauthorized")) {
+      return { kind: "refused" };
+    }
+    if (!signal?.aborted) {
+      onError?.(error instanceof Error ? error : new Error(String(error)));
+    }
     return { kind: "unreachable" };
   }
 }

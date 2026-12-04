@@ -74,8 +74,8 @@ export async function writeAndReadBack(
   rm: Client,
   { access, lookups }: ToolContext,
   issue_id: number,
-  sent: { notes?: string | undefined; uploads?: readonly Upload[] | undefined },
-  write: () => Promise<unknown>,
+  sent: { notes?: string | undefined; uploads?: ReadonlyArray<Upload> | undefined },
+  write: () => Promise<void>,
 ): Promise<Added> {
   const notes = sent.notes?.trim() ? sent.notes : undefined;
   if (!allows(access, "write")) {
@@ -96,23 +96,25 @@ export async function writeAndReadBack(
         );
   await write();
   const journals = before !== undefined;
-  if (!journals && uploads.length === 0) return {};
+  if (!journals && uploads.length === 0) {
+    return {};
+  }
   const [issue, me] = await Promise.all([
-    rm.issues
-      .get({
+    withoutFailingTheWrite(
+      rm.issues.get({
         issue_id,
         include: [
           ...(journals ? (["journals"] as const) : []),
           ...(uploads.length > 0 ? (["attachments"] as const) : []),
         ],
-      })
-      .catch(() => undefined),
-    journals ? lookups.currentUser().catch(() => undefined) : undefined,
+      }),
+    ),
+    journals ? withoutFailingTheWrite(lookups.currentUser()) : undefined,
   ]);
   return {
-    ...(issue === undefined || me === undefined || before === undefined
+    ...(issue === undefined || me === undefined || before === undefined || notes === undefined
       ? {}
-      : journalAdded(issue.journals ?? [], before, me.id, notes!)),
+      : journalAdded(issue.journals ?? [], before, me.id, notes)),
     ...(uploads.length === 0
       ? {}
       : issue === undefined
@@ -121,7 +123,11 @@ export async function writeAndReadBack(
   };
 }
 
-function uploadIds(uploads: readonly Upload[]): number[] {
+function withoutFailingTheWrite<T>(read: Promise<T>): Promise<T | undefined> {
+  return read.catch(() => undefined);
+}
+
+function uploadIds(uploads: ReadonlyArray<Upload>): Array<number> {
   const seen = new Map<string, number>();
   return uploads.map(({ token, description }, index) => {
     if (!token) {
@@ -154,32 +160,35 @@ function uploadIds(uploads: readonly Upload[]): number[] {
 
 /** The text without what Ruby's String#strip removes from both ends: NUL, tab, line breaks, \v, \f and space. */
 function stripped(text: string): string {
-  return text.replace(/^[\0\t\n\v\f\r ]+|[\0\t\n\v\f\r ]+$/g, "");
+  return text.replaceAll(/^[\0\t\n\v\f\r ]+|[\0\t\n\v\f\r ]+$/g, "");
 }
 
 function journalAdded(
-  journals: readonly Journal[],
-  before: readonly Journal[],
+  journals: ReadonlyArray<Journal>,
+  before: ReadonlyArray<Journal>,
   me: number,
   notes: string,
 ): Added {
   const newest = Math.max(0, ...before.map((journal) => journal.id));
-  const added = journals.filter(
+  const [added, ...more] = journals.filter(
     (journal) => journal.id > newest && journal.user?.id === me && journal.notes === notes,
   );
-  return added.length === 1
-    ? { journal: { id: added[0]!.id, note: noteNumber(journals, added[0]!) } }
+  return added !== undefined && more.length === 0
+    ? { journal: { id: added.id, note: noteNumber(journals, added) } }
     : {};
 }
 
-function filesAttached(issue: Issue, uploads: readonly number[]): Added {
+function filesAttached(issue: Issue, uploads: ReadonlyArray<number>): Added {
   const files = new Map((issue.attachments ?? []).map((file) => [file.id, file]));
-  const attachments: AttachmentEntry[] = [];
-  const not_attached: number[] = [];
+  const attachments: Array<AttachmentEntry> = [];
+  const not_attached: Array<number> = [];
   for (const [index, id] of uploads.entries()) {
     const file = files.get(id);
-    if (file === undefined) not_attached.push(index);
-    else attachments.push(attachmentEntry(file));
+    if (file === undefined) {
+      not_attached.push(index);
+    } else {
+      attachments.push(attachmentEntry(file));
+    }
   }
   return { attachments, ...(not_attached.length === 0 ? {} : { not_attached }) };
 }

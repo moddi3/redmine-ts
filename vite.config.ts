@@ -1,3 +1,4 @@
+import cloudflare from "@cloudflare/oxlint-config/vite-plus";
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
@@ -8,9 +9,59 @@ export default defineConfig({
     ignorePatterns: ["spec/redmine-openapi/**", ".audit/arena/**"],
   },
   lint: {
-    ignorePatterns: [".audit/**"],
+    extends: [cloudflare],
+    env: cloudflare.env,
+    ignorePatterns: [...cloudflare.ignorePatterns, ".audit/**"],
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
-    rules: { "vite-plus/prefer-vite-plus-imports": "error" },
+    rules: {
+      "vite-plus/prefer-vite-plus-imports": "error",
+      "quality/no-conditional-empty-object-spread": "off",
+      "@nkzw/no-instanceof": "off",
+      "no-empty": ["error", { allowEmptyCatch: true }],
+    },
+    overrides: [
+      {
+        files: ["packages/*/tests/**"],
+        rules: {
+          "unicorn/consistent-function-scoping": "off",
+          "typescript/no-non-null-assertion": "off",
+        },
+      },
+      {
+        files: [
+          "scripts/**",
+          "packages/sdk/generator/**",
+          "packages/*/examples/**",
+          "packages/mcp/src/cli.ts",
+        ],
+        rules: { "no-console": "off" },
+      },
+      {
+        // Examples are excerpted into the docs, where `process.env.X!` and a cast on what `rm.request`
+        // returns read best.
+        files: ["packages/*/examples/**"],
+        rules: {
+          "typescript/no-non-null-assertion": "off",
+          "typescript/no-unsafe-type-assertion": "off",
+        },
+      },
+      {
+        files: ["packages/sdk/src/core/raw.ts", "packages/mcp/src/json.ts"],
+        rules: { "quality/no-unsafe-dictionary-type": "off" },
+      },
+      {
+        files: ["packages/mcp/src/api-keys.ts"],
+        rules: { "quality/no-unknown-returns": "off" },
+      },
+      {
+        files: [
+          "packages/sdk/examples/access.ts",
+          "packages/sdk/examples/architecture.ts",
+          "packages/sdk/examples/versions.ts",
+        ],
+        rules: { "typescript/no-unsafe-call": "off" },
+      },
+    ],
     options: { typeAware: true, typeCheck: true },
   },
   test: {

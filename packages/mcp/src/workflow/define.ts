@@ -4,6 +4,7 @@ import { z } from "zod";
 import { portable } from "../portable.ts";
 import type { Annotations, Client, Schema, Tier, ToolContext, ToolSpec } from "../tools.ts";
 import { allowWarning } from "../user-text.ts";
+import type { JsonObject } from "../json.ts";
 
 export interface WorkflowTool<I extends z.ZodObject, O extends z.ZodObject> {
   readonly name: string;
@@ -19,7 +20,7 @@ export interface WorkflowTool<I extends z.ZodObject, O extends z.ZodObject> {
     rm: Client,
     input: z.output<I>,
     context: ToolContext,
-  ) => Promise<{ structured: z.output<O>; extra?: readonly ContentBlock[] }>;
+  ) => Promise<{ structured: z.output<O>; extra?: ReadonlyArray<ContentBlock> }>;
 }
 
 export function defineTool<I extends z.ZodObject, O extends z.ZodObject>(
@@ -43,18 +44,22 @@ export function jsonSchema(schema: z.ZodObject, io: "input" | "output"): Schema 
     z.toJSONSchema(schema, {
       io,
       override: ({ jsonSchema: node }) => {
-        if (node.maximum === Number.MAX_SAFE_INTEGER) delete node.maximum;
-        if (node.minimum === Number.MIN_SAFE_INTEGER) delete node.minimum;
+        if (node.maximum === Number.MAX_SAFE_INTEGER) {
+          delete node.maximum;
+        }
+        if (node.minimum === Number.MIN_SAFE_INTEGER) {
+          delete node.minimum;
+        }
       },
-    }) as Schema,
+    }),
   );
 }
 
 export class ToolError extends Error {
   override readonly name = "ToolError";
-  readonly data: Record<string, unknown>;
+  readonly data: JsonObject;
 
-  constructor(message: string, data: Record<string, unknown>) {
+  constructor(message: string, data: JsonObject) {
     super(message);
     this.data = data;
   }
@@ -68,7 +73,9 @@ export async function bestEffort<T>(load: () => Promise<T>, fallback: T): Promis
   try {
     return await load();
   } catch (error) {
-    if (error instanceof RedmineError) return fallback;
+    if (error instanceof RedmineError) {
+      return fallback;
+    }
     throw error;
   }
 }

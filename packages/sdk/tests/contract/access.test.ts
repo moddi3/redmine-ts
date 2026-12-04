@@ -1,4 +1,4 @@
-import { expect, it } from "vite-plus/test";
+import { assert, expect, it } from "vite-plus/test";
 import { RedmineError } from "../../src/index.ts";
 import {
   clientFor,
@@ -27,11 +27,11 @@ describeServers("access modes", (server) => {
     const listed = await readOnly.issues.list({ where: { issue_id: existing.id } }).all();
     const error = await readOnly.issues
       .create({ project_id: server.projectIdentifier, subject })
-      .catch((e: unknown) => e);
+      .catch((accessDeniedError: unknown) => accessDeniedError);
 
     expect(ids(listed)).toEqual([existing.id]);
-    expect(RedmineError.is(error, "access_denied")).toBe(true);
-    expect((error as RedmineError).data).toEqual({
+    assert(RedmineError.is(error, "access_denied"));
+    expect(error.data).toEqual({
       kind: "access_denied",
       access: "read-only",
       method: "POST",
@@ -53,7 +53,9 @@ describeServers("access modes", (server) => {
     });
     cleanup.add(() => admin.issues.delete({ issue_id: created.id }));
     await noDelete.issues.update({ issue_id: created.id, notes: "kept" });
-    const error = await noDelete.issues.delete({ issue_id: created.id }).catch((e: unknown) => e);
+    const error = await noDelete.issues
+      .delete({ issue_id: created.id })
+      .catch((accessDeniedError: unknown) => accessDeniedError);
 
     expect(RedmineError.is(error, "access_denied")).toBe(true);
     expect(wire.requests().map((r) => r.method)).toEqual(["POST", "PUT"]);
@@ -68,11 +70,15 @@ describeServers("access modes", (server) => {
     const project = await freshProject(admin, cleanup, "nd");
     const jsmith = await clientFor(server, "user").users.current();
     const roles = await admin.roles.list().all();
-    const [developer, reporter] = ["Developer", "Reporter"].map((name) => {
+    const roleId = (name: string) => {
       const role = roles.find((r) => r.name === name);
-      if (!role) throw new Error(`the seeded server has no ${name} role`);
+      if (!role) {
+        throw new Error(`the seeded server has no ${name} role`);
+      }
       return role.id;
-    }) as [number, number];
+    };
+    const developer = roleId("Developer");
+    const reporter = roleId("Reporter");
     const { id } = await admin.memberships.create({
       project_id: project.id,
       user_id: jsmith.id,
@@ -85,18 +91,18 @@ describeServers("access modes", (server) => {
       .request({
         method: "PUT",
         path: `memberships/${id}.json`,
-        body: { membership: { role_ids: [999999] } },
+        body: { membership: { role_ids: [999_999] } },
       })
-      .catch((e: unknown) => e);
+      .catch((error: unknown) => error);
     const swapped = await noDelete.memberships
       .update({ membership_id: id, role_ids: [reporter] })
-      .catch((e: unknown) => e);
+      .catch((error: unknown) => error);
     await noDelete.memberships.update({ membership_id: id, role_ids: [developer, reporter] });
     await noDelete.memberships.update({ membership_id: id, role_ids: [reporter] });
 
     expect(RedmineError.is(unknown, "access_denied")).toBe(true);
-    expect(RedmineError.is(swapped, "access_denied")).toBe(true);
-    expect((swapped as RedmineError).data).toMatchObject({
+    assert(RedmineError.is(swapped, "access_denied"));
+    expect(swapped.data).toMatchObject({
       deletes: expect.stringContaining("To swap roles"),
     });
     expect(wire.requests().map((r) => r.method)).toEqual([

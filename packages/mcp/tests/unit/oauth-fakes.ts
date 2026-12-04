@@ -7,10 +7,34 @@ import {
   sign,
 } from "node:crypto";
 import type { KeyObject } from "node:crypto";
+import type { JWSHeaderParameters, JWTPayload } from "jose";
+import type { OAuthClientProvider } from "@modelcontextprotocol/client";
+import { z } from "zod";
 
 export const REDMINE_INTERNAL = "http://redmine.internal:3000/";
 export const REDMINE_PUBLIC = "https://redmine.example.com/";
 export const REDMINE_APP = { clientId: "redmine-app-id", clientSecret: "redmine-app-secret" };
+
+export const IssuedSchema = z.looseObject({
+  access_token: z.string(),
+  refresh_token: z.string(),
+  expires_in: z.number(),
+  scope: z.string(),
+});
+
+export const TokenAnswer = z.looseObject({
+  access_token: z.string().optional(),
+  refresh_token: z.string().optional(),
+  error: z.string().optional(),
+  error_description: z.string().optional(),
+});
+
+export interface ClientStore {
+  tokens?: Parameters<OAuthClientProvider["saveTokens"]>[0];
+  client?: Parameters<NonNullable<OAuthClientProvider["saveClientInformation"]>>[0];
+  verifier?: string;
+  url?: URL;
+}
 
 interface Grant {
   user: string;
@@ -21,13 +45,17 @@ interface Grant {
   previous?: string;
 }
 
-export function fakeRedmine({ user = "jsmith", expiresIn = 7200, doorkeeper = false } = {}) {
+export function fakeRedmine({
+  user = "jsmith",
+  expiresIn = 7200,
+  previousRefreshToken = false,
+} = {}) {
   const codes = new Map<string, Grant>();
   const tokens = new Map<string, Grant>();
   const refreshTokens = new Map<string, Grant>();
-  const authorizeRequests: URLSearchParams[] = [];
-  const tokenRequests: URLSearchParams[] = [];
-  const apiCalls: { path: string; authorization: string | null; key: string | null }[] = [];
+  const authorizeRequests: Array<URLSearchParams> = [];
+  const tokenRequests: Array<URLSearchParams> = [];
+  const apiCalls: Array<{ path: string; authorization: string | null; key: string | null }> = [];
   const agents = new Set<string | null>();
   const keys = new Map([
     ["jsmith-api-key", "jsmith"],
@@ -40,8 +68,9 @@ export function fakeRedmine({ user = "jsmith", expiresIn = 7200, doorkeeper = fa
     const params = url.searchParams;
     authorizeRequests.push(params);
     const redirect = new URL(params.get("redirect_uri")!);
-    if (params.get("client_id") !== REDMINE_APP.clientId)
+    if (params.get("client_id") !== REDMINE_APP.clientId) {
       return new Response("unknown client", { status: 401 });
+    }
     const code = random();
     codes.set(code, {
       user,
@@ -101,14 +130,18 @@ export function fakeRedmine({ user = "jsmith", expiresIn = 7200, doorkeeper = fa
       if (form.get("grant_type") === "refresh_token") {
         const used = form.get("refresh_token") ?? "";
         const grant = refreshTokens.get(used);
-        if (!doorkeeper) refreshTokens.delete(used);
+        if (!previousRefreshToken) {
+          refreshTokens.delete(used);
+        }
         return grant === undefined
           ? Response.json({ error: "invalid_grant" }, { status: 400 })
-          : issue(grant, doorkeeper ? used : undefined);
+          : issue(grant, previousRefreshToken ? used : undefined);
       }
       return Response.json({ error: "unsupported_grant_type" }, { status: 400 });
     }
-    await new Promise((resolve) => setTimeout(resolve, 2));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 2);
+    });
     const authorization = request.headers.get("authorization");
     const key = request.headers.get("x-redmine-api-key");
     apiCalls.push({ path, authorization, key });
@@ -120,7 +153,9 @@ export function fakeRedmine({ user = "jsmith", expiresIn = 7200, doorkeeper = fa
       delete grant.previous;
     }
     const who = authorization?.startsWith("Bearer ") ? grant?.user : keys.get(key ?? "");
-    if (who === undefined) return new Response(null, { status: 401 });
+    if (who === undefined) {
+      return new Response(null, { status: 401 });
+    }
     if (path === "/users/current.json") {
       return Response.json({
         user: { id: 2, login: who, admin: who === "admin", firstname: "John", lastname: "Smith" },
@@ -189,7 +224,9 @@ export function browser(
     send,
     async follow(response: Response): Promise<URL | Response> {
       for (let hops = 0; hops < 10; hops++) {
-        if (response.status < 300 || response.status >= 400) return response;
+        if (response.status < 300 || response.status >= 400) {
+          return response;
+        }
         const location = new URL(response.headers.get("location")!);
         if (
           location.origin !== publicOrigin &&
@@ -229,20 +266,19 @@ export function clientKey(
 
 export type ClientKey = ReturnType<typeof clientKey>;
 
-export function signJwt(
-  header: Record<string, unknown>,
-  claims: Record<string, unknown>,
-  key: KeyObject,
-): string {
-  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+export function signJwt(header: JWSHeaderParameters, claims: JWTPayload, key: KeyObject): string {
+  const part = (value: JWSHeaderParameters | JWTPayload) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
   const input = `${part(header)}.${part(claims)}`;
+  const algConfusionHmac = () =>
+    createHmac("sha256", key.export({ type: "spki", format: "pem" }))
+      .update(input)
+      .digest();
   const signature =
     header.alg === "none"
       ? Buffer.alloc(0)
       : header.alg === "HS256"
-        ? createHmac("sha256", key.export({ type: "spki", format: "pem" }))
-            .update(input)
-            .digest()
+        ? algConfusionHmac()
         : sign("sha256", Buffer.from(input), {
             key,
             ...(header.alg === "ES256" ? { dsaEncoding: "ieee-p1363" as const } : {}),

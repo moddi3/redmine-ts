@@ -1,8 +1,26 @@
 import { beforeAll, expect, it } from "vite-plus/test";
-import { catalog, type CatalogEntry } from "../../src/catalog.ts";
+import { catalog } from "../../src/catalog.ts";
+import type { CatalogEntry } from "../../src/catalog.ts";
 import type { Listing } from "../../src/index.ts";
 import { schemaChecker } from "../schema-checker.ts";
 import { clientFor, cleanups, describeServers, isoDay, unique } from "./helpers.ts";
+
+interface Seeded {
+  projectId: number;
+  issueId: number;
+  relationId: number;
+  attachmentId: number;
+  attachmentName: string;
+  timeEntryId: number;
+  versionId: number;
+  categoryId: number;
+  newsId: number;
+  membershipId: number;
+  groupId: number;
+  roleId: number;
+  userId: number;
+  wikiTitle: string;
+}
 
 const check = schemaChecker();
 const entries = new Map(catalog.map((e) => [`${e.namespace}.${e.verb}`, e]));
@@ -19,20 +37,27 @@ async function probe<I, R>(
   method: string,
   input: I,
   run: (input: I) => R,
-): Promise<{ value: Awaited<R>; problems: string[] }> {
+): Promise<{ value: Awaited<R>; problems: Array<string> }> {
   const entry: CatalogEntry | undefined = entries.get(method);
-  if (!entry) throw new Error(`no catalog entry for ${method}`);
+  if (!entry) {
+    throw new Error(`no catalog entry for ${method}`);
+  }
   const problems = check(entry.inputSchema, input).map((p) => `${method} input ${p}`);
-  const value = (await run(input)) as Awaited<R>;
+  const value = await run(input);
   const { output } = entry;
   const absent = value === undefined && output.kind === "item" && output.optional;
   const items = isListing(value) ? (await value.page({ limit: 100 })).items : absent ? [] : [value];
   if (output.kind === "item" || output.kind === "list") {
-    if (isListing(value) !== (output.kind === "list"))
+    if (isListing(value) !== (output.kind === "list")) {
       problems.push(`${method} is not a ${output.kind}`);
-    if (items.length === 0 && !absent) problems.push(`${method} returned nothing to check`);
+    }
+    if (items.length === 0 && !absent) {
+      problems.push(`${method} returned nothing to check`);
+    }
     items.forEach((item, i) => {
-      for (const p of check(output.schema, item)) problems.push(`${method} item ${i} ${p}`);
+      for (const p of check(output.schema, item)) {
+        problems.push(`${method} item ${i} ${p}`);
+      }
     });
   }
   return { value, problems };
@@ -41,7 +66,7 @@ async function probe<I, R>(
 describeServers("catalog schemas against real responses", (server) => {
   const admin = clientFor(server);
   const cleanup = cleanups();
-  const setupProblems: string[] = [];
+  const setupProblems: Array<string> = [];
   const word = unique("needle").replaceAll("-", "");
 
   async function setup<I, R>(method: string, input: I, run: (input: I) => R) {
@@ -50,21 +75,21 @@ describeServers("catalog schemas against real responses", (server) => {
     return value;
   }
 
-  const s = {} as {
-    projectId: number;
-    issueId: number;
-    relationId: number;
-    attachmentId: number;
-    attachmentName: string;
-    timeEntryId: number;
-    versionId: number;
-    categoryId: number;
-    newsId: number;
-    membershipId: number;
-    groupId: number;
-    roleId: number;
-    userId: number;
-    wikiTitle: string;
+  const s: Seeded = {
+    projectId: 0,
+    issueId: 0,
+    relationId: 0,
+    attachmentId: 0,
+    attachmentName: "",
+    timeEntryId: 0,
+    versionId: 0,
+    categoryId: 0,
+    newsId: 0,
+    membershipId: 0,
+    groupId: 0,
+    roleId: 0,
+    userId: 0,
+    wikiTitle: "",
   };
 
   beforeAll(async () => {
@@ -86,10 +111,14 @@ describeServers("catalog schemas against real responses", (server) => {
     const jsmith = await clientFor(server, "user").users.current();
     s.userId = jsmith.id;
     const developer = (await admin.roles.list().all()).find((r) => r.name === "Developer");
-    if (!developer) throw new Error("the seeded server has no Developer role");
+    if (!developer) {
+      throw new Error("the seeded server has no Developer role");
+    }
     s.roleId = developer.id;
     const [activity] = await admin.enumerations.listTimeEntryActivities().all();
-    if (!activity) throw new Error("the seeded server has no time entry activity");
+    if (!activity) {
+      throw new Error("the seeded server has no time entry activity");
+    }
 
     const membership = await setup(
       "memberships.create",
@@ -231,7 +260,9 @@ describeServers("catalog schemas against real responses", (server) => {
       (i) => admin.news.create(i),
     );
     const [news] = await admin.news.listByProject({ project_id: s.projectId }).all();
-    if (!news) throw new Error("the news item was not created");
+    if (!news) {
+      throw new Error("the news item was not created");
+    }
     s.newsId = news.id;
 
     const file = await setup(
@@ -256,7 +287,7 @@ describeServers("catalog schemas against real responses", (server) => {
     expect(setupProblems).toEqual([]);
   });
 
-  const reads: Record<string, () => Promise<{ problems: string[] }>> = {
+  const reads = {
     "issues.list": () =>
       probe(
         "issues.list",
@@ -428,7 +459,7 @@ describeServers("catalog schemas against real responses", (server) => {
     "files.list": () =>
       probe("files.list", { project_id: s.projectId }, (i) => admin.files.list(i)),
     "myAccount.get": () => probe("myAccount.get", {}, (i) => admin.myAccount.get(i)),
-  };
+  } satisfies Record<string, () => Promise<{ problems: Array<string> }>>;
 
   it("probes every read method in the catalog", () => {
     const readMethods = catalog
@@ -437,8 +468,8 @@ describeServers("catalog schemas against real responses", (server) => {
     expect(Object.keys(reads).sort()).toEqual(readMethods.sort());
   });
 
-  it.each(Object.keys(reads))("%s", async (method) => {
-    const { problems } = await reads[method]!();
+  it.each(Object.entries(reads))("%s", async (_method, read) => {
+    const { problems } = await read();
     expect(problems).toEqual([]);
   });
 });

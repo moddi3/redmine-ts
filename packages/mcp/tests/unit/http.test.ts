@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerGrant, BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { texts } from "../connect.ts";
+import { outputOf } from "./harness.ts";
 import { toolCount } from "../tool-counts.ts";
 
 type Handler = (request: Request) => Promise<Response>;
@@ -30,19 +31,25 @@ const ADMIN_ONLY = [
  * its API.
  */
 function fakeRedmine() {
-  const keys: (string | null)[] = [];
-  const checks: (string | null)[] = [];
+  const keys: Array<string | null> = [];
+  const checks: Array<string | null> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     const key = request.headers.get("x-redmine-api-key");
     const path = new URL(request.url).pathname;
     (path === "/users/current.json" ? checks : keys).push(key);
-    if (key !== "alice-key" && key !== "bob-key") return new Response(null, { status: 401 });
+    if (key !== "alice-key" && key !== "bob-key") {
+      return new Response(null, { status: 401 });
+    }
     if (path === "/users/current.json") {
       return Response.json({ user: { id: 1, login: key, admin: key === "alice-key" } });
     }
-    if (path === "/users.json" && key === "bob-key") return new Response(null, { status: 403 });
-    if (path === "/my/page.js") return new Response(null, { status: 401 });
+    if (path === "/users.json" && key === "bob-key") {
+      return new Response(null, { status: 403 });
+    }
+    if (path === "/my/page.js") {
+      return new Response(null, { status: 401 });
+    }
     if (path === "/issue_statuses.json") {
       return Response.json({
         issue_statuses: [{ id: 1, name: `New for ${key}`, is_closed: false, description: null }],
@@ -55,7 +62,7 @@ function fakeRedmine() {
 
 function handler(options: Partial<RedmineMcpHandlerOptions> = {}) {
   const redmine = fakeRedmine();
-  const errors: Error[] = [];
+  const errors: Array<Error> = [];
   const handle = createRedmineMcpHandler({
     baseUrl: "http://redmine.test",
     fetch: redmine.fetch,
@@ -71,8 +78,12 @@ function direct(handle: Handler, headers: Record<string, string> = {}): typeof f
     const body = request.body && (await request.arrayBuffer());
     const sent = new Headers(request.headers);
     sent.set("host", new URL(request.url).host);
-    if (body) sent.set("content-length", String(body.byteLength));
-    for (const [name, value] of Object.entries(headers)) sent.set(name, value);
+    if (body) {
+      sent.set("content-length", String(body.byteLength));
+    }
+    for (const [name, value] of Object.entries(headers)) {
+      sent.set(name, value);
+    }
     return handle(new Request(request, { method: request.method, headers: sent, body }));
   };
 }
@@ -407,7 +418,7 @@ describe("createRedmineMcpHandler", () => {
       expect(await response.json()).toEqual({
         jsonrpc: "2.0",
         id: "call-7",
-        error: { code: -32000, message },
+        error: { code: -32_000, message },
       });
     }
   });
@@ -421,11 +432,16 @@ describe("createRedmineMcpHandler", () => {
         client.callTool({ name: "issue_statuses_list", arguments: {} }),
       ),
     );
-    expect(
-      results.map(
-        (result) => (result.structuredContent as { items: { name: string }[] }).items[0]?.name,
+    const pages = await Promise.all(
+      results.map((result) =>
+        outputOf<{ items: Array<{ name: string }> }>(alice, "issue_statuses_list", result),
       ),
-    ).toEqual(["New for alice-key", "New for bob-key", "New for alice-key"]);
+    );
+    expect(pages.map((page) => page.items[0]?.name)).toEqual([
+      "New for alice-key",
+      "New for bob-key",
+      "New for alice-key",
+    ]);
     expect(keys).toHaveLength(3);
   });
 
@@ -536,12 +552,15 @@ describe("createRedmineMcpHandler", () => {
   it("imports no node: builtins, so Bun and Workers run it unchanged", () => {
     const seen = new Set<string>();
     const visit = (file: URL): void => {
-      if (seen.has(file.href)) return;
+      if (seen.has(file.href)) {
+        return;
+      }
       seen.add(file.href);
       for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from "([^"]+)"/g)) {
         expect(specifier, file.pathname).not.toMatch(/^node:/);
-        if (specifier!.startsWith(".") && specifier!.endsWith(".ts"))
+        if (specifier!.startsWith(".") && specifier!.endsWith(".ts")) {
           visit(new URL(specifier!, file));
+        }
       }
     };
     visit(new URL("../../src/index.ts", import.meta.url));
@@ -562,43 +581,55 @@ describe("createRedmineMcpHandler", () => {
 describe("createRedmineMcpHandler with a verifier", () => {
   const publicUrl = "https://redmine.example.com/redmine/mcp";
   const now = () => Math.floor(Date.now() / 1000);
-  const grants: Record<string, BearerGrant> = {
-    alice: {
-      credential: { bearer: "redmine-token-of-alice" },
-      scopes: ["redmine:write"],
-      resource: publicUrl,
-      expiresAt: now() + 600,
-      clientId: "client",
-    },
-    expired: {
-      credential: { bearer: "x" },
-      scopes: ["redmine:read"],
-      resource: publicUrl,
-      expiresAt: now() - 1,
-      clientId: "client",
-    },
-    foreign: {
-      credential: { bearer: "x" },
-      scopes: ["redmine:read"],
-      resource: "https://other.example.com/mcp",
-      expiresAt: now() + 600,
-      clientId: "client",
-    },
-    unscoped: {
-      credential: { bearer: "x" },
-      scopes: ["profile"],
-      resource: publicUrl,
-      expiresAt: now() + 600,
-      clientId: "client",
-    },
-  };
+  const grants = new Map<string, BearerGrant>([
+    [
+      "alice",
+      {
+        credential: { bearer: "redmine-token-of-alice" },
+        scopes: ["redmine:write"],
+        resource: publicUrl,
+        expiresAt: now() + 600,
+        clientId: "client",
+      },
+    ],
+    [
+      "expired",
+      {
+        credential: { bearer: "x" },
+        scopes: ["redmine:read"],
+        resource: publicUrl,
+        expiresAt: now() - 1,
+        clientId: "client",
+      },
+    ],
+    [
+      "foreign",
+      {
+        credential: { bearer: "x" },
+        scopes: ["redmine:read"],
+        resource: "https://other.example.com/mcp",
+        expiresAt: now() + 600,
+        clientId: "client",
+      },
+    ],
+    [
+      "unscoped",
+      {
+        credential: { bearer: "x" },
+        scopes: ["profile"],
+        resource: publicUrl,
+        expiresAt: now() + 600,
+        clientId: "client",
+      },
+    ],
+  ]);
   const verifier: BearerVerifier = {
     issuer: "https://auth.example.com",
-    verify: async (token) => grants[token],
+    verify: async (token) => grants.get(token),
   };
 
   function bearerRedmine() {
-    const seen: (string | null)[] = [];
+    const seen: Array<string | null> = [];
     const fetch: typeof globalThis.fetch = async (input, init) => {
       const authorization = new Request(input, init).headers.get("authorization");
       seen.push(authorization);

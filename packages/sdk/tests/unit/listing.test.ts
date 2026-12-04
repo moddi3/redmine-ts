@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vite-plus/test";
 import { compileWhere, createListing } from "../../src/core/listing.ts";
-import type { Page } from "../../src/core/listing.ts";
-import type { AnyOp } from "../../src/core/op.ts";
-import { failure, json, testEngine } from "./fixtures/fake-fetch.ts";
-import type { Responder } from "./fixtures/fake-fetch.ts";
-import * as ops from "./fixtures/registry.ts";
+import type { Listing, Page } from "../../src/core/listing.ts";
+import type { Op } from "../../src/core/op.ts";
+import { failure, idOf, json, testEngine } from "./fixtures/fake-fetch.ts";
+import type { OpInput, Responder } from "./fixtures/fake-fetch.ts";
+import { ops } from "./fixtures/registry.ts";
 
 describe("compileWhere", () => {
   test.each([
@@ -90,8 +90,7 @@ describe("compileWhere", () => {
       "done_ratio",
     ],
   ])("rejects %s with invalid_input naming it", (_name, where, mention) => {
-    const run = (): unknown =>
-      compileWhere("cf_1" in where ? ops.getProjects : ops.getIssues, where);
+    const run = () => compileWhere("cf_1" in where ? ops.getProjects : ops.getIssues, where);
 
     expect(run).toThrowError(
       expect.objectContaining({ data: expect.objectContaining({ kind: "invalid_input" }) }),
@@ -107,16 +106,18 @@ describe("compileWhere", () => {
 });
 
 async function sentQuery(
-  op: AnyOp,
-  where: object,
-  input: object = {},
-): Promise<Record<string, string[]>> {
+  op: Op<string, unknown, Listing<unknown>>,
+  where: unknown,
+  input: OpInput = {},
+): Promise<Record<string, Array<string>>> {
   const { list, requests } = testEngine(() =>
     json({ issues: [], time_entries: [], total_count: 0, offset: 0, limit: 100 }),
   );
   await list(op, { ...input, where }).page();
-  const query: Record<string, string[]> = {};
-  for (const [key, value] of requests[0]?.url.searchParams ?? []) (query[key] ??= []).push(value);
+  const query: Record<string, Array<string>> = {};
+  for (const [key, value] of requests[0]?.url.searchParams ?? []) {
+    (query[key] ??= []).push(value);
+  }
   return query;
 }
 
@@ -375,7 +376,7 @@ describe("project_id beyond one id or identifier", () => {
 function issueServer(
   total: number,
   cap = 100,
-  ids: readonly number[] = Array.from({ length: total }, (_, i) => i + 1),
+  ids: ReadonlyArray<number> = Array.from({ length: total }, (_, i) => i + 1),
 ): Responder {
   return (request) => {
     const params = request.url.searchParams;
@@ -388,14 +389,16 @@ function issueServer(
   };
 }
 
-const offsets = (requests: readonly { url: URL }[]): (string | null)[] =>
+const offsets = (requests: ReadonlyArray<{ url: URL }>): Array<string | null> =>
   requests.map((r) => r.url.searchParams.get("offset"));
 
 describe("offset paging", () => {
   test("walks every page in order, in pages of 100 by default", async () => {
     const { list, requests } = testEngine(issueServer(250));
-    const seen: unknown[] = [];
-    for await (const item of list(ops.getIssues)) seen.push(item);
+    const seen: Array<unknown> = [];
+    for await (const item of list(ops.getIssues)) {
+      seen.push(item);
+    }
 
     expect(seen).toEqual(Array.from({ length: 250 }, (_, i) => ({ id: i + 1 })));
     expect(offsets(requests)).toEqual(["0", "100", "200"]);
@@ -415,7 +418,9 @@ describe("offset paging", () => {
     const { list, requests } = testEngine(issueServer(250));
     let taken = 0;
     for await (const _item of list(ops.getIssues, { pageSize: 10 })) {
-      if (++taken === 5) break;
+      if (++taken === 5) {
+        break;
+      }
     }
 
     expect(requests).toHaveLength(1);
@@ -457,9 +462,10 @@ describe("offset paging", () => {
 
   test("pages() yields whole pages", async () => {
     const { list } = testEngine(issueServer(25));
-    const sizes: number[] = [];
-    for await (const page of list(ops.getIssues, { pageSize: 10 }).pages())
+    const sizes: Array<number> = [];
+    for await (const page of list(ops.getIssues, { pageSize: 10 }).pages()) {
       sizes.push(page.items.length);
+    }
 
     expect(sizes).toEqual([10, 10, 5]);
   });
@@ -493,7 +499,7 @@ describe("offset paging", () => {
     const all = await list(ops.getIssues).all();
 
     expect(all).toHaveLength(300);
-    expect(new Set(all.map((i) => (i as { id: number }).id)).size).toBe(300);
+    expect(new Set(all.map(idOf)).size).toBe(300);
     expect(offsets(requests)).toEqual(["0", "150"]);
   });
 
@@ -613,7 +619,7 @@ describe("keyset paging", () => {
     const { list, requests } = testEngine(issueServer(0, 100, ids));
     const all = await list(ops.getIssues, { paging: "keyset", pageSize: 3 }).all();
 
-    expect(all.map((i) => (i as { id: number }).id)).toEqual(ids);
+    expect(all.map(idOf)).toEqual(ids);
     expect(requests.map((r) => r.url.searchParams.get("issue_id"))).toEqual([null, ">=5", ">=10"]);
     expect(requests.every((r) => r.url.searchParams.get("sort") === "id")).toBe(true);
     expect(offsets(requests)).toEqual(["0", "0", "0"]);

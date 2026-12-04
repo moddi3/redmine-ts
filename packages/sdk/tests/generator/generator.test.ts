@@ -1,20 +1,16 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, expectTypeOf, test } from "vite-plus/test";
+import { assert, describe, expect, expectTypeOf, test } from "vite-plus/test";
 import { generate } from "../../generator/generate.ts";
 import { mergeSpecs } from "../../generator/merge.ts";
 import { analyzeOperations } from "../../generator/operations.ts";
 import { overlay } from "../../generator/overlay.ts";
-import {
-  loadSpecs,
-  replaceSentences,
-  type Operation,
-  type Param,
-  type Schema,
-  type SpecFile,
-} from "../../generator/spec.ts";
-import { RedmineError } from "../../src/core/errors.ts";
-import { uploadKey, type AnyOp } from "../../src/core/op.ts";
+import { loadSpecs, replaceSentences } from "../../generator/spec.ts";
+import type { Operation, Param, Schema, SpecFile } from "../../generator/spec.ts";
+import { isRedmineError } from "../../src/core/errors.ts";
+import type { compileWhere, Listing } from "../../src/core/listing.ts";
+import { uploadKey } from "../../src/core/op.ts";
+import type { Op } from "../../src/core/op.ts";
 import { CATALOG } from "../../src/generated/catalog.ts";
 import { ops } from "../../src/generated/ops.ts";
 import type {
@@ -26,6 +22,7 @@ import type {
   WikiPage,
 } from "../../src/generated/schemas.ts";
 import { json, testEngine } from "../unit/fixtures/fake-fetch.ts";
+import type { OpInput } from "../unit/fixtures/fake-fetch.ts";
 
 const root = resolve(import.meta.dirname, "../..");
 const specs = loadSpecs(resolve(root, "../../spec/redmine-openapi"));
@@ -35,12 +32,13 @@ const issueBody = (doc: SpecFile["doc"]) =>
   doc.components.requestBodies.update_issue!.content["application/json"]!.schema!.properties!
     .issue!;
 
-const withSpecs = (edit: (byVersion: Record<string, SpecFile["doc"]>) => void): SpecFile[] => {
+const withSpecs = (edit: (byVersion: Record<string, SpecFile["doc"]>) => void): Array<SpecFile> => {
   const copy = structuredClone(specs);
   edit(Object.fromEntries(copy.map((s) => [s.version, s.doc])));
   return copy;
 };
 
+type Where = Parameters<typeof compileWhere>[1];
 describe("drift between vendored versions", () => {
   test("is one added operation, four schemas 7.0 named and five added properties", () => {
     expect(generated.report.drift).toEqual({
@@ -278,8 +276,8 @@ describe("operation descriptors", () => {
     const q = "#/paths/~1search.{format}/get/parameters/q";
     const changedParam = withSpecs((v) => {
       const param = v["7.0"]!.paths["/search.{format}"]!.get!.parameters!.find(
-        (p) => "name" in p && p.name === "q",
-      ) as { description: string };
+        (p): p is Param => "name" in p && p.name === "q",
+      )!;
       param.description = "Fixed upstream.";
     });
     await expect(generate(changedParam)).rejects.toThrow(
@@ -299,8 +297,8 @@ describe("operation descriptors", () => {
     expect(field.description).toMatch(/^List of associated data to include/);
     const changed = withSpecs((v) => {
       const param = v["7.0"]!.paths["/issues/{issue_id}.{format}"]!.get!.parameters!.find(
-        (p) => "name" in p && p.name === "include",
-      ) as { description: string };
+        (p): p is Param => "name" in p && p.name === "include",
+      )!;
       param.description = "Associated data, separated by commas.";
     });
     await expect(generate(changed)).rejects.toThrow(
@@ -392,7 +390,18 @@ describe("operation descriptors", () => {
         aliases: { ...overlay.aliases, updateIssueViaPatch: "downloadAttachmentById" },
       }),
     ).rejects.toThrow(
-      "overlay.aliases.updateIssueViaPatch: downloadAttachmentById is hidden too (replaced by a hand-written extra)",
+      "overlay.aliases.updateIssueViaPatch: downloadAttachmentById is hidden too (covered by the extra that replaces downloadAttachmentFile)",
+    );
+  });
+
+  test("an operation covered by an extra names an operation an extra replaces", async () => {
+    await expect(
+      generate(specs, {
+        ...overlay,
+        coveredByExtras: { downloadAttachmentById: "updateIssue" },
+      }),
+    ).rejects.toThrow(
+      "overlay.coveredByExtras.downloadAttachmentById: no extra replaces updateIssue",
     );
   });
 
@@ -416,7 +425,7 @@ describe("operation descriptors", () => {
     });
   };
   const param = (op: Operation, name: string) =>
-    (op.parameters as Param[]).find((p) => "name" in p && p.name === name)!;
+    op.parameters!.find((p): p is Param => "name" in p && p.name === name)!;
 
   test("an alias that differs from its target only in custom-field filters fails generation", async () => {
     const withoutCustomFields = (op: Operation) => {
@@ -456,8 +465,9 @@ describe("operation descriptors", () => {
       "/issues/{issue_id}.{format}",
       "getIssue",
       (op) => {
-        const body = op.responses["200"] as { content: Record<string, { schema: Schema }> };
-        const schema = body.content["application/json"]!.schema;
+        const body = op.responses["200"]!;
+        assert("content" in body);
+        const schema = body.content!["application/json"]!.schema!;
         schema.properties = { ticket: schema.properties!.issue! };
         schema.required = ["ticket"];
       },
@@ -601,15 +611,16 @@ describe("operation descriptors", () => {
   });
 
   test("a field cleared as empty says null clears it, whatever the spec says of null", async () => {
-    const description = (o: typeof overlay, files: SpecFile[] = specs) =>
+    const description = (o: typeof overlay, files: Array<SpecFile> = specs) =>
       analyzeOperations(mergeSpecs(files, o.resolved), o)
         .ops.find((op) => op.descriptor.id === "updateIssue")!
         .fields.find((f) => f.key === "category_id")!.description;
     const clears = { ...overlay, clearAsEmpty: { updateIssue: ["assigned_to_id", "category_id"] } };
     const ignored = withSpecs((v) => {
-      for (const doc of Object.values(v))
+      for (const doc of Object.values(v)) {
         issueBody(doc).properties!.category_id!.description =
           "Category ID. The value `null` leaves the category unchanged.";
+      }
     });
     expect(description(overlay, ignored)).toContain("leaves the category unchanged");
     expect(description(clears, ignored)).toBe(
@@ -719,8 +730,8 @@ describe("operation descriptors", () => {
     const listed = withSpecs((v) => {
       for (const doc of Object.values(v)) {
         const param = doc.paths["/issues.{format}"]!.get!.parameters!.find(
-          (p) => "name" in p && p.name === "project_id",
-        ) as { description: string };
+          (p): p is Param => "name" in p && p.name === "project_id",
+        )!;
         param.description = "Filter by project.\nOperators: `=`, `!`";
       }
     });
@@ -740,8 +751,8 @@ describe("operation descriptors", () => {
     );
     const prose = withSpecs((v) => {
       const param = v["7.0"]!.paths["/projects.{format}"]!.get!.parameters!.find(
-        (p) => "name" in p && p.name === "sort",
-      ) as { description: string };
+        (p): p is Param => "name" in p && p.name === "sort",
+      )!;
       param.description += " Prefix a field with `!` to exclude it.";
     });
     await expect(generate(prose)).rejects.toThrow(
@@ -749,8 +760,8 @@ describe("operation descriptors", () => {
     );
     const words = withSpecs((v) => {
       const param = v["7.0"]!.paths["/projects.{format}"]!.get!.parameters!.find(
-        (p) => "name" in p && p.name === "sort",
-      ) as { description: string };
+        (p): p is Param => "name" in p && p.name === "sort",
+      )!;
       param.description += " The not operator reverses a field.";
     });
     await expect(generate(words)).rejects.toThrow(
@@ -786,10 +797,9 @@ describe("operation descriptors", () => {
     }
     const unshadowed = withSpecs((v) => {
       delete v["7.0"]!.components.schemas.add_watcher!.properties!.user_id;
-      const inline = v["6.1"]!.paths["/issues/{issue_id}/watchers.{format}"]!.post!.requestBody as {
-        content: Record<string, { schema: { properties: Record<string, unknown> } }>;
-      };
-      delete inline.content["application/json"]!.schema.properties.user_id;
+      const inline = v["6.1"]!.paths["/issues/{issue_id}/watchers.{format}"]!.post!.requestBody!;
+      assert("content" in inline);
+      delete inline.content["application/json"]!.schema!.properties!.user_id;
     });
     await expect(generate(unshadowed)).rejects.toThrow(
       "addWatcher: overlay.shadowedSiblings: the body has no top-level user_id",
@@ -829,10 +839,13 @@ describe("operation descriptors", () => {
         .map((o) => o.id)
         .sort(),
     );
+    const isList = (op: Op): op is Op<string, unknown, Listing<unknown>> =>
+      op.response.kind === "list";
     for (const [id, description] of notes) {
-      const op: AnyOp = ops[id as keyof typeof ops];
+      const op: Op = Object.values(ops).find((o) => o.id === id)!;
+      assert(isList(op));
       const note = /Next to it, ([^;.]*)/.exec(description)?.[1] ?? "";
-      const send = async (where: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
+      const send = async (where: Where, extra: OpInput = {}) => {
         const items = op.response.kind === "list" ? op.response.items : "";
         const { list, requests } = testEngine(() => json({ [items]: [], total_count: 0 }));
         const path = op.pathParams.includes("project_id") ? { project_id: 1 } : {};
@@ -840,17 +853,18 @@ describe("operation descriptors", () => {
           .page()
           .then(
             () => undefined,
-            (e: unknown) => (e instanceof RedmineError ? e.kind : String(e)),
+            (pageError: unknown) =>
+              isRedmineError(pageError) ? pageError.kind : String(pageError),
           );
         return { error, sent: requests.map((r) => r.url) };
       };
-      const sent = async (where: Record<string, unknown>, extra?: Record<string, unknown>) => {
+      const sent = async (where: Where, extra?: OpInput) => {
         const { error, sent: urls } = await send(where, extra);
         expect(error, `${id} ${JSON.stringify(where)}`).toBeUndefined();
         expect(urls, id).toHaveLength(1);
         return urls[0]!;
       };
-      const refused = async (where: Record<string, unknown>) =>
+      const refused = async (where: Where) =>
         expect(await send(where), `${id} ${JSON.stringify(where)}`).toEqual({
           error: "invalid_input",
           sent: [],
@@ -931,7 +945,7 @@ describe("requiredness across versions", () => {
   test("required lists that grew between spec revisions stay required", () => {
     expectTypeOf<Pick<Journal, "notes" | "details">>().toEqualTypeOf<{
       notes: string | null;
-      details: Detail[];
+      details: Array<Detail>;
     }>();
     expectTypeOf<Pick<Detail, "old_value">>().toEqualTypeOf<{ old_value: string | null }>();
   });

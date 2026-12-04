@@ -3,7 +3,7 @@ import pkg from "../../package.json" with { type: "json" };
 import { checkCredential } from "../../src/redmine-key.ts";
 
 function redmine(answer: (signal: AbortSignal | null) => Promise<Response>) {
-  const seen: { url: string; key: string | null; agent: string | null }[] = [];
+  const seen: Array<{ url: string; key: string | null; agent: string | null }> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     seen.push({
@@ -53,7 +53,7 @@ describe("checkCredential", () => {
   );
 
   it("answers refused on 401, without telling onError", async () => {
-    const errors: Error[] = [];
+    const errors: Array<Error> = [];
     const { fetch } = redmine(status(401));
     const verdict = await checkCredential(
       { baseUrl: "http://redmine.test", fetch, auth: { apiKey: "bogus" } },
@@ -76,7 +76,7 @@ describe("checkCredential", () => {
       },
     ],
   ])("answers unreachable on %s, asking once and telling onError once", async (_, answer) => {
-    const errors: Error[] = [];
+    const errors: Array<Error> = [];
     const { fetch, seen } = redmine(answer);
     const verdict = await checkCredential(
       { baseUrl: "http://redmine.test", fetch, auth: { apiKey: "key-1" } },
@@ -90,7 +90,7 @@ describe("checkCredential", () => {
   });
 
   it("answers unreachable without telling onError when the caller gave up", async () => {
-    const errors: Error[] = [];
+    const errors: Array<Error> = [];
     const { fetch } = redmine(hanging);
     const verdict = await checkCredential(
       { baseUrl: "http://redmine.test", fetch, auth: { apiKey: "key-1" } },
@@ -109,7 +109,7 @@ describe("checkCredential", () => {
     ["a shorter timeoutMs", 2000, 2000],
   ])("gives up after %s", async (_, timeoutMs, after) => {
     vi.useFakeTimers();
-    const errors: Error[] = [];
+    const errors: Array<Error> = [];
     const { fetch } = redmine(hanging);
     let verdict: { kind: string } | undefined;
     void checkCredential(

@@ -1,13 +1,21 @@
 import type { Safety } from "../src/core/op.ts";
 
+/** Text the overlay puts in place of what the spec says, and why. */
+export interface Replacement {
+  replaces: string;
+  text: string;
+  reason: string;
+}
+
 export interface Overlay {
   namespaces: Readonly<Record<string, string>>;
   verbs: Readonly<Record<string, string>>;
   scopedDuplicates: Readonly<Record<string, { sibling: string; key: string }>>;
   inlineUploads: string;
   aliases: Readonly<Record<string, string>>;
-  shadowedSiblings: Readonly<Record<string, readonly string[]>>;
-  extras: readonly string[];
+  shadowedSiblings: Readonly<Record<string, ReadonlyArray<string>>>;
+  extras: ReadonlyArray<string>;
+  coveredByExtras: Readonly<Record<string, string>>;
   keyset: Readonly<Record<string, string>>;
   /**
    * Filters whose `=` and `!` read only the first value and split it on commas, where Redmine's short syntax
@@ -15,20 +23,24 @@ export interface Overlay {
    * operation of a group from the same query, so each filter is named once. Observed on Redmine 6.1 and 7.0:
    * .audit/probes/id-list-filters.out.txt.
    */
-  commaLists: readonly { ops: readonly string[]; filters: readonly string[] }[];
+  commaLists: ReadonlyArray<{ ops: ReadonlyArray<string>; filters: ReadonlyArray<string> }>;
   /**
    * operationId -> nullable body fields that Redmine ignores as `null` and clears as `""`. The client sends `""`
    * for a `null` there, and the generator rewrites the field's description to say so. Issue#safe_attributes= skips a falsy `assigned_to_id`, and every other nullable field
    * of an update clears with `null`: .audit/probes/clear-fields.out.txt.
    */
-  clearAsEmpty: Readonly<Record<string, readonly string[]>>;
-  filterSyntax: readonly {
-    ops: readonly string[];
+  clearAsEmpty: Readonly<Record<string, ReadonlyArray<string>>>;
+  filterSyntax: ReadonlyArray<{
+    ops: ReadonlyArray<string>;
     filters: Readonly<Record<string, string>>;
     reason: string;
-  }[];
+  }>;
   plainParams: Readonly<Record<string, Readonly<Record<string, string>>>>;
-  queryIdIgnores: readonly { ops: readonly string[]; params: readonly string[]; reason: string }[];
+  queryIdIgnores: ReadonlyArray<{
+    ops: ReadonlyArray<string>;
+    params: ReadonlyArray<string>;
+    reason: string;
+  }>;
   filterWords: Readonly<Record<string, Readonly<Record<string, string>>>>;
   filterValues: Readonly<Record<string, string>>;
   /**
@@ -42,22 +54,22 @@ export interface Overlay {
    * no error. Grouped by query class like commaLists. Observed on 6.1 and 7.0: a `category_id` next to a list of
    * project ids returned issues of other categories.
    */
-  projectScoped: readonly { ops: readonly string[]; filters: readonly string[] }[];
+  projectScoped: ReadonlyArray<{ ops: ReadonlyArray<string>; filters: ReadonlyArray<string> }>;
   /**
    * Include values whose key the server leaves out when the collection is empty, so they must stay
    * optional instead of narrowing to required. Observed on Redmine 6.1 and 7.0:
    * .audit/probes/includes.out.txt and .audit/probes/redmine-behavior.out.txt.
    */
-  sparseIncludes: readonly string[];
+  sparseIncludes: ReadonlyArray<string>;
   safety: Readonly<Record<string, Safety>>;
-  sentences: Readonly<Record<string, { replaces: string; text: string; reason: string }>>;
-  descriptions: Readonly<Record<string, { replaces: string; text: string; reason: string }>>;
+  sentences: Readonly<Record<string, Replacement>>;
+  descriptions: Readonly<Record<string, Replacement>>;
   /**
    * Tags whose operations are stable; the rest are alpha. The spec's tag descriptions marked these Stable
    * through 7.0.1-r1, after the status column of https://www.redmine.org/projects/redmine/wiki/Rest_api,
    * and 7.0.2-r1 dropped them.
    */
-  stableTags: readonly string[];
+  stableTags: ReadonlyArray<string>;
   resolved: Readonly<Record<string, string>>;
 }
 
@@ -67,7 +79,7 @@ const PROJECT_ID_NOTE =
   "One id or identifier also matches subprojects by default; two or more ids do not, and {not: id} excludes only that project. An identifier works only alone.";
 
 /** Relation filter -> the relation it names, as the 6.1.3 and 7.0.2 specs worded it, in backticks that JSON keeps unescaped. */
-const RELATIONS: Readonly<Record<string, string>> = {
+const RELATIONS = {
   relates: "relates to",
   duplicates: "duplicates",
   duplicated: "duplicated by",
@@ -82,7 +94,7 @@ const RELATIONS: Readonly<Record<string, string>> = {
 const COMMENTS_SORTING =
   "The current user's `comments_sorting` preference reverses the order when set to `desc`.";
 
-const OLDEST_FIRST: { replaces: string; text: string; reason: string } = {
+const OLDEST_FIRST: Replacement = {
   replaces: COMMENTS_SORTING,
   text: "This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
   reason:
@@ -146,12 +158,8 @@ export const overlay: Overlay = {
   // without `watcher`, on 6.1 and 7.0.
   shadowedSiblings: { addWatcher: ["user_id"], addWatchers: ["user_id"] },
   inlineUploads: "uploads",
-  extras: [
-    "uploadAttachmentFile",
-    "downloadAttachmentFile",
-    "downloadAttachmentById",
-    "downloadThumbnail",
-  ],
+  extras: ["uploadAttachmentFile", "downloadAttachmentFile", "downloadThumbnail"],
+  coveredByExtras: { downloadAttachmentById: "downloadAttachmentFile" },
   keyset: { getIssues: "issue_id" },
   clearAsEmpty: { updateIssue: ["assigned_to_id"] },
   commaLists: [

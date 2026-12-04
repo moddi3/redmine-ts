@@ -25,7 +25,9 @@ try {
     version: 7,
   });
 } catch (error) {
-  if (!RedmineError.is(error, "conflict")) throw error;
+  if (!RedmineError.is(error, "conflict")) {
+    throw error;
+  }
   const latest = await rm.wiki.get({ project_id: "web", wiki_page_title: "Runbook" });
   console.error(`Someone saved version ${latest.version} first, merge your change into it`);
 }
@@ -39,7 +41,9 @@ const asJsmith = rm.with({ as: "jsmith" });
 try {
   await asJsmith.issues.update({ issue_id: 42, notes: "Picked up by jsmith." });
 } catch (error) {
-  if (!RedmineError.is(error, "switch_user_rejected")) throw error;
+  if (!RedmineError.is(error, "switch_user_rejected")) {
+    throw error;
+  }
   console.error(
     error.data.reason === "not_admin"
       ? "This API key does not belong to an admin, so it cannot act as another user"

@@ -1,8 +1,9 @@
 import type { Uploads } from "../generated/schemas.ts";
 import type { CallOptions } from "./config.ts";
-import type { Engine } from "./engine.ts";
-import { RedmineError } from "./errors.ts";
-import { uploadKey, type AnyOp } from "./op.ts";
+import type { Dispatched, Engine } from "./engine.ts";
+import { isRedmineError, RedmineError } from "./errors.ts";
+import { uploadKey } from "./op.ts";
+import type { Op } from "./op.ts";
 import { invalidInput, isRecord } from "./util.ts";
 import { planRequest } from "./wire.ts";
 
@@ -60,9 +61,9 @@ export interface AttachmentFiles {
 }
 
 export interface AttachmentOps {
-  upload: AnyOp;
-  download: AnyOp;
-  thumbnail: AnyOp;
+  upload: Op;
+  download: Op<string, { attachment_id: number; filename: string }, Promise<Download>>;
+  thumbnail: Op<string, { attachment_id: number; size?: number }, Promise<Download>>;
 }
 
 export function createAttachmentFiles(
@@ -79,23 +80,41 @@ export function createAttachmentFiles(
   };
 }
 
-const sentStreams = new WeakSet<ReadableStream>();
-const claimedStreams = new WeakSet<ReadableStream>();
+class SingleUseStreams {
+  readonly #sent = new WeakSet<ReadableStream>();
+  readonly #claimed = new WeakSet<ReadableStream>();
 
-export function markSent(body: RequestInit["body"]): void {
-  if (body instanceof ReadableStream) sentStreams.add(body);
+  markSent(body: RequestInit["body"]): void {
+    if (body instanceof ReadableStream) {
+      this.#sent.add(body);
+    }
+  }
+
+  isTaken(stream: ReadableStream): boolean {
+    return this.#sent.has(stream) || this.#claimed.has(stream);
+  }
+
+  claim(streams: ReadonlyArray<ReadableStream>): void {
+    for (const stream of streams) {
+      this.#claimed.add(stream);
+    }
+  }
+
+  release(streams: ReadonlyArray<ReadableStream>): void {
+    for (const stream of streams) {
+      this.#claimed.delete(stream);
+    }
+  }
 }
+
+export const singleUseStreams: SingleUseStreams = new SingleUseStreams();
 
 type Uploader = (file: Omit<InlineUpload, "token">, options?: CallOptions) => Promise<UploadRef>;
 
-function createUploader(engine: Engine, upload: AnyOp): Uploader {
+function createUploader(engine: Engine, upload: Op): Uploader {
   const fileKey = binaryKey(upload);
   return async ({ file, filename, content_type, description }, options) => {
-    const created: unknown = await engine.call(
-      upload,
-      { [fileKey]: file, filename, content_type },
-      options,
-    );
+    const created = await engine.call(upload, { [fileKey]: file, filename, content_type }, options);
     if (!isRecord(created) || typeof created.token !== "string") {
       throw new RedmineError(
         { kind: "protocol", reason: "bad_json", hint: "the upload response carries no token" },
@@ -118,90 +137,125 @@ function refOf(
   };
 }
 
-function binaryKey(upload: AnyOp): string {
+function binaryKey(upload: Op): string {
   if (upload.body?.kind !== "binary") {
     throw new Error(`${upload.id} must have a binary request body`);
   }
   return upload.body.key;
 }
 
-export type UploadingCall = (op: AnyOp, input: unknown, options: CallOptions) => Promise<unknown>;
+export type UploadingCall = (
+  op: Op,
+  input: unknown,
+  options: CallOptions,
+) => Promise<Awaited<Dispatched>>;
 
-export function createUploadingCall(engine: Engine, upload: AnyOp): UploadingCall {
+export function createUploadingCall(engine: Engine, upload: Op): UploadingCall {
   const send = createUploader(engine, upload);
   const fileKey = binaryKey(upload);
+  const dryRunUpload = ({ file, filename, content_type }: FileEntry): void => {
+    planRequest(engine.config.base, upload, { [fileKey]: file, filename, content_type }, {});
+  };
   return async (op, input, options) => {
     const key = uploadKey(op);
     const list = key === undefined || !isRecord(input) ? undefined : input[key];
     if (key === undefined || !isRecord(input) || !Array.isArray(list) || !list.some(isInline)) {
-      return engine.call(op, input, options);
+      return engine.dispatch(op, input, options);
     }
-    const refused = engine.refusal(op) ?? engine.refusal(upload);
-    if (refused) throw refused;
-
-    const streams = new Map<ReadableStream, string>();
-    const checked = (entry: unknown, where: string): UploadEntry => {
-      if (!isInline(entry)) return entry as UploadEntry;
-      if (entry.token !== undefined) throw invalidInput(`${where} has both file and token`, op.id);
-      if (typeof entry.filename !== "string" || entry.filename === "") {
-        throw invalidInput(`${where}.filename is required with file`, op.id);
-      }
-      if (entry.file instanceof ReadableStream) {
-        const stream = entry.file;
-        const twin = streams.get(stream);
-        if (sentStreams.has(stream) || claimedStreams.has(stream)) {
-          throw invalidInput(
-            `${where}.file is a ReadableStream that another upload already sent or is sending. A stream is read once, so pass the file again as a new stream, a Blob or bytes`,
-            op.id,
-          );
-        }
-        if (twin !== undefined) {
-          throw invalidInput(
-            `${where}.file is the same ReadableStream as ${twin}.file, and a stream is read once`,
-            op.id,
-          );
-        }
-        if (stream.locked) {
-          throw invalidInput(`${where}.file is a ReadableStream locked to a reader`, op.id);
-        }
-        streams.set(stream, where);
-      }
-      try {
-        const { file, filename, content_type } = entry;
-        planRequest(engine.config.base, upload, { [fileKey]: file, filename, content_type }, {});
-      } catch (error) {
-        if (!RedmineError.is(error, "invalid_input")) throw error;
-        throw invalidInput(`${where}: ${error.data.detail}`, op.id);
-      }
-      return entry as InlineUpload;
-    };
-    const entries = list.map((entry: unknown, at) => checked(entry, `${key}[${at}]`));
+    engine.assertAllowed(op, upload);
+    const { entries, streams } = checkEntries(list, key, op.id, dryRunUpload);
     const placeholders = entries.map((e) => (e.file === undefined ? e : refOf("0.0", e)));
     const plan = planRequest(engine.config.base, op, { ...input, [key]: placeholders }, {});
-    for (const stream of streams.keys()) claimedStreams.add(stream);
+    singleUseStreams.claim(streams);
 
     const resolved = [...entries];
     try {
       const deleting = await engine.checkDeletion(op, plan, options);
-      if (deleting) throw deleting;
+      if (deleting) {
+        throw deleting;
+      }
       for (const [at, entry] of entries.entries()) {
-        if (entry.file !== undefined) resolved[at] = await send(entry, options);
+        if (entry.file !== undefined) {
+          resolved[at] = await send(entry, options);
+        }
       }
-      return await engine.call(op, { ...input, [key]: resolved }, options);
+      return await engine.dispatch(op, { ...input, [key]: resolved }, options);
     } catch (error) {
-      if (!(error instanceof RedmineError)) throw error;
-      throw new RedmineError(error.data, {
-        ...(error.op === undefined ? {} : { op: error.op }),
-        ...(error.request_id === undefined ? {} : { request_id: error.request_id }),
-        cause: error.cause,
-        uploads: resolved,
-      });
+      throw isRedmineError(error) ? withUploads(error, resolved) : error;
     } finally {
-      for (const stream of streams.keys()) {
-        if (!sentStreams.has(stream)) claimedStreams.delete(stream);
-      }
+      singleUseStreams.release(streams);
     }
   };
+}
+
+function checkEntries(
+  list: ReadonlyArray<unknown>,
+  key: string,
+  op: string,
+  dryRunUpload: (entry: FileEntry) => void,
+) {
+  const streams = new Map<ReadableStream, string>();
+  const entries = list.map((entry, at): UploadEntry => {
+    const where = `${key}[${at}]`;
+    if (!isInline(entry)) {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      return entry as UploadEntry;
+    }
+    if (entry.token !== undefined) {
+      throw invalidInput(`${where} has both file and token`, op);
+    }
+    if (typeof entry.filename !== "string" || entry.filename === "") {
+      throw invalidInput(`${where}.filename is required with file`, op);
+    }
+    if (entry.file instanceof ReadableStream) {
+      checkStream(entry.file, where, streams, op);
+      streams.set(entry.file, where);
+    }
+    try {
+      dryRunUpload(entry);
+    } catch (error) {
+      if (!RedmineError.is(error, "invalid_input")) {
+        throw error;
+      }
+      throw invalidInput(`${where}: ${error.data.detail}`, op);
+    }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    return entry as InlineUpload;
+  });
+  return { entries, streams: [...streams.keys()] };
+}
+
+function checkStream(
+  stream: ReadableStream,
+  where: string,
+  earlier: ReadonlyMap<ReadableStream, string>,
+  op: string,
+): void {
+  if (singleUseStreams.isTaken(stream)) {
+    throw invalidInput(
+      `${where}.file is a ReadableStream that another upload already sent or is sending. A stream is read once, so pass the file again as a new stream, a Blob or bytes`,
+      op,
+    );
+  }
+  const twin = earlier.get(stream);
+  if (twin !== undefined) {
+    throw invalidInput(
+      `${where}.file is the same ReadableStream as ${twin}.file, and a stream is read once`,
+      op,
+    );
+  }
+  if (stream.locked) {
+    throw invalidInput(`${where}.file is a ReadableStream locked to a reader`, op);
+  }
+}
+
+function withUploads(error: RedmineError, uploads: Array<UploadEntry>): RedmineError {
+  return new RedmineError(error.data, {
+    ...(error.op === undefined ? {} : { op: error.op }),
+    ...(error.request_id === undefined ? {} : { request_id: error.request_id }),
+    cause: error.cause,
+    uploads,
+  });
 }
 
 interface FileEntry {

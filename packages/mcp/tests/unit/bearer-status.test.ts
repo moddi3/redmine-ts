@@ -10,31 +10,32 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerGrant, BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { texts } from "../connect.ts";
+import type { JsonObject } from "../connect.ts";
 
 type Handler = (request: Request) => Promise<Response>;
 
 const publicUrl = "https://redmine.example.com/redmine/mcp";
 const ALL = ["redmine:read", "redmine:write", "redmine:delete"];
 const now = () => Math.floor(Date.now() / 1000);
-const signedIn = (credential: BearerGrant["credential"], scopes: string[]): BearerGrant => ({
+const signedIn = (credential: BearerGrant["credential"], scopes: Array<string>): BearerGrant => ({
   credential,
   scopes,
   resource: publicUrl,
   expiresAt: now() + 600,
   clientId: "client",
 });
-const grants: Record<string, BearerGrant> = {
-  alice: signedIn({ bearer: "redmine-token-of-alice" }, ["redmine:write"]),
-  reader: signedIn({ bearer: "redmine-token-of-reader" }, ["redmine:read"]),
-  revoked: signedIn({ bearer: "dead" }, ALL),
-  resetkey: signedIn({ apiKey: "reset-key" }, ALL),
-  "write-applied": signedIn({ bearer: "write-applied" }, ALL),
-  "write-failed": signedIn({ bearer: "write-failed" }, ALL),
-  "write-unanswered": signedIn({ bearer: "write-unanswered" }, ALL),
-};
+const grants = new Map<string, BearerGrant>([
+  ["alice", signedIn({ bearer: "redmine-token-of-alice" }, ["redmine:write"])],
+  ["reader", signedIn({ bearer: "redmine-token-of-reader" }, ["redmine:read"])],
+  ["revoked", signedIn({ bearer: "dead" }, ALL)],
+  ["resetkey", signedIn({ apiKey: "reset-key" }, ALL)],
+  ["write-applied", signedIn({ bearer: "write-applied" }, ALL)],
+  ["write-failed", signedIn({ bearer: "write-failed" }, ALL)],
+  ["write-unanswered", signedIn({ bearer: "write-unanswered" }, ALL)],
+]);
 const verifier: BearerVerifier = {
   issuer: "https://auth.example.com",
-  verify: async (token) => grants[token],
+  verify: async (token) => grants.get(token),
 };
 const revokedChallenge = `Bearer error="invalid_token", error_description="Redmine no longer accepts this sign-in. Sign in again.", scope="redmine:read redmine:write redmine:delete", resource_metadata="${publicUrl}/.well-known/oauth-protected-resource"`;
 const scopeChallenge = (scopes: string, needed: string) =>
@@ -44,11 +45,15 @@ const scopeChallenge = (scopes: string, needed: string) =>
  * Like Redmine 6.1 and 7.0, it answers 401 to my/page.js and my/page.JSON for any credential,
  * because neither is a path of its API.
  */
+const REDMINE_LATENCY_MS = 5;
+
 function fakeRedmine() {
-  const seen: (string | null)[] = [];
-  const requests: string[] = [];
+  const seen: Array<string | null> = [];
+  const requests: Array<string> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await new Promise((resolve) => {
+      setTimeout(resolve, REDMINE_LATENCY_MS);
+    });
     const request = new Request(input, init);
     const authorization = request.headers.get("authorization");
     const path = new URL(request.url).pathname;
@@ -64,12 +69,20 @@ function fakeRedmine() {
       return new Response(null, { status: 401 });
     }
     if (request.method === "POST" && path === "/issues.json") {
-      if (authorization === "Bearer write-failed") return new Response(null, { status: 503 });
-      if (authorization === "Bearer write-unanswered") throw new TypeError("fetch failed");
+      if (authorization === "Bearer write-failed") {
+        return new Response(null, { status: 503 });
+      }
+      if (authorization === "Bearer write-unanswered") {
+        throw new TypeError("fetch failed");
+      }
       return Response.json({ issue: { id: 9, subject: "x" } }, { status: 201 });
     }
-    if (authorization?.startsWith("Bearer write-")) return new Response(null, { status: 401 });
-    if (path === "/time_entries.json") return new Response(null, { status: 403 });
+    if (authorization?.startsWith("Bearer write-")) {
+      return new Response(null, { status: 401 });
+    }
+    if (path === "/time_entries.json") {
+      return new Response(null, { status: 403 });
+    }
     return Response.json({
       issue_statuses: [{ id: 1, name: `New for ${authorization}`, is_closed: false }],
     });
@@ -79,7 +92,7 @@ function fakeRedmine() {
 
 function gated(options: Partial<RedmineMcpHandlerOptions> = {}) {
   const redmine = fakeRedmine();
-  const errors: Error[] = [];
+  const errors: Array<Error> = [];
   const handle = createRedmineMcpHandler({
     baseUrl: "http://redmine.test",
     fetch: redmine.fetch,
@@ -103,14 +116,14 @@ function gated(options: Partial<RedmineMcpHandlerOptions> = {}) {
   return { handle, send, errors, seen: redmine.seen, requests: redmine.requests };
 }
 
-const tool = (id: number, name: string, args: Record<string, unknown> = {}) => ({
+const tool = (id: number, name: string, args: JsonObject = {}) => ({
   jsonrpc: "2.0",
   id,
   method: "tools/call",
   params: { name, arguments: args },
 });
 
-const modern = (method: string, params: Record<string, unknown>) => ({
+const modern = (method: string, params: JsonObject) => ({
   headers: {
     "MCP-Protocol-Version": "2026-07-28",
     "Mcp-Method": method,
@@ -135,8 +148,8 @@ async function bearerClient(
   handle: Handler,
   era: "legacy" | "modern",
   authProvider: AuthProvider,
-): Promise<{ client: Client; responses: Response[] }> {
-  const responses: Response[] = [];
+): Promise<{ client: Client; responses: Array<Response> }> {
+  const responses: Array<Response> = [];
   const client = new Client(
     { name: "redmine-mcp-tests", version: "0.0.0" },
     era === "modern" ? { versionNegotiation: { mode: { pin: "2026-07-28" } } } : {},
@@ -407,7 +420,7 @@ describe("a bearer call beyond the token's scope", () => {
       { Authorization: "Bearer reader" },
       tool(1, "issues_delete", { issue_id: 1 }),
     );
-    expect(await deleted.text()).toContain('which the \\"read-only\\" access mode refuses');
+    expect(await deleted.text()).toContain(String.raw`which the \"read-only\" access mode refuses`);
   });
 
   it("keeps a call the server's own mode refuses a tool error", async () => {
@@ -481,7 +494,9 @@ describe("a bearer subscriptions/listen", () => {
       expect(first).toContain("notifications/subscriptions/acknowledged");
       const next = await Promise.race([
         reader.read().then(() => "more"),
-        new Promise((resolve) => setTimeout(() => resolve("still open"), 100)),
+        new Promise((resolve) => {
+          setTimeout(() => resolve("still open"), 100);
+        }),
       ]);
       expect(next).toBe("still open");
       await reader.cancel();

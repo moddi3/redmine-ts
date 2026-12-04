@@ -1,28 +1,35 @@
-import { Ajv2020 } from "ajv/dist/2020.js";
-import addFormatsModule from "ajv-formats";
 import type { Client, Tool } from "@modelcontextprotocol/client";
 import { createRedmine } from "@redmine-ts/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { lastJson, texts } from "../connect.ts";
+import { TEXT_CAP } from "../../src/workflow/clip.ts";
+import { lastJson, textContents, texts } from "../connect.ts";
+import type { ToolArgs } from "../connect.ts";
+import { checkedOutput, createAjv } from "../output.ts";
 import { connectTo, describeServers } from "./servers.ts";
-
-// ajv-formats is CommonJS with its plugin on `default`.
-const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
 
 const HIDDEN = "[hidden by @redmine-ts/mcp]";
 
-function apiKeyValues(value: unknown): unknown[] {
-  if (Array.isArray(value)) return value.flatMap(apiKeyValues);
-  if (typeof value !== "object" || value === null) return [];
-  return Object.entries(value).flatMap(([key, field]) => [
+function apiKeyValues(value: unknown): Array<unknown> {
+  if (Array.isArray(value)) {
+    return value.flatMap(apiKeyValues);
+  }
+  if (typeof value !== "object" || value === null) {
+    return [];
+  }
+  const entries: Array<[string, unknown]> = Object.entries(value);
+  return entries.flatMap(([key, field]) => [
     ...(key === "api_key" ? [field] : []),
     ...apiKeyValues(field),
   ]);
 }
 
-function apiKeyPaths(value: unknown, at = "$"): string[] {
-  if (Array.isArray(value)) return value.flatMap((item, i) => apiKeyPaths(item, `${at}[${i}]`));
-  if (typeof value !== "object" || value === null) return [];
+function apiKeyPaths(value: unknown, at = "$"): Array<string> {
+  if (Array.isArray(value)) {
+    return value.flatMap((item, i) => apiKeyPaths(item, `${at}[${i}]`));
+  }
+  if (typeof value !== "object" || value === null) {
+    return [];
+  }
   return Object.entries(value).flatMap(([key, field]) => [
     ...(key === "api_key" ? [`${at}.${key}`] : []),
     ...apiKeyPaths(field, `${at}.${key}`),
@@ -31,21 +38,22 @@ function apiKeyPaths(value: unknown, at = "$"): string[] {
 
 describeServers("API keys", (server) => {
   const asAdminSdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });
-  const asUserSdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.userKey } });
-  const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true });
-  addFormats(ajv);
+  const asUserSdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.jsmithKey } });
+  const ajv = createAjv();
   let asAdmin: Client;
   let asUser: Client;
-  let tools: Tool[];
+  let tools: Array<Tool>;
   let adminId: number;
   let userId: number;
 
-  function keysIn(result: Awaited<ReturnType<Client["callTool"]>>): string[] {
+  function keysIn(result: Awaited<ReturnType<Client["callTool"]>>): Array<string> {
     const sent = JSON.stringify(result);
-    return [server.adminKey, server.userKey].filter((key) => sent.includes(key)).map(() => "a key");
+    return [server.adminKey, server.jsmithKey].flatMap((key) =>
+      sent.includes(key) ? ["a key"] : [],
+    );
   }
 
-  async function returned(on: Client, name: string, args: Record<string, unknown>) {
+  async function returned(on: Client, name: string, args: ToolArgs) {
     const result = await on.callTool({ name, arguments: args });
     expect(result.isError, `${name}: ${texts(result).join("\n")}`).toBeFalsy();
     const validate = ajv.compile(tools.find((tool) => tool.name === name)!.outputSchema!);
@@ -61,7 +69,7 @@ describeServers("API keys", (server) => {
 
   beforeAll(async () => {
     asAdmin = await connectTo(server);
-    asUser = await connectTo(server, "full", { apiKey: server.userKey });
+    asUser = await connectTo(server, "full", { apiKey: server.jsmithKey });
     tools = (await asAdmin.listTools()).tools;
     adminId = (await asAdminSdk.users.current()).id;
     userId = (await asUserSdk.users.current()).id;
@@ -105,9 +113,9 @@ describeServers("API keys", (server) => {
 
   it("returns no key from raw_request on users/current.xml, which carries the key as XML", async () => {
     const xml = await fetch(`${server.baseUrl}/users/current.xml`, {
-      headers: { "X-Redmine-API-Key": server.userKey },
+      headers: { "X-Redmine-API-Key": server.jsmithKey },
     }).then((response) => response.text());
-    expect(xml.includes(server.userKey), "Redmine sends the key in XML").toBe(true);
+    expect(xml.includes(server.jsmithKey), "Redmine sends the key in XML").toBe(true);
     const result = await asUser.callTool({
       name: "raw_request",
       arguments: { method: "GET", path: "users/current.xml" },
@@ -117,10 +125,10 @@ describeServers("API keys", (server) => {
 
   describe("the key's own text across a cut", () => {
     let issue_id: number | undefined;
-    const text = () => `${"z".repeat(3_990)}${server.userKey}${"z".repeat(4_000)}`;
+    const text = () => `${"z".repeat(TEXT_CAP - 10)}${server.jsmithKey}${"z".repeat(TEXT_CAP)}`;
     const keyParts = (value: string) =>
-      Array.from({ length: server.userKey.length - 3 }, (_, n) =>
-        server.userKey.slice(n, n + 4),
+      Array.from({ length: server.jsmithKey.length - 3 }, (_, n) =>
+        server.jsmithKey.slice(n, n + 4),
       ).filter((part) => value.includes(part));
 
     beforeAll(async () => {
@@ -134,13 +142,15 @@ describeServers("API keys", (server) => {
     });
 
     afterAll(async () => {
-      if (issue_id !== undefined) await asAdminSdk.issues.delete({ issue_id }).catch(() => {});
+      if (issue_id !== undefined) {
+        await asAdminSdk.issues.delete({ issue_id }).catch(() => {});
+      }
     });
 
     it("issue_context cuts the description and the note after the key is hidden", async () => {
       const client = await connectTo(server, "full", {
-        apiKey: server.userKey,
-        maxResultBytes: 7_000,
+        apiKey: server.jsmithKey,
+        maxResultBytes: 7000,
       });
       for (const journals of [0, 1]) {
         const result = await client.callTool({
@@ -148,25 +158,29 @@ describeServers("API keys", (server) => {
           arguments: { issue_id, journals },
         });
         expect(result.isError, texts(result).join("\n")).toBeFalsy();
-        const context = result.structuredContent as {
+        const context = checkedOutput<{
           issue: { description: string };
-          journals: { notes: string }[];
-        };
+          journals: Array<{ notes: string }>;
+        }>(ajv, tools, "issue_context", result.structuredContent);
         const cut = [context.issue.description, ...context.journals.map(({ notes }) => notes)];
         expect(
           cut.some((value) => value.includes("[clipped:")),
           `journals ${journals}`,
         ).toBe(true);
-        for (const value of cut) expect(keyParts(value)).toEqual([]);
+        for (const value of cut) {
+          expect(keyParts(value)).toEqual([]);
+        }
       }
     });
 
     it("the issue resource cuts the description and the note after the key is hidden", async () => {
       const read = await asUser.readResource({ uri: `redmine://issues/${issue_id}` });
-      const markdown = (read.contents[0] as { text: string }).text;
+      const markdown = textContents(read.contents)[0]!.text;
       const cut = markdown.split("\n").filter((line) => line.includes("zzzz"));
       expect(cut).toHaveLength(2);
-      for (const line of cut) expect(keyParts(line)).toEqual([]);
+      for (const line of cut) {
+        expect(keyParts(line)).toEqual([]);
+      }
       expect(markdown.match(/\[clipped:/g)).toHaveLength(2);
     });
   });

@@ -63,7 +63,7 @@ describe("MCP documentation", () => {
       await count("read-only"),
     ];
     const generated = catalogTools.length;
-    const stated: [page: string, text: string][] = [
+    const stated: Array<[page: string, text: string]> = [
       ["packages/mcp/README.md", `a tool for each of the ${generated} SDK operations`],
       ["packages/mcp/README.md", `${generated} tools come from`],
       ["docs/mcp/tools.md", `All ${full} tools.`],
@@ -73,6 +73,8 @@ describe("MCP documentation", () => {
       ["docs/compatibility.md", `| Every operation                          | ${full} tools in`],
       ["docs/compatibility.md", `| ${full61} tools in \`full\` mode`],
     ];
-    for (const [page, text] of stated) expect(read(page), page).toContain(text);
+    for (const [page, text] of stated) {
+      expect(read(page), page).toContain(text);
+    }
   });
 });

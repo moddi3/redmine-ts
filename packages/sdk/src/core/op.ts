@@ -9,7 +9,7 @@ export type Safety = "read" | "idempotent" | "write";
 export type Stability = "stable" | "alpha";
 
 export interface FilterSpec {
-  readonly ops: readonly string[];
+  readonly ops: ReadonlyArray<string>;
   readonly words?: Readonly<Record<string, string>>;
   /**
    * Separator for a list under `=` and `!`. Absent means "|", which Redmine's short syntax splits on. A filter
@@ -27,9 +27,9 @@ export type RequestBody =
   | {
       readonly kind: "json";
       readonly envelope: string | null;
-      readonly siblings: readonly string[];
+      readonly siblings: ReadonlyArray<string>;
       /** Fields Redmine ignores as `null` but clears as `""`: a `null` input value goes on the wire as `""`. */
-      readonly clear?: readonly string[];
+      readonly clear?: ReadonlyArray<string>;
       readonly uploads?: string;
     }
   | { readonly kind: "binary"; readonly key: string }
@@ -52,13 +52,13 @@ export interface Op<Id extends string = string, In = unknown, Ret = unknown> {
   readonly id: Id;
   readonly method: HttpMethod;
   readonly path: string;
-  readonly pathParams: readonly string[];
+  readonly pathParams: ReadonlyArray<string>;
   readonly query: Readonly<Record<string, QueryStyle>>;
   readonly filters: Readonly<Record<string, FilterSpec>>;
   readonly customFieldFilters: boolean;
   readonly body: RequestBody;
   readonly response: ResponseShape;
-  readonly includes: readonly string[];
+  readonly includes: ReadonlyArray<string>;
   readonly since: RedmineVersion;
   readonly until: RedmineVersion | null;
   readonly safety: Safety;
@@ -66,7 +66,6 @@ export interface Op<Id extends string = string, In = unknown, Ret = unknown> {
   readonly [phantom]?: { readonly in: In; readonly ret: Ret };
 }
 
-export type AnyOp = Op<string, any, any>;
 export type InputOf<O> = O extends Op<string, infer I, unknown> ? I : never;
 export type ReturnOf<O> = O extends Op<string, infer _In, infer R> ? R : never;
 
@@ -74,7 +73,7 @@ export function uploadKey(op: { readonly body: RequestBody }): string | undefine
   return op.body?.kind === "json" ? op.body.uploads : undefined;
 }
 
-export type SlotTable = Readonly<Record<string, Readonly<Record<string, AnyOp>>>>;
+export type SlotTable = Readonly<Record<string, Readonly<Record<string, Op>>>>;
 
 /** `include` narrowing: the included properties become required on the result. */
 export type Included<T, I extends string> = T & Required<Pick<T, Extract<I, keyof T>>>;

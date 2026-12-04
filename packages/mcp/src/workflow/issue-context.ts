@@ -2,12 +2,12 @@ import type { Issue } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import { roundHours } from "../hours.ts";
-import { fittingCount } from "../result-budget.ts";
+import { fittingCount, jsonBytes } from "../result-budget.ts";
 import type { ResultBudget } from "../result-budget.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { UNTRUSTED } from "../user-text.ts";
 import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
-import { clip, journalRest, TEXT_CAP } from "./clip.ts";
+import { clip, journalRest, NEVER_CLIP, TEXT_CAP } from "./clip.ts";
 import { bestEffort, defineTool, ToolError } from "./define.ts";
 import { LINE_CAP } from "./diff.ts";
 import { changesOf, FROM_TO_CAP, noteNumber, RELATION_PHRASES, resolveNames } from "./journals.ts";
@@ -27,17 +27,17 @@ const INCLUDES = [
   "allowed_statuses",
 ] as const;
 
-const REVERSE: Readonly<Record<string, string>> = {
-  relates: "relates",
-  duplicates: "duplicated",
-  duplicated: "duplicates",
-  blocks: "blocked",
-  blocked: "blocks",
-  precedes: "follows",
-  follows: "precedes",
-  copied_to: "copied_from",
-  copied_from: "copied_to",
-};
+const REVERSE = new Map([
+  ["relates", "relates"],
+  ["duplicates", "duplicated"],
+  ["duplicated", "duplicates"],
+  ["blocks", "blocked"],
+  ["blocked", "blocks"],
+  ["precedes", "follows"],
+  ["follows", "precedes"],
+  ["copied_to", "copied_from"],
+  ["copied_from", "copied_to"],
+]);
 
 const Ref = z.looseObject({ id: z.int(), name: z.string() });
 const day = z.string().nullable().optional();
@@ -262,7 +262,7 @@ export const issueContextTool: ToolSpec = defineTool({
 interface ContextInput {
   readonly issue_id: number;
   readonly journals: number;
-  readonly full: readonly number[];
+  readonly full: ReadonlyArray<number>;
   readonly journals_before?: number | undefined;
   readonly journals_after?: number | undefined;
 }
@@ -289,7 +289,7 @@ async function issueContext(
   }
   const page = await journalPage(rm, lookups, issue, input, budget);
   const head = { issue: { id: issue.id, updated_on: issue.updated_on } };
-  return fit(head, head, page, budget);
+  return fitJournalPage({ complete: head, described: head, clipped: head }, page, budget);
 }
 
 async function firstPage(
@@ -304,7 +304,7 @@ async function firstPage(
     childrenOf(rm, issue),
   ]);
   const fields = Object.fromEntries(
-    Object.entries(issue).filter(([key]) => !(INCLUDES as readonly string[]).includes(key)),
+    Object.entries(issue).filter(([key]) => !(INCLUDES as ReadonlyArray<string>).includes(key)),
   );
   const { description } = issue;
   const files = (issue.attachments ?? []).toSorted(newestFirst).map(attachmentEntry);
@@ -312,16 +312,12 @@ async function firstPage(
     budget === undefined
       ? files.length
       : fittingCount(
-          {
-            ...budget,
-            bytes: Math.floor(budget.bytes * ATTACHMENTS_SHARE),
-            size: (value) => new TextEncoder().encode(JSON.stringify(value)).length,
-          },
+          { bytes: Math.floor(budget.bytes * ATTACHMENTS_SHARE), size: jsonBytes },
           files.length,
           (count) => ({ attachments: files.slice(0, count) }),
         );
   const head = {
-    issue: roundHours({ ...fields, id: issue.id, subject: issue.subject, description }),
+    issue: { ...roundHours(fields), id: issue.id, subject: issue.subject, description },
     allowed_statuses: (issue.allowed_statuses ?? []).map(({ id, name, is_closed }) => ({
       id,
       name,
@@ -347,12 +343,13 @@ async function firstPage(
         );
   const clipped =
     cut === description ? head : { ...head, issue: { ...head.issue, description: cut } };
-  return fit(head, clipped, page, budget, { ...head, attachments: files, attachments_omitted: 0 });
+  const complete = { ...head, attachments: files, attachments_omitted: 0 };
+  return fitJournalPage({ complete, described: head, clipped }, page, budget);
 }
 
 interface JournalPage {
   readonly available: number;
-  clippable(count: number): number[];
+  clippable(count: number): Array<number>;
   page(count: number, wholeNotes: ReadonlySet<number>): Journals;
 }
 
@@ -373,7 +370,7 @@ async function journalPage(
   const files = new Set((issue.attachments ?? []).map((file) => String(file.id)));
   const entries = new Map(
     candidates.map((journal) => {
-      const rest = whole.has(journal.id) ? undefined : journalRest(issue.id, journal.id);
+      const rest = whole.has(journal.id) ? NEVER_CLIP : journalRest(issue.id, journal.id);
       const entry: IssueContext["journals"][number] = {
         id: journal.id,
         note: noteNumber(all, journal),
@@ -387,79 +384,97 @@ async function journalPage(
     }),
   );
   const pageOf = (count: number) => {
-    if (count === 0) return [];
-    let start = range.length - count;
-    while (start > 0 && whole.has(range[start - 1]!.id)) start -= 1;
-    return range.slice(start);
+    if (count === 0) {
+      return [];
+    }
+    const older = range.slice(0, range.length - count);
+    return range.slice(older.findLastIndex((journal) => !whole.has(journal.id)) + 1);
   };
   return {
     available: newest.length,
-    clippable: (count) =>
-      pageOf(count)
-        .filter((journal) => {
-          const { entry, notes } = entries.get(journal)!;
-          return notes !== entry.notes;
-        })
-        .map((journal) => journal.id)
-        .toReversed(),
+    clippable: (count) => {
+      const page = pageOf(count);
+      return [...entries]
+        .flatMap(([journal, { entry, notes }]) =>
+          page.includes(journal) && notes !== entry.notes ? [journal.id] : [],
+        )
+        .toReversed();
+    },
     page: (count, wholeNotes) => {
       const page = pageOf(count);
+      const [first] = page;
       const omitted = range.length - page.length;
       return {
-        journals: candidates
-          .filter((journal) => page.includes(journal) || whole.has(journal.id))
-          .map((journal) => {
-            const { entry, notes } = entries.get(journal)!;
-            return wholeNotes.has(journal.id) ? entry : { ...entry, notes };
-          }),
+        journals: [...entries].flatMap(([journal, { entry, notes }]) => {
+          if (!page.includes(journal) && !whole.has(journal.id)) {
+            return [];
+          }
+          return [wholeNotes.has(journal.id) ? entry : { ...entry, notes }];
+        }),
         journals_total: all.length,
         journals_omitted: omitted,
-        journals_before: page.length > 0 && omitted > 0 ? page[0]!.id : null,
+        journals_before: first !== undefined && omitted > 0 ? first.id : null,
       };
     },
   };
 }
 
-function fit<H extends object>(
-  head: H,
-  clippedHead: H,
+interface Heads<H> {
+  readonly complete: H;
+  readonly described: H;
+  readonly clipped: H;
+}
+
+function fitJournalPage<H extends object>(
+  { complete, described, clipped }: Heads<H>,
   journals: JournalPage,
   budget: ResultBudget | undefined,
-  whole: H = head,
 ): H & Journals {
-  const build = (start: H, count: number, whole: ReadonlySet<number>) => ({
+  const build = (start: H, count: number, wholeNotes: ReadonlySet<number>) => ({
     ...start,
-    ...journals.page(count, whole),
+    ...journals.page(count, wholeNotes),
   });
-  if (budget === undefined) return build(clippedHead, journals.available, new Set());
-  const fits = (result: object) => budget.size(result) <= budget.bytes;
-  const all = build(whole, journals.available, new Set(journals.clippable(journals.available)));
-  if (fits(all)) return all;
+  if (budget === undefined) {
+    return build(clipped, journals.available, new Set());
+  }
+  const fits = (result: H & Journals) => budget.size(result) <= budget.bytes;
+  const all = build(complete, journals.available, new Set(journals.clippable(journals.available)));
+  if (fits(all)) {
+    return all;
+  }
   const page = (start: H) => {
     const count = fittingCount(budget, journals.available, (candidate) =>
       build(start, candidate, new Set()),
     );
-    const whole = new Set<number>();
+    const wholeNotes = new Set<number>();
     for (const id of journals.clippable(count)) {
-      whole.add(id);
-      if (!fits(build(start, count, whole))) whole.delete(id);
+      wholeNotes.add(id);
+      if (!fits(build(start, count, wholeNotes))) {
+        wholeNotes.delete(id);
+      }
     }
-    return build(start, count, whole);
+    return build(start, count, wholeNotes);
   };
-  const described = page(head);
-  if (head === clippedHead || fits(described)) return described;
-  const cut = page(clippedHead);
-  return fits(cut) ? cut : described;
+  const withDescription = page(described);
+  if (described === clipped || fits(withDescription)) {
+    return withDescription;
+  }
+  const cut = page(clipped);
+  return fits(cut) ? cut : withDescription;
 }
 
-function before(all: readonly Journal[], id: number | undefined): readonly Journal[] {
-  if (id === undefined) return all;
+function before(all: ReadonlyArray<Journal>, id: number | undefined): ReadonlyArray<Journal> {
+  if (id === undefined) {
+    return all;
+  }
   const at = all.findIndex((journal) => journal.id === id);
   return at === -1 ? all.filter((journal) => journal.id < id) : all.slice(0, at);
 }
 
-function after(all: readonly Journal[], id: number | undefined): readonly Journal[] {
-  if (id === undefined) return all;
+function after(all: ReadonlyArray<Journal>, id: number | undefined): ReadonlyArray<Journal> {
+  if (id === undefined) {
+    return all;
+  }
   const at = all.findIndex((journal) => journal.id === id);
   return at === -1 ? all.filter((journal) => journal.id > id) : all.slice(at + 1);
 }
@@ -476,13 +491,15 @@ function relationFrom(
   issueId: number,
   { id, issue_id: from, issue_to_id: to, relation_type: type, delay }: Relation,
 ): z.output<typeof Relations> {
-  if (from === undefined || to === undefined || type === undefined) return [];
+  if (from === undefined || to === undefined || type === undefined) {
+    return [];
+  }
   const outgoing = from === issueId;
-  const own = outgoing ? type : (REVERSE[type] ?? type);
+  const own = outgoing ? type : (REVERSE.get(type) ?? type);
   return [
     {
       ...(id === undefined ? {} : { id }),
-      relation: RELATION_PHRASES[own] ?? own,
+      relation: RELATION_PHRASES.get(own) ?? own,
       issue_id: outgoing ? to : from,
       ...(delay === null || delay === undefined ? {} : { delay }),
     },
@@ -494,14 +511,18 @@ type Relation = NonNullable<Issue["relations"]>[number];
 /** include=children carries no status, so one list of the direct subtasks adds it. */
 async function childrenOf(rm: Client, issue: Issue): Promise<z.output<typeof Children>> {
   const direct = issue.children ?? [];
-  if (direct.length === 0) return [];
+  if (direct.length === 0) {
+    return [];
+  }
   const statuses = await bestEffort(async () => {
     const listing = rm.issues.list({ where: { parent_id: issue.id, status_id: "any" } });
     const { items } = await listing.page({ limit: 100 });
     return new Map(items.map((child) => [child.id, child.status]));
-  }, new Map());
+  }, new Map<number, Issue["status"]>());
   return direct.flatMap(({ id, subject, tracker }) => {
-    if (id === undefined) return [];
+    if (id === undefined) {
+      return [];
+    }
     const status = statuses.get(id);
     return [
       {
@@ -526,9 +547,9 @@ export async function issueMarkdown(
   return markdown(await firstPage(rm, lookups, issue, input, undefined), files);
 }
 
-function markdown(context: FirstPage, files: readonly Attachment[]): string {
+function markdown(context: FirstPage, files: ReadonlyArray<Attachment>): string {
   const { issue, journals } = context;
-  const facts: [string, string | number | null | undefined][] = [
+  const facts: Array<[string, string | number | null | undefined]> = [
     ["Project", issue.project?.name],
     ["Status", issue.status?.name],
     ["Priority", issue.priority?.name],
@@ -608,24 +629,27 @@ function markdown(context: FirstPage, files: readonly Attachment[]): string {
             : [`- ${change.field}: ${change.from || "none"} → ${change.to || "none"}`],
         ),
       );
-      if (journal.notes !== "")
+      if (journal.notes !== "") {
         lines.push(...(journal.changes.length > 0 ? [""] : []), quote(journal.notes));
+      }
     }
   }
   return `${lines.join("\n")}\n`;
 }
 
-function section(title: string, body: readonly string[]): string[] {
+function section(title: string, body: ReadonlyArray<string>): Array<string> {
   return body.length === 0 ? [] : ["", `## ${title}`, "", ...body];
 }
 
-function diffBlock(diff: string): string[] {
+function diffBlock(diff: string): Array<string> {
   const fence = "`".repeat(Math.max(2, ...(diff.match(/`+/g) ?? []).map((run) => run.length)) + 1);
   return [`${fence}diff`, ...diff.split("\n"), fence];
 }
 
 function quote(text: string): string {
-  if (text === "") return "";
+  if (text === "") {
+    return "";
+  }
   return text
     .split(/\r?\n/)
     .map((line) => `> ${line}`.trimEnd())

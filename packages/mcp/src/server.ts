@@ -9,9 +9,9 @@ import {
 } from "@modelcontextprotocol/server";
 import type { CallToolResult, JsonSchemaType, Tool } from "@modelcontextprotocol/server";
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
-import type { Access, RedmineConfig, RedmineVersion } from "@redmine-ts/sdk";
+import type { Access, RedmineConfig, RedmineErrorData, RedmineVersion } from "@redmine-ts/sdk";
 import pkg from "../package.json" with { type: "json" };
-import { hidingKeys, redactor } from "./api-keys.ts";
+import { hidingKeys, redactor, revealKeys } from "./api-keys.ts";
 import type { Redact } from "./api-keys.ts";
 import {
   BY_METHOD,
@@ -19,6 +19,7 @@ import {
   DEFAULT_LIMIT,
   HEAVY_KEYS,
   MAX_LIMIT,
+  patternFilterName,
   SHORT_ISSUE,
 } from "./catalog-tools.ts";
 import { ISSUE_TEMPLATE, readIssue } from "./resources.ts";
@@ -43,6 +44,7 @@ import { UNTRUSTED, USER_TEXT_FIELDS, withWarning } from "./user-text.ts";
 import { invalidInput, ToolError } from "./workflow/define.ts";
 import { workflowTools } from "./workflow/index.ts";
 import { createLookups } from "./workflow/lookups.ts";
+import type { JsonObject } from "./json.ts";
 
 /**
  * What a server saw: a request to Redmine, reported as it is sent, whose `status` is set once Redmine
@@ -125,7 +127,7 @@ export function createRedmineMcpServer(
   checkResultBytes(maxResultBytes);
   const access = config.access ?? "full";
   const reveal = dangerouslyRevealApiKeys === true;
-  const redact = redactor(config.auth, reveal);
+  const redact: Redact = reveal ? revealKeys : redactor(config.auth);
   const send =
     observe === undefined
       ? withUserAgent(config.fetch)
@@ -144,10 +146,11 @@ export function createRedmineMcpServer(
   const tools = [...workflowTools(access, files?.dir), ...catalogTools];
   const byName = new Map(tools.map((tool) => [tool.name, tool]));
   const chars = inlineChars(maxResultBytes);
-  const listed = tools
-    .filter((tool) => isListed(tool, access, config.version))
-    .filter((tool) => admin !== false || tool.adminOnly === undefined)
-    .map((tool) => definition(tool, chars));
+  const listed = tools.flatMap((tool) =>
+    isListed(tool, access, config.version) && (admin !== false || tool.adminOnly === undefined)
+      ? [definition(tool, chars)]
+      : [],
+  );
 
   const server = new Server(
     { name: "redmine", title: "Redmine", version: pkg.version },
@@ -201,7 +204,7 @@ function observed(send: typeof fetch, observe: (observation: Observation) => voi
 async function call(
   tool: ToolSpec,
   rm: Client,
-  args: Record<string, unknown>,
+  args: JsonObject,
   context: ToolContext,
   observe: RedmineMcpOptions["observe"],
   redact: Redact,
@@ -217,12 +220,16 @@ async function call(
         tier: deletes === undefined ? BY_METHOD[method].tier : "delete",
       });
     }
-    if (error instanceof RedmineError) return redmineFailure(tool, error, redact);
-    if (error instanceof ToolError) return failure(redact, error.message, error.data);
+    if (error instanceof RedmineError) {
+      return redmineFailure(tool, error, redact);
+    }
+    if (error instanceof ToolError) {
+      return failure(redact, error.message, error.data);
+    }
     throw error;
   }
   const { extra = [] } = result;
-  const redacted = redact(result.structured) as ToolResult["structured"];
+  const redacted = redact(result.structured);
   const structured = tool.reusedAsInput ? redacted : withWarning(redacted);
   // Clients validate structuredContent against outputSchema, so a mismatch is reported here, by name.
   const mismatch = await check(tool.outputSchema, structured);
@@ -247,11 +254,15 @@ async function call(
 }
 
 /** Ajv's message leaves out the key that additionalProperties refused. */
-function unknownArguments(tool: ToolSpec, args: Record<string, unknown>): string | undefined {
+function unknownArguments(tool: ToolSpec, args: JsonObject): string | undefined {
   const { properties = {}, additionalProperties } = tool.inputSchema;
-  if (additionalProperties !== false) return undefined;
+  if (additionalProperties !== false) {
+    return undefined;
+  }
   const unknown = Object.keys(args).filter((key) => !Object.hasOwn(properties, key));
-  if (unknown.length === 0) return undefined;
+  if (unknown.length === 0) {
+    return undefined;
+  }
   const named = unknown.map((key) => `"${key}"`).join(", ");
   const takes = Object.keys(properties).join(", ") || "no arguments";
   return `unknown argument${unknown.length === 1 ? "" : "s"} ${named}; ${tool.name} takes ${takes}`;
@@ -260,7 +271,9 @@ function unknownArguments(tool: ToolSpec, args: Record<string, unknown>): string
 /** Ajv reports every anyOf branch of a bad filter; an agent needs the forms the filter accepts. */
 async function explainFilters(schema: Schema, where: unknown): Promise<string | undefined> {
   const filters = schema.properties?.where;
-  if (filters === undefined || typeof where !== "object" || where === null) return undefined;
+  if (filters === undefined || typeof where !== "object" || where === null) {
+    return undefined;
+  }
   const patterns = Object.entries(filters.patternProperties ?? {});
   for (const [key, condition] of Object.entries(where)) {
     const filter =
@@ -268,7 +281,7 @@ async function explainFilters(schema: Schema, where: unknown): Promise<string | 
     if (filter === undefined) {
       const known = [
         ...Object.keys(filters.properties ?? {}),
-        ...(patterns.length > 0 ? ["cf_<id>"] : []),
+        ...patterns.map(([pattern]) => patternFilterName(pattern)),
       ];
       return `unknown filter "${key}", known filters: ${known.join(", ")}`;
     }
@@ -284,7 +297,9 @@ function definition(tool: ToolSpec, chars: number | undefined): Tool {
     name: tool.name,
     title: tool.title,
     description: tool.description,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     inputSchema: (tool.listedInputSchema ?? tool.inputSchema) as Tool["inputSchema"],
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     outputSchema: tool.outputSchema as Tool["outputSchema"],
     annotations: { title: tool.title, ...tool.annotations },
     ...(tool.budgeted && chars !== undefined
@@ -305,8 +320,12 @@ function failure(redact: Redact, message: string, data?: unknown): CallToolResul
   };
 }
 
-function redmineFailure(tool: ToolSpec, error: RedmineError, redact: Redact): CallToolResult {
-  const { data } = error;
+function redmineFailure<D extends RedmineErrorData>(
+  tool: ToolSpec,
+  error: RedmineError<D>,
+  redact: Redact,
+): CallToolResult {
+  const data: RedmineErrorData = error.data;
   const message = ((): string => {
     switch (data.kind) {
       case "validation":
@@ -328,13 +347,15 @@ function redmineFailure(tool: ToolSpec, error: RedmineError, redact: Redact): Ca
       case "forbidden":
         return tool.adminOnly === undefined
           ? `Redmine answered 403 for ${tool.name}: the key's user lacks the permission, or the REST API is disabled.`
-          : `Redmine answered 403 for ${tool.name}: it needs an admin key, or the REST API is disabled. ${tool.adminOnly}`.trimEnd();
+          : `Redmine answered 403 for ${tool.name}: it needs an admin key, or the REST API is disabled. ${tool.adminOnly.withoutAdminKey ?? ""}`.trimEnd();
       default:
         return error.message;
     }
   })();
   return failure(redact, message, error);
 }
+
+export const INSTRUCTIONS_KEPT_BY_EVERY_CLIENT = 512;
 
 function instructions(
   access: Access,

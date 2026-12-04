@@ -20,14 +20,15 @@ export class StoreUnavailable extends Error {
   }
 }
 
+async function call<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    throw new StoreUnavailable(error);
+  }
+}
+
 export function failingClosed(store: GrantStore): GrantStore {
-  const call = async <T>(run: () => Promise<T>): Promise<T> => {
-    try {
-      return await run();
-    } catch (error) {
-      throw new StoreUnavailable(error);
-    }
-  };
   return {
     consume: (key, ttlSeconds) => call(() => store.consume(key, ttlSeconds)),
     has: (key) => call(() => store.has(key)),
@@ -49,10 +50,16 @@ export function memoryGrantStore(): GrantStore {
     async consume(key, ttlSeconds) {
       const at = Date.now();
       if (at >= sweepAt) {
-        for (const [entry, end] of until) if (end <= at) until.delete(entry);
+        for (const [entry, end] of until) {
+          if (end <= at) {
+            until.delete(entry);
+          }
+        }
         sweepAt = at + SWEEP_MS;
       }
-      if (live(key, at)) return false;
+      if (live(key, at)) {
+        return false;
+      }
       until.set(key, at + ttlSeconds * 1000);
       return true;
     },

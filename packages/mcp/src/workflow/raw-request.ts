@@ -98,8 +98,10 @@ export function rawRequestTool(access: Access): ToolSpec {
           }
           throw error;
         });
-      const whole = { response: (response ?? null) as z.output<typeof Json> };
-      if (budget.size(whole) <= budget.bytes) return { structured: whole };
+      const whole = { response: Json.parse(response ?? null) };
+      if (budget.size(whole) <= budget.bytes) {
+        return { structured: whole };
+      }
       const text = JSON.stringify(whole.response);
       const bytes = new TextEncoder().encode(text).length;
       const warned = hasUserText(whole.response) ? { warning: UNTRUSTED } : {};

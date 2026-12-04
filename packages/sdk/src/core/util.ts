@@ -1,6 +1,7 @@
 import { RedmineError } from "./errors.ts";
+import type { RawRecord } from "./raw.ts";
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is RawRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

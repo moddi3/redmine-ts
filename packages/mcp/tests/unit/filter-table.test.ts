@@ -5,15 +5,15 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import type { Tool } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vite-plus/test";
 import { catalogTools } from "../../src/catalog-tools.ts";
-import type { Schema } from "../../src/tools.ts";
-import { connect, texts } from "../connect.ts";
+import { connect, jsonObject, texts } from "../connect.ts";
+import type { JsonObject } from "../connect.ts";
 
 /** Codex strips every description from an input schema over this many bytes of compact JSON. */
-const CODEX_LIMIT = 5_000;
+const CODEX_LIMIT = 5000;
 
 const LISTS = ["issues_list", "time_entries_list", "users_list", "projects_list"];
 
-const FORMS: readonly unknown[] = [
+const FORMS: ReadonlyArray<unknown> = [
   1,
   "a",
   [1, "a"],
@@ -32,7 +32,7 @@ const FORMS: readonly unknown[] = [
 ];
 
 async function listed(access: "full" | "no-delete" | "read-only" = "full") {
-  const sent: Request[] = [];
+  const sent: Array<Request> = [];
   const client = await connect(
     {
       baseUrl: "http://redmine.test",
@@ -48,14 +48,27 @@ async function listed(access: "full" | "no-delete" | "read-only" = "full") {
   return { client, sent, tools: (await client.listTools()).tools };
 }
 
-function where(tools: readonly Tool[], name: string): Schema {
-  return tools.find((tool) => tool.name === name)?.inputSchema.properties?.where as Schema;
+function where(tools: ReadonlyArray<Tool>, name: string): JsonObject {
+  return jsonObject(tools.find((tool) => tool.name === name)?.inputSchema.properties?.where);
 }
 
-function table(description: string): { legend: string; rows: Map<string, [string, string[]]> } {
+function described(schema: JsonObject): string {
+  const { description } = schema;
+  if (typeof description !== "string") {
+    throw new Error("the schema has no description");
+  }
+  return description;
+}
+
+interface Table {
+  legend: string;
+  rows: Map<string, [string, Array<string>]>;
+}
+
+function table(description: string): Table {
   const [legend = "", ...lines] = description.split("\n");
-  const rows = new Map<string, [string, string[]]>();
-  let operators: string[] = [];
+  const rows = new Map<string, [string, Array<string>]>();
+  let operators: Array<string> = [];
   for (const line of lines) {
     const heading = /^Takes (.+):$/.exec(line);
     if (heading) {
@@ -69,10 +82,12 @@ function table(description: string): { legend: string; rows: Map<string, [string
   return { legend, rows };
 }
 
-function accepted(name: string): Map<string, string[]> {
+function accepted(name: string): Map<string, Array<string>> {
   const filters = catalogTools.find((tool) => tool.name === name)!.inputSchema.properties!.where!;
   const patterns = Object.entries(filters.patternProperties ?? {});
-  expect(patterns.map(([pattern]) => pattern)).toEqual(patterns.length === 0 ? [] : ["^cf_\\d+$"]);
+  expect(patterns.map(([pattern]) => pattern)).toEqual(
+    patterns.length === 0 ? [] : [String.raw`^cf_\d+$`],
+  );
   return new Map(
     [
       ...Object.entries(filters.properties ?? {}),
@@ -103,7 +118,7 @@ describe("the filter table in where", () => {
     "lists every filter and operator of %s that calls accept, and nothing else",
     async (name) => {
       const { tools } = await listed();
-      const { legend, rows } = table(where(tools, name).description!);
+      const { legend, rows } = table(described(where(tools, name)));
       const strict = accepted(name);
       expect(new Map([...rows].map(([key, [, operators]]) => [key, operators]))).toEqual(strict);
       const used = new Set([...strict.values()].flat());
@@ -114,12 +129,12 @@ describe("the filter table in where", () => {
 
   it("gives each filter's value and what it filters", async () => {
     const { tools } = await listed();
-    const { legend, rows } = table(where(tools, "issues_list").description!);
+    const { legend, rows } = table(described(where(tools, "issues_list")));
     const row = (name: string) => rows.get(name)?.[0];
     expect(legend).toContain(
       "Dates are YYYY-MM-DD. Timestamps are UTC to the second, such as 2026-10-31T08:00:00Z. A lower bound on a time also matches the second before it.",
     );
-    expect(table(where(tools, "time_entries_list").description!).legend).not.toContain("UTC");
+    expect(table(described(where(tools, "time_entries_list"))).legend).not.toContain("UTC");
     expect(legend).toContain('{between: [from, to]}, {contains: "text"}');
     expect(row("status_id")).toBe("status_id | id, `open`, `closed`, `any` alone | issue status");
     expect(row("tracker_id")).toBe("tracker_id | id");
@@ -151,12 +166,12 @@ describe("the filter table in where", () => {
     expect(row("cf_<id>")).toBe(
       "cf_<id> | per the field's format | Custom field by id, such as `cf_12`. Its format decides the operators",
     );
-    const users = table(where(tools, "users_list").description!).rows;
+    const users = table(described(where(tools, "users_list"))).rows;
     expect(users.get("login")?.[0]).toBe("login | text");
     expect(users.get("twofa_scheme")?.[0]).toBe(
       "twofa_scheme | scheme name, such as `totp` | two-factor authentication scheme",
     );
-    const entries = table(where(tools, "time_entries_list").description!).rows;
+    const entries = table(described(where(tools, "time_entries_list"))).rows;
     expect(entries.get("issue_id")?.[0]).toBe(
       "issue_id | id, {contains: id} for the issue and its subtasks",
     );
@@ -164,7 +179,7 @@ describe("the filter table in where", () => {
 
   it.each(LISTS)("gives every filter of %s a value", async (name) => {
     const { tools } = await listed();
-    for (const [key, [line]] of table(where(tools, name).description!).rows) {
+    for (const [key, [line]] of table(described(where(tools, name))).rows) {
       expect(line.split(" | ")[1], key).toMatch(/\S/);
     }
   });
@@ -172,7 +187,9 @@ describe("the filter table in where", () => {
   it("keeps wire syntax out of each filter's own description, which a bad-filter error quotes", () => {
     for (const tool of catalogTools) {
       const filters = tool.inputSchema.properties?.where;
-      if (filters === undefined) continue;
+      if (filters === undefined) {
+        continue;
+      }
       const own = [
         ...Object.values(filters.properties ?? {}),
         ...Object.values(filters.patternProperties ?? {}),
@@ -188,7 +205,7 @@ describe("the filter table in where", () => {
     const { tools } = await listed();
     const ajv = new Ajv2020({ strict: true });
     for (const name of LISTS) {
-      const condition = ajv.compile(where(tools, name).additionalProperties as Schema);
+      const condition = ajv.compile(jsonObject(where(tools, name).additionalProperties));
       const strictWhere = catalogTools.find((tool) => tool.name === name)!.inputSchema.properties!
         .where!;
       for (const [key, filter] of Object.entries({
@@ -198,7 +215,9 @@ describe("the filter table in where", () => {
         const strict = ajv.compile(filter);
         const taken = FORMS.filter((form) => strict(form));
         expect(taken.length, key).toBeGreaterThan(2);
-        for (const form of taken) expect(condition(form), `${name} ${key}`).toBe(true);
+        for (const form of taken) {
+          expect(condition(form), `${name} ${key}`).toBe(true);
+        }
       }
     }
   });
@@ -222,7 +241,7 @@ describe("listed input schemas", () => {
 describe("calls with where", () => {
   it("are still checked against each filter's own forms, before sending", async () => {
     const { client, sent } = await listed();
-    const refuse = async (filters: Record<string, unknown>) =>
+    const refuse = async (filters: JsonObject) =>
       texts(await client.callTool({ name: "issues_list", arguments: { where: filters } }))[0];
     expect(await refuse({ assigned_to_id: { gte: 3 } })).toBe(
       'Invalid input for issues_list: where.assigned_to_id does not take that form. Filter by assignee. Value: id, `me` for current user and their groups. Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date. Nothing was sent.',
