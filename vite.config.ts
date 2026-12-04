@@ -23,7 +23,6 @@ export default defineConfig({
       "quality/no-conditional-empty-object-spread": "off",
       "quality/no-known-value-widening": "off",
       "no-console": "off",
-      "typescript/no-unnecessary-type-assertion": "off",
       "quality/no-unknown-returns": "off",
       "no-promise-executor-return": "off",
       "quality/no-chained-type-assertions": "off",

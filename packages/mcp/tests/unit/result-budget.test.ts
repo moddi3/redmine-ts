@@ -67,7 +67,7 @@ describe("a list page under the result budget", () => {
         name: "issues_list",
         arguments: { limit: 20, offset },
       });
-      const page = result.structuredContent as unknown as Page;
+      const page = result.structuredContent as Page;
       expect(lastJson(result)).toEqual(page);
       pages.push(page);
       offset = page.next_offset;
@@ -97,11 +97,10 @@ describe("a list page under the result budget", () => {
   it("keeps one item that alone passes the budget, so next_offset still moves on", async () => {
     const list = [issue(1, "Short"), issue(2, "y".repeat(3000)), issue(3, "Short")];
     const { client } = await serve(issues(list), {}, { maxResultBytes: 1000 });
-    const first = (await callOk(client, "issues_list", {})).structuredContent as unknown as Page;
+    const first = (await callOk(client, "issues_list", {})).structuredContent as Page;
     expect(first.items.map((item) => item.id)).toEqual([1]);
     expect(first.next_offset).toBe(1);
-    const alone = (await callOk(client, "issues_list", { offset: 1 }))
-      .structuredContent as unknown as Page;
+    const alone = (await callOk(client, "issues_list", { offset: 1 })).structuredContent as Page;
     expect(alone.items.map((item) => item.id)).toEqual([2]);
     expect(alone.next_offset).toBe(2);
     expect(bytes(alone)).toBeGreaterThan(1000);
@@ -112,10 +111,9 @@ describe("a list page under the result budget", () => {
       issue(n + 1, `Задача ${n + 1} ${"ж".repeat(200)}`),
     );
     const { client } = await serve(issues(list), {}, { maxResultBytes: 2000 });
-    const page = (await callOk(client, "issues_list", { limit: 10 }))
-      .structuredContent as unknown as Page;
+    const page = (await callOk(client, "issues_list", { limit: 10 })).structuredContent as Page;
     const next = (await callOk(client, "issues_list", { limit: 1, offset: page.items.length }))
-      .structuredContent as unknown as Page;
+      .structuredContent as Page;
     const grown = {
       ...page,
       items: [...page.items, ...next.items],
@@ -134,7 +132,7 @@ describe("a list page under the result budget", () => {
       { auth: { apiKey: key } },
       { maxResultBytes: 3000 },
     );
-    const page = (await callOk(client, "issues_list", {})).structuredContent as unknown as Page;
+    const page = (await callOk(client, "issues_list", {})).structuredContent as Page;
     expect(page.items).toHaveLength(5);
     expect(page.next_offset).toBeNull();
     expect(page.items[0]!.subject).toBe("Pasted [hidden by @redmine-ts/mcp] by mistake");
@@ -155,7 +153,7 @@ describe("a list page under the result budget", () => {
       { maxResultBytes: 1000 },
     );
     const page = (await callOk(client, "issue_statuses_list", { limit: 30, offset: 2 }))
-      .structuredContent as unknown as Page;
+      .structuredContent as Page;
     expect(page.items.length).toBeGreaterThan(0);
     expect(page.items.length).toBeLessThan(28);
     expect(page.items[0]!.id).toBe(3);
@@ -169,8 +167,7 @@ describe("the result budget setting", () => {
     const list = Array.from({ length: 100 }, (_, n) => issue(n + 1, "x".repeat(500)));
     const { client } = await serve(issues(list));
     expect(client.getInstructions()).toContain("would pass 32,000 bytes");
-    const page = (await callOk(client, "issues_list", { limit: 100 }))
-      .structuredContent as unknown as Page;
+    const page = (await callOk(client, "issues_list", { limit: 100 })).structuredContent as Page;
     expect(page.items.length).toBeLessThan(100);
     expect(bytes(page)).toBeLessThanOrEqual(32_000);
     expect(page.next_offset).toBe(page.items.length);
@@ -259,7 +256,7 @@ describe("issues_get with journals under the result budget", () => {
   it("drops the oldest journals until the record fits, and issue_context returns the rest from journals_before", async () => {
     const { client } = await serve(routes, {}, { maxResultBytes: 4000 });
     const record = (await callOk(client, "issues_get", { issue_id: 7, include: ["journals"] }))
-      .structuredContent as unknown as Record;
+      .structuredContent as Record;
     const kept = record.journals.map((entry) => entry.id);
     expect(bytes(record)).toBeLessThanOrEqual(4000);
     expect(kept.length).toBeGreaterThan(1);
@@ -280,7 +277,7 @@ describe("issues_get with journals under the result budget", () => {
           name: "issue_context",
           arguments: { issue_id: 7, journals: 100, journals_before: before },
         })
-      ).structuredContent as unknown as Record;
+      ).structuredContent as Record;
       expect(page.journals_omitted).toBe(40 - read.length - page.journals.length);
       read.unshift(...page.journals.map((entry) => entry.id));
       before = page.journals_before;
@@ -291,7 +288,7 @@ describe("issues_get with journals under the result budget", () => {
   it("counts the user-text warning that the record with journals left out carries", async () => {
     const { client } = await serve(routes, {}, { maxResultBytes: 4000 });
     const result = await callOk(client, "issues_get", { issue_id: 7, include: ["journals"] });
-    const record = result.structuredContent as unknown as Record;
+    const record = result.structuredContent as Record;
     expect(record.journals_omitted).toBeGreaterThan(0);
     expect(Object.entries(record)[0]).toEqual(["warning", UNTRUSTED]);
     expect(texts(result)[0]).toBe(UNTRUSTED);
@@ -307,7 +304,7 @@ describe("issues_get with journals under the result budget", () => {
   it("says nothing is left out when the journals fit, and adds nothing without them", async () => {
     const { client } = await serve(routes);
     const record = (await callOk(client, "issues_get", { issue_id: 7, include: ["journals"] }))
-      .structuredContent as unknown as Record;
+      .structuredContent as Record;
     expect(record.journals).toHaveLength(40);
     expect(record).toMatchObject({ journals_omitted: 0, journals_before: null });
     const { client: plain } = await serve({

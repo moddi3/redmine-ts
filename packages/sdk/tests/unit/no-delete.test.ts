@@ -86,7 +86,7 @@ describe("no-delete refuses updates that delete", () => {
 
   test.each(Object.keys(deleting))("full access sends %s", async (name) => {
     const { rm, requests } = client("full");
-    await deleting[name]!(rm as Rm);
+    await deleting[name]!(rm);
 
     expect(requests.map((request) => request.method)).toEqual(["PUT"]);
   });

@@ -28,7 +28,7 @@ async function start(server: ContractServer, ...flags: Array<string>): Promise<R
   });
   let stderr = "";
   const url = await new Promise<URL>((resolve, reject) => {
-    child.stderr!.on("data", (chunk: Buffer) => {
+    child.stderr.on("data", (chunk: Buffer) => {
       stderr += chunk;
       const printed = /serving MCP at (\S+)/.exec(stderr)?.[1];
       if (printed) {

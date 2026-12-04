@@ -13,7 +13,7 @@ function parse(tag: string): Array<number> | undefined {
 function compare(a: Array<number>, b: Array<number>): number {
   for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i]) {
-      return a[i]! - b[i]!;
+      return a[i] - b[i];
     }
   }
   return 0;

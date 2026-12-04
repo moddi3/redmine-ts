@@ -70,7 +70,7 @@ function anchors(path: string): Set<string> {
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(fencedBlocks, "");
   for (const [, title] of text.matchAll(/^#{1,6}\s+(.+?)\s*#*$/gm)) {
-    const base = slug(title!);
+    const base = slug(title);
     const count = seen.get(base) ?? 0;
     found.add(count === 0 ? base : `${base}-${count}`);
     seen.set(base, count + 1);
@@ -95,7 +95,7 @@ function checkLinks(file: string, text: string): Array<string> {
     const ours = repoUrl.exec(target);
     if (ours) {
       const [, ref, repoPath = "", repoAnchor] = ours;
-      if (/^[0-9a-f]{40}$/.test(ref!)) {
+      if (/^[0-9a-f]{40}$/.test(ref)) {
         continue;
       }
       if (ref !== "main") {
@@ -140,7 +140,7 @@ function checkFences(file: string, text: string): Array<string> {
     }
     if (open === undefined) {
       open = fence[1]!;
-      const label = fence[2]!.toLowerCase();
+      const label = fence[2].toLowerCase();
       const at = `${file}:${index + 1}:`;
       if (label === "") {
         problems.push(`${at} code fence without a language`);
@@ -156,7 +156,7 @@ function checkFences(file: string, text: string): Array<string> {
         problems.push(`${at} no docs test reads ts blocks on this page, add it to one`);
       }
       closeTs = tsBlock;
-    } else if (fence[1]!.startsWith(open) && fence[2] === "") {
+    } else if (fence[1].startsWith(open) && fence[2] === "") {
       if (closeTs && line !== "```") {
         problems.push(`${file}:${index + 1}: close a ts block with \`\`\` alone on the line`);
       }

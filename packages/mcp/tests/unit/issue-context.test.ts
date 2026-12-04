@@ -1076,8 +1076,7 @@ describe("journals under the result budget", () => {
     client: Awaited<ReturnType<typeof serve>>["client"],
     args: Record<string, unknown>,
   ) =>
-    (await callOk(client, "issue_context", { issue_id: 7, ...args }))
-      .structuredContent as unknown as Context;
+    (await callOk(client, "issue_context", { issue_id: 7, ...args })).structuredContent as Context;
 
   it("stops adding journals at the budget, and journals_before pages to the oldest with none lost or repeated", async () => {
     const { client } = await serve(withJournals(SIXTY), {}, { maxResultBytes: 6000 });
@@ -1089,7 +1088,7 @@ describe("journals under the result budget", () => {
         name: "issue_context",
         arguments: { issue_id: 7, journals: 100, journals_before: before ?? undefined },
       });
-      const page = result.structuredContent as unknown as Context;
+      const page = result.structuredContent as Context;
       expect(bytes(page), `page ${pages.length + 1}`).toBeLessThanOrEqual(6000);
       pages.push(page);
       before = page.journals_before;
@@ -1739,7 +1738,7 @@ describe("attachments on the first page", () => {
   ) => {
     const { client } = await serve(routes, {}, maxResultBytes ? { maxResultBytes } : {});
     return (await callOk(client, "issue_context", { issue_id: 7, ...args }))
-      .structuredContent as unknown as Files;
+      .structuredContent as Files;
   };
   const MANY = Array.from({ length: 130 }, (_, n) => file(1000 + n, n));
   const FILES_PAST_A_QUARTER_OF_BUDGET = MANY.slice(0, 100);
@@ -1894,7 +1893,7 @@ describe("attachments on the first page", () => {
   it("names a call that returns every file", async () => {
     const { client } = await serve(routesWith(MANY, { journals: JOURNALS_CROWDING_OUT_FILES }));
     const page = (await callOk(client, "issue_context", { issue_id: 7 }))
-      .structuredContent as unknown as Files;
+      .structuredContent as Files;
     expect(page.attachments_omitted).toBeGreaterThan(0);
     const issue = (await callOk(client, "issues_get", { issue_id: 7, include: ["attachments"] }))
       .structuredContent as { attachments: Array<unknown> };

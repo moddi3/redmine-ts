@@ -39,7 +39,7 @@ const NAMED = new Set(["properties", "patternProperties", "$defs"]);
 const ANY_BY_DEFAULT = new Set(["items", "additionalProperties"]);
 
 export function portable(schema: Schema): Schema {
-  return rewrite(schema as Node) as Schema;
+  return rewrite(schema as Node);
 }
 
 function rewrite(node: Node): Node {

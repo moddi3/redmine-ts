@@ -338,7 +338,7 @@ describeServers("workflow tools", (server) => {
         journals: 100,
         ...(before === undefined ? {} : { journals_before: before }),
       });
-      const page = result.structuredContent as unknown as Page;
+      const page = result.structuredContent as Page;
       expect(bytes(page)).toBeLessThanOrEqual(32_000);
       expect(page.journals.length).toBeGreaterThan(0);
       const oldest = ids.indexOf(page.journals[0]!.id);

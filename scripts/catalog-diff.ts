@@ -9,6 +9,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 type Schema = Record<string, unknown>;
+interface SchemaParts {
+  description?: unknown;
+  properties?: Record<string, Schema>;
+  items?: Schema;
+  anyOf?: Array<Schema>;
+  additionalProperties?: Schema | boolean;
+  required?: Array<string>;
+  $schema?: unknown;
+  patternProperties?: Record<string, Schema>;
+  [key: string]: unknown;
+}
 interface Entry {
   id: string;
   namespace: string;
@@ -49,15 +60,13 @@ function flatten(
     description: _,
     properties,
     items,
-    anyOf,
+    anyOf: alternatives,
     additionalProperties,
     required: req,
     $schema: __,
     patternProperties,
     ...own
-  } = s as Record<string, never>;
-  const alternatives = anyOf as Array<Schema> | undefined;
-  const patterns = (patternProperties ?? {}) as Record<string, Schema>;
+  }: SchemaParts = s;
   out.set(
     path,
     JSON.stringify({
@@ -67,14 +76,14 @@ function flatten(
       ...(typeof additionalProperties === "boolean" ? { additionalProperties } : {}),
     }),
   );
-  for (const [key, p] of Object.entries((properties ?? {}) as Record<string, Schema>)) {
-    flatten(p, `${path}.${key}`, out, ((req ?? []) as Array<string>).includes(key));
+  for (const [key, p] of Object.entries(properties ?? {})) {
+    flatten(p, `${path}.${key}`, out, (req ?? []).includes(key));
   }
   if (items) {
     flatten(items, `${path}[]`, out);
   }
   alternatives?.forEach((a, i) => flatten(a, `${path}|${i}`, out));
-  for (const [pattern, p] of Object.entries(patterns)) {
+  for (const [pattern, p] of Object.entries(patternProperties ?? {})) {
     flatten(p, `${path}{/${pattern}/}`, out);
   }
   if (typeof additionalProperties === "object") {

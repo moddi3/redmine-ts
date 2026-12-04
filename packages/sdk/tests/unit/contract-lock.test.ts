@@ -61,7 +61,7 @@ describe("the contract lock", () => {
 
   it("takes over a lock whose pid is gone", async () => {
     const lock = fresh();
-    const gone = spawnSync(process.execPath, ["-e", ""]).pid!;
+    const gone = spawnSync(process.execPath, ["-e", ""]).pid;
     mkdirSync(lock);
     writeFileSync(join(lock, "pid"), JSON.stringify({ pid: gone, by: "/elsewhere", since: "" }));
     const lines: Array<string> = [];

@@ -230,7 +230,7 @@ function analyze(
     return replaced.text;
   };
   const resolve = (s: Schema): Schema => deref<Schema>(doc, s);
-  const params = op.parameters as Array<Param>;
+  const params = op.parameters;
   const fields: Array<Member> = [];
   const field = (p: Param, key: string, type: string, schema: Schema = p.schema) =>
     fields.push({
