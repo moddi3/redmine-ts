@@ -405,7 +405,7 @@ export function createAuthorizationServer(
       form === undefined
         ? undefined
         : await sealer.open<ConsentPayload>("consent", form.get("consent") ?? "");
-    if (consent === undefined) {
+    if (consent?.exp === undefined) {
       return errorPage(400, "This sign-in page has expired. Start again from your client.");
     }
     if ((await browserNonce(request)) !== consent.n) {
@@ -418,7 +418,7 @@ export function createAuthorizationServer(
       return back(consent.redirect, { error: "access_denied", state: consent.state }, 303);
     }
     if (app === undefined) {
-      return checkKey(form, consent);
+      return checkKey(form, { ...consent, exp: consent.exp });
     }
     const verifier = randomToken();
     const state: StatePayload = {
@@ -449,7 +449,7 @@ export function createAuthorizationServer(
 
   async function checkKey(
     form: URLSearchParams,
-    consent: ConsentPayload & { exp?: number },
+    consent: ConsentPayload & { exp: number },
   ): Promise<Response> {
     const apiKey = form.get("api_key")?.trim() ?? "";
     const again = async (attempts: number, status: number, keyError: string) => {
@@ -463,11 +463,7 @@ export function createAuthorizationServer(
         return errorPage(400, `This server refuses the client: ${client}.`);
       }
       const next: ConsentPayload = { ...consent, id: randomToken(), attempts };
-      const sealed = await sealer.seal(
-        "consent",
-        next,
-        consent.exp === undefined ? undefined : consent.exp - nowSeconds(),
-      );
+      const sealed = await sealer.seal("consent", next, consent.exp - nowSeconds());
       return showConsent(client, next, sealed, { status, keyError });
     };
     if (apiKey === "") {
