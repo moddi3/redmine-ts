@@ -4,6 +4,7 @@ import { z } from "zod";
 import { portable } from "../portable.ts";
 import type { Annotations, Client, Schema, Tier, ToolContext, ToolSpec } from "../tools.ts";
 import { allowWarning } from "../user-text.ts";
+import type { JsonObject } from "../json.ts";
 
 export interface WorkflowTool<I extends z.ZodObject, O extends z.ZodObject> {
   readonly name: string;
@@ -56,9 +57,9 @@ export function jsonSchema(schema: z.ZodObject, io: "input" | "output"): Schema 
 
 export class ToolError extends Error {
   override readonly name = "ToolError";
-  readonly data: Record<string, unknown>;
+  readonly data: JsonObject;
 
-  constructor(message: string, data: Record<string, unknown>) {
+  constructor(message: string, data: JsonObject) {
     super(message);
     this.data = data;
   }

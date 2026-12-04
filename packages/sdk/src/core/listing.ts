@@ -2,6 +2,7 @@ import { RedmineError } from "./errors.ts";
 import type { Op, FilterSpec } from "./op.ts";
 import { nonNegativeInteger, positiveInteger } from "./config.ts";
 import { invalidInput, isRecord, own, unsendable } from "./util.ts";
+import type { RawRecord } from "./raw.ts";
 
 type Many<V> = V | ReadonlyArray<V>;
 
@@ -57,7 +58,7 @@ export interface CompiledFilters {
 }
 
 /** Redmine silently ignores an unknown filter key or an undocumented operator and returns everything. */
-export function compileWhere(op: Op, where: Readonly<Record<string, unknown>>): CompiledFilters {
+export function compileWhere(op: Op, where: Readonly<RawRecord>): CompiledFilters {
   const query: Record<string, Compiled> = {};
   for (const [key, cond] of Object.entries(where)) {
     if (cond === undefined) {

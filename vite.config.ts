@@ -16,7 +16,6 @@ export default defineConfig({
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",
       "typescript/no-unsafe-type-assertion": "off",
-      "quality/no-unsafe-dictionary-type": "off",
       "quality/no-conditional-empty-object-spread": "off",
       "@nkzw/no-instanceof": "off",
       "no-empty": ["error", { allowEmptyCatch: true }],
@@ -31,6 +30,7 @@ export default defineConfig({
           "typescript/no-unsafe-assignment": "off",
           "quality/no-chained-type-assertions": "off",
           "unicorn/consistent-function-scoping": "off",
+          "quality/no-unsafe-dictionary-type": "off",
           "quality/no-unknown-returns": "off",
           "quality/no-known-value-widening": "off",
           "typescript/no-non-null-assertion": "off",
@@ -53,7 +53,12 @@ export default defineConfig({
           "typescript/no-non-null-assertion": "off",
           "quality/no-known-value-widening": "off",
           "quality/no-unknown-returns": "off",
+          "quality/no-unsafe-dictionary-type": "off",
         },
+      },
+      {
+        files: ["packages/sdk/src/core/raw.ts", "packages/mcp/src/json.ts"],
+        rules: { "quality/no-unsafe-dictionary-type": "off" },
       },
       {
         files: ["packages/mcp/src/api-keys.ts"],

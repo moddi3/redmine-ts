@@ -4,6 +4,7 @@ import { isSigningAlg, peek, verifyAssertion } from "./assertion.ts";
 import type { SigningAlg, Verified } from "./assertion.ts";
 import type { Sealer } from "./seal.ts";
 import { readText } from "./web.ts";
+import type { JsonObject } from "../json.ts";
 
 export interface Client {
   id: string;
@@ -88,7 +89,7 @@ interface Sealed {
 }
 
 export type Registered =
-  | { ok: true; body: Record<string, unknown> }
+  | { ok: true; body: JsonObject }
   | { ok: false; error: "invalid_client_metadata" | "invalid_redirect_uri"; description: string };
 
 export interface Clients {

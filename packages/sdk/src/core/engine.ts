@@ -13,6 +13,7 @@ import { invalidInput, isRecord } from "./util.ts";
 import { isAvailable } from "./version.ts";
 import { decode, decodePage, deletedBy, interpret, planRequest, retryDecision } from "./wire.ts";
 import type { Plan } from "./wire.ts";
+import type { RawRecord } from "./raw.ts";
 
 export type Settled = JsonValue | Page<JsonValue> | Download | undefined;
 
@@ -48,7 +49,7 @@ interface Failed {
   retryAfterMs: number | undefined;
 }
 
-function listControls(input: Readonly<Record<string, unknown>>) {
+function listControls(input: Readonly<RawRecord>) {
   const { sort, pageSize, paging, ...request } = input;
   if (sort !== undefined && typeof sort !== "string") {
     throw invalidInput("sort must be a string");
@@ -196,21 +197,21 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
 
   function run(
     op: Op,
-    input: Readonly<Record<string, unknown>>,
+    input: Readonly<RawRecord>,
     options: CallOptions,
     query: Readonly<Record<string, string>> | undefined,
     body: "parsed",
   ): Promise<Parsed>;
   function run(
     op: Op,
-    input: Readonly<Record<string, unknown>>,
+    input: Readonly<RawRecord>,
     options: CallOptions,
     query: Readonly<Record<string, string>> | undefined,
     body: "unread",
   ): Promise<Unread>;
   async function run(
     op: Op,
-    input: Readonly<Record<string, unknown>>,
+    input: Readonly<RawRecord>,
     options: CallOptions,
     query: Readonly<Record<string, string>> | undefined,
     body: Delivered["body"],
@@ -313,7 +314,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
 
   async function execute(
     op: Op,
-    input: Readonly<Record<string, unknown>>,
+    input: Readonly<RawRecord>,
     options: CallOptions,
     query?: Readonly<Record<string, string>>,
   ): Promise<JsonValue | undefined> {
@@ -323,7 +324,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
 
   function dispatch(op: Op, input: unknown, options: CallOptions): Dispatched {
     const refused = refusal(op);
-    const asRecord = (): Readonly<Record<string, unknown>> => {
+    const asRecord = (): Readonly<RawRecord> => {
       if (input === undefined || input === null) {
         return {};
       }
@@ -335,7 +336,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     const response = op.response;
     if (response.kind === "list") {
       let controls: ListInput<unknown> = {};
-      let request: Readonly<Record<string, unknown>> = {};
+      let request: Readonly<RawRecord> = {};
       let problem = refused;
       try {
         ({ controls, request } = listControls(asRecord()));

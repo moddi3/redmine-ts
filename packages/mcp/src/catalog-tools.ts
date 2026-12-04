@@ -14,6 +14,7 @@ import {
   writeAndReadBack,
 } from "./workflow/added-journal.ts";
 import { invalidInput, jsonSchema } from "./workflow/define.ts";
+import type { JsonObject } from "./json.ts";
 
 const DRAFT = "https://json-schema.org/draft/2020-12/schema";
 
@@ -253,12 +254,9 @@ export const catalogTools: ReadonlyArray<ToolSpec> = catalog
 
 function toolFor(entry: CatalogEntry): ToolSpec {
   const { tier, annotations } = BY_METHOD[entry.method];
-  const call = <R>(rm: Client, input: Record<string, unknown>): R => {
+  const call = <R>(rm: Client, input: JsonObject): R => {
     // oxlint-disable-next-line quality/no-chained-type-assertions
-    const namespaces = rm as unknown as Record<
-      string,
-      Record<string, (input: Record<string, unknown>) => R>
-    >;
+    const namespaces = rm as unknown as Record<string, Record<string, (input: JsonObject) => R>>;
     const method = namespaces[entry.namespace]?.[entry.verb];
     if (method === undefined) {
       throw new TypeError(`The client has no ${entry.namespace}.${entry.verb}`);
@@ -296,7 +294,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
       };
     }
     case "item": {
-      const record = async (rm: Client, input: Record<string, unknown>) =>
+      const record = async (rm: Client, input: JsonObject) =>
         roundHours((await call<Promise<Item | undefined>>(rm, input)) ?? { ok: true });
       if (entry.id === "getIssue") {
         const { properties } = output.schema;
@@ -359,12 +357,12 @@ function toolFor(entry: CatalogEntry): ToolSpec {
   }
 }
 
-type Item = Record<string, unknown>;
+type Item = JsonObject;
 
 async function listPage(
-  call: (rm: Client, input: Record<string, unknown>) => Listing<Item>,
+  call: (rm: Client, input: JsonObject) => Listing<Item>,
   rm: Client,
-  input: Record<string, unknown>,
+  input: JsonObject,
   short:
     | {
         carries: ReadonlyArray<string>;
@@ -372,7 +370,7 @@ async function listPage(
         includes: ReadonlyArray<string>;
       }
     | undefined,
-): Promise<Record<string, unknown>> {
+): Promise<JsonObject> {
   const {
     limit = DEFAULT_LIMIT,
     offset = 0,

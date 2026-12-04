@@ -9,6 +9,7 @@ import type { Compiled, Page } from "./listing.ts";
 import type { Op, QueryStyle } from "./op.ts";
 import { normalizeResponse } from "./quirks.ts";
 import { invalidInput, isRecord, unsendable } from "./util.ts";
+import type { RawRecord } from "./raw.ts";
 
 export interface Plan {
   readonly method: string;
@@ -22,7 +23,7 @@ export interface Plan {
 export function planRequest(
   base: BaseUrl,
   op: Op,
-  input: Readonly<Record<string, unknown>>,
+  input: Readonly<RawRecord>,
   extra: { as?: string; query?: Readonly<Record<string, string>> },
 ): Plan {
   const url = new URL(fillPath(op, input), base);
@@ -106,8 +107,8 @@ export function planRequest(
     };
   }
 
-  const fields: Record<string, unknown> = {};
-  const siblings: Record<string, unknown> = {};
+  const fields: RawRecord = {};
+  const siblings: RawRecord = {};
   for (const [key, value] of Object.entries(input)) {
     if (owned.has(key)) {
       continue;
@@ -127,10 +128,7 @@ export function planRequest(
   };
 }
 
-function filtersIn(
-  op: Op,
-  input: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, unknown>> | undefined {
+function filtersIn(op: Op, input: Readonly<RawRecord>): Readonly<RawRecord> | undefined {
   const { where } = input;
   if (Object.hasOwn(op.query, "where") || where === undefined) {
     return undefined;
@@ -163,13 +161,13 @@ interface Unless {
 
 const ATTACHMENTS = "`deleted_attachment_ids` deletes those attachments";
 
-const deletesAttachments = ({ deleted_attachment_ids: ids }: Readonly<Record<string, unknown>>) =>
+const deletesAttachments = ({ deleted_attachment_ids: ids }: Readonly<RawRecord>) =>
   ids !== undefined && ids !== null && !(Array.isArray(ids) && ids.length === 0);
 
 const DELETING_UPDATES: ReadonlyArray<{
   route: RegExp;
   envelope: string;
-  deletes: (fields: Readonly<Record<string, unknown>>, route: string) => boolean | Unless;
+  deletes: (fields: Readonly<RawRecord>, route: string) => boolean | Unless;
   effect: string;
 }> = [
   {
@@ -293,7 +291,7 @@ function jsonText(op: Op, value: unknown): string {
   return text;
 }
 
-function fillPath(op: Op, input: Readonly<Record<string, unknown>>): string {
+function fillPath(op: Op, input: Readonly<RawRecord>): string {
   let path = op.path;
   for (const key of op.pathParams) {
     const value = input[key];
@@ -360,11 +358,7 @@ function queryText(op: Op, key: string, value: unknown): string {
   throw invalidInput(`query parameter \`${key}\` takes strings, numbers or booleans`, op.id);
 }
 
-function rejectLeftovers(
-  op: Op,
-  input: Readonly<Record<string, unknown>>,
-  owned: ReadonlySet<string>,
-): void {
+function rejectLeftovers(op: Op, input: Readonly<RawRecord>, owned: ReadonlySet<string>): void {
   const leftover = Object.keys(input).filter((k) => !owned.has(k) && input[k] !== undefined);
   if (leftover.length > 0) {
     throw invalidInput(

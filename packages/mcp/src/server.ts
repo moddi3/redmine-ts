@@ -44,6 +44,7 @@ import { UNTRUSTED, USER_TEXT_FIELDS, withWarning } from "./user-text.ts";
 import { invalidInput, ToolError } from "./workflow/define.ts";
 import { workflowTools } from "./workflow/index.ts";
 import { createLookups } from "./workflow/lookups.ts";
+import type { JsonObject } from "./json.ts";
 
 /**
  * What a server saw: a request to Redmine, reported as it is sent, whose `status` is set once Redmine
@@ -203,7 +204,7 @@ function observed(send: typeof fetch, observe: (observation: Observation) => voi
 async function call(
   tool: ToolSpec,
   rm: Client,
-  args: Record<string, unknown>,
+  args: JsonObject,
   context: ToolContext,
   observe: RedmineMcpOptions["observe"],
   redact: Redact,
@@ -253,7 +254,7 @@ async function call(
 }
 
 /** Ajv's message leaves out the key that additionalProperties refused. */
-function unknownArguments(tool: ToolSpec, args: Record<string, unknown>): string | undefined {
+function unknownArguments(tool: ToolSpec, args: JsonObject): string | undefined {
   const { properties = {}, additionalProperties } = tool.inputSchema;
   if (additionalProperties !== false) {
     return undefined;

@@ -13,6 +13,7 @@ import type { HttpMethods, Resources } from "./generated/resources.ts";
 import { SLOTS } from "./generated/slots.ts";
 import { VERSIONS } from "./generated/versions.ts";
 import type { LatestVersion, RedmineVersion } from "./generated/versions.ts";
+import type { RawRecord } from "./core/raw.ts";
 
 export interface Extras {
   issues: {
@@ -127,7 +128,7 @@ export function createRedmine<
 
   const build = (defaults: CallOptions): Redmine<V, A> => {
     const merge = (options?: CallOptions): CallOptions => ({ ...defaults, ...options });
-    const namespaces: Record<string, Record<string, unknown>> = {};
+    const namespaces: Record<string, RawRecord> = {};
     for (const [namespace, verbs] of Object.entries(SLOTS)) {
       namespaces[namespace] = Object.fromEntries(
         Object.entries(verbs).map(([verb, op]) => [
@@ -248,12 +249,12 @@ function rawOp(raw: RawRequest): Op {
   };
 }
 
-function rawInput(raw: RawRequest): Record<string, unknown> {
+function rawInput(raw: RawRequest): RawRecord {
   const query = raw.query ?? {};
   return raw.body === undefined ? { ...query } : { ...query, [bodyKey(query)]: raw.body };
 }
 
-function bodyKey(query: Readonly<Record<string, unknown>>): string {
+function bodyKey(query: Readonly<RawRecord>): string {
   let key = "body";
   while (Object.hasOwn(query, key)) {
     key = `_${key}`;

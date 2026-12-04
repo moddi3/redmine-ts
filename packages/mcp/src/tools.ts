@@ -4,6 +4,7 @@ import type { Access, Redmine, RedmineVersion } from "@redmine-ts/sdk";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import type { ResultBudget } from "./result-budget.ts";
 import type { Lookups } from "./workflow/lookups.ts";
+import type { JsonObject } from "./json.ts";
 
 export type Client = Redmine<RedmineVersion>;
 
@@ -47,7 +48,7 @@ export interface ToolContext {
 }
 
 export interface ToolResult {
-  readonly structured: Record<string, unknown>;
+  readonly structured: JsonObject;
   readonly extra?: ReadonlyArray<ContentBlock>;
 }
 
@@ -69,11 +70,7 @@ export interface ToolSpec {
   readonly adminOnly?: AdminOnly;
   readonly budgeted?: boolean;
   readonly reusedAsInput?: boolean;
-  readonly run: (
-    rm: Client,
-    input: Record<string, unknown>,
-    context: ToolContext,
-  ) => Promise<ToolResult>;
+  readonly run: (rm: Client, input: JsonObject, context: ToolContext) => Promise<ToolResult>;
 }
 
 const TIERS: Readonly<Record<Access, ReadonlyArray<Tier>>> = {
