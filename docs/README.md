@@ -22,8 +22,11 @@ Pick the task you have. Each page links to more detail.
 - [Look up HTTP answers, limits, and CORS](mcp/http-server.md)
 - [Understand what limits an agent, and how keys stay hidden](mcp/security.md)
 - [Embed the server in Node, Bun, or Cloudflare Workers](mcp/embedding.md)
-- [Register the tools in your own agent loop, without MCP](mcp/without-mcp.md)
 - [HTTP server limits and the measurements behind them](../packages/mcp/docs/limits.md)
+
+## Register the Redmine tools in your own agent with the toolkit
+
+- [Use the tools without MCP, in an agent loop or an AI framework](toolkit/tools.md)
 
 ## Check what is supported
 

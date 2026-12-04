@@ -32,7 +32,7 @@ The MCP server signs people in through a Redmine OAuth application. Redmine has 
 | Browsers           | Through a proxy, untested | No                     | No                                     | Not checked                                                                                            |
 | Deno               | Not a target              | Not a target           | Not a target                           | Not checked                                                                                            |
 
-Both packages are ESM only. The SDK has no runtime dependencies and no `node:` imports. It uses only web platform APIs, such as `fetch`, `URL`, `AbortSignal.any`, and web streams. The MCP package depends on the official MCP TypeScript SDK (`@modelcontextprotocol/server`), `jose`, `zod`, and the SDK. Its main entry and its `@redmine-ts/mcp/tools` entry import no `node:` modules. The `@redmine-ts/mcp/node` entry and the CLI need Node.
+All three packages are ESM only. The SDK has no runtime dependencies and no `node:` imports. It uses only web platform APIs, such as `fetch`, `URL`, `AbortSignal.any`, and web streams. `@redmine-ts/toolkit` depends on the SDK, `zod`, and the JSON Schema validators `ajv`, `ajv-formats`, and `@cfworker/json-schema`. Its main entry imports no `node:` modules, and its `@redmine-ts/toolkit/node` entry needs Node or Bun. The MCP package depends on the official MCP TypeScript SDK (`@modelcontextprotocol/server`), `jose`, `zod`, the SDK, and the toolkit. Its main entry imports no `node:` modules. The `@redmine-ts/mcp/node` entry and the CLI need Node.
 
 ## MCP clients
 

@@ -100,7 +100,7 @@ The SDK vendors the spec tags `6.1.6-r6` and `7.0.3-r7`. Where those specs are w
 
 About a hundred generated tools are too much context for an agent. A small set covers triage: `issue_context`, `search_issues`, `find_similar`, `propose_update` (a dry run that shows the diff and checks the status transition), `apply_update`, `add_note`, `link_issues`, and `log_time`. Inputs and outputs would use names instead of ids, because models handle "In Progress" reliably and `status_id: 7` poorly. Name-to-id resolution would live in the toolkit over cached lookups, not in the SDK. The toolkit would return plain tool descriptors (name, description, input schema, annotations, and handler), so an MCP server, the Vercel AI SDK, or a custom agent can register them. The adapter for each framework would be a thin entrypoint with an optional peer dependency. The toolkit's write policy would have project, tracker, and field allowlists, a cap on writes per run, an approval hook that asks a person before a write, and an audit hook. Source: "Tradeoffs accepted" in `docs/architecture.md`.
 
-Done in `@redmine-ts/mcp`: `issue_context`, name-to-id lookups in `reference_data` (cached for 5 minutes), `people_find` for logins by name, and status changes by name in `issues_transition`. `@redmine-ts/mcp/tools` returns the tool definitions with a `call` function and no MCP, and the MCP server lists and calls its tools through them. `issues_transition` uses the SDK's `rm.issues.transition`, which reads the issue's allowed statuses and refuses a transition outside them before it sends the update. Open: `search_issues`, `find_similar`, `propose_update`, a name-based `apply_update`, and separate `add_note`, `link_issues`, and `log_time` tools. Today those jobs go through the generated, id-based `issues_update`, `relations_create`, and `time_entries_create`.
+Done in `@redmine-ts/mcp`: `issue_context`, name-to-id lookups in `reference_data` (cached for 5 minutes), `people_find` for logins by name, and status changes by name in `issues_transition`. `createRedmineTools` in `@redmine-ts/toolkit` returns the tool definitions with a `call` function and no MCP, and the MCP server lists and calls its tools through them. `issues_transition` uses the SDK's `rm.issues.transition`, which reads the issue's allowed statuses and refuses a transition outside them before it sends the update. Open: `search_issues`, `find_similar`, `propose_update`, a name-based `apply_update`, and separate `add_note`, `link_issues`, and `log_time` tools. Today those jobs go through the generated, id-based `issues_update`, `relations_create`, and `time_entries_create`.
 
 ### `gen` CLI for an instance config
 
@@ -327,7 +327,7 @@ Bodies that are still arriving share a per-handler budget, `maxBodyBytesInFlight
 
 Redmine returns journal details with ids as strings, such as `status_id` from `"1"` to `"2"`. A normalizer turns those ids into names through the same cached lookups. The readable diff is the main input that a triage agent needs. `issue_context` depends on the normalizer.
 
-The MCP part is done. For now, the normalizer lives in `packages/mcp/src/workflow/journals.ts`, with the name lookups it needs. It can move to the curated toolkit when that package exists, so that scripts get the same diff.
+The MCP part is done. For now, the normalizer lives in `packages/toolkit/src/workflow/journals.ts`, with the name lookups it needs. It can move to the curated toolkit when that package exists, so that scripts get the same diff.
 
 ### Inline uploads in create and update
 

@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { createRedmineMcpHandler } from "../packages/mcp/dist/index.mjs";
 import { createRedmine, RedmineError } from "../packages/sdk/dist/index.mjs";
+import { createRedmineTools } from "../packages/toolkit/dist/index.mjs";
 
 const runtime = globalThis.Bun ? `bun ${globalThis.Bun.version}` : `node ${process.versions.node}`;
 const env = JSON.parse(readFileSync(new URL("../.redmine/env.json", import.meta.url), "utf8"));
@@ -69,6 +70,16 @@ async function smoke(name, server) {
       const body = await (await call({ "X-Redmine-API-Key": server.adminKey })).text();
       const message = JSON.parse(/^data: (.*)$/m.exec(body)?.[1] ?? body);
       expect(message.result?.structuredContent?.login === "admin", body.slice(0, 200));
+    });
+
+    await check("toolkit call", async () => {
+      const redmine = createRedmineTools({
+        baseUrl: server.baseUrl,
+        auth: { apiKey: server.adminKey },
+        version,
+      });
+      const result = await redmine.call("users_current", {});
+      expect(result.structuredContent?.login === "admin", JSON.stringify(result).slice(0, 200));
     });
 
     await check("issues.create", async () => {
