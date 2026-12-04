@@ -160,14 +160,18 @@ export function createRedmineTools(
     instructions: instructions(access, config.version, maxResultBytes, admin),
     call: async (name, args = {}, options) => {
       const signal = options?.signal;
+      signal?.throwIfAborted();
       const tool = byName.get(name);
       if (tool === undefined) {
         throw new UnknownToolError(name);
       }
       const invalid = check(tool.inputSchema, args);
       if (invalid !== undefined) {
-        const reason =
-          unknownArguments(tool, args) ?? explainFilters(tool.inputSchema, args.where) ?? invalid;
+        const reason = isRecord(args)
+          ? (unknownArguments(tool, args) ??
+            explainFilters(tool.inputSchema, args.where) ??
+            invalid)
+          : invalid;
         return redmineFailure(tool, invalidInput(reason), redact);
       }
       const context: ToolContext = { access, lookups: lookups(signal), files, budget };
@@ -238,6 +242,7 @@ async function run(
     }
     throw error;
   }
+  signal?.throwIfAborted();
   const { extra = [] } = result;
   const redacted = redact(result.structured);
   const structured = tool.reusedAsInput ? redacted : withWarning(redacted);
@@ -264,6 +269,9 @@ async function run(
 }
 
 /** Ajv's message leaves out the key that additionalProperties refused. */
+const isRecord = (value: unknown): boolean =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 function unknownArguments(tool: ToolSpec, args: JsonObject): string | undefined {
   const { properties = {}, additionalProperties } = tool.inputSchema;
   if (additionalProperties !== false) {

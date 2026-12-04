@@ -2,6 +2,7 @@ import type { Access } from "@redmine-ts/sdk";
 import { describe, expect, test } from "vite-plus/test";
 import { createRedmineTools, UnknownToolError } from "../../src/index.ts";
 import type { Tier } from "../../src/index.ts";
+import { asInput } from "../input.ts";
 import { sampleArgs } from "../sample-args.ts";
 import { nonAdminToolCount, toolCount } from "../tool-counts.ts";
 
@@ -105,4 +106,66 @@ describe("createRedmineTools", () => {
     await expect(call).rejects.toBe(reason);
     expect(sent[0]?.aborted).toBe(true);
   });
+
+  test("call rejects without a request when its signal is already aborted", async () => {
+    const cancel = new AbortController();
+    const reason = new Error("cancelled");
+    cancel.abort(reason);
+    const redmine = tools("full", refuse);
+    await expect(redmine.call("issues_get", {}, { signal: cancel.signal })).rejects.toBe(reason);
+    await expect(
+      redmine.call("issues_get", { issue_id: 7 }, { signal: cancel.signal }),
+    ).rejects.toBe(reason);
+  });
+
+  test("call rejects when its signal aborts after Redmine took the write", async () => {
+    const sent: Array<string> = [];
+    const fetch: typeof globalThis.fetch = (input, init) => {
+      const method = init?.method ?? "GET";
+      sent.push(`${method} ${new URL(String(input)).pathname}`);
+      if (method === "PUT") {
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (!sent.includes("PUT /issues/7.json")) {
+        return Promise.resolve(json({ issue: { id: 7, journals: [] } }));
+      }
+      const signal = init?.signal ?? new AbortController().signal;
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    };
+    const cancel = new AbortController();
+    const reason = new Error("cancelled");
+    const call = tools("full", fetch).call(
+      "issues_update",
+      { issue_id: 7, notes: "Fixed" },
+      { signal: cancel.signal },
+    );
+    await expect.poll(() => sent.at(-1)).toBe("GET /users/current.json");
+    cancel.abort(reason);
+    await expect(call).rejects.toBe(reason);
+    expect(sent).toEqual([
+      "GET /issues/7.json",
+      "PUT /issues/7.json",
+      "GET /issues/7.json",
+      "GET /users/current.json",
+    ]);
+  });
+
+  test.each([null, "issue 7", [7], 7])(
+    "call refuses %j as arguments as the validator does",
+    async (args) => {
+      const result = await tools("full", refuse).call("issues_get", asInput(args));
+      expect(result.isError).toBe(true);
+      expect(result.content).toEqual([
+        {
+          type: "text",
+          text: expect.stringMatching(
+            /^Invalid input for issues_get: .*must be object.*Nothing was sent\.$/,
+          ),
+        },
+        { type: "text", text: expect.stringContaining('"kind":"invalid_input"') },
+      ]);
+    },
+  );
 });
