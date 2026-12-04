@@ -1,8 +1,3 @@
-// Streamable HTTP as one web-standard handler, so Node, Bun and Workers serve it unchanged. Each
-// request brings its own Redmine credential, an API key or an OAuth token, and gets a fresh server for
-// it against the one baseUrl the handler was made with: a client acts only as its own user, and only on
-// that Redmine.
-
 import {
   bearerAuthChallengeResponse,
   createMcpHandler,
@@ -38,7 +33,6 @@ import { MAX_UPLOAD_BYTES } from "./workflow/attachments.ts";
 
 export const API_KEY_HEADER = "X-Redmine-API-Key";
 
-/** What a browser sends in a preflight, besides the safelisted headers: the MCP transport's and ours. */
 const CORS_ALLOW_HEADERS = [
   "Content-Type",
   "Accept",
@@ -57,7 +51,7 @@ export interface BearerGrant {
    * Granted scopes: redmine:read, redmine:write, redmine:delete. Each includes the ones before it,
    * and the highest decides the access mode, capped by the handler's own.
    */
-  scopes: readonly string[];
+  scopes: ReadonlyArray<string>;
   /**
    * Whether the token's Redmine user was an admin when they signed in. false leaves the tools that need
    * an admin key out of tools/list. Left out, every tool is listed.
@@ -89,13 +83,13 @@ export interface RedmineMcpHandlerOptions extends Omit<RedmineConfig, "auth"> {
    * 403. A request without Origin, as non-browser clients send it, passes without CORS headers. A
    * `*` throws when the handler is created, as `--allow-origin` refuses it. Default: none.
    */
-  allowedOrigins?: readonly string[];
+  allowedOrigins?: ReadonlyArray<string>;
   /**
    * Hostnames the Host header may name, against DNS rebinding. Set it when listening on loopback, or
    * when you know every name clients reach the handler by. Each entry matches one name exactly, and a
    * `*` throws when the handler is created, as `--allow-host` refuses it.
    */
-  allowedHosts?: readonly string[];
+  allowedHosts?: ReadonlyArray<string>;
   /**
    * Requests the MCP SDK rejects and failures outside a tool result. A failure arrives with the
    * credential of its request replaced when that credential has 20 characters or more.
@@ -146,10 +140,6 @@ export interface RedmineMcpHandlerOptions extends Omit<RedmineConfig, "auth"> {
   maxResultBytes?: number;
 }
 
-/**
- * The credential and access mode one request's server is built with. A bearer request's status
- * depends on what its server sees, so its server reports to `observe`.
- */
 type RequestAuth =
   | {
       readonly kind: "key";
@@ -166,6 +156,27 @@ type RequestAuth =
       readonly observe: (observation: Observation) => void;
     };
 
+function withRequestAuth(authInfo: AuthInfo, redmine: RequestAuth): AuthInfo {
+  return { ...authInfo, extra: { redmine } };
+}
+
+function requestAuthOf(authInfo: AuthInfo | undefined): RequestAuth {
+  const redmine = authInfo?.extra?.redmine;
+  if (!isRequestAuth(redmine)) {
+    throw new TypeError("The request carries no Redmine credentials");
+  }
+  return redmine;
+}
+
+function isRequestAuth(value: unknown): value is RequestAuth {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    (value.kind === "key" || value.kind === "bearer")
+  );
+}
+
 const ANSWERS_BY_ADMIN_RIGHTS = new Set(["initialize", "server/discover", "tools/list"]);
 
 const ORIGIN_SCHEME = /^https?:\/\//i;
@@ -173,7 +184,6 @@ const ORIGIN_SCHEME = /^https?:\/\//i;
 /** RFC 6750's credentials: the scheme in any case, spaces, one b64token, nothing else. */
 const BEARER = /^Bearer +([\w.~+/-]+=*)$/i;
 
-/** An entry of allowedOrigins that names scheme, host and port, as a browser writes an Origin. */
 export function isOrigin(value: string): boolean {
   try {
     return ORIGIN_SCHEME.test(value) && new URL(value).origin === value;
@@ -199,8 +209,7 @@ export function createRedmineMcpHandler(
     maxResultBytes = DEFAULT_RESULT_BYTES,
     ...config
   } = rest;
-  // A bad baseUrl, version or limit throws here instead of failing every request.
-  createRedmine(config);
+  validateRedmineConfig(config);
   checkResultBytes(maxResultBytes);
   const access = config.access ?? "full";
   if (oauth !== undefined && external !== undefined) {
@@ -219,7 +228,7 @@ export function createRedmineMcpHandler(
     paths &&
     createAuthorizationServer(oauth, {
       paths,
-      redmineUrl: withSlash(new URL(config.baseUrl)),
+      baseUrl: config.baseUrl,
       fetch: withUserAgent(config.fetch),
       version: config.version,
       access,
@@ -242,13 +251,13 @@ export function createRedmineMcpHandler(
     }
   }
   const hostnames = allowedOrigins.filter((entry) => !exactOrigins.has(entry));
-  // Pages on the public origin, such as the consent page, are this server's own.
-  if (paths !== undefined) exactOrigins.add(paths.origin);
+  if (paths !== undefined) {
+    exactOrigins.add(paths.origin);
+  }
   const hosts = allowedHosts && [...allowedHosts];
-  // fetch below hands the credential over in authInfo.extra, so every server the factory builds has one.
   const mcp = createMcpHandler(
     ({ authInfo }) => {
-      const redmine = authInfo?.extra?.redmine as RequestAuth;
+      const redmine = requestAuthOf(authInfo);
       return createRedmineMcpServer(
         { ...config, auth: redmine.auth, access: redmine.access },
         {
@@ -271,13 +280,12 @@ export function createRedmineMcpHandler(
     free: UNAUTHENTICATED_BODY_BYTES,
   });
 
-  /** Reads a JSON body once, within the budget, and hands the SDK the parsed message instead. */
   async function serve(request: Request, authInfo: AuthInfo): Promise<Response> {
     const json = isJsonContentType(request.headers.get("content-type"));
     if (request.method !== "POST" || request.body === null || !json) {
       return mcp.fetch(request, { authInfo });
     }
-    const body = await bodies.read(request);
+    const body = await bodies.read(request.headers, request.body);
     if (body.kind === "json") {
       return mcp.fetch(request, {
         authInfo: await withAdmin(authInfo, body.value),
@@ -291,7 +299,9 @@ export function createRedmineMcpHandler(
       });
     }
     const refusal = BODY_REFUSALS[body.refusal];
-    if (refusal.log) onError?.(new Error(refusal.log(body.limit)));
+    if (refusal.log) {
+      onError?.(new Error(refusal.log(body.limit)));
+    }
     return jsonRpcError(refusal.status, refusal.message(body.limit), null, refusal);
   }
 
@@ -301,10 +311,13 @@ export function createRedmineMcpHandler(
       origin !== null && exactOrigins.has(origin)
         ? undefined
         : validateOriginHeader(origin, hostnames);
-    if (checked?.ok === false) return refuse(request, 403, checked.message);
-    // Origin is empty or allowed from here on; an empty one is no browser's.
+    if (checked?.ok === false) {
+      return refuse(request, 403, checked.message);
+    }
     const cors = origin !== null && origin !== "" ? origin : undefined;
-    if (cors !== undefined && isPreflight(request)) return preflight(cors);
+    if (cors !== undefined && isPreflight(request)) {
+      return preflight(cors);
+    }
     const apiKey = request.headers.get(API_KEY_HEADER)?.trim();
     let response: Response;
     if (apiKey) {
@@ -315,8 +328,8 @@ export function createRedmineMcpHandler(
           { signal: request.signal, onError },
         ));
       const redmine: RequestAuth = { kind: "key", auth: { apiKey }, access, check };
-      response = await admitKey(request, check, (admitted) =>
-        serve(admitted, { token: apiKey, clientId: "", scopes: [], extra: { redmine } }),
+      response = await dispatchOrRefuseKey(request, check, (admitted) =>
+        serve(admitted, withRequestAuth({ token: apiKey, clientId: "", scopes: [] }, redmine)),
       );
     } else if (bearer === undefined) {
       response = await missingKey(request);
@@ -328,12 +341,19 @@ export function createRedmineMcpHandler(
 
   return async (request) => {
     const host = hosts && validateHostHeader(request.headers.get("host"), hosts);
-    if (host?.ok === false) return refuse(request, 403, host.message);
-    if (paths === undefined) return endpoint(request);
+    if (host?.ok === false) {
+      return refuse(request, 403, host.message);
+    }
+    if (paths === undefined) {
+      return endpoint(request);
+    }
     // Only the path counts: behind a proxy, the URL's origin is the server's, not the public one.
     const path = comparablePath(new URL(request.url).pathname);
-    if (path === paths.endpoint) return endpoint(request);
-    if (bearer !== undefined && paths.resourceMetadata.includes(path)) {
+    if (path === paths.endpoint) {
+      return endpoint(request);
+    }
+    const { atRoot, inMount } = paths.resourceMetadata;
+    if (bearer !== undefined && (path === atRoot || path === inMount)) {
       return publicDocument(request, bearer.metadata);
     }
     return (
@@ -343,14 +363,18 @@ export function createRedmineMcpHandler(
   };
 }
 
-/** publicUrl as a URL, refused when created rather than misrouting every request. */
+function validateRedmineConfig(config: RedmineConfig): void {
+  createRedmine(config);
+}
+
 function resourceUrl(publicUrl: string, oauth: boolean): URL {
   const problem = publicUrlProblem(publicUrl, oauth);
-  if (problem !== undefined) throw new TypeError(`publicUrl ${problem}`);
+  if (problem !== undefined) {
+    throw new TypeError(`publicUrl ${problem}`);
+  }
   return new URL(publicUrl);
 }
 
-/** Why `publicUrl` cannot name the MCP endpoint, or undefined. The CLI checks with it too. */
 export function publicUrlProblem(publicUrl: string, oauth: boolean): string | undefined {
   let url: URL;
   try {
@@ -358,7 +382,9 @@ export function publicUrlProblem(publicUrl: string, oauth: boolean): string | un
   } catch {
     return "is not a URL";
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return "must be an http or https URL";
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    return "must be an http or https URL";
+  }
   if (url.search !== "" || url.hash !== "" || url.username !== "" || url.password !== "") {
     return "must not carry a query, a fragment or credentials";
   }
@@ -367,28 +393,21 @@ export function publicUrlProblem(publicUrl: string, oauth: boolean): string | un
     return "must be https for OAuth, except on localhost";
   }
   // The metadata advertises this exact string as the resource, which clients compare as written.
-  const canonical = publicPaths(url).identifier;
-  if (publicUrl !== canonical) return `must be written as ${canonical}`;
+  const canonical = publicPaths(url).resource;
+  if (publicUrl !== canonical) {
+    return `must be written as ${canonical}`;
+  }
   return undefined;
 }
 
-function withSlash(url: URL): URL {
-  if (!url.pathname.endsWith("/")) url.pathname += "/";
-  return url;
-}
-
-/**
- * The resource server half of OAuth: the protected resource metadata, and a check that turns a
- * request's bearer token into the credential and mode its server is built with.
- */
 function bearerGate(
   verifier: BearerVerifier,
   paths: PublicPaths,
   access: Access,
   onError: ((error: Error) => void) | undefined,
 ) {
-  const resource = new URL(paths.identifier);
-  const resourceMetadataUrl = paths.origin + paths.resourceMetadata.at(-1)!;
+  const resource = new URL(paths.resource);
+  const resourceMetadataUrl = paths.origin + paths.resourceMetadata.inMount;
   const scopes = scopesFor(access);
   // Without any credential, the challenge names no error, as RFC 6750 asks.
   const missing = `Bearer resource_metadata="${resourceMetadataUrl}", scope="${scopes.join(" ")}"`;
@@ -446,9 +465,10 @@ function bearerGate(
       );
       return bearerAuthChallengeResponse(insufficient, challenge);
     } catch (error) {
-      if (error instanceof OAuthError) return bearerAuthChallengeResponse(error, challenge);
-      // The verifier could not tell, such as when a grant store is down: closed, and retryable.
-      onError?.(forLog(error, redactor({ bearer: token }, false)));
+      if (error instanceof OAuthError) {
+        return bearerAuthChallengeResponse(error, challenge);
+      }
+      onError?.(forLog(error, redactor({ bearer: token })));
       return Response.json(
         {
           error: "temporarily_unavailable",
@@ -460,7 +480,7 @@ function bearerGate(
   }
   return {
     metadata: {
-      resource: paths.identifier,
+      resource: paths.resource,
       authorization_servers: [verifier.issuer],
       scopes_supported: scopes,
       bearer_methods_supported: ["header"],
@@ -471,8 +491,10 @@ function bearerGate(
       dispatch: (authInfo: AuthInfo) => Promise<Response>,
     ): Promise<Response> {
       const bearer = await authenticate(request);
-      if (bearer instanceof Response) return bearer;
-      const seen: Observation[] = [];
+      if (bearer instanceof Response) {
+        return bearer;
+      }
+      const seen: Array<Observation> = [];
       const redmine: RequestAuth = {
         kind: "bearer",
         auth: bearer.auth,
@@ -482,16 +504,18 @@ function bearerGate(
       };
       let response: Response;
       try {
-        response = await settled(
+        response = await bufferEventStream(
           request,
-          await dispatch({ ...bearer.authInfo, extra: { redmine } }),
+          await dispatch(withRequestAuth(bearer.authInfo, redmine)),
         );
       } catch (error) {
-        onError?.(forLog(error, redactor(bearer.auth, false)));
+        onError?.(forLog(error, redactor(bearer.auth)));
         return new Response(null, { status: 500 });
       }
       const outcome = verdict(seen, access);
-      if (outcome.kind === "pass") return response;
+      if (outcome.kind === "pass") {
+        return response;
+      }
       if (outcome.kind === "invalid_token") {
         return bearerAuthChallengeResponse(
           new OAuthError(OAuthErrorCode.InvalidToken, REVOKED),
@@ -510,7 +534,6 @@ function bearerGate(
   };
 }
 
-/** A request whose token the gate accepted, with the credential and mode its server is built with. */
 interface Bearer {
   readonly authInfo: AuthInfo;
   readonly auth: BearerGrant["credential"];
@@ -519,52 +542,64 @@ interface Bearer {
 }
 
 async function withAdmin(authInfo: AuthInfo, body: unknown): Promise<AuthInfo> {
-  const redmine = authInfo.extra?.redmine as RequestAuth;
-  if (redmine.kind !== "key") return authInfo;
+  const redmine = requestAuthOf(authInfo);
+  if (redmine.kind !== "key") {
+    return authInfo;
+  }
   const lists = [body]
     .flat()
     .some((message) => isJSONRPCRequest(message) && ANSWERS_BY_ADMIN_RIGHTS.has(message.method));
-  if (!lists) return authInfo;
+  if (!lists) {
+    return authInfo;
+  }
   const verdict = await redmine.check();
-  if (verdict.kind !== "ok") return authInfo;
-  return { ...authInfo, extra: { redmine: { ...redmine, admin: verdict.admin } } };
+  if (verdict.kind !== "ok") {
+    return authInfo;
+  }
+  return withRequestAuth(authInfo, { ...redmine, admin: verdict.admin });
 }
 
 type Verdict =
   | { readonly kind: "pass" }
   | { readonly kind: "invalid_token" }
-  | { readonly kind: "insufficient_scope"; readonly scopes: readonly [Scope, ...Scope[]] };
+  | { readonly kind: "insufficient_scope"; readonly scopes: readonly [Scope, ...Array<Scope>] };
 
 const REVOKED = "Redmine no longer accepts this sign-in. Sign in again.";
 
 /**
- * Reads an event stream to its end, so the status can still change. The head reaches the client only
- * when the handler returns. A subscriptions/listen stream may never end, so it passes on as it is. From
- * 2026-07-28 on, the SDK refuses a request whose Mcp-Method header and body differ.
+ * A subscriptions/listen stream may never end, so it passes on as it is. From 2026-07-28 on, the SDK
+ * refuses a request whose Mcp-Method header and body differ.
  */
-async function settled(request: Request, response: Response): Promise<Response> {
+async function bufferEventStream(request: Request, response: Response): Promise<Response> {
   const version = request.headers.get("mcp-protocol-version") ?? "";
   const listens = request.headers.get("mcp-method") === "subscriptions/listen";
-  if (listens && version >= "2026-07-28") return response;
+  if (listens && version >= "2026-07-28") {
+    return response;
+  }
   const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
-  if (type !== "text/event-stream" || response.body === null) return response;
+  if (type !== "text/event-stream" || response.body === null) {
+    return response;
+  }
   return new Response(await response.arrayBuffer(), response);
 }
 
-function verdict(seen: readonly Observation[], serverAccess: Access): Verdict {
+function verdict(seen: ReadonlyArray<Observation>, serverAccess: Access): Verdict {
   const exchanges = seen.filter((observation) => observation.kind === "exchange");
   // The client retries a refused request after signing in again: a write Redmine applied would run twice.
   if (exchanges.some((exchange) => exchange.method !== "GET" && mayHaveApplied(exchange.status))) {
     return { kind: "pass" };
   }
-  if (exchanges.some(refusedCredential)) return { kind: "invalid_token" };
-  // A call this server's own mode refuses too is one no token can fix.
-  const needed = seen
-    .filter((observation) => observation.kind === "refused")
-    .map((refusal) => refusal.tier)
-    .filter((tier) => allows(serverAccess, tier))
-    .map(scopesNeeded);
-  if (needed.length === 0) return { kind: "pass" };
+  if (exchanges.some(refusedCredential)) {
+    return { kind: "invalid_token" };
+  }
+  const needed = seen.flatMap((observation) =>
+    observation.kind === "refused" && allows(serverAccess, observation.tier)
+      ? [scopesNeeded(observation.tier)]
+      : [],
+  );
+  if (needed.length === 0) {
+    return { kind: "pass" };
+  }
   const scopes = needed.reduce((most, next) => (next.length > most.length ? next : most));
   return { kind: "insufficient_scope", scopes };
 }
@@ -582,7 +617,6 @@ function isPreflight(request: Request): boolean {
   return request.method === "OPTIONS" && request.headers.has("access-control-request-method");
 }
 
-/** The endpoint serves POST only. No credentials mode: the key and the token are headers, not cookies. */
 function preflight(origin: string): Response {
   return new Response(null, {
     status: 204,
@@ -596,11 +630,6 @@ function preflight(origin: string): Response {
   });
 }
 
-/**
- * Re-wraps the response over the same body, so an SSE stream still reaches the client event by event.
- * A page reads WWW-Authenticate to find the authorization server, and Retry-After to know when to
- * send a body the budget refused again.
- */
 function withCors(response: Response, origin: string): Response {
   const wrapped = new Response(response.body, response);
   wrapped.headers.set("Access-Control-Allow-Origin", origin);
@@ -647,7 +676,7 @@ const BODY_REFUSALS: Record<BodyRefusal, Refusal> = {
   late: { status: 408, message: tooSlow, log: tooSlow },
   unreadable: {
     status: 400,
-    code: -32700,
+    code: -32_700,
     message: () => "Parse error: the request body could not be read",
   },
 };
@@ -657,18 +686,16 @@ const KEY_REFUSALS = {
   unreachable: [503, "Redmine did not answer when asked about the API key. Try again in a moment."],
 } as const satisfies Record<Exclude<KeyVerdict["kind"], "ok">, readonly [number, string]>;
 
-/**
- * The whole body is read before a server is built, so a body errored on a refusal answers 400 before
- * any tool runs, and that 400 is replaced here. The source is never cancelled: on Node that destroys
- * the socket before the answer is written.
- */
-async function admitKey(
+/** The source is never cancelled: on Node that destroys the socket before the answer is written. */
+async function dispatchOrRefuseKey(
   request: Request,
   check: () => Promise<KeyVerdict>,
   dispatch: (request: Request) => Promise<Response>,
 ): Promise<Response> {
   const source = request.body;
-  if (source === null) return dispatch(request);
+  if (source === null) {
+    return dispatch(request);
+  }
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let received = 0;
@@ -681,8 +708,9 @@ async function admitKey(
       ? asked
       : (asked ??= check().then((answer) => {
           verdict = answer;
-          if (answer.kind !== "ok")
+          if (answer.kind !== "ok") {
             body.error(new Error(`Redmine answered ${answer.kind} for the API key`));
+          }
           return answer;
         }));
   const stream = new ReadableStream<Uint8Array>(
@@ -691,12 +719,16 @@ async function admitKey(
       async pull() {
         if (reader === undefined) {
           reader = source.getReader();
-          timer = setTimeout(ask, UNAUTHENTICATED_BODY_WAIT_MS);
+          timer = setTimeout(() => void ask(), UNAUTHENTICATED_BODY_WAIT_MS);
         }
         const chunk = await reader.read();
-        if (!chunk.done) received += chunk.value.byteLength;
+        if (!chunk.done) {
+          received += chunk.value.byteLength;
+        }
         if (asked !== undefined || received > UNAUTHENTICATED_BODY_BYTES) {
-          if ((await ask())?.kind !== "ok") return;
+          if ((await ask())?.kind !== "ok") {
+            return;
+          }
         }
         if (chunk.done) {
           clearTimeout(timer);
@@ -717,21 +749,27 @@ async function admitKey(
   );
   answered = true;
   clearTimeout(timer);
-  if (verdict === undefined || verdict.kind === "ok") return response;
+  if (verdict === undefined || verdict.kind === "ok") {
+    return response;
+  }
   const [status, message] = KEY_REFUSALS[verdict.kind];
   return jsonRpcError(status, message, null);
 }
 
 async function requestId(request: Request): Promise<string | number | null> {
   const length = Number(request.headers.get("content-length"));
-  if (!(length > 0 && length <= UNAUTHENTICATED_BODY_BYTES)) return null;
+  if (!(length > 0 && length <= UNAUTHENTICATED_BODY_BYTES)) {
+    return null;
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), UNAUTHENTICATED_BODY_WAIT_MS);
   });
   try {
     const body = await Promise.race([readRequestBody(request, UNAUTHENTICATED_BODY_BYTES), late]);
-    if (body === null || body.tooLarge) return null;
+    if (body === null || body.tooLarge) {
+      return null;
+    }
     const message: unknown = JSON.parse(body.text);
     return isJSONRPCRequest(message) ? message.id : null;
   } catch {
@@ -749,10 +787,12 @@ function jsonRpcError(
   status: number,
   message: string,
   id: string | number | null,
-  { code = -32000, retryAfter }: Partial<Refusal> = {},
+  { code = -32_000, retryAfter }: Partial<Refusal> = {},
 ): Response {
   const headers = new Headers();
-  if (retryAfter !== undefined) headers.set("Retry-After", String(retryAfter));
+  if (retryAfter !== undefined) {
+    headers.set("Retry-After", String(retryAfter));
+  }
   return Response.json({ jsonrpc: "2.0", error: { code, message }, id }, { status, headers });
 }
 

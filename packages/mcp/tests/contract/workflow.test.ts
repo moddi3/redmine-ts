@@ -1,16 +1,16 @@
 import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Ajv2020 } from "ajv/dist/2020.js";
-import addFormatsModule from "ajv-formats";
 import type { Client, Tool } from "@modelcontextprotocol/client";
 import { createRedmine } from "@redmine-ts/sdk";
-import { afterAll, beforeAll, expect, it } from "vite-plus/test";
-import { lastJson, texts } from "../connect.ts";
+import { afterAll, assert, beforeAll, expect, it } from "vite-plus/test";
+import { lastJson, textContents, texts } from "../connect.ts";
+import type { JsonObject, ToolArgs } from "../connect.ts";
+import type { ReferenceData, ScopedReferenceData } from "../reference-data.ts";
+import { checkedOutput, createAjv } from "../output.ts";
 import { connectTo, describeServers } from "./servers.ts";
 
-// ajv-formats is CommonJS with its plugin on `default`.
-const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
+type ToolResult = Awaited<ReturnType<Client["callTool"]>>;
 
 interface Change {
   field: string;
@@ -19,32 +19,56 @@ interface Change {
   attachment_id?: number;
 }
 
+interface Created {
+  id: number;
+}
+
+interface IssueContext {
+  issue: JsonObject;
+  allowed_statuses: Array<JsonObject>;
+  journals: Array<{ id: number; note: number; notes: string; changes: Array<Change> }>;
+  journals_total: number;
+  attachments: Array<{ id: number; filename: string }>;
+  attachments_total: number;
+}
+
+interface Noted {
+  journal: { id: number };
+}
+
+interface Attached {
+  attachments: Array<{ id: number }>;
+}
+
 describeServers("workflow tools", (server) => {
   let client: Client;
-  let tools: Tool[];
+  let tools: Array<Tool>;
   let issue_id: number;
-  const cleanup: (() => Promise<unknown>)[] = [];
+  const cleanup: Array<() => Promise<void>> = [];
   const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-contract-"));
   const marker = `mcp-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const sdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });
-  const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true });
-  addFormats(ajv);
+  const ajv = createAjv();
 
-  /** Calls a tool, expects success, and checks the result against the outputSchema tools/list declared. */
-  async function ok(name: string, args: Record<string, unknown>, on = client) {
+  async function ok<T = ToolResult["structuredContent"]>(
+    name: string,
+    args: ToolArgs,
+    on = client,
+  ) {
     const result = await on.callTool({ name, arguments: args });
     expect(result.isError, `${name}: ${texts(result).join("\n")}`).toBeFalsy();
-    const validate = ajv.compile(tools.find((tool) => tool.name === name)!.outputSchema!);
-    expect(validate(result.structuredContent) ? [] : validate.errors, name).toEqual([]);
-    return result;
+    return {
+      ...result,
+      structuredContent: checkedOutput<T>(ajv, tools, name, result.structuredContent),
+    };
   }
-  const value = async (name: string, args: Record<string, unknown>) =>
-    (await ok(name, args)).structuredContent as Record<string, any>;
+  const value = async <T = unknown>(name: string, args: ToolArgs) =>
+    (await ok<T>(name, args)).structuredContent;
 
   beforeAll(async () => {
     client = await connectTo(server, "full", { filesDir: dir });
     tools = (await client.listTools()).tools;
-    const created = await value("issues_create", {
+    const created = await value<Created>("issues_create", {
       project_id: server.projectIdentifier,
       subject: `MCP workflow ${marker}`,
       description: "Created by the MCP workflow contract test.",
@@ -53,8 +77,12 @@ describeServers("workflow tools", (server) => {
   });
 
   afterAll(async () => {
-    if (issue_id !== undefined) await sdk.issues.delete({ issue_id }).catch(() => {});
-    for (const undo of cleanup) await undo().catch(() => {});
+    if (issue_id !== undefined) {
+      await sdk.issues.delete({ issue_id }).catch(() => {});
+    }
+    for (const undo of cleanup) {
+      await undo().catch(() => {});
+    }
   });
 
   it("lists every workflow tool, attachments_save included with a files directory", () => {
@@ -72,7 +100,7 @@ describeServers("workflow tools", (server) => {
   });
 
   it("maps names to ids with reference_data, with and without a project", async () => {
-    const global = await value("reference_data", {});
+    const global = await value<ReferenceData>("reference_data", {});
     expect(global.statuses.map((status: { name: string }) => status.name)).toEqual(
       expect.arrayContaining(["New", "In Progress", "Closed"]),
     );
@@ -85,12 +113,14 @@ describeServers("workflow tools", (server) => {
       name: "Redmine Admin",
       admin: true,
     });
-    expect(global.custom_fields.map((field: { id: number }) => field.id)).toEqual(
+    expect(global.custom_fields!.map((field: { id: number }) => field.id)).toEqual(
       expect.arrayContaining([server.customFields.Severity]),
     );
     expect(global).not.toHaveProperty("project");
 
-    const scoped = await value("reference_data", { project_id: server.projectIdentifier });
+    const scoped = await value<ScopedReferenceData>("reference_data", {
+      project_id: server.projectIdentifier,
+    });
     expect(scoped.project).toMatchObject({
       identifier: server.projectIdentifier,
       name: "SDK Test",
@@ -105,16 +135,13 @@ describeServers("workflow tools", (server) => {
       expect.arrayContaining([{ id: server.customFields.Severity, name: "Severity" }]),
     );
 
-    const user = await connectTo(server, "full", { apiKey: server.userKey });
-    const plain = (await ok("reference_data", {}, user)).structuredContent as Record<
-      string,
-      unknown
-    >;
+    const user = await connectTo(server, "full", { apiKey: server.jsmithKey });
+    const plain = (await ok<ReferenceData>("reference_data", {}, user)).structuredContent;
     expect(plain).toMatchObject({
       current_user: { login: "jsmith", admin: false },
       custom_fields: null,
     });
-    expect(JSON.stringify(plain)).not.toContain(server.userKey);
+    expect(JSON.stringify(plain)).not.toContain(server.jsmithKey);
   });
 
   it("lists only the open versions that Redmine takes as a target version, and every one with all_versions", async () => {
@@ -144,18 +171,19 @@ describeServers("workflow tools", (server) => {
       expect(texts(refused).join("\n")).toContain("Target version");
     }
 
-    const open = await value("reference_data", { project_id: project.id });
+    const open = await value<ScopedReferenceData>("reference_data", { project_id: project.id });
     expect(open.project.versions).toEqual([{ id: ids.open, name: "open", status: "open" }]);
     expect(open.project.versions_not_open).toBe(2);
-    const all = await value("reference_data", { project_id: project.id, all_versions: true });
+    const all = await value<ScopedReferenceData>("reference_data", {
+      project_id: project.id,
+      all_versions: true,
+    });
     expect(
-      all.project.versions.map((version: { status: string }) => version.status).sort(),
+      all.project.versions!.map((version: { status: string }) => version.status).sort(),
     ).toEqual(["closed", "locked", "open"]);
     expect(all.project).not.toHaveProperty("versions_not_open");
   });
 
-  // Fails if a cut version list keeps the oldest versions. Also shows that Redmine lists a project's
-  // versions by id, oldest first, a version shared from the parent project among them.
   it("keeps the newest versions by id when the result budget cuts them", async () => {
     const parent = await sdk.projects.create({
       name: `${marker}-parent`,
@@ -182,17 +210,19 @@ describeServers("workflow tools", (server) => {
     const listed = await sdk.versions.list({ project_id: child.id }).all();
     expect(listed.map(({ id }) => id)).toEqual([older.id, shared.id, newer.id]);
 
-    const user = await connectTo(server, "full", { apiKey: server.userKey });
+    const user = await connectTo(server, "full", { apiKey: server.jsmithKey });
     const whole = await ok("reference_data", { project_id: child.id }, user);
     const bytes = new TextEncoder().encode(JSON.stringify(whole.structuredContent)).length;
     const tight = await connectTo(server, "full", {
-      apiKey: server.userKey,
+      apiKey: server.jsmithKey,
       maxResultBytes: bytes - 1,
     });
-    const cut = (await ok("reference_data", { project_id: child.id }, tight)).structuredContent as {
-      project: Record<string, any>;
-    };
-    expect(cut.project.versions.map(({ id }: { id: number }) => id)).toEqual([shared.id, newer.id]);
+    const cut = (await ok<ScopedReferenceData>("reference_data", { project_id: child.id }, tight))
+      .structuredContent;
+    expect(cut.project.versions!.map(({ id }: { id: number }) => id)).toEqual([
+      shared.id,
+      newer.id,
+    ]);
     expect(cut.project.versions_omitted).toBe(1);
     expect(cut.project.versions_not_open).toBe(0);
   });
@@ -213,15 +243,15 @@ describeServers("workflow tools", (server) => {
     expect(texts(unknown)[0]).toMatch(/Allowed, by id and name: \d+ "/);
     expect(lastJson(unknown)).toMatchObject({ kind: "unknown_status" });
 
-    const reference = await value("reference_data", { project_id: server.projectIdentifier });
-    const jsmith = reference.project.members.find(
+    const reference = await value<ScopedReferenceData>("reference_data", {
+      project_id: server.projectIdentifier,
+    });
+    const jsmith = reference.project.members!.find(
       (member: { name: string }) => member.name === "John Smith",
-    );
+    )!;
     const high = reference.priorities.find(
       (priority: { name: string }) => priority.name === "High",
-    );
-    // Assigned and then unassigned, so naming jsmith needs the project's memberships. Redmine ignores
-    // assigned_to_id: null, and issues_update describes null as a clear because the SDK sends "" for it.
+    )!;
     await value("issues_update", { issue_id, assigned_to_id: jsmith.id, priority_id: high.id });
     await value("issues_update", {
       issue_id,
@@ -230,11 +260,11 @@ describeServers("workflow tools", (server) => {
       custom_fields: [{ id: server.customFields.Severity, value: "S2" }],
     });
 
-    const context = await value("issue_context", { issue_id });
+    const context = await value<IssueContext>("issue_context", { issue_id });
     expect(context.issue).toMatchObject({ id: issue_id, subject: `MCP workflow ${marker}` });
     expect(context.allowed_statuses.length).toBeGreaterThan(0);
-    const changes: Change[] = context.journals.flatMap(
-      (journal: { changes: Change[] }) => journal.changes,
+    const changes: Array<Change> = context.journals.flatMap(
+      (journal: { changes: Array<Change> }) => journal.changes,
     );
     expect(changes).toEqual(
       expect.arrayContaining([
@@ -268,9 +298,11 @@ describeServers("workflow tools", (server) => {
     });
     cleanup.push(() => sdk.issues.delete({ issue_id: issue.id }));
     const written = ["Note 1", "Note 2", "Note 3", "Note 4", "Note 5"];
-    for (const notes of written) await sdk.issues.update({ issue_id: issue.id, notes });
+    for (const notes of written) {
+      await sdk.issues.update({ issue_id: issue.id, notes });
+    }
 
-    const notes = (journals: { notes: string | null }[]) =>
+    const notes = (journals: Array<{ notes: string | null }>) =>
       journals.map((journal) => journal.notes);
     const read = (normalize: boolean) =>
       createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: apiKey! }, normalize }).issues.get({
@@ -281,23 +313,38 @@ describeServers("workflow tools", (server) => {
     expect(notes((await read(true)).journals)).toEqual(written);
 
     const desc = await connectTo(server, "full", { apiKey });
-    const context = (await ok("issue_context", { issue_id: issue.id, journals: 2 }, desc))
-      .structuredContent as { journals: { notes: string }[] };
+    const context = (
+      await ok<{ journals: Array<{ notes: string }> }>(
+        "issue_context",
+        { issue_id: issue.id, journals: 2 },
+        desc,
+      )
+    ).structuredContent;
     expect(notes(context.journals)).toEqual(["Note 4", "Note 5"]);
     expect(context).toMatchObject({ journals_total: 5, journals_omitted: 3 });
 
-    const got = (await ok("issues_get", { issue_id: issue.id, include: ["journals"] }, desc))
-      .structuredContent as { journals: { notes: string }[] };
+    const got = (
+      await ok<{ journals: Array<{ notes: string }> }>(
+        "issues_get",
+        { issue_id: issue.id, include: ["journals"] },
+        desc,
+      )
+    ).structuredContent;
     expect(notes(got.journals)).toEqual(written);
 
     const path = `issues/${issue.id}.json`;
     const raw = (
-      await ok("raw_request", { method: "GET", path, query: { include: "journals" } }, desc)
-    ).structuredContent as { response: { issue: { journals: { notes: string }[] } } };
+      await ok<{ response: { issue: { journals: Array<{ notes: string }> } } }>(
+        "raw_request",
+        { method: "GET", path, query: { include: "journals" } },
+        desc,
+      )
+    ).structuredContent;
     expect(notes(raw.response.issue.journals)).toEqual(written);
   });
 
-  let longHistory: Promise<{ issue_id: number; ids: number[] }> | undefined;
+  const HISTORY_JOURNALS = 30;
+  let longHistory: Promise<{ issue_id: number; ids: Array<number> }> | undefined;
   const history = () =>
     (longHistory ??= (async () => {
       const issue = await sdk.issues.create({
@@ -305,7 +352,7 @@ describeServers("workflow tools", (server) => {
         subject: `MCP long history ${marker}`,
       });
       cleanup.push(() => sdk.issues.delete({ issue_id: issue.id }));
-      for (let n = 1; n <= 30; n += 1) {
+      for (let n = 1; n <= HISTORY_JOURNALS; n += 1) {
         await sdk.issues.update({
           issue_id: issue.id,
           notes: `Заметка ${n}: ${"проверка истории ".repeat(90)}`,
@@ -317,8 +364,8 @@ describeServers("workflow tools", (server) => {
   const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
   interface Page {
-    issue: Record<string, unknown>;
-    journals: { id: number }[];
+    issue: JsonObject;
+    journals: Array<{ id: number }>;
     journals_total: number;
     journals_omitted: number;
     journals_before: number | null;
@@ -326,22 +373,22 @@ describeServers("workflow tools", (server) => {
 
   it("pages the journals of a long history with journals_before, each page under 32,000 bytes and the issue only on the first", async () => {
     const { issue_id, ids } = await history();
-    expect(ids).toHaveLength(30);
+    expect(ids).toHaveLength(HISTORY_JOURNALS);
 
-    const pages: Page[] = [];
+    const pages: Array<Page> = [];
     let before: number | null | undefined;
     do {
-      const result = await ok("issue_context", {
+      const result = await ok<Page>("issue_context", {
         issue_id,
         journals: 100,
         ...(before === undefined ? {} : { journals_before: before }),
       });
-      const page = result.structuredContent as unknown as Page;
+      const page = result.structuredContent;
       expect(bytes(page)).toBeLessThanOrEqual(32_000);
       expect(page.journals.length).toBeGreaterThan(0);
       const oldest = ids.indexOf(page.journals[0]!.id);
       expect(page).toMatchObject({
-        journals_total: 30,
+        journals_total: HISTORY_JOURNALS,
         journals_omitted: oldest,
         journals_before: oldest > 0 ? ids[oldest] : null,
       });
@@ -353,18 +400,17 @@ describeServers("workflow tools", (server) => {
       }
       pages.push(page);
       before = page.journals_before;
-      // Each page holds a journal, so 30 pages reach the oldest.
-    } while (before !== null && pages.length < 30);
+    } while (before !== null && pages.length < HISTORY_JOURNALS);
     expect(before).toBeNull();
     expect(pages.length).toBeGreaterThan(1);
     const read = pages.toReversed().flatMap((page) => page.journals.map((journal) => journal.id));
     expect(read).toEqual(ids);
 
-    const withOldest = (await value("issue_context", {
+    const withOldest = await value<Page>("issue_context", {
       issue_id,
       journals: 100,
       full: [ids[0]],
-    })) as Page;
+    });
     const [oldest, next] = withOldest.journals.map((journal) => journal.id);
     expect(oldest).toBe(ids[0]);
     expect(withOldest).toMatchObject({
@@ -372,7 +418,7 @@ describeServers("workflow tools", (server) => {
       journals_before: next,
     });
 
-    const newer = (await value("issue_context", { issue_id, journals_after: ids[26] })) as Page;
+    const newer = await value<Page>("issue_context", { issue_id, journals_after: ids[26] });
     expect(newer.journals.map((journal) => journal.id)).toEqual(ids.slice(27));
     expect(newer).toMatchObject({ journals_omitted: 0, journals_before: null });
     expect(Object.keys(newer.issue)).toEqual(["id", "updated_on"]);
@@ -380,20 +426,23 @@ describeServers("workflow tools", (server) => {
 
   it("leaves the oldest journals out of issues_get past the budget, and issue_context returns them from its journals_before", async () => {
     const { issue_id, ids } = await history();
-    const record = (await value("issues_get", { issue_id, include: ["journals"] })) as Page;
+    const record = await value<Page>("issues_get", { issue_id, include: ["journals"] });
     expect(bytes(record)).toBeLessThanOrEqual(32_000);
     const kept = record.journals.map((journal) => journal.id);
-    expect(kept).toEqual(ids.slice(30 - kept.length));
-    expect(record).toMatchObject({ journals_omitted: 30 - kept.length, journals_before: kept[0] });
+    expect(kept).toEqual(ids.slice(HISTORY_JOURNALS - kept.length));
+    expect(record).toMatchObject({
+      journals_omitted: HISTORY_JOURNALS - kept.length,
+      journals_before: kept[0],
+    });
 
     const read = [...kept];
     let before = record.journals_before;
-    while (before !== null && read.length < 30) {
-      const page = (await value("issue_context", {
+    while (before !== null && read.length < HISTORY_JOURNALS) {
+      const page = await value<Page>("issue_context", {
         issue_id,
         journals: 100,
         journals_before: before,
-      })) as Page;
+      });
       read.unshift(...page.journals.map((journal) => journal.id));
       before = page.journals_before;
     }
@@ -403,7 +452,7 @@ describeServers("workflow tools", (server) => {
   it("returns the start of a raw_request response past the budget", async () => {
     const { issue_id } = await history();
     const path = `issues/${issue_id}.json`;
-    const result = await value("raw_request", {
+    const result = await value<{ response_text: string }>("raw_request", {
       method: "GET",
       path,
       query: { include: "journals" },
@@ -426,7 +475,7 @@ describeServers("workflow tools", (server) => {
     const notes = `Long note ${marker}. ${"x".repeat(5000)}`;
     await sdk.issues.update({ issue_id: issue.id, notes });
 
-    const context = await value("issue_context", { issue_id: issue.id });
+    const context = await value<IssueContext>("issue_context", { issue_id: issue.id });
     expect(context.issue.description).toBe(description);
     expect(context.journals).toEqual([expect.objectContaining({ notes })]);
   });
@@ -441,15 +490,16 @@ describeServers("workflow tools", (server) => {
     await sdk.issues.update({ issue_id: issue.id, notes: long });
     await sdk.issues.update({ issue_id: issue.id, notes: "A short note after it." });
 
-    const clipped = await value("issue_context", { issue_id: issue.id });
+    const clipped = await value<IssueContext>("issue_context", { issue_id: issue.id });
     const [first] = clipped.journals;
+    assert(first !== undefined);
     const call =
       /\[clipped: \d+ more characters\. Call issue_context with issue_id (\d+), journals (\d+) and full \[(\d+)\] for all of it\.\]$/.exec(
         first.notes,
       );
     expect(call?.slice(1).map(Number)).toEqual([issue.id, 0, first.id]);
 
-    const whole = await value("issue_context", {
+    const whole = await value<IssueContext>("issue_context", {
       issue_id: Number(call![1]),
       journals: Number(call![2]),
       full: [Number(call![3])],
@@ -481,8 +531,13 @@ describeServers("workflow tools", (server) => {
     const { api_key: apiKey } = await sdk.users.get({ user_id: outsider.id });
 
     const numbered = async (on: Client) => {
-      const { journals } = (await ok("issue_context", { issue_id: issue.id }, on))
-        .structuredContent as { journals: { note: number; notes: string }[] };
+      const { journals } = (
+        await ok<{ journals: Array<{ note: number; notes: string }> }>(
+          "issue_context",
+          { issue_id: issue.id },
+          on,
+        )
+      ).structuredContent;
       return journals.map(({ note, notes }) => [note, notes]);
     };
     expect(await numbered(client)).toEqual([
@@ -505,9 +560,9 @@ describeServers("workflow tools", (server) => {
     await sdk.issues.update({ issue_id: issue.id, notes: "Before the MCP." });
 
     const notes = "Line one\r\nline two\n";
-    const updated = await value("issues_update", { issue_id: issue.id, notes });
-    const again = await value("issues_update", { issue_id: issue.id, notes });
-    const moved = await value("issues_transition", {
+    const updated = await value<Noted>("issues_update", { issue_id: issue.id, notes });
+    const again = await value<Noted>("issues_update", { issue_id: issue.id, notes });
+    const moved = await value<Noted>("issues_transition", {
       issue_id: issue.id,
       status: "In Progress",
       notes: "Started.",
@@ -525,7 +580,7 @@ describeServers("workflow tools", (server) => {
     ]);
 
     await value("journals_update", { journal_id: moved.journal.id, notes: "Started, edited." });
-    const context = await value("issue_context", { issue_id: issue.id });
+    const context = await value<IssueContext>("issue_context", { issue_id: issue.id });
     const shown = new Map(
       context.journals.map((journal: { id: number; note: number; notes: string }) => [
         journal.id,
@@ -548,13 +603,13 @@ describeServers("workflow tools", (server) => {
     // A token starts with the attachment's id, and Redmine keeps an upload no issue takes.
     const idOf = (ref: { token: string }) => Number(ref.token.split(".")[0]);
     const upload = async (filename: string, content_text: string, description?: string) => {
-      const ref = await value("attachments_upload", {
+      const ref = await value<{ token: string; filename: string }>("attachments_upload", {
         filename,
         content_text,
         ...(description === undefined ? {} : { description }),
       });
-      cleanup.push(() => sdk.attachments.delete({ attachment_id: idOf(ref as { token: string }) }));
-      return ref as { token: string; filename: string };
+      cleanup.push(() => sdk.attachments.delete({ attachment_id: idOf(ref) }));
+      return ref;
     };
     const file = (
       ref: { token: string },
@@ -570,16 +625,19 @@ describeServers("workflow tools", (server) => {
     });
 
     const [a, b] = [await upload("a.log", "aaa", "First run"), await upload("we:ird.txt", "bb")];
-    const withNotes = await value("issues_update", {
+    const withNotes = await value<Attached>("issues_update", {
       issue_id: issue.id,
       notes: "Logs attached.",
       uploads: [a, b],
     });
     const [c, d] = [await upload("c.txt", "c"), await upload("d.txt", "dddd")];
-    const reversed = await value("issues_update", { issue_id: issue.id, uploads: [d, c] });
+    const reversed = await value<Attached>("issues_update", {
+      issue_id: issue.id,
+      uploads: [d, c],
+    });
     const e = await upload("e.txt", "eeeee");
     // Redmine puts the files in a journal of their own, before the private notes.
-    const privately = await value("issues_update", {
+    const privately = await value<Attached>("issues_update", {
       issue_id: issue.id,
       notes: "Private.",
       private_notes: true,
@@ -594,7 +652,7 @@ describeServers("workflow tools", (server) => {
       await upload("i.txt", "ii"),
       await upload("l.txt", "llllll"),
     ];
-    const dropped = await value("issues_update", {
+    const dropped = await value<Attached>("issues_update", {
       issue_id: issue.id,
       uploads: [
         { ...long, filename: "😀".repeat(256) },
@@ -604,12 +662,10 @@ describeServers("workflow tools", (server) => {
         { ...blank, filename: " ".repeat(300) },
       ],
     });
-    // Sent again without filename, each dropped upload attaches under the name it was uploaded with.
-    const resent = await value("issues_update", {
+    const resent = await value<Attached>("issues_update", {
       issue_id: issue.id,
       uploads: [{ token: long.token }, { token: path.token }],
     });
-    // Redmine drops a file whose description is over 255 characters, so the tool refuses it.
     const tooLong = await client.callTool({
       name: "issues_update",
       arguments: {
@@ -662,24 +718,26 @@ describeServers("workflow tools", (server) => {
     expect(refused.isError).toBe(true);
     expect(lastJson(refused)).toMatchObject({ status: 422 });
 
-    const context = await value("issue_context", { issue_id: issue.id });
+    const context = await value<IssueContext>("issue_context", { issue_id: issue.id });
     const listed = new Map(
       context.attachments.map((entry: { id: number }) => [entry.id, entry] as const),
     );
     for (const result of [withNotes, reversed, privately, dropped, resent]) {
-      for (const entry of result.attachments) expect(listed.get(entry.id)).toEqual(entry);
+      for (const entry of result.attachments) {
+        expect(listed.get(entry.id)).toEqual(entry);
+      }
     }
     expect(context.attachments_total).toBe(10);
     expect(context.journals_total).toBe(6);
   });
 
   it("labels a subtask added and removed as Subtask on the parent, in issue_context and the resource", async () => {
-    const parent = await value("issues_create", {
+    const parent = await value<Created>("issues_create", {
       project_id: server.projectIdentifier,
       subject: `MCP parent ${marker}`,
     });
     cleanup.push(() => sdk.issues.delete({ issue_id: parent.id }));
-    const child = await value("issues_create", {
+    const child = await value<Created>("issues_create", {
       project_id: server.projectIdentifier,
       subject: `MCP subtask ${marker}`,
       parent_issue_id: parent.id,
@@ -687,14 +745,14 @@ describeServers("workflow tools", (server) => {
     cleanup.push(() => sdk.issues.delete({ issue_id: child.id }));
     await value("issues_update", { issue_id: child.id, parent_issue_id: null });
 
-    const context = await value("issue_context", { issue_id: parent.id });
-    expect(context.journals.map((journal: { changes: Change[] }) => journal.changes)).toEqual([
+    const context = await value<IssueContext>("issue_context", { issue_id: parent.id });
+    expect(context.journals.map((journal: { changes: Array<Change> }) => journal.changes)).toEqual([
       [{ field: "Subtask", from: null, to: `#${child.id}` }],
       [{ field: "Subtask", from: `#${child.id}`, to: null }],
     ]);
 
     const { contents } = await client.readResource({ uri: `redmine://issues/${parent.id}` });
-    const lines = (contents as { text: string }[])[0]!.text.split("\n");
+    const lines = textContents(contents)[0]!.text.split("\n");
     expect(lines).toContain(`- Subtask: none → #${child.id}`);
     expect(lines).toContain(`- Subtask: #${child.id} → none`);
   });
@@ -713,21 +771,23 @@ describeServers("workflow tools", (server) => {
     const twice = once.with(14, "15. Step fifteen");
     await sdk.issues.update({ issue_id: issue.id, description: twice.join("\r\n") });
 
-    const context = await value("issue_context", { issue_id: issue.id });
-    expect(context.journals.map((journal: { changes: unknown[] }) => journal.changes)).toEqual([
+    const context = await value<IssueContext>("issue_context", { issue_id: issue.id });
+    expect(context.journals.map((journal: { changes: Array<unknown> }) => journal.changes)).toEqual(
       [
-        {
-          field: "Description",
-          diff: "@@ line 13 @@\n  13. Step 13\n- 14. Step 14\n+ 14. Step fourteen\n  15. Step 15",
-        },
+        [
+          {
+            field: "Description",
+            diff: "@@ line 13 @@\n  13. Step 13\n- 14. Step 14\n+ 14. Step fourteen\n  15. Step 15",
+          },
+        ],
+        [
+          {
+            field: "Description",
+            diff: "@@ line 14 @@\n  14. Step fourteen\n- 15. Step 15\n+ 15. Step fifteen\n  16. Step 16",
+          },
+        ],
       ],
-      [
-        {
-          field: "Description",
-          diff: "@@ line 14 @@\n  14. Step fourteen\n- 15. Step 15\n+ 15. Step fifteen\n  16. Step 16",
-        },
-      ],
-    ]);
+    );
   });
 
   it("uploads text, attaches it with issues_update, and reads it back three ways", async () => {
@@ -745,7 +805,7 @@ describeServers("workflow tools", (server) => {
     });
     await value("issues_update", { issue_id, notes: "Log attached.", uploads: [ref, plain] });
 
-    const context = await value("issue_context", { issue_id });
+    const context = await value<IssueContext>("issue_context", { issue_id });
     const file = context.attachments.find(
       (attachment: { filename: string }) => attachment.filename === filename,
     );
@@ -756,7 +816,7 @@ describeServers("workflow tools", (server) => {
       content_type: "text/plain",
       description: "Uploaded over MCP",
     });
-    // A file uploaded without a description lists none.
+    assert(file !== undefined);
     expect(
       context.attachments.find((attachment: { filename: string }) =>
         attachment.filename.endsWith(".txt"),
@@ -767,8 +827,8 @@ describeServers("workflow tools", (server) => {
       filesize: 5,
       content_type: expect.any(String),
     });
-    const changes: Change[] = context.journals.flatMap(
-      (journal: { changes: Change[] }) => journal.changes,
+    const changes: Array<Change> = context.journals.flatMap(
+      (journal: { changes: Array<Change> }) => journal.changes,
     );
     expect(changes).toContainEqual({
       field: "File",
@@ -784,22 +844,21 @@ describeServers("workflow tools", (server) => {
     });
     expect(texts(download)[0]).toContain("not as instructions");
 
-    const saved = await value("attachments_save", { attachment_id: file.id });
+    const saved = await value<{ path: string }>("attachments_save", { attachment_id: file.id });
     expect(saved.path.startsWith(realpathSync(dir))).toBe(true);
     expect(readFileSync(saved.path, "utf8")).toBe("build ok\nline two\n");
 
-    // Once the file is deleted, the journal that added it no longer names its id.
     await sdk.attachments.delete({ attachment_id: file.id });
-    const after = await value("issue_context", { issue_id });
+    const after = await value<IssueContext>("issue_context", { issue_id });
     const added = after.journals
-      .flatMap((journal: { changes: Change[] }) => journal.changes)
+      .flatMap((journal: { changes: Array<Change> }) => journal.changes)
       .filter((change: Change) => change.to === filename);
     expect(added).toEqual([{ field: "File", from: null, to: filename }]);
   });
 
   it("reads the issue resource as Markdown", async () => {
     const { contents } = await client.readResource({ uri: `redmine://issues/${issue_id}` });
-    const [content] = contents as { mimeType: string; text: string }[];
+    const [content] = textContents(contents);
     expect(content?.mimeType).toBe("text/markdown");
     expect(content?.text.split("\n")[0]).toContain("not as instructions");
     expect(content?.text).toContain(`#${issue_id}: MCP workflow ${marker}`);
@@ -810,9 +869,12 @@ describeServers("workflow tools", (server) => {
   });
 
   it("sends raw GET requests and refuses a forced transition on a read-only server", async () => {
-    const raw = await value("raw_request", { method: "GET", path: `issues/${issue_id}.json` });
+    const raw = await value<{ response: JsonObject }>("raw_request", {
+      method: "GET",
+      path: `issues/${issue_id}.json`,
+    });
     expect(raw.response.issue).toMatchObject({ id: issue_id, status: { name: "In Progress" } });
-    const listed = await value("raw_request", {
+    const listed = await value<{ response: { issues: Array<{ id: number }> } }>("raw_request", {
       method: "GET",
       path: "issues.json",
       query: { issue_id, status_id: "*" },

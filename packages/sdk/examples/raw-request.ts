@@ -14,7 +14,7 @@ interface ChecklistItem {
 const { checklists } = (await rm.request({
   method: "GET",
   path: "issues/42/checklists.json",
-})) as { checklists: ChecklistItem[] };
+})) as { checklists: Array<ChecklistItem> };
 
 await rm.request({
   method: "POST",
@@ -33,7 +33,7 @@ const { boards } = (await rm.request({
   path: "agile_boards.json",
   query: { project_ids: [1, 2], archived: false },
   arrayFormat: "repeat",
-})) as { boards: unknown[] };
+})) as { boards: Array<unknown> };
 
 console.log(`${boards.length} boards`);
 console.log(checklists.filter((item) => !item.is_done).map((item) => item.subject));

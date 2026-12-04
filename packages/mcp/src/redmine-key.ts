@@ -14,7 +14,6 @@ export type KeyVerdict =
 /** No API key holds one, and a runtime that refuses one in a header may print the key whole. */
 export const hasControlCharacter = (text: string): boolean => /\p{Cc}/u.test(text);
 
-/** A failed check goes to onError, a log, so it hides keys whatever the tools reveal. */
 export async function checkCredential(
   redmine: RedmineConfig,
   { signal, onError }: { signal?: AbortSignal; onError?: (error: Error) => void } = {},
@@ -23,7 +22,7 @@ export async function checkCredential(
   if (auth !== undefined && "apiKey" in auth && hasControlCharacter(auth.apiKey)) {
     return { kind: "refused" };
   }
-  const redact = redactor(auth, false);
+  const redact = redactor(auth);
   const rm = createRedmine({
     ...redmine,
     fetch: hidingKeys(withUserAgent(redmine.fetch), redact),
@@ -34,8 +33,12 @@ export async function checkCredential(
     const { admin } = await rm.users.current({}, { signal });
     return { kind: "ok", admin };
   } catch (error) {
-    if (RedmineError.is(error, "unauthorized")) return { kind: "refused" };
-    if (!signal?.aborted) onError?.(forLog(error, redact));
+    if (RedmineError.is(error, "unauthorized")) {
+      return { kind: "refused" };
+    }
+    if (!signal?.aborted) {
+      onError?.(forLog(error, redact));
+    }
     return { kind: "unreachable" };
   }
 }

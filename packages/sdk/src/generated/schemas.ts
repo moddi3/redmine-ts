@@ -19,7 +19,7 @@ export interface IssueStatusSummary {
   is_closed: boolean;
 }
 
-export type CustomFieldResponseValueType = string | null | string[];
+export type CustomFieldResponseValueType = string | null | Array<string>;
 
 export interface CustomFieldValue {
   id: number;
@@ -89,41 +89,41 @@ export interface IssueSummary {
   /**
    * Visible custom-field values. Omitted when no custom fields are visible.
    */
-  custom_fields?: CustomFieldValue[];
+  custom_fields?: Array<CustomFieldValue>;
   created_on: string;
   updated_on: string;
   closed_on: string | null;
-  attachments?: Attachment[];
+  attachments?: Array<Attachment>;
   /**
    * Included with `include=relations`.
    */
-  relations?: IssueRelation[];
+  relations?: Array<IssueRelation>;
 }
 
-export type CustomFieldRequestValueType = string | null | string[];
+export type CustomFieldRequestValueType = string | null | Array<string>;
 
-export type CustomFields = {
+export type CustomFields = Array<{
   id: number;
   value?: CustomFieldRequestValueType;
-}[];
+}>;
 
 export type CustomFieldValues = Record<string, CustomFieldRequestValueType>;
 
 /**
  * To display an attached image inline, reference its filename using the server's [configured text format](https://www.redmine.org/projects/redmine/wiki/RedmineTextFormatting).
  */
-export type Uploads = {
+export type Uploads = Array<{
   token?: string;
   filename?: string;
   description?: string;
   content_type?: string;
-}[];
+}>;
 
 export interface IssueChild {
   id: number;
   tracker: IdName;
   subject: string;
-  children?: IssueChild[];
+  children?: Array<IssueChild>;
 }
 
 export interface Issue {
@@ -158,34 +158,34 @@ export interface Issue {
   /**
    * Visible custom-field values. Omitted when no custom fields are visible.
    */
-  custom_fields?: CustomFieldValue[];
+  custom_fields?: Array<CustomFieldValue>;
   created_on: string;
   updated_on: string;
   closed_on: string | null;
   /**
    * Ordered by commit time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.
    */
-  changesets?: {
+  changesets?: Array<{
     revision: string;
     user?: IdName;
     comments: string;
     committed_on: string;
-  }[];
+  }>;
   /**
    * Included with `include=children` when descendants exist. Contains only visible descendants; an empty array is possible when all descendants are hidden.
    */
-  children?: IssueChild[];
-  attachments?: Attachment[];
+  children?: Array<IssueChild>;
+  attachments?: Array<Attachment>;
   /**
    * Included with `include=relations` when at least one relation to a visible issue exists.
    */
-  relations?: IssueRelation[];
+  relations?: Array<IssueRelation>;
   /**
    * Included with `include=journals`. Private journals are visible to their author and users with the View private notes permission.
    * Redmine omits journals with no notes and no changes visible to the current user.
    * Ordered by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.
    */
-  journals?: {
+  journals?: Array<{
     /**
      * Use this ID when updating a journal. Redmine counts hidden journals when numbering `#note-N` anchors on the issue page, so the displayed number can differ from the journal's position in this array.
      */
@@ -203,18 +203,18 @@ export interface Issue {
      * On the parent issue, a subtask change has `property` set to `attr` and `name` set to `child_id`.
      * The subtask ID appears as a string in `new_value` for additions and in `old_value` for removals.
      */
-    details: {
+    details: Array<{
       property: string;
       name: string;
       old_value: string | null;
       new_value: string | null;
-    }[];
-  }[];
+    }>;
+  }>;
   /**
    * Users and regular groups watching the issue. Included with `include=watchers` when the current user can view issue watchers.
    */
-  watchers?: IdName[];
-  allowed_statuses?: IssueStatusSummary[];
+  watchers?: Array<IdName>;
+  allowed_statuses?: Array<IssueStatusSummary>;
 }
 
 export interface AddWatcher {
@@ -227,7 +227,7 @@ export interface AddWatcher {
    */
   watcher?: {
     user_id?: number;
-    user_ids?: number[];
+    user_ids?: Array<number>;
   };
 }
 
@@ -244,18 +244,18 @@ export interface ProjectSummary {
   /**
    * Visible custom-field values. Omitted when no custom fields are visible.
    */
-  custom_fields?: CustomFieldValue[];
-  trackers?: IdName[];
+  custom_fields?: Array<CustomFieldValue>;
+  trackers?: Array<IdName>;
   /**
    * Included when requested and the current user can view issues.
    */
-  issue_categories?: IdName[];
+  issue_categories?: Array<IdName>;
   /**
    * Included when requested and the current user can view time entries.
    */
-  time_entry_activities?: IdName[];
-  enabled_modules?: IdName[];
-  issue_custom_fields?: IdName[];
+  time_entry_activities?: Array<IdName>;
+  enabled_modules?: Array<IdName>;
+  issue_custom_fields?: Array<IdName>;
   created_on: string;
   updated_on: string;
 }
@@ -275,18 +275,18 @@ export interface Project {
   /**
    * Visible custom-field values. Omitted when no custom fields are visible.
    */
-  custom_fields?: CustomFieldValue[];
-  trackers?: IdName[];
+  custom_fields?: Array<CustomFieldValue>;
+  trackers?: Array<IdName>;
   /**
    * Included when requested and the current user can view issues.
    */
-  issue_categories?: IdName[];
+  issue_categories?: Array<IdName>;
   /**
    * Included when requested and the current user can view time entries.
    */
-  time_entry_activities?: IdName[];
-  enabled_modules?: IdName[];
-  issue_custom_fields?: IdName[];
+  time_entry_activities?: Array<IdName>;
+  enabled_modules?: Array<IdName>;
+  issue_custom_fields?: Array<IdName>;
   created_on: string;
   updated_on: string;
 }
@@ -308,7 +308,7 @@ export interface Membership {
   project: IdName;
   user?: IdName;
   group?: IdName;
-  roles: MembershipRole[];
+  roles: Array<MembershipRole>;
   /**
    * Anonymous users, represented by the built-in Anonymous group.
    */
@@ -325,8 +325,8 @@ export interface Membership {
  */
 export interface CreateMembership {
   user_id?: number;
-  role_ids: number[];
-  user_ids?: number[];
+  role_ids: Array<number>;
+  user_ids?: Array<number>;
 }
 
 export interface UserSummary {
@@ -353,7 +353,7 @@ export interface UserSummary {
   /**
    * Visible custom-field values. Omitted when no custom fields are visible.
    */
-  custom_fields?: CustomFieldValue[];
+  custom_fields?: Array<CustomFieldValue>;
 }
 
 export interface Pref {
@@ -381,7 +381,7 @@ export interface Pref {
   /**
    * `issue_assigned_to_me` needs Redmine 7.0 or newer.
    */
-  auto_watch_on?: ("issue_created" | "issue_contributed_to" | "issue_assigned_to_me")[];
+  auto_watch_on?: Array<"issue_created" | "issue_contributed_to" | "issue_assigned_to_me">;
 }
 
 export interface User {
@@ -420,7 +420,7 @@ export interface User {
   /**
    * Visible custom-field values. Omitted when no custom fields are visible.
    */
-  custom_fields?: CustomFieldValue[];
+  custom_fields?: Array<CustomFieldValue>;
   /**
    * Included for administrators when requested and this user has an external authentication source.
    */
@@ -428,19 +428,19 @@ export interface User {
   /**
    * Included for administrators when requested.
    */
-  groups?: IdName[];
+  groups?: Array<IdName>;
   /**
    * Project memberships visible to the current user. Memberships in archived projects are excluded.
    */
-  memberships?: {
+  memberships?: Array<{
     id: number;
     project: IdName;
-    roles: {
+    roles: Array<{
       id: number;
       name: string;
       inherited?: boolean;
-    }[];
-  }[];
+    }>;
+  }>;
 }
 
 export interface TimeEntry {
@@ -459,7 +459,7 @@ export interface TimeEntry {
   /**
    * Visible custom-field values. Omitted when no custom fields are visible.
    */
-  custom_fields?: CustomFieldValue[];
+  custom_fields?: Array<CustomFieldValue>;
 }
 
 export interface NewsSummary {
@@ -486,11 +486,11 @@ export interface News {
   summary?: string;
   description: string;
   created_on: string;
-  attachments?: Attachment[];
+  attachments?: Array<Attachment>;
   /**
    * Ordered by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.
    */
-  comments?: NewsComment[];
+  comments?: Array<NewsComment>;
 }
 
 /**
@@ -508,7 +508,7 @@ export interface VersionSummary {
   /**
    * Visible custom-field values. Omitted when no custom fields are visible.
    */
-  custom_fields?: CustomFieldValue[];
+  custom_fields?: Array<CustomFieldValue>;
   created_on: string;
   updated_on: string;
 }
@@ -536,7 +536,7 @@ export interface Version {
   /**
    * Visible custom-field values. Omitted when no custom fields are visible.
    */
-  custom_fields?: CustomFieldValue[];
+  custom_fields?: Array<CustomFieldValue>;
   created_on: string;
   updated_on: string;
 }
@@ -576,7 +576,7 @@ export interface WikiPage {
   project?: IdName;
   created_on: string;
   updated_on: string;
-  attachments?: Attachment[];
+  attachments?: Array<Attachment>;
 }
 
 /**
@@ -607,7 +607,7 @@ export interface Tracker {
   name: string;
   default_status: IdName;
   description: string | null;
-  enabled_standard_fields: string[];
+  enabled_standard_fields: Array<string>;
 }
 
 /**
@@ -631,7 +631,7 @@ export interface IssuePriority {
   /**
    * Visible custom-field values. Omitted when no custom fields are visible.
    */
-  custom_fields?: CustomFieldValue[];
+  custom_fields?: Array<CustomFieldValue>;
 }
 
 /**
@@ -645,7 +645,7 @@ export interface TimeEntryActivity {
   /**
    * Visible custom-field values. Omitted when no custom fields are visible.
    */
-  custom_fields?: CustomFieldValue[];
+  custom_fields?: Array<CustomFieldValue>;
 }
 
 /**
@@ -659,7 +659,7 @@ export interface DocumentCategory {
   /**
    * Visible custom-field values. Omitted when no custom fields are visible.
    */
-  custom_fields?: CustomFieldValue[];
+  custom_fields?: Array<CustomFieldValue>;
 }
 
 /**
@@ -672,7 +672,7 @@ export interface Role {
   issues_visibility: string;
   time_entries_visibility: string;
   users_visibility: string;
-  permissions: string[];
+  permissions: Array<string>;
 }
 
 /**
@@ -685,7 +685,7 @@ export interface GroupSummary {
   /**
    * Visible custom-field values. Omitted when no custom fields are visible.
    */
-  custom_fields?: CustomFieldValue[];
+  custom_fields?: Array<CustomFieldValue>;
 }
 
 /**
@@ -698,19 +698,19 @@ export interface Group {
   /**
    * Visible custom-field values. Omitted when no custom fields are visible.
    */
-  custom_fields?: CustomFieldValue[];
+  custom_fields?: Array<CustomFieldValue>;
   /**
    * Included when requested, except for the built-in Anonymous and Non member groups.
    */
-  users?: IdName[];
+  users?: Array<IdName>;
   /**
    * Project memberships visible to the current user. Memberships in archived projects are excluded.
    */
-  memberships?: {
+  memberships?: Array<{
     id: number;
     project: IdName;
-    roles: MembershipRole[];
-  }[];
+    roles: Array<MembershipRole>;
+  }>;
 }
 
 /**
@@ -768,22 +768,22 @@ export interface CustomField {
    * Returned for issue custom fields.
    * @since 7.0
    */
-  projects?: IdName[];
+  projects?: Array<IdName>;
   /**
    * Returned for issue custom fields.
    */
-  trackers?: IdName[];
+  trackers?: Array<IdName>;
   /**
    * Returned for issue, time-entry, project and version custom fields.
    */
-  roles?: IdName[];
+  roles?: Array<IdName>;
   /**
    * Returned when the field format exposes a nonempty list of possible values.
    */
-  possible_values?: {
+  possible_values?: Array<{
     value: string;
     label: string;
-  }[];
+  }>;
 }
 
 /**
@@ -832,5 +832,5 @@ export interface MyAccount {
    * Not returned when the request is authenticated via OAuth.
    */
   api_key?: string;
-  custom_fields?: CustomFieldValue[];
+  custom_fields?: Array<CustomFieldValue>;
 }

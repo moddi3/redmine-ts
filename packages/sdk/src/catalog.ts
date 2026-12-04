@@ -1,6 +1,3 @@
-// `@redmine-ts/sdk/catalog`: every method a tool layer can expose, with JSON Schemas for its input and
-// result. A separate entrypoint, so clients that never build tools do not load the schemas.
-
 import type { CatalogEntry, JsonSchema } from "./core/catalog.ts";
 import { CATALOG } from "./generated/catalog.ts";
 import { ops } from "./generated/ops.ts";
@@ -13,7 +10,7 @@ const attachmentId: JsonSchema = { type: "integer", description: "The attachment
 
 function object(
   properties: Readonly<Record<string, JsonSchema>>,
-  required: readonly string[],
+  required: ReadonlyArray<string>,
   closed: boolean,
 ): JsonSchema {
   return {
@@ -37,8 +34,7 @@ const uploadTargets =
     ? takingUploads.join("")
     : `${takingUploads.slice(0, -1).join(", ")} or ${takingUploads.at(-1)}`;
 
-/** The hand-written Extras in `redmine.ts` and `core/files.ts`, whose inputs the spec does not describe. */
-const extras: readonly CatalogEntry[] = [
+const extras: ReadonlyArray<CatalogEntry> = [
   {
     id: "transitionIssue",
     namespace: "issues",
@@ -155,4 +151,4 @@ const extras: readonly CatalogEntry[] = [
 ];
 
 /** One entry per method on the client: the generated namespace methods, then the hand-written extras. */
-export const catalog: readonly CatalogEntry[] = [...CATALOG, ...extras];
+export const catalog: ReadonlyArray<CatalogEntry> = [...CATALOG, ...extras];

@@ -4,11 +4,13 @@ import { readFileSync } from "node:fs";
 import { createRedmineMcpHandler } from "../packages/mcp/dist/index.mjs";
 import { createRedmine, RedmineError } from "../packages/sdk/dist/index.mjs";
 
-const runtime = globalThis.Bun ? `bun ${Bun.version}` : `node ${process.versions.node}`;
+const runtime = globalThis.Bun ? `bun ${globalThis.Bun.version}` : `node ${process.versions.node}`;
 const env = JSON.parse(readFileSync(new URL("../.redmine/env.json", import.meta.url), "utf8"));
 
 function expect(condition, message) {
-  if (!condition) throw new Error(message);
+  if (!condition) {
+    throw new Error(message);
+  }
 }
 
 async function errorKind(promise) {
@@ -16,7 +18,9 @@ async function errorKind(promise) {
     await promise;
     return "no error";
   } catch (error) {
-    if (!(error instanceof RedmineError)) throw error;
+    if (!(error instanceof RedmineError)) {
+      throw error;
+    }
     return error.kind;
   }
 }
@@ -95,7 +99,9 @@ async function smoke(name, server) {
     await check("issues.list where", async () => {
       const where = { project_id: server.projectIdentifier, status_id: "open", [severity]: "S3" };
       const ids = [];
-      for await (const issue of rm.issues.list({ where, pageSize: 2 })) ids.push(issue.id);
+      for await (const issue of rm.issues.list({ where, pageSize: 2 })) {
+        ids.push(issue.id);
+      }
       expect(ids.includes(issueId), `#${issueId} not in filtered list`);
       const count = await rm.issues.list({ where }).count();
       expect(count === ids.length, `count ${count}, iterated ${ids.length}`);
@@ -159,11 +165,17 @@ async function smoke(name, server) {
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     console.log(`FAIL ${name} ${runtime} ${current}: ${reason}`);
-    if (issueId) await rm.issues.delete({ issue_id: issueId }).catch(() => {});
+    if (issueId) {
+      await rm.issues.delete({ issue_id: issueId }).catch(() => {});
+    }
     return false;
   }
 }
 
 let ok = true;
-for (const [name, server] of Object.entries(env)) ok = (await smoke(name, server)) && ok;
-if (!ok) process.exitCode = 1;
+for (const [name, server] of Object.entries(env)) {
+  ok = (await smoke(name, server)) && ok;
+}
+if (!ok) {
+  process.exitCode = 1;
+}

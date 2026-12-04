@@ -2,15 +2,22 @@ import { beforeAll, expect, it } from "vite-plus/test";
 import { cleanups, clientFor, describeServers, freshProject, ids } from "./helpers.ts";
 
 // Redmine splits `a|b` for most filters, but issue_id, parent_id, child_id, done_ratio and the relation
-// filters read only the first value and split that on commas. The SDK joins those with ",".
+// filters read only the first value and split that on commas.
 describeServers("issue filters that read a comma list", (server) => {
   const admin = clientFor(server);
   const cleanup = cleanups();
   let projectId: number;
-  const issue = {} as Record<
-    "a" | "b" | "c" | "parentA" | "parentB" | "childA" | "childB" | "targetA" | "targetB",
-    number
-  >;
+  const issue = {
+    a: 0,
+    b: 0,
+    c: 0,
+    parentA: 0,
+    parentB: 0,
+    childA: 0,
+    childB: 0,
+    targetA: 0,
+    targetB: 0,
+  };
 
   beforeAll(async () => {
     projectId = (await freshProject(admin, cleanup, "idl")).id;
@@ -95,13 +102,15 @@ describeServers("time entry filters that read a comma list", (server) => {
   const admin = clientFor(server);
   const cleanup = cleanups();
   let projectId: number;
-  const entries: number[] = [];
-  const parents: number[] = [];
+  const entries: Array<number> = [];
+  const parents: Array<number> = [];
 
   beforeAll(async () => {
     projectId = (await freshProject(admin, cleanup, "idlt")).id;
     const activity = (await admin.enumerations.listTimeEntryActivities().all())[0];
-    if (!activity) throw new Error("the seeded server has no time entry activity");
+    if (!activity) {
+      throw new Error("the seeded server has no time entry activity");
+    }
     for (const subject of ["a", "b"]) {
       const parent = await admin.issues.create({
         project_id: projectId,

@@ -1,9 +1,9 @@
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { inspect } from "node:util";
 import type { Auth } from "@redmine-ts/sdk";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { connect } from "../connect.ts";
+import { portOf } from "../input.ts";
 import { parseCli } from "../../src/config.ts";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerGrant, BearerVerifier } from "../../src/index.ts";
@@ -12,16 +12,15 @@ import { stdioServer } from "../../src/stdio.ts";
 const MARKER = "SYNTHETIC-KEY-0123456789abcdef0123";
 const HIDDEN = "[hidden by @redmine-ts/mcp]";
 
-/** How the fake Redmine repeats the credential a request carried, as a proxy or a plugin might. */
-const ECHOES: Record<
-  string,
-  (credential: string) => {
-    status: number;
-    type: string;
-    body: string;
-    headers?: Record<string, string>;
-  }
-> = {
+interface Echoed {
+  status: number;
+  type: string;
+  body: string;
+  headers?: Record<string, string>;
+}
+type Echoer = (credential: string) => Echoed;
+
+const ECHOES = {
   "a 422 that names it": (credential: string) => ({
     status: 422,
     type: "application/json",
@@ -64,30 +63,39 @@ const ECHOES: Record<
     type: "application/json",
     body: JSON.stringify({ errors: [{ [credential]: credential }] }),
   }),
-};
+} satisfies Record<string, Echoer>;
 type Echo = keyof typeof ECHOES;
-const echoes = Object.keys(ECHOES);
+const isEcho = (name: string): name is Echo => Object.hasOwn(ECHOES, name);
+const echoes = Object.keys(ECHOES).filter(isEcho);
 
 let echo: Echo = "a 422 that names it";
 
-/** The credential as the request carried it: the key, the bearer token, or the basic password. */
 function credentialOf(headers: Headers): string {
   const key = headers.get("x-redmine-api-key");
-  if (key !== null) return key;
+  if (key !== null) {
+    return key;
+  }
   const [scheme, value = ""] = (headers.get("authorization") ?? "").split(" ");
   return scheme === "Basic" ? atob(value).split(":")[1]! : value;
 }
 
 const redmine = createServer((request, response) => {
-  const headers = new Headers(request.headers as Record<string, string>);
-  const { status, type, body, headers: extra } = ECHOES[echo]!(credentialOf(headers));
+  const headers = new Headers(
+    Object.entries(request.headers).flatMap(([name, value]): Array<[string, string]> =>
+      typeof value === "string" ? [[name, value]] : [],
+    ),
+  );
+  const reply: Echoer = ECHOES[echo];
+  const { status, type, body, headers: extra } = reply(credentialOf(headers));
   response.writeHead(status, { "content-type": type, ...extra }).end(body);
 });
 let baseUrl: string;
 
 beforeAll(async () => {
-  await new Promise<void>((done) => redmine.listen(0, "127.0.0.1", done));
-  baseUrl = `http://127.0.0.1:${(redmine.address() as AddressInfo).port}`;
+  await new Promise<void>((done) => {
+    redmine.listen(0, "127.0.0.1", done);
+  });
+  baseUrl = `http://127.0.0.1:${portOf(redmine)}`;
 });
 afterAll(() => redmine.close());
 afterEach(() => {
@@ -95,15 +103,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Everything a log line could show of the values given to onError: message, data, cause, stack. */
-const shown = (errors: readonly unknown[]) =>
+const shown = (errors: ReadonlyArray<unknown>) =>
   errors.map((error) => inspect(error, { depth: 10 })).join("\n");
 
-/** Every console line the server writes while `run` runs, as console.error writes it to stderr. */
 async function consoleDuring(run: () => Promise<void>): Promise<string> {
-  const lines: string[] = [];
+  const lines: Array<string> = [];
   for (const method of ["error", "warn", "log", "info", "debug"] as const) {
-    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+    vi.spyOn(console, method).mockImplementation((...args: Array<unknown>) => {
       lines.push(args.map((arg) => (typeof arg === "string" ? arg : inspect(arg))).join(" "));
     });
   }
@@ -143,7 +149,7 @@ const toolCall = (headers: Record<string, string>) =>
 describe.each(echoes)("when Redmine repeats the credential in %s", (name) => {
   it("the HTTP handler hides an X-Redmine-API-Key in what it gives onError for the key check", async () => {
     echo = name;
-    const errors: Error[] = [];
+    const errors: Array<Error> = [];
     const handle = createRedmineMcpHandler({ baseUrl, onError: (error) => errors.push(error) });
     await handle(toolsList({ "x-redmine-api-key": MARKER }));
     expect(errors).toHaveLength(1);
@@ -153,9 +159,11 @@ describe.each(echoes)("when Redmine repeats the credential in %s", (name) => {
 
   it("the stdio server hides REDMINE_API_KEY in what it gives onError for the key check", async () => {
     echo = name;
-    const errors: Error[] = [];
+    const errors: Array<Error> = [];
     const command = parseCli([], { REDMINE_URL: baseUrl, REDMINE_API_KEY: MARKER });
-    if (command.kind !== "serve") throw new Error(`expected serve, got ${command.kind}`);
+    if (command.kind !== "serve") {
+      throw new Error(`expected serve, got ${command.kind}`);
+    }
     await stdioServer(command, (error) => errors.push(error))();
     expect(errors).toHaveLength(1);
     expect(shown(errors)).toContain(HIDDEN);
@@ -169,7 +177,7 @@ describe.each(echoes)("when Redmine repeats the credential in %s", (name) => {
     "the HTTP handler gives onError nothing of %s behind a bearer token",
     async (_, credential) => {
       echo = name;
-      const errors: Error[] = [];
+      const errors: Array<Error> = [];
       const verifier: BearerVerifier = {
         issuer: "https://auth.example.com",
         verify: async () => ({
@@ -197,15 +205,16 @@ describe.each(echoes)("when Redmine repeats the credential in %s", (name) => {
 });
 
 describe("the CLI's stderr", () => {
-  /** Runs cli.ts in this process, as `redmine-mcp` with `argv`, and returns what it wrote to stderr. */
   async function cli(
-    argv: string[],
+    argv: Array<string>,
     env: Record<string, string>,
-    drive: (lines: string[]) => Promise<void>,
+    drive: (lines: Array<string>) => Promise<void>,
   ) {
-    const lines: string[] = [];
+    const lines: Array<string> = [];
     vi.spyOn(console, "error").mockImplementation((line: unknown) => void lines.push(String(line)));
-    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    for (const [name, value] of Object.entries(env)) {
+      vi.stubEnv(name, value);
+    }
     vi.stubEnv("REDMINE_API_KEY", env.REDMINE_API_KEY ?? "");
     const argvBefore = process.argv;
     const signals = new Set(process.listeners("SIGTERM"));
@@ -217,7 +226,11 @@ describe("the CLI's stderr", () => {
     } finally {
       process.argv = argvBefore;
       // The CLI stops on SIGTERM; call its listener only, not the test runner's.
-      for (const stop of process.listeners("SIGTERM")) if (!signals.has(stop)) stop("SIGTERM");
+      for (const stop of process.listeners("SIGTERM")) {
+        if (!signals.has(stop)) {
+          stop("SIGTERM");
+        }
+      }
     }
     return lines.join("\n");
   }
@@ -225,8 +238,12 @@ describe("the CLI's stderr", () => {
   async function until<T>(read: () => T | undefined): Promise<T> {
     for (let tries = 0; tries < 200; tries++) {
       const value = read();
-      if (value !== undefined) return value;
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      if (value !== undefined) {
+        return value;
+      }
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
     }
     throw new Error("timed out");
   }
@@ -325,7 +342,7 @@ it.each(["\n", "\r\n", "\0", "\u007f"])(
 
 describe("an error that the embedder's fetch throws", () => {
   it("reaches onError with the key hidden in its message, stack and causes", async () => {
-    const errors: Error[] = [];
+    const errors: Array<Error> = [];
     const leaky: typeof fetch = async (_, init) => {
       const key = new Headers(init?.headers).get("x-redmine-api-key");
       const inner = Object.assign(new Error(`socket for ${key} closed`), { key });
@@ -345,7 +362,7 @@ describe("an error that the embedder's fetch throws", () => {
 
 describe("an error that the embedder's verifier throws", () => {
   it("reaches onError with the bearer token it was checking hidden", async () => {
-    const errors: Error[] = [];
+    const errors: Array<Error> = [];
     const handle = createRedmineMcpHandler({
       baseUrl,
       publicUrl: "http://localhost/mcp",

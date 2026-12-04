@@ -37,7 +37,9 @@ try {
     version: 7,
   });
 } catch (error) {
-  if (!RedmineError.is(error, "conflict")) throw error;
+  if (!RedmineError.is(error, "conflict")) {
+    throw error;
+  }
   const latest = await rm.wiki.get({ project_id: "web", wiki_page_title: "Runbook" });
   console.error(`Someone saved version ${latest.version} first, merge your change into it`);
 }

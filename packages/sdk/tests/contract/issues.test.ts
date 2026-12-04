@@ -1,8 +1,8 @@
 import { expect, it } from "vite-plus/test";
 import { RedmineError } from "../../src/index.ts";
+import type { Issue } from "../../src/index.ts";
 import { clientFor, cleanups, describeServers, freshProject, sorted, unique } from "./helpers.ts";
 
-/** Redmine always sends these, and the spec requires them. */
 const ALWAYS_SET = ["project", "tracker", "status", "priority", "author"] as const;
 
 describeServers("issues", (server) => {
@@ -55,15 +55,18 @@ describeServers("issues", (server) => {
       include: ["journals", "allowed_statuses", "attachments", "watchers"],
     });
 
-    // Reading these without `?.` is the compile-time half of include narrowing.
-    expect(issue.journals).toEqual([]);
-    expect(issue.attachments).toEqual([]);
-    expect(issue.watchers).toEqual([{ id: me.id, name: "Redmine Admin" }]);
-    expect(issue.allowed_statuses.length).toBeGreaterThan(0);
-    for (const status of issue.allowed_statuses) {
+    const journals: NonNullable<Issue["journals"]> = issue.journals;
+    const attachments: NonNullable<Issue["attachments"]> = issue.attachments;
+    const watchers: NonNullable<Issue["watchers"]> = issue.watchers;
+    const statuses: NonNullable<Issue["allowed_statuses"]> = issue.allowed_statuses;
+    expect(journals).toEqual([]);
+    expect(attachments).toEqual([]);
+    expect(watchers).toEqual([{ id: me.id, name: "Redmine Admin" }]);
+    expect(statuses.length).toBeGreaterThan(0);
+    for (const status of statuses) {
       expect(status).toMatchObject({ id: expect.any(Number), name: expect.any(String) });
     }
-    expect(issue.allowed_statuses.map((s) => s.id)).toContain(issue.status.id);
+    expect(statuses.map((s) => s.id)).toContain(issue.status.id);
   });
 
   it("get and list send project, tracker, status, priority and author on every issue, and parent with its id, also after the author is deleted", async () => {
@@ -78,7 +81,9 @@ describeServers("issues", (server) => {
     });
     cleanup.add(() => admin.users.delete({ user_id: author.id }));
     const developer = (await admin.roles.list().all()).find((r) => r.name === "Developer");
-    if (!developer) throw new Error("the seeded server has no Developer role");
+    if (!developer) {
+      throw new Error("the seeded server has no Developer role");
+    }
     await admin.memberships.create({
       project_id: project.id,
       user_id: author.id,
@@ -170,7 +175,9 @@ describeServers("issues", (server) => {
     await admin.issues.deleteMany({ ids: issues.map((i) => i.id) });
 
     for (const { id } of issues) {
-      const error = await admin.issues.get({ issue_id: id }).catch((e: unknown) => e);
+      const error = await admin.issues
+        .get({ issue_id: id })
+        .catch((notFoundError: unknown) => notFoundError);
       expect(RedmineError.is(error, "not_found")).toBe(true);
     }
   });
@@ -195,7 +202,9 @@ describeServers("issues", (server) => {
     const project = await freshProject(admin, cleanup, "clear");
     const jsmith = await clientFor(server, "user").users.current();
     const developer = (await admin.roles.list().all()).find((r) => r.name === "Developer");
-    if (!developer) throw new Error("the seeded server has no Developer role");
+    if (!developer) {
+      throw new Error("the seeded server has no Developer role");
+    }
     await admin.memberships.create({
       project_id: project.id,
       user_id: jsmith.id,
@@ -283,7 +292,9 @@ describeServers("issues", (server) => {
 
     await expect(admin.issues.delete({ issue_id: created.id })).resolves.toBeUndefined();
 
-    const error = await admin.issues.get({ issue_id: created.id }).catch((e: unknown) => e);
+    const error = await admin.issues
+      .get({ issue_id: created.id })
+      .catch((notFoundError: unknown) => notFoundError);
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });
 

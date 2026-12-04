@@ -1,36 +1,33 @@
-import { Ajv2020 } from "ajv/dist/2020.js";
-import addFormatsModule from "ajv-formats";
 import type { Client } from "@modelcontextprotocol/client";
 import type { RedmineConfig } from "@redmine-ts/sdk";
 import { expect } from "vite-plus/test";
 import { connect, texts } from "../connect.ts";
-import type { ServerSettings } from "../connect.ts";
+import type { ServerSettings, ToolArgs } from "../connect.ts";
+import { checkedOutput, createAjv } from "../output.ts";
 
-// ajv-formats is CommonJS with its plugin on `default`.
-const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
+type ToolResult = Awaited<ReturnType<Client["callTool"]>>;
 
 export interface Seen {
   method: string;
   url: URL;
   contentType: string | null;
   bytes: Uint8Array;
-  /** The parsed JSON body, when there is one. */
   body: unknown;
 }
 
-/** Answers one `METHOD /path` of the fake Redmine. */
 export type Route = (request: Seen) => Response;
+
+export type Routes = Record<string, Route>;
 
 export const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-/** A Redmine at http://redmine.test that answers `routes` and 404s anything else, recording every request. */
 export async function serve(
-  routes: Readonly<Record<string, Route>>,
+  routes: Readonly<Routes>,
   config: Partial<RedmineConfig> = {},
   settings?: ServerSettings,
-): Promise<{ client: Client; seen: Seen[] }> {
-  const seen: Seen[] = [];
+): Promise<{ client: Client; seen: Array<Seen> }> {
+  const seen: Array<Seen> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     const bytes = new Uint8Array(await request.arrayBuffer());
@@ -55,28 +52,38 @@ export async function serve(
   return { client, seen };
 }
 
-/** `METHOD /path?query` of each request, for asserting what was sent. */
-export function sent(seen: readonly Seen[]): string[] {
+export function sent(seen: ReadonlyArray<Seen>): Array<string> {
   return seen.map(({ method, url }) => `${method} ${url.pathname}${url.search}`);
 }
 
-/**
- * Calls a tool, expects success, and checks structuredContent against the outputSchema tools/list
- * published, compiled under strict draft 2020-12.
- */
-export async function callOk(client: Client, name: string, args: Record<string, unknown>) {
-  const result = await client.callTool({ name, arguments: args });
-  expect(result.isError, `${name}: ${texts(result).join("\n")}`).toBeFalsy();
-  const tool = (await client.listTools()).tools.find((candidate) => candidate.name === name);
-  const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true });
-  addFormats(ajv);
-  const validate = ajv.compile(tool!.outputSchema!);
-  expect(validate(result.structuredContent) ? [] : validate.errors, name).toEqual([]);
-  return result;
+export async function outputOf<T>(
+  client: Client,
+  name: string,
+  result: { structuredContent?: unknown },
+): Promise<T> {
+  const { tools } = await client.listTools();
+  return checkedOutput<T>(createAjv(), tools, name, result.structuredContent);
 }
 
-/** Calls a tool and expects an error result. */
-export async function callError(client: Client, name: string, args: Record<string, unknown>) {
+export async function callOk<T = ToolResult["structuredContent"]>(
+  client: Client,
+  name: string,
+  args: ToolArgs,
+): Promise<ToolResult & { structuredContent: T }> {
+  const result = await client.callTool({ name, arguments: args });
+  expect(result.isError, `${name}: ${texts(result).join("\n")}`).toBeFalsy();
+  return { ...result, structuredContent: await outputOf<T>(client, name, result) };
+}
+
+export async function checkOutputSchemaOnce(
+  client: Client,
+  name: string,
+  args: ToolArgs,
+): Promise<void> {
+  await callOk(client, name, args);
+}
+
+export async function callError(client: Client, name: string, args: ToolArgs) {
   const result = await client.callTool({ name, arguments: args });
   expect(result.isError, `${name} should fail`).toBe(true);
   return result;

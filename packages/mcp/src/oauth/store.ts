@@ -1,7 +1,3 @@
-// Single use and revocation need state that sealed values cannot carry. A grant store holds it: keys
-// marked used until a deadline. The authorization server works without one, with the weaker
-// guarantees of a cache in each process.
-
 /**
  * Where the authorization server marks codes, Redmine states and refresh tokens used, and revokes
  * token families. Keys are opaque and namespaced, such as `code:<id>` and `family:<id>`. Every
@@ -15,7 +11,6 @@ export interface GrantStore {
   has(key: string): Promise<boolean>;
 }
 
-/** A grant store that threw or rejected: what needs it is refused, and can be retried. */
 export class StoreUnavailable extends Error {
   constructor(cause: unknown) {
     super(`The grant store failed: ${cause instanceof Error ? cause.message : String(cause)}`, {
@@ -25,22 +20,21 @@ export class StoreUnavailable extends Error {
   }
 }
 
-/** `store`, with every way it can fail, a throw or a rejection, turned into StoreUnavailable. */
+async function call<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    throw new StoreUnavailable(error);
+  }
+}
+
 export function failingClosed(store: GrantStore): GrantStore {
-  const call = async <T>(run: () => Promise<T>): Promise<T> => {
-    try {
-      return await run();
-    } catch (error) {
-      throw new StoreUnavailable(error);
-    }
-  };
   return {
     consume: (key, ttlSeconds) => call(() => store.consume(key, ttlSeconds)),
     has: (key) => call(() => store.has(key)),
   };
 }
 
-/** How often the memory store drops expired keys, so it never holds more than a minute of them. */
 const SWEEP_MS = 60_000;
 
 /**
@@ -56,10 +50,16 @@ export function memoryGrantStore(): GrantStore {
     async consume(key, ttlSeconds) {
       const at = Date.now();
       if (at >= sweepAt) {
-        for (const [entry, end] of until) if (end <= at) until.delete(entry);
+        for (const [entry, end] of until) {
+          if (end <= at) {
+            until.delete(entry);
+          }
+        }
         sweepAt = at + SWEEP_MS;
       }
-      if (live(key, at)) return false;
+      if (live(key, at)) {
+        return false;
+      }
       until.set(key, at + ttlSeconds * 1000);
       return true;
     },
