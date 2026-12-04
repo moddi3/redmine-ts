@@ -411,9 +411,10 @@ describe("lineDiff against a reference LCS", () => {
       ...Array.from({ length: 2000 }, () => texts(random)),
       ...Array.from({ length: 1000 }, () => linesSharingAllButTwoWords(random)),
     ];
-    const failed = cases
-      .map((c) => ({ problems: check(c), from: c.from, to: c.to }))
-      .filter(({ problems }) => problems.length > 0);
+    const failed = cases.flatMap((c) => {
+      const problems = check(c);
+      return problems.length > 0 ? [{ problems, from: c.from, to: c.to }] : [];
+    });
     expect(failed.slice(0, 1)).toEqual([]);
     expect(tally.cut).toBeGreaterThan(1000);
     expect(tally.shown).toBeGreaterThan(8000);

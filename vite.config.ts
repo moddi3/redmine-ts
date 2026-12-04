@@ -34,7 +34,6 @@ export default defineConfig({
           "quality/no-unknown-returns": "off",
           "quality/no-known-value-widening": "off",
           "typescript/no-non-null-assertion": "off",
-          "quality/no-array-filter-map": "off",
         },
       },
       {

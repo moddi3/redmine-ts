@@ -51,9 +51,9 @@ describeServers("API keys", (server) => {
 
   function keysIn(result: Awaited<ReturnType<Client["callTool"]>>): Array<string> {
     const sent = JSON.stringify(result);
-    return [server.adminKey, server.jsmithKey]
-      .filter((key) => sent.includes(key))
-      .map(() => "a key");
+    return [server.adminKey, server.jsmithKey].flatMap((key) =>
+      sent.includes(key) ? ["a key"] : [],
+    );
   }
 
   async function returned(on: Client, name: string, args: Record<string, unknown>) {

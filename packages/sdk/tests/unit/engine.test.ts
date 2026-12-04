@@ -410,7 +410,7 @@ describe("the impersonation guard", () => {
       "jsmith",
       "other",
     ]);
-    expect(events.filter((e) => e.type === "request").map((e) => e.op)).toEqual([
+    expect(events.flatMap((e) => (e.type === "request" ? [e.op] : []))).toEqual([
       "getCurrentUser",
       "getIssue",
       "getIssue",
