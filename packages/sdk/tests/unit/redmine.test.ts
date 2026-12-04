@@ -1,4 +1,6 @@
 import { describe, expect, test, vi } from "vite-plus/test";
+import { RedmineError } from "../../src/core/errors.ts";
+import type { RedmineConfig } from "../../src/core/config.ts";
 import { createRedmine } from "../../src/redmine.ts";
 import {
   BASE_URL,
@@ -15,8 +17,8 @@ import {
   sleep,
 } from "./fixtures/fake-fetch.ts";
 import type { Responder } from "./fixtures/fake-fetch.ts";
+import { asFixtureRedmine } from "./fixtures/registry.ts";
 
-// Assembly is tested against the hand-made registry: a regenerate cannot change what is asserted here.
 vi.mock("../../src/generated/ops.ts", async () => ({
   ops: (await import("./fixtures/registry.ts")).ops,
 }));
@@ -30,17 +32,17 @@ const journalsNewestFirst = [
   { id: 1, created_on: "2026-10-27T10:00:00Z" },
 ];
 
-/** createRedmine over a fake fetch. The client type is the placeholder's, so methods are reached through `any`. */
-function client(respond: Responder, config: Record<string, unknown> = {}) {
+function client(respond: Responder, config: Partial<RedmineConfig> = {}) {
   const fake = fakeFetch(respond);
-  // oxlint-disable-next-line no-explicit-any -- the generated Resources type is a placeholder until generation lands
-  const rm: any = createRedmine({
-    baseUrl: BASE_URL,
-    auth: { apiKey: "secret-key" },
-    fetch: fake.fetch,
-    retry: { attempts: 2, baseMs: 1, maxMs: 5 },
-    ...config,
-  });
+  const rm = asFixtureRedmine(
+    createRedmine({
+      baseUrl: BASE_URL,
+      auth: { apiKey: "secret-key" },
+      fetch: fake.fetch,
+      retry: { attempts: 2, baseMs: 1, maxMs: 5 },
+      ...config,
+    }),
+  );
   return { rm, requests: fake.requests };
 }
 
@@ -64,8 +66,10 @@ describe("namespaces", () => {
       json({ issues: [issue], total_count: 1, offset: 0, limit: 100 }),
     );
     const listing = rm.issues.list({ where: { status_id: "open" } });
-    const seen: unknown[] = [];
-    for await (const item of listing) seen.push(item);
+    const seen: Array<unknown> = [];
+    for await (const item of listing) {
+      seen.push(item);
+    }
 
     expect(seen).toEqual([issue]);
     expect(requests).toHaveLength(1);
@@ -85,39 +89,45 @@ describe("namespaces", () => {
     const { rm } = client(() => empty());
 
     expect(() => {
-      rm.issues = {};
+      rm.issues = { ...rm.issues };
     }).toThrow();
   });
 });
 
 describe("access", () => {
-  type Access = "full" | "no-delete" | "read-only";
-  const allowed: Record<Access, string[]> = {
+  const tiers = ["full", "no-delete", "read-only"] as const;
+  type Access = (typeof tiers)[number];
+  const allowed: Record<Access, Array<string>> = {
     full: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     "no-delete": ["GET", "POST", "PUT", "PATCH"],
     "read-only": ["GET"],
   };
-  const tiers = Object.keys(allowed) as Access[];
-  // oxlint-disable-next-line no-explicit-any -- see client()
-  const calls: Record<string, (rm: any) => Promise<unknown>> = {
-    GET: (rm) => rm.issues.get({ issue_id: 1 }),
-    POST: (rm) => rm.users.create({ login: "x" }),
-    PUT: (rm) => rm.issues.update({ issue_id: 1, notes: "n" }),
-    PATCH: (rm) => rm.attachments.update({ attachment_id: 1, description: "d" }),
-    DELETE: (rm) => rm.issues.remove({ issue_id: 1 }),
+  type Rm = ReturnType<typeof client>["rm"];
+  const calls = {
+    GET: (rm: Rm) => rm.issues.get({ issue_id: 1 }),
+    POST: (rm: Rm) => rm.users.create({ login: "x" }),
+    PUT: (rm: Rm) => rm.issues.update({ issue_id: 1, notes: "n" }),
+    PATCH: (rm: Rm) => rm.attachments.update({ attachment_id: 1, description: "d" }),
+    DELETE: (rm: Rm) => rm.issues.remove({ issue_id: 1 }),
   };
   const answer = (request: { method: string }): Response =>
     request.method === "GET" ? json({ issue }) : empty();
-  const settle = (promise: Promise<unknown>): Promise<unknown> =>
-    promise.then(
-      () => undefined,
-      (error: unknown) => error,
-    );
+  const settle = async (promise: Promise<unknown>): Promise<RedmineError | undefined> => {
+    try {
+      await promise;
+      return undefined;
+    } catch (error) {
+      if (error instanceof RedmineError) {
+        return error;
+      }
+      throw error;
+    }
+  };
 
   describe.each(tiers)("%s", (access) => {
-    test.each(Object.keys(calls))("a generated %s method", async (method) => {
+    test.each(Object.entries(calls))("a generated %s method", async (method, call) => {
       const { rm, requests } = client(answer, { access });
-      const outcome = await settle(calls[method]!(rm));
+      const outcome = await settle(call(rm));
 
       if (allowed[access].includes(method)) {
         expect(outcome).toBeUndefined();
@@ -213,7 +223,7 @@ describe("rm.with", () => {
       .with({ timeoutMs: 1000 })
       .issues.get({ issue_id: 42, include: ["journals"] });
 
-    expect(derived.journals.map((entry: { id: number }) => entry.id)).toEqual([1, 2]);
+    expect(derived).toMatchObject({ journals: [{ id: 1 }, { id: 2 }] });
   });
 
   test("a derived client carries its defaults and the original does not", async () => {
@@ -296,7 +306,7 @@ describe("rm.request", () => {
       query: { include: "journals" },
     });
 
-    expect(raw.issue.journals.map((entry: { id: number }) => entry.id)).toEqual([1, 2]);
+    expect(raw).toMatchObject({ issue: { journals: [{ id: 1 }, { id: 2 }] } });
   });
 
   test("reaches a plugin path under the subpath with auth, query and parsed JSON", async () => {
@@ -351,7 +361,7 @@ describe("rm.request", () => {
 
   test("onResponse gets the status of each response of this call, retries included", async () => {
     const { rm } = client(sequence(empty(503), json({ id: 7 }, 201)));
-    const statuses: number[] = [];
+    const statuses: Array<number> = [];
     const result = await rm.request(
       { method: "GET", path: "x.json" },
       { onResponse: ({ status }: { status: number }) => statuses.push(status) },
@@ -487,7 +497,7 @@ describe("rm.request bodies", () => {
 describe("rm.request array query formats", () => {
   const wire = async (
     arrayFormat: "brackets" | "comma" | "repeat" | undefined,
-    query: Record<string, string | number | boolean | readonly (string | number)[]>,
+    query: Record<string, string | number | boolean | ReadonlyArray<string | number>>,
   ): Promise<string> => {
     const { rm, requests } = client(() => json({}));
     await rm.request({
@@ -537,7 +547,7 @@ describe("rm.request array query formats", () => {
 });
 
 describe("issues.transition", () => {
-  const issueWith = (status: number, allowed: number[]): Response =>
+  const issueWith = (status: number, allowed: Array<number>): Response =>
     json({
       issue: { id: 42, status: { id: status }, allowed_statuses: allowed.map((id) => ({ id })) },
     });
@@ -686,8 +696,10 @@ describe("attachments", () => {
   test("download streams the body", async () => {
     const { rm } = client(() => new Response(bytes));
     const file = await rm.attachments.download({ id: 1, filename: "a.bin" });
-    const chunks: number[] = [];
-    for await (const chunk of file.body) chunks.push(...chunk);
+    const chunks: Array<number> = [];
+    for await (const chunk of file.body) {
+      chunks.push(...chunk);
+    }
 
     expect(chunks).toEqual([1, 2, 3, 4]);
   });
@@ -711,7 +723,6 @@ describe("attachments", () => {
     expect(requests[1]?.url.href).toBe(`${BASE_URL}/attachments/thumbnail/9`);
   });
 
-  /** A response whose body stream errors when the request's signal aborts, like a real fetch body. */
   function slowBody(request: { signal: AbortSignal }, afterMs: number): Response {
     return new Response(
       new ReadableStream<Uint8Array>({

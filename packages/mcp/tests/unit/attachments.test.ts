@@ -16,7 +16,7 @@ import { localFiles } from "../../src/node.ts";
 import { UNTRUSTED } from "../../src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
-import type { Route, Seen } from "./harness.ts";
+import type { Routes, Seen } from "./harness.ts";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
@@ -33,7 +33,7 @@ function attachment(id: number, filename: string, content_type: string | null, f
   };
 }
 
-const FILES: Record<number, { meta: ReturnType<typeof attachment>; bytes: Uint8Array }> = {
+const FILES = {
   30: {
     meta: attachment(30, "build.log", "application/octet-stream", 11),
     bytes: new TextEncoder().encode("build ok\n🙂"),
@@ -49,9 +49,9 @@ const FILES: Record<number, { meta: ReturnType<typeof attachment>; bytes: Uint8A
     meta: attachment(35, "../../escape.txt", "text/plain", 4),
     bytes: new TextEncoder().encode("evil"),
   },
-};
+} satisfies Record<number, { meta: ReturnType<typeof attachment>; bytes: Uint8Array }>;
 
-const ROUTES: Record<string, Route> = {
+const ROUTES: Routes = {
   "POST /uploads.json": () => json({ upload: { id: 1, token: "1.abc" } }, 201),
   ...Object.fromEntries(
     Object.entries(FILES).flatMap(([id, { meta, bytes }]) => [
@@ -68,7 +68,7 @@ const ROUTES: Record<string, Route> = {
   ),
 };
 
-const uploads = (seen: readonly Seen[]) =>
+const uploads = (seen: ReadonlyArray<Seen>) =>
   seen.filter((request) => request.url.pathname === "/uploads.json");
 
 describe("attachments_upload", () => {
@@ -109,7 +109,7 @@ describe("attachments_upload", () => {
   ])("uploads every byte value unchanged from %d bytes of wrapped base64 with %s", async (size) => {
     const { client, seen } = await serve(ROUTES);
     const bytes = new Uint8Array(size).map((_, index) => index % 256);
-    const base64 = Buffer.from(bytes).toString("base64").replace(/.{76}/g, "$&\r\n");
+    const base64 = Buffer.from(bytes).toString("base64").replaceAll(/.{76}/g, "$&\r\n");
     await callOk(client, "attachments_upload", { filename: "all.bin", content_base64: base64 });
     expect(uploads(seen)[0]?.bytes).toEqual(bytes);
   });
@@ -214,8 +214,10 @@ describe("attachments_upload", () => {
 
     it("names the directory in the path description as attachments_save returns it", async () => {
       const { client } = await serve(ROUTES, {}, { filesDir: dir });
-      const saved = await callOk(client, "attachments_save", { attachment_id: 30 });
-      const named = dirname((saved.structuredContent as { path: string }).path);
+      const saved = await callOk<{ path: string }>(client, "attachments_save", {
+        attachment_id: 30,
+      });
+      const named = dirname(saved.structuredContent.path);
       expect(named).toBe(real);
       const upload = (await client.listTools()).tools.find(
         (tool) => tool.name === "attachments_upload",
@@ -341,12 +343,12 @@ describe("attachments_download", () => {
     const { client } = await serve(ROUTES);
     const result = await callOk(client, "attachments_download", { attachment_id: 31 });
     expect(result.structuredContent).toMatchObject({ content: "image", attachment: { id: 31 } });
-    const blocks = result.content as {
+    const blocks = result.content as Array<{
       type: string;
       text?: string;
       data?: string;
       mimeType?: string;
-    }[];
+    }>;
     expect(blocks.at(-1)).toEqual({
       type: "image",
       data: Buffer.from(PNG).toString("base64"),
@@ -372,7 +374,7 @@ describe("attachments_download", () => {
       thumbnail: true,
       size: 200,
     });
-    expect((result.content as { type: string }[]).at(-1)).toMatchObject({
+    expect((result.content as Array<{ type: string }>).at(-1)).toMatchObject({
       type: "image",
       mimeType: "image/png",
     });
@@ -394,7 +396,9 @@ describe("attachments_download", () => {
       content: "none",
       note: expect.stringContaining(note),
     });
-    if (!filesDir) expect(texts(result).join("\n")).not.toContain("attachments_save");
+    if (!filesDir) {
+      expect(texts(result).join("\n")).not.toContain("attachments_save");
+    }
     expect(sent(seen)).toEqual([`GET /attachments/${id}.json`]);
   });
 
@@ -428,21 +432,21 @@ describe("attachments_save", () => {
     const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-save-"));
     writeFileSync(join(dir, "build.log"), "mine");
     const { client } = await serve(ROUTES, { access: "read-only" }, { filesDir: dir });
-    const first = await callOk(client, "attachments_save", { attachment_id: 30 });
-    const second = await callOk(client, "attachments_save", { attachment_id: 30 });
+    const first = await callOk<{ path: string }>(client, "attachments_save", { attachment_id: 30 });
+    const second = await callOk<{ path: string }>(client, "attachments_save", {
+      attachment_id: 30,
+    });
     const real = readdirSync(dir).sort();
     expect(real).toEqual(["build (1).log", "build (2).log", "build.log"]);
     expect(readFileSync(join(dir, "build.log"), "utf8")).toBe("mine");
     expect(first.structuredContent).toMatchObject({
-      bytes: FILES[30]!.bytes.length,
+      bytes: FILES[30].bytes.length,
       attachment: { id: 30 },
     });
-    const path = (first.structuredContent as { path: string }).path;
+    const path = first.structuredContent.path;
     expect(path.endsWith(join("", "build (1).log"))).toBe(true);
     expect(readFileSync(path, "utf8")).toBe("build ok\n🙂");
-    expect((second.structuredContent as { path: string }).path.endsWith("build (2).log")).toBe(
-      true,
-    );
+    expect(second.structuredContent.path.endsWith("build (2).log")).toBe(true);
   });
 
   it("keeps a stored filename with separators inside the directory", async () => {

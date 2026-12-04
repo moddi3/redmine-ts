@@ -24,6 +24,8 @@ Run these from the repository root:
 | `vp run -r build`   | Builds every package. Each build runs publint and Are the Types Wrong and fails on any issue.                                                        |
 | `vp run ready`      | Runs the four commands above. It builds before it tests, because the MCP HTTP tests start the built CLI.                                             |
 
+The lint rules come from [`@cloudflare/oxlint-config`](https://github.com/cloudflare/oxlint-config), set up in the root `vite.config.ts`. The project turns rules off or narrows them there under `lint.rules` and `lint.overrides`.
+
 `vp check --fix` formats the files it can. A pull request is ready for review when `vp run ready` passes.
 
 `vp run` caches results by input files. To force a rerun, as CI does, add `--no-cache`, for example `vp run --no-cache -r test`.

@@ -15,14 +15,18 @@ const sleep = (ms: number, signal?: AbortSignal | null) =>
   });
 
 function fakeRedmine({ down = false, checkDelayMs = 0 } = {}) {
-  const calls: string[] = [];
-  const uploads: Uint8Array[] = [];
+  const calls: Array<string> = [];
+  const uploads: Array<Uint8Array> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     const path = new URL(request.url).pathname;
     calls.push(path);
-    if (down) throw new TypeError("fetch failed");
-    if (path === "/users/current.json") await sleep(checkDelayMs, request.signal);
+    if (down) {
+      throw new TypeError("fetch failed");
+    }
+    if (path === "/users/current.json") {
+      await sleep(checkDelayMs, request.signal);
+    }
     if (request.headers.get("x-redmine-api-key") !== "good-key") {
       return new Response(null, { status: 401 });
     }
@@ -33,7 +37,9 @@ function fakeRedmine({ down = false, checkDelayMs = 0 } = {}) {
       uploads.push(new Uint8Array(await request.arrayBuffer()));
       return Response.json({ upload: { id: 1, token: "1.abc" } }, { status: 201 });
     }
-    if (path === "/issue_statuses.json") return Response.json({ issue_statuses: [] });
+    if (path === "/issue_statuses.json") {
+      return Response.json({ issue_statuses: [] });
+    }
     return Response.json({}, { status: 404 });
   };
   return { fetch, calls, uploads };
@@ -41,7 +47,7 @@ function fakeRedmine({ down = false, checkDelayMs = 0 } = {}) {
 
 function handler(redmine = {}, options: Partial<RedmineMcpHandlerOptions> = {}) {
   const { fetch, calls, uploads } = fakeRedmine(redmine);
-  const errors: Error[] = [];
+  const errors: Array<Error> = [];
   const handle = createRedmineMcpHandler({
     baseUrl: "http://redmine.test",
     fetch,
@@ -64,8 +70,8 @@ const toolsList = (pad = 0, id = 7) =>
 
 function post(
   key: string,
-  chunksAndWaits: (string | number)[],
-  { end = true, length = true, headers = {} as Record<string, string> } = {},
+  chunksAndWaits: Array<string | number>,
+  { end = true, length = true, headers = {} } = {},
 ): Request {
   const encoder = new TextEncoder();
   const bytes = chunksAndWaits
@@ -85,10 +91,15 @@ function post(
     body: new ReadableStream({
       async start(controller) {
         for (const part of chunksAndWaits) {
-          if (typeof part === "number") await sleep(part);
-          else controller.enqueue(encoder.encode(part));
+          if (typeof part === "number") {
+            await sleep(part);
+          } else {
+            controller.enqueue(encoder.encode(part));
+          }
         }
-        if (end) controller.close();
+        if (end) {
+          controller.close();
+        }
       },
     }),
     duplex: "half",
@@ -112,7 +123,9 @@ async function connect(
         const headers = new Headers(request.headers);
         headers.set("host", "localhost:3737");
         headers.set("x-redmine-api-key", key);
-        if (body) headers.set("content-length", String(body.byteLength));
+        if (body) {
+          headers.set("content-length", String(body.byteLength));
+        }
         return handle(new Request(request, { method: request.method, headers, body }));
       },
     }),
@@ -320,7 +333,9 @@ describe("an X-Redmine-API-Key that Redmine accepts", () => {
     );
     expect(response.status).toBe(200);
     const text = await response.text();
-    for (const id of [1, 2, 3]) expect(text).toContain(`"id":${id}`);
+    for (const id of [1, 2, 3]) {
+      expect(text).toContain(`"id":${id}`);
+    }
     expect(calls).toEqual(["/users/current.json"]);
   });
 });

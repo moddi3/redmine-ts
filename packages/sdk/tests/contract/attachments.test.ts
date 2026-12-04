@@ -112,7 +112,9 @@ describeServers("attachments", (server) => {
         .subarray(0, 8)
         .toString("hex"),
     ).toBe("89504e470d0a1a0a");
-    const error = await admin.attachments.thumbnail({ id: plain.id }).catch((e: unknown) => e);
+    const error = await admin.attachments
+      .thumbnail({ id: plain.id })
+      .catch((notFoundError: unknown) => notFoundError);
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });
 
@@ -131,14 +133,14 @@ describeServers("attachments", (server) => {
 
     const error = await admin.attachments
       .get({ attachment_id: attachment!.id })
-      .catch((e: unknown) => e);
+      .catch((notFoundError: unknown) => notFoundError);
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });
 
   it("a download of an attachment that is gone is not_found", async () => {
     const error = await admin.attachments
       .download({ id: 2_000_000_000, filename: "nothing.bin" })
-      .catch((e: unknown) => e);
+      .catch((notFoundError: unknown) => notFoundError);
 
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });

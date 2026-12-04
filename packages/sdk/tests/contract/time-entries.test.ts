@@ -1,5 +1,6 @@
-import { beforeAll, expect, it } from "vite-plus/test";
+import { assert, beforeAll, expect, it } from "vite-plus/test";
 import { RedmineError } from "../../src/index.ts";
+import { asInput } from "../input.ts";
 import {
   clientFor,
   cleanups,
@@ -18,7 +19,9 @@ describeServers("time entries", (server) => {
   let activity_id: number;
   beforeAll(async () => {
     const [first] = await admin.enumerations.listTimeEntryActivities().all();
-    if (!first) throw new Error("the seeded server has no time entry activity");
+    if (!first) {
+      throw new Error("the seeded server has no time entry activity");
+    }
     activity_id = first.id;
   });
 
@@ -89,7 +92,7 @@ describeServers("time entries", (server) => {
 
     const error = await admin.timeEntries
       .get({ time_entry_id: created.id })
-      .catch((e: unknown) => e);
+      .catch((notFoundError: unknown) => notFoundError);
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });
 
@@ -115,7 +118,9 @@ describeServers("time entries", (server) => {
     await admin.timeEntries.deleteMany({ ids: entries.map((e) => e.id) });
 
     for (const { id } of entries) {
-      const error = await admin.timeEntries.get({ time_entry_id: id }).catch((e: unknown) => e);
+      const error = await admin.timeEntries
+        .get({ time_entry_id: id })
+        .catch((notFoundError: unknown) => notFoundError);
       expect(RedmineError.is(error, "not_found")).toBe(true);
     }
   });
@@ -124,13 +129,10 @@ describeServers("time entries", (server) => {
     const { issue } = await projectWithIssue();
 
     const error = await admin.timeEntries
-      .create({ issue_id: issue.id, activity_id, hours: undefined as unknown as number })
-      .catch((e: unknown) => e);
+      .create({ issue_id: issue.id, activity_id, hours: asInput<number>(undefined) })
+      .catch((validationError: unknown) => validationError);
 
-    expect(RedmineError.is(error, "validation")).toBe(true);
-    expect(
-      (error as RedmineError<{ kind: "validation"; status: 422; messages: string[] }>).data.messages
-        .length,
-    ).toBeGreaterThan(0);
+    assert(RedmineError.is(error, "validation"));
+    expect(error.data.messages.length).toBeGreaterThan(0);
   });
 });
