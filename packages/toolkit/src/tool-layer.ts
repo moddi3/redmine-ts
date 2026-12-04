@@ -95,8 +95,8 @@ export interface RedmineTools {
   readonly tools: ReadonlyArray<RedmineTool>;
   readonly instructions: string;
   /**
-   * Throws an `UnknownToolError` for a name that is not a tool of this package. Aborting `signal` stops
-   * the tool's requests to Redmine and rejects with the signal's reason.
+   * Refuses `args` of `null`, a string, a number, a boolean or an array as invalid input. Throws an
+   * `UnknownToolError` for a name that is not a tool. Rejects with the signal's reason once it aborts.
    */
   call(
     name: string,
@@ -273,10 +273,10 @@ async function run(
   };
 }
 
-/** Ajv's message leaves out the key that additionalProperties refused. */
 const isRecord = (value: unknown): boolean =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** Ajv's message leaves out the key that additionalProperties refused. */
 function unknownArguments(tool: ToolSpec, args: JsonObject): string | undefined {
   const { properties = {}, additionalProperties } = tool.inputSchema;
   if (additionalProperties !== false) {

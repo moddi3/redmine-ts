@@ -11,7 +11,6 @@ import pkg from "../package.json" with { type: "json" };
 import { ISSUE_TEMPLATE, readIssue } from "./resources.ts";
 import { withUserAgent } from "./user-agent.ts";
 
-/** The options of `createRedmineMcpServer`: those of `createRedmineTools` in `@redmine-ts/toolkit`. */
 export type RedmineMcpOptions = RedmineToolsOptions;
 
 /**

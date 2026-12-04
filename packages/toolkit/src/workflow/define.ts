@@ -50,6 +50,7 @@ export function jsonSchema(schema: z.ZodObject, io: "input" | "output"): Schema 
     z.toJSONSchema(schema, {
       io,
       override: ({ jsonSchema: node }) => {
+        // z.int() emits the safe-integer range as minimum and maximum.
         if (node.maximum === Number.MAX_SAFE_INTEGER) {
           delete node.maximum;
         }

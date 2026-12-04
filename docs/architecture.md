@@ -4,7 +4,7 @@ This page explains the design of `@redmine-ts/sdk`, the reasons behind it, and h
 
 ## Problem
 
-The goal is a typed Redmine client that has no runtime dependencies and uses only web platform APIs. The MCP server in `packages/mcp` builds on it, and so can a future agent toolkit. HTTP is not the hard part. The hard parts are these:
+The goal is a typed Redmine client that has no runtime dependencies and uses only web platform APIs. The toolkit in `packages/toolkit` builds the tools for a model on it, and the MCP server in `packages/mcp` serves them. HTTP is not the hard part. The hard parts are these:
 
 1. The server never reports its version.
 2. The community OpenAPI spec in `spec/redmine-openapi/`, vendored at pinned tags, is the only structured source of truth.
