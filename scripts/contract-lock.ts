@@ -95,7 +95,9 @@ function takeOver(lock: string, stalePid: number): boolean {
   }
   try {
     const now = holder(lock);
-    if (now.kind !== "run" || now.pid !== stalePid) return false;
+    if (now.kind !== "run" || now.pid !== stalePid) {
+      return false;
+    }
     writeFileSync(join(lock, "pid"), pidFile());
     return true;
   } finally {
@@ -107,7 +109,9 @@ function tryTake(lock: string): boolean {
   try {
     mkdirSync(lock);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      return false;
+    }
     throw error;
   }
   writeFileSync(join(lock, "pid"), pidFile(), { flag: "wx" });
@@ -116,7 +120,9 @@ function tryTake(lock: string): boolean {
 
 function release(lock: string): void {
   const held = holder(lock);
-  if (held.kind !== "run" || held.pid !== process.pid) return;
+  if (held.kind !== "run" || held.pid !== process.pid) {
+    return;
+  }
   rmSync(lock, { recursive: true });
 }
 
@@ -132,18 +138,26 @@ export async function acquireContractLock(
   const deadline = Date.now() + timeoutMs;
   let said = "";
   for (;;) {
-    if (tryTake(lock)) return () => release(lock);
+    if (tryTake(lock)) {
+      return () => release(lock);
+    }
     const held = holder(lock);
-    if (held.kind === "free") continue;
+    if (held.kind === "free") {
+      continue;
+    }
     // A root `vp test` sets up both packages' contract projects in one process. Vitest tears them down
     // after every test has run, so the first one's release covers both.
-    if (held.kind === "run" && held.pid === process.pid) return () => {};
+    if (held.kind === "run" && held.pid === process.pid) {
+      return () => {};
+    }
     if (held.kind === "run" && !held.alive && takeOver(lock, held.pid)) {
       log(`${lock}: took over from pid ${held.pid}, which is gone`);
       return () => release(lock);
     }
     const line = holdingLine(lock, held);
-    if (line !== said) log(`${line}; waiting`);
+    if (line !== said) {
+      log(`${line}; waiting`);
+    }
     said = line;
     if (Date.now() >= deadline) {
       throw new Error(
@@ -155,6 +169,8 @@ export async function acquireContractLock(
 }
 
 export default async function setup(): Promise<(() => void) | undefined> {
-  if (!existsSync(join(root, ".redmine", "env.json"))) return undefined;
+  if (!existsSync(join(root, ".redmine", "env.json"))) {
+    return undefined;
+  }
   return acquireContractLock(contractLockPath());
 }

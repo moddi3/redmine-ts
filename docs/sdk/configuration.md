@@ -67,8 +67,12 @@ const rm = createRedmine({
 try {
   await rm.groups.removeUsers({ group_id: 3, user_ids: [7, 9] });
 } catch (error) {
-  if (!RedmineError.is(error, "unsupported_version")) throw error;
-  for (const user_id of [7, 9]) await rm.groups.removeUser({ group_id: 3, user_id });
+  if (!RedmineError.is(error, "unsupported_version")) {
+    throw error;
+  }
+  for (const user_id of [7, 9]) {
+    await rm.groups.removeUser({ group_id: 3, user_id });
+  }
 }
 
 const legacy = createRedmine({
@@ -118,7 +122,9 @@ const agent = createRedmine({
 try {
   await agent.issues.update({ issue_id: 42, notes: "Sent unless the access refuses it." });
 } catch (error) {
-  if (!RedmineError.is(error, "access_denied")) throw error;
+  if (!RedmineError.is(error, "access_denied")) {
+    throw error;
+  }
   console.error(`${error.data.method} refused, the client is ${error.data.access}`);
 }
 ```
@@ -151,7 +157,9 @@ const asJsmith = rm.with({ as: "jsmith" });
 try {
   await asJsmith.issues.update({ issue_id: 42, notes: "Picked up by jsmith." });
 } catch (error) {
-  if (!RedmineError.is(error, "switch_user_rejected")) throw error;
+  if (!RedmineError.is(error, "switch_user_rejected")) {
+    throw error;
+  }
   console.error(
     error.data.reason === "not_admin"
       ? "This API key does not belong to an admin, so it cannot act as another user"
@@ -186,7 +194,9 @@ const rm = createRedmine({
   maxConcurrent: 8,
   retry: { attempts: 4, maxMs: 10_000 },
   onEvent: (event) => {
-    if (event.type === "retry") console.warn(`${event.op}: retry in ${event.delay_ms} ms`);
+    if (event.type === "retry") {
+      console.warn(`${event.op}: retry in ${event.delay_ms} ms`);
+    }
   },
 });
 

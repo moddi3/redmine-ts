@@ -298,11 +298,17 @@ export function createAuthorizationServer(
   }
 
   async function authorize(request: Request): Promise<Response> {
-    if (request.method === "POST") return decide(request);
-    if (request.method !== "GET") return methodNotAllowed("GET, POST");
+    if (request.method === "POST") {
+      return decide(request);
+    }
+    if (request.method !== "GET") {
+      return methodNotAllowed("GET, POST");
+    }
     const params = new URL(request.url).searchParams;
     for (const name of new Set(params.keys())) {
-      if (params.getAll(name).length > 1) return errorPage(400, `The request repeats ${name}.`);
+      if (params.getAll(name).length > 1) {
+        return errorPage(400, `The request repeats ${name}.`);
+      }
     }
     const clientId = params.get("client_id");
     const redirectUri = params.get("redirect_uri");
@@ -419,7 +425,9 @@ export function createAuthorizationServer(
     if (form?.get("decision") !== "allow") {
       return back(consent.redirect, { error: "access_denied", state: consent.state }, 303);
     }
-    if (app === undefined) return checkKey(form, consent);
+    if (app === undefined) {
+      return checkKey(form, consent);
+    }
     const verifier = randomToken();
     const state: StatePayload = {
       id: randomToken(),
@@ -466,7 +474,9 @@ export function createAuthorizationServer(
       const sealed = await sealer.seal("consent", next, consent.exp! - nowSeconds());
       return showConsent(client, next, sealed, { status, keyError });
     };
-    if (apiKey === "") return again(consent.attempts, 400, "Paste your API key.");
+    if (apiKey === "") {
+      return again(consent.attempts, 400, "Paste your API key.");
+    }
     const failures = `keyfail:${consent.n}`;
     if (
       sharedStore !== undefined &&
@@ -478,7 +488,11 @@ export function createAuthorizationServer(
       );
     }
     const at = Date.now();
-    for (const lease of keyChecks) if (lease.until <= at) keyChecks.delete(lease);
+    for (const lease of keyChecks) {
+      if (lease.until <= at) {
+        keyChecks.delete(lease);
+      }
+    }
     if (keyChecks.size >= KEY_CHECKS_IN_FLIGHT) {
       return again(
         consent.attempts,
@@ -495,7 +509,9 @@ export function createAuthorizationServer(
       keyChecks.delete(lease);
     }
     if (check.kind !== "ok") {
-      if (sharedStore !== undefined) await countFailure(sharedStore, failures);
+      if (sharedStore !== undefined) {
+        await countFailure(sharedStore, failures);
+      }
       const attempts = consent.attempts + 1;
       const unanswered = check.kind === "unreachable";
       if (attempts >= KEY_ATTEMPTS) {
@@ -531,7 +547,9 @@ export function createAuthorizationServer(
 
   async function countFailure(store: GrantStore, key: string): Promise<void> {
     for (let slot = 1; slot <= KEY_FAILURES_PER_HOUR; slot++) {
-      if (await store.consume(`${key}:${slot}`, HOUR)) return;
+      if (await store.consume(`${key}:${slot}`, HOUR)) {
+        return;
+      }
     }
   }
 
@@ -540,7 +558,9 @@ export function createAuthorizationServer(
   }
 
   async function callback(request: Request): Promise<Response> {
-    if (request.method !== "GET") return methodNotAllowed("GET");
+    if (request.method !== "GET") {
+      return methodNotAllowed("GET");
+    }
     const params = new URL(request.url).searchParams;
     const state = await sealer.open<StatePayload>("state", params.get("state") ?? "");
     if (state === undefined) {
@@ -589,8 +609,12 @@ export function createAuthorizationServer(
   }
 
   async function token(request: Request): Promise<Response> {
-    if (request.method === "OPTIONS") return openPreflight(request, "POST");
-    if (request.method !== "POST") return methodNotAllowed("POST");
+    if (request.method === "OPTIONS") {
+      return openPreflight(request, "POST");
+    }
+    if (request.method !== "POST") {
+      return methodNotAllowed("POST");
+    }
     const form = await readForm(request);
     if (form === undefined) {
       return tokenError({
@@ -608,7 +632,9 @@ export function createAuthorizationServer(
       });
     }
     const caller = await claimedCaller(form);
-    if ("error" in caller) return tokenError(caller);
+    if ("error" in caller) {
+      return tokenError(caller);
+    }
     const grantType = form.get("grant_type");
     const result =
       grantType === "authorization_code"
@@ -631,7 +657,9 @@ export function createAuthorizationServer(
     const sent = form.get("client_id") || undefined;
     const assertion = form.get("client_assertion") ?? undefined;
     if (assertion === undefined && !form.has("client_assertion_type")) {
-      if (sent === undefined) return invalidClient("Send client_id");
+      if (sent === undefined) {
+        return invalidClient("Send client_id");
+      }
       return { id: sent, hash: await hashClientId(sent), assertion };
     }
     if (assertion === undefined || form.get("client_assertion_type") !== JWT_BEARER) {
@@ -663,7 +691,9 @@ export function createAuthorizationServer(
       );
     }
     const verdict = await clients.authenticate(caller.id, caller.assertion);
-    if (verdict === BUSY) return CLIENTS_BUSY;
+    if (verdict === BUSY) {
+      return CLIENTS_BUSY;
+    }
     if ("unreachable" in verdict) {
       return {
         status: 502,
@@ -683,10 +713,16 @@ export function createAuthorizationServer(
 
   async function redeemCode(form: URLSearchParams, caller: ClaimedCaller) {
     const code = await sealer.open<CodePayload>("code", form.get("code") ?? "");
-    if (code === undefined) return invalidGrant("The code is invalid or has expired");
-    if (code.client !== caller.hash) return invalidGrant("The code was issued to another client");
+    if (code === undefined) {
+      return invalidGrant("The code is invalid or has expired");
+    }
+    if (code.client !== caller.hash) {
+      return invalidGrant("The code was issued to another client");
+    }
     const unauthenticated = await authenticate(caller, code.auth);
-    if (unauthenticated !== undefined) return unauthenticated;
+    if (unauthenticated !== undefined) {
+      return unauthenticated;
+    }
     const redirectUri = form.get("redirect_uri");
     if (redirectUri !== null && redirectUri !== code.redirect) {
       return invalidGrant("redirect_uri differs from the authorization request");
@@ -701,7 +737,9 @@ export function createAuthorizationServer(
       "The code was already used",
       () => redeemUpstream(code.grant),
     );
-    if ("error" in upstream) return upstream;
+    if ("error" in upstream) {
+      return upstream;
+    }
     return issue(upstream, code.scopes, code);
   }
 
@@ -711,11 +749,17 @@ export function createAuthorizationServer(
     again: string,
     atRedmine: () => Promise<Upstream | TokenError>,
   ): Promise<Upstream | TokenError> {
-    if (await store.has(key)) return usedAgain(store, id, family, again);
+    if (await store.has(key)) {
+      return usedAgain(store, id, family, again);
+    }
     const upstream = await atRedmine();
-    if ("error" in upstream) return upstream;
+    if ("error" in upstream) {
+      return upstream;
+    }
     await store.consume(`recent:${id}`, RACE_WINDOW);
-    if (!(await store.consume(key, ttl))) return usedAgain(store, id, family, again);
+    if (!(await store.consume(key, ttl))) {
+      return usedAgain(store, id, family, again);
+    }
     return upstream;
   }
 
@@ -725,19 +769,27 @@ export function createAuthorizationServer(
     family: string,
     description: string,
   ): Promise<TokenError> {
-    if (await store.has(`recent:${id}`)) return invalidGrant(`${description} a moment ago`);
+    if (await store.has(`recent:${id}`)) {
+      return invalidGrant(`${description} a moment ago`);
+    }
     return reused(family, description);
   }
 
   async function reused(family: string, description: string): Promise<TokenError> {
-    if (sharedStore === undefined) return invalidGrant(description);
+    if (sharedStore === undefined) {
+      return invalidGrant(description);
+    }
     await end(family);
     return invalidGrant(`${description}; every token from this sign-in is ended`);
   }
 
   async function redeemUpstream(grant: CodeGrant): Promise<Upstream | TokenError> {
-    if ("apiKey" in grant) return app === undefined ? keyTokens(grant.apiKey) : METHOD_CHANGED;
-    if (app === undefined) return METHOD_CHANGED;
+    if ("apiKey" in grant) {
+      return app === undefined ? keyTokens(grant.apiKey) : METHOD_CHANGED;
+    }
+    if (app === undefined) {
+      return METHOD_CHANGED;
+    }
     return redmineToken(app, {
       grant_type: "authorization_code",
       code: grant.redmineCode,
@@ -748,25 +800,35 @@ export function createAuthorizationServer(
 
   async function refreshUpstream(grant: RefreshGrant): Promise<Upstream | TokenError> {
     if ("apiKey" in grant) {
-      if (app !== undefined) return METHOD_CHANGED;
+      if (app !== undefined) {
+        return METHOD_CHANGED;
+      }
       const check = await checkKeyAtRedmine(grant.apiKey);
-      if (check.kind === "ok") return keyTokens(grant.apiKey);
+      if (check.kind === "ok") {
+        return keyTokens(grant.apiKey);
+      }
       return check.kind === "refused"
         ? invalidGrant("Redmine no longer accepts the API key")
         : UNREACHABLE;
     }
-    if (app === undefined) return METHOD_CHANGED;
+    if (app === undefined) {
+      return METHOD_CHANGED;
+    }
     return redmineToken(app, { grant_type: "refresh_token", refresh_token: grant.redmineRefresh });
   }
 
   async function refresh(form: URLSearchParams, caller: ClaimedCaller) {
     const old = await sealer.open<RefreshPayload>("refresh", form.get("refresh_token") ?? "");
-    if (old === undefined) return invalidGrant("The refresh token is invalid or has expired");
+    if (old === undefined) {
+      return invalidGrant("The refresh token is invalid or has expired");
+    }
     if (old.client !== caller.hash) {
       return invalidGrant("The refresh token was issued to another client");
     }
     const unauthenticated = await authenticate(caller, old.auth);
-    if (unauthenticated !== undefined) return unauthenticated;
+    if (unauthenticated !== undefined) {
+      return unauthenticated;
+    }
     const requested = scopeNames(form.get("scope"));
     if (requested.some((name) => !(old.scopes as string[]).includes(name))) {
       return {
@@ -791,7 +853,9 @@ export function createAuthorizationServer(
             "The refresh token was already used",
             () => refreshUpstream(old.grant),
           );
-    if ("error" in upstream) return upstream;
+    if ("error" in upstream) {
+      return upstream;
+    }
     return issue(upstream, old.scopes.slice(0, top + 1), old);
   }
 
@@ -879,8 +943,12 @@ export function createAuthorizationServer(
   }
 
   async function register(request: Request): Promise<Response> {
-    if (request.method === "OPTIONS") return openPreflight(request, "POST");
-    if (request.method !== "POST") return methodNotAllowed("POST");
+    if (request.method === "OPTIONS") {
+      return openPreflight(request, "POST");
+    }
+    if (request.method !== "POST") {
+      return methodNotAllowed("POST");
+    }
     const text = await readText(request, FORM_MAX_BYTES);
     let body: unknown;
     try {
@@ -903,7 +971,9 @@ export function createAuthorizationServer(
       try {
         return await serve(request);
       } catch (error) {
-        if (!(error instanceof StoreUnavailable)) throw error;
+        if (!(error instanceof StoreUnavailable)) {
+          throw error;
+        }
         onError?.(error);
         return answer();
       }
@@ -927,7 +997,9 @@ export function createAuthorizationServer(
       issuer,
       async verify(value) {
         const payload = await sealer.open<AccessPayload>("access", value);
-        if (payload === undefined) return undefined;
+        if (payload === undefined) {
+          return undefined;
+        }
         if (sharedStore !== undefined && (await sharedStore.has(`family:${payload.family}`))) {
           return undefined;
         }
@@ -1007,7 +1079,9 @@ const METHOD_CHANGED = invalidGrant("This server signs people in another way now
 
 async function readForm(request: Request): Promise<URLSearchParams | undefined> {
   const type = request.headers.get("content-type") ?? "";
-  if (!type.toLowerCase().startsWith("application/x-www-form-urlencoded")) return undefined;
+  if (!type.toLowerCase().startsWith("application/x-www-form-urlencoded")) {
+    return undefined;
+  }
   const text = await readText(request, FORM_MAX_BYTES);
   return text === undefined ? undefined : new URLSearchParams(text);
 }
@@ -1019,7 +1093,9 @@ async function hashClientId(clientId: string): Promise<ClientIdHash> {
 function cookie(request: Request, name: string): string | undefined {
   for (const pair of (request.headers.get("cookie") ?? "").split(";")) {
     const at = pair.indexOf("=");
-    if (at !== -1 && pair.slice(0, at).trim() === name) return pair.slice(at + 1).trim();
+    if (at !== -1 && pair.slice(0, at).trim() === name) {
+      return pair.slice(at + 1).trim();
+    }
   }
   return undefined;
 }
@@ -1031,7 +1107,9 @@ function redirect(
 ): Response {
   const url = new URL(target);
   for (const [name, value] of Object.entries(params)) {
-    if (value !== undefined) url.searchParams.set(name, value);
+    if (value !== undefined) {
+      url.searchParams.set(name, value);
+    }
   }
   return new Response(null, {
     status,
@@ -1049,6 +1127,8 @@ function sameResource(requested: string, identifier: string): boolean {
 }
 
 function withSlash(url: URL): URL {
-  if (!url.pathname.endsWith("/")) url.pathname += "/";
+  if (!url.pathname.endsWith("/")) {
+    url.pathname += "/";
+  }
   return url;
 }

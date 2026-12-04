@@ -11,7 +11,9 @@ const schemaOf = (output: CatalogOutput) =>
   output.kind === "item" || output.kind === "list" ? output.schema : undefined;
 const entry = (method: string): CatalogEntry => {
   const found = byMethod.get(method);
-  if (!found) throw new Error(`no catalog entry for ${method}`);
+  if (!found) {
+    throw new Error(`no catalog entry for ${method}`);
+  }
   return found;
 };
 
@@ -40,14 +42,18 @@ describe("catalog", () => {
     for (const e of catalog) {
       expect(() => ajv.compile(e.inputSchema), `${e.id} input`).not.toThrow();
       const output = schemaOf(e.output);
-      if (output) expect(() => ajv.compile(output), `${e.id} output`).not.toThrow();
+      if (output) {
+        expect(() => ajv.compile(output), `${e.id} output`).not.toThrow();
+      }
     }
   });
 
   test("generated entries carry the operation's method, safety and versions", () => {
     for (const e of catalog) {
       const op = (ops as Record<string, (typeof ops)[keyof typeof ops] | undefined>)[e.id];
-      if (!op) continue;
+      if (!op) {
+        continue;
+      }
       expect({ ...e, inputSchema: null, output: null }, e.id).toMatchObject({
         method: op.method,
         safety: op.safety,

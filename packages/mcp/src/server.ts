@@ -218,8 +218,12 @@ async function call(
         tier: deletes === undefined ? BY_METHOD[method].tier : "delete",
       });
     }
-    if (error instanceof RedmineError) return redmineFailure(tool, error, redact);
-    if (error instanceof ToolError) return failure(redact, error.message, error.data);
+    if (error instanceof RedmineError) {
+      return redmineFailure(tool, error, redact);
+    }
+    if (error instanceof ToolError) {
+      return failure(redact, error.message, error.data);
+    }
     throw error;
   }
   const { extra = [] } = result;
@@ -250,9 +254,13 @@ async function call(
 /** Ajv's message leaves out the key that additionalProperties refused. */
 function unknownArguments(tool: ToolSpec, args: Record<string, unknown>): string | undefined {
   const { properties = {}, additionalProperties } = tool.inputSchema;
-  if (additionalProperties !== false) return undefined;
+  if (additionalProperties !== false) {
+    return undefined;
+  }
   const unknown = Object.keys(args).filter((key) => !Object.hasOwn(properties, key));
-  if (unknown.length === 0) return undefined;
+  if (unknown.length === 0) {
+    return undefined;
+  }
   const named = unknown.map((key) => `"${key}"`).join(", ");
   const takes = Object.keys(properties).join(", ") || "no arguments";
   return `unknown argument${unknown.length === 1 ? "" : "s"} ${named}; ${tool.name} takes ${takes}`;
@@ -261,7 +269,9 @@ function unknownArguments(tool: ToolSpec, args: Record<string, unknown>): string
 /** Ajv reports every anyOf branch of a bad filter; an agent needs the forms the filter accepts. */
 async function explainFilters(schema: Schema, where: unknown): Promise<string | undefined> {
   const filters = schema.properties?.where;
-  if (filters === undefined || typeof where !== "object" || where === null) return undefined;
+  if (filters === undefined || typeof where !== "object" || where === null) {
+    return undefined;
+  }
   const patterns = Object.entries(filters.patternProperties ?? {});
   for (const [key, condition] of Object.entries(where)) {
     const filter =

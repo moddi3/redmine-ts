@@ -73,6 +73,8 @@ describe("MCP documentation", () => {
       ["docs/compatibility.md", `| Every operation                          | ${full} tools in`],
       ["docs/compatibility.md", `| ${full61} tools in \`full\` mode`],
     ];
-    for (const [page, text] of stated) expect(read(page), page).toContain(text);
+    for (const [page, text] of stated) {
+      expect(read(page), page).toContain(text);
+    }
   });
 });

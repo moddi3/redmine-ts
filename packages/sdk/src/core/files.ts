@@ -84,7 +84,9 @@ class SingleUseStreams {
   readonly #claimed = new WeakSet<ReadableStream>();
 
   markSent(body: RequestInit["body"]): void {
-    if (body instanceof ReadableStream) this.#sent.add(body);
+    if (body instanceof ReadableStream) {
+      this.#sent.add(body);
+    }
   }
 
   isTaken(stream: ReadableStream): boolean {
@@ -92,11 +94,15 @@ class SingleUseStreams {
   }
 
   claim(streams: readonly ReadableStream[]): void {
-    for (const stream of streams) this.#claimed.add(stream);
+    for (const stream of streams) {
+      this.#claimed.add(stream);
+    }
   }
 
   release(streams: readonly ReadableStream[]): void {
-    for (const stream of streams) this.#claimed.delete(stream);
+    for (const stream of streams) {
+      this.#claimed.delete(stream);
+    }
   }
 }
 
@@ -160,9 +166,13 @@ export function createUploadingCall(engine: Engine, upload: Op): UploadingCall {
     const resolved = [...entries];
     try {
       const deleting = await engine.checkDeletion(op, plan, options);
-      if (deleting) throw deleting;
+      if (deleting) {
+        throw deleting;
+      }
       for (const [at, entry] of entries.entries()) {
-        if (entry.file !== undefined) resolved[at] = await send(entry, options);
+        if (entry.file !== undefined) {
+          resolved[at] = await send(entry, options);
+        }
       }
       return await engine.call(op, { ...input, [key]: resolved }, options);
     } catch (error) {
@@ -182,8 +192,12 @@ function checkEntries(
   const streams = new Map<ReadableStream, string>();
   const entries = list.map((entry, at): UploadEntry => {
     const where = `${key}[${at}]`;
-    if (!isInline(entry)) return entry as UploadEntry;
-    if (entry.token !== undefined) throw invalidInput(`${where} has both file and token`, op);
+    if (!isInline(entry)) {
+      return entry as UploadEntry;
+    }
+    if (entry.token !== undefined) {
+      throw invalidInput(`${where} has both file and token`, op);
+    }
     if (typeof entry.filename !== "string" || entry.filename === "") {
       throw invalidInput(`${where}.filename is required with file`, op);
     }
@@ -194,7 +208,9 @@ function checkEntries(
     try {
       dryRunUpload(entry);
     } catch (error) {
-      if (!RedmineError.is(error, "invalid_input")) throw error;
+      if (!RedmineError.is(error, "invalid_input")) {
+        throw error;
+      }
       throw invalidInput(`${where}: ${error.data.detail}`, op);
     }
     return entry as InlineUpload;
@@ -227,7 +243,9 @@ function checkStream(
 }
 
 function withUploads(error: unknown, uploads: UploadEntry[]): unknown {
-  if (!(error instanceof RedmineError)) return error;
+  if (!(error instanceof RedmineError)) {
+    return error;
+  }
   return new RedmineError(error.data, {
     ...(error.op === undefined ? {} : { op: error.op }),
     ...(error.request_id === undefined ? {} : { request_id: error.request_id }),

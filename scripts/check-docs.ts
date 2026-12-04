@@ -61,7 +61,9 @@ function slug(heading: string): string {
 const anchorCache = new Map<string, Set<string>>();
 function anchors(path: string): Set<string> {
   let found = anchorCache.get(path);
-  if (found) return found;
+  if (found) {
+    return found;
+  }
   found = new Set();
   const seen = new Map<string, number>();
   const text = readFileSync(path, "utf8")
@@ -93,7 +95,9 @@ function checkLinks(file: string, text: string): string[] {
     const ours = repoUrl.exec(target);
     if (ours) {
       const [, ref, repoPath = "", repoAnchor] = ours;
-      if (/^[0-9a-f]{40}$/.test(ref!)) continue;
+      if (/^[0-9a-f]{40}$/.test(ref!)) {
+        continue;
+      }
       if (ref !== "main") {
         problems.push(`${file}: ${target} names the branch ${ref}, link to main or a commit`);
         continue;
@@ -131,12 +135,16 @@ function checkFences(file: string, text: string): string[] {
   const changelog = /(?:^|\/)CHANGELOG\.md$/.test(file);
   for (const [index, line] of text.split("\n").entries()) {
     const fence = fenceLine.exec(line);
-    if (!fence) continue;
+    if (!fence) {
+      continue;
+    }
     if (open === undefined) {
       open = fence[1]!;
       const label = fence[2]!.toLowerCase();
       const at = `${file}:${index + 1}:`;
-      if (label === "") problems.push(`${at} code fence without a language`);
+      if (label === "") {
+        problems.push(`${at} code fence without a language`);
+      }
       if (hiddenTypeScript.has(label)) {
         problems.push(`${at} \`${label}\` fence, put TypeScript in a \`ts\` fence`);
       }
@@ -165,7 +173,9 @@ const problems = files.flatMap((file) => {
 });
 
 console.log(`Checked ${linkCount} links and the code fences in ${files.length} Markdown files.`);
-for (const problem of problems) console.error(problem);
+for (const problem of problems) {
+  console.error(problem);
+}
 if (problems.length > 0) {
   console.error(`${problems.length} ${problems.length === 1 ? "problem" : "problems"}.`);
   process.exitCode = 1;

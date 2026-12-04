@@ -21,8 +21,12 @@ export function methodNotAllowed(methods: string): Response {
 }
 
 export function publicDocument(request: Request, body: unknown): Response {
-  if (request.method === "OPTIONS") return openPreflight(request, "GET, HEAD");
-  if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD");
+  if (request.method === "OPTIONS") {
+    return openPreflight(request, "GET, HEAD");
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return methodNotAllowed("GET, HEAD");
+  }
   const response = Response.json(body, { headers: { "Access-Control-Allow-Origin": "*" } });
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
@@ -35,14 +39,18 @@ export async function readText(
     await message.body?.cancel();
     return undefined;
   }
-  if (message.body === null) return "";
+  if (message.body === null) {
+    return "";
+  }
   const reader = message.body.getReader();
   const decoder = new TextDecoder();
   let received = 0;
   let text = "";
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) return text + decoder.decode();
+    if (done) {
+      return text + decoder.decode();
+    }
     received += value.byteLength;
     if (received > maxBytes) {
       await reader.cancel();

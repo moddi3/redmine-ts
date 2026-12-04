@@ -83,8 +83,12 @@ const FAILURES: Record<string, string> = {
 
 function failure(error: unknown): string {
   if (error instanceof errors.JWTClaimValidationFailed) {
-    if (error.reason === "missing") return `the client_assertion has no ${error.claim}`;
-    if (error.reason === "invalid") return `the client_assertion's ${error.claim} is not a number`;
+    if (error.reason === "missing") {
+      return `the client_assertion has no ${error.claim}`;
+    }
+    if (error.reason === "invalid") {
+      return `the client_assertion's ${error.claim} is not a number`;
+    }
     return CLAIM_CHECKS[error.claim] ?? `the client_assertion's ${error.claim} is refused`;
   }
   if (error instanceof errors.JOSEError) {

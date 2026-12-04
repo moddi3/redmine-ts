@@ -13,8 +13,12 @@ const addFormats = addFormatsModule as unknown as typeof addFormatsModule.defaul
 const HIDDEN = "[hidden by @redmine-ts/mcp]";
 
 function apiKeyValues(value: unknown): unknown[] {
-  if (Array.isArray(value)) return value.flatMap(apiKeyValues);
-  if (typeof value !== "object" || value === null) return [];
+  if (Array.isArray(value)) {
+    return value.flatMap(apiKeyValues);
+  }
+  if (typeof value !== "object" || value === null) {
+    return [];
+  }
   return Object.entries(value).flatMap(([key, field]) => [
     ...(key === "api_key" ? [field] : []),
     ...apiKeyValues(field),
@@ -22,8 +26,12 @@ function apiKeyValues(value: unknown): unknown[] {
 }
 
 function apiKeyPaths(value: unknown, at = "$"): string[] {
-  if (Array.isArray(value)) return value.flatMap((item, i) => apiKeyPaths(item, `${at}[${i}]`));
-  if (typeof value !== "object" || value === null) return [];
+  if (Array.isArray(value)) {
+    return value.flatMap((item, i) => apiKeyPaths(item, `${at}[${i}]`));
+  }
+  if (typeof value !== "object" || value === null) {
+    return [];
+  }
   return Object.entries(value).flatMap(([key, field]) => [
     ...(key === "api_key" ? [`${at}.${key}`] : []),
     ...apiKeyPaths(field, `${at}.${key}`),
@@ -137,7 +145,9 @@ describeServers("API keys", (server) => {
     });
 
     afterAll(async () => {
-      if (issue_id !== undefined) await asAdminSdk.issues.delete({ issue_id }).catch(() => {});
+      if (issue_id !== undefined) {
+        await asAdminSdk.issues.delete({ issue_id }).catch(() => {});
+      }
     });
 
     it("issue_context cuts the description and the note after the key is hidden", async () => {
@@ -160,7 +170,9 @@ describeServers("API keys", (server) => {
           cut.some((value) => value.includes("[clipped:")),
           `journals ${journals}`,
         ).toBe(true);
-        for (const value of cut) expect(keyParts(value)).toEqual([]);
+        for (const value of cut) {
+          expect(keyParts(value)).toEqual([]);
+        }
       }
     });
 
@@ -169,7 +181,9 @@ describeServers("API keys", (server) => {
       const markdown = (read.contents[0] as { text: string }).text;
       const cut = markdown.split("\n").filter((line) => line.includes("zzzz"));
       expect(cut).toHaveLength(2);
-      for (const line of cut) expect(keyParts(line)).toEqual([]);
+      for (const line of cut) {
+        expect(keyParts(line)).toEqual([]);
+      }
       expect(markdown.match(/\[clipped:/g)).toHaveLength(2);
     });
   });

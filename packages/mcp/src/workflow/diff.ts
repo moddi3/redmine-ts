@@ -36,12 +36,16 @@ export function lineDiff(from: string, to: string, rest: Rest): string {
     return from === to ? "No change." : "Only line endings changed.";
   }
   const all = whole(lines);
-  if (rest === NEVER_CLIP) return all;
+  if (rest === NEVER_CLIP) {
+    return all;
+  }
   let diff = "";
   let shown = 0;
   rows: for (const [first, last] of hunks(lines)) {
     const header = `${diff === "" ? "" : "\n"}@@ line ${lines[first]!.lineInNew} @@`;
-    if (diff.length + header.length + 4 > CHANGE_CAP) break;
+    if (diff.length + header.length + 4 > CHANGE_CAP) {
+      break;
+    }
     diff += header;
     shown += header.length;
     let changes = new Map<number, Changes>();
@@ -53,11 +57,17 @@ export function lineDiff(from: string, to: string, rest: Rest): string {
         removed = new Map();
       }
       const room = CHANGE_CAP - diff.length - 3;
-      if (room < 1) break rows;
+      if (room < 1) {
+        break rows;
+      }
       const windows = visible(text, Math.min(LINE_CAP, room), changes.get(n));
       const row = excerpt(text, windows);
-      if (sign === "+" && (removed.get(row) ?? text) !== text) break rows;
-      if (sign === "-") removed.set(row, text);
+      if (sign === "+" && (removed.get(row) ?? text) !== text) {
+        break rows;
+      }
+      if (sign === "-") {
+        removed.set(row, text);
+      }
       diff += `\n${sign} ${row}`;
       shown += 3 + windows.reduce((sum, [start, end]) => sum + end - start, 0);
     }
@@ -76,8 +86,12 @@ function numbered(a: readonly string[], b: readonly string[]): Line[] {
   for (const [sign, count] of script(a.length, b.length, (i, j) => a[i] === b[j])) {
     for (let n = 0; n < count; n++) {
       lines.push({ sign, text: sign === "+" ? b[y]! : a[x]!, lineInNew: y + 1 });
-      if (sign !== "+") x++;
-      if (sign !== "-") y++;
+      if (sign !== "+") {
+        x++;
+      }
+      if (sign !== "-") {
+        y++;
+      }
     }
   }
   return lines;
@@ -96,9 +110,13 @@ function script(n: number, m: number, same: Same): Run[] {
 
 function ends(n: number, m: number, same: Same): [head: number, tail: number] {
   let head = 0;
-  while (head < n && head < m && same(head, head)) head++;
+  while (head < n && head < m && same(head, head)) {
+    head++;
+  }
   let tail = 0;
-  while (tail < n - head && tail < m - head && same(n - 1 - tail, m - 1 - tail)) tail++;
+  while (tail < n - head && tail < m - head && same(n - 1 - tail, m - 1 - tail)) {
+    tail++;
+  }
   return [head, tail];
 }
 
@@ -107,14 +125,22 @@ function chars(a: string, b: string): Same {
 }
 
 function add(runs: Run[], sign: Sign, count: number): void {
-  if (count === 0) return;
+  if (count === 0) {
+    return;
+  }
   const last = runs.at(-1);
   if (sign === "-" && last?.[0] === "+") {
     const before = runs.at(-2);
-    if (before?.[0] === "-") before[1] += count;
-    else runs.splice(-1, 0, ["-", count]);
-  } else if (last?.[0] === sign) last[1] += count;
-  else runs.push([sign, count]);
+    if (before?.[0] === "-") {
+      before[1] += count;
+    } else {
+      runs.splice(-1, 0, ["-", count]);
+    }
+  } else if (last?.[0] === sign) {
+    last[1] += count;
+  } else {
+    runs.push([sign, count]);
+  }
 }
 
 function myers(same: Same, start: number, endA: number, endB: number): Run[] {
@@ -134,7 +160,9 @@ function myers(same: Same, start: number, endA: number, endB: number): Run[] {
         y++;
       }
       reached.set(k, x);
-      if (x >= n && y >= m) return backtrack(trace, n, m);
+      if (x >= n && y >= m) {
+        return backtrack(trace, n, m);
+      }
     }
   }
   let x = 0;
@@ -163,10 +191,15 @@ function backtrack(trace: readonly Diagonals[], endX: number, endY: number): Run
     out.push([" ", kept]);
     x -= kept;
     y -= kept;
-    if (d === 0) continue;
+    if (d === 0) {
+      continue;
+    }
     out.push(down ? ["+", 1] : ["-", 1]);
-    if (down) y--;
-    else x--;
+    if (down) {
+      y--;
+    } else {
+      x--;
+    }
   }
   return out.reverse();
 }
@@ -196,12 +229,17 @@ class Diagonals {
 function hunks(lines: readonly Line[]): [number, number][] {
   const out: [number, number][] = [];
   lines.forEach(({ sign }, n) => {
-    if (sign === " ") return;
+    if (sign === " ") {
+      return;
+    }
     const first = Math.max(0, n - CONTEXT);
     const last = Math.min(lines.length - 1, n + CONTEXT);
     const previous = out.at(-1);
-    if (previous !== undefined && first <= previous[1] + 1) previous[1] = last;
-    else out.push([first, last]);
+    if (previous !== undefined && first <= previous[1] + 1) {
+      previous[1] = last;
+    } else {
+      out.push([first, last]);
+    }
   });
   return out;
 }
@@ -219,22 +257,30 @@ function whole(lines: readonly Line[]): string {
 
 function blockChanges(lines: readonly Line[], start: number, room: number): Map<number, Changes> {
   let end = start;
-  while (end < lines.length && lines[end]!.sign !== " ") end++;
+  while (end < lines.length && lines[end]!.sign !== " ") {
+    end++;
+  }
   const showable = room / LEAD;
   const long: number[] = [];
   for (let n = start; n < end && long.length < showable; n++) {
-    if (lines[n]!.text.length > LINE_CAP) long.push(n);
+    if (lines[n]!.text.length > LINE_CAP) {
+      long.push(n);
+    }
   }
   const pairs: Pair[] = [];
   for (const n of long) {
     const best: Pair[] = [];
     for (let k = start; k < end; k++) {
-      if (lines[k]!.sign === lines[n]!.sign) continue;
+      if (lines[k]!.sign === lines[n]!.sign) {
+        continue;
+      }
       const [removed, added] = lines[n]!.sign === "-" ? [n, k] : [k, n];
       const [a, b] = [lines[removed]!.text, lines[added]!.text];
       const [head, tail] = ends(a.length, b.length, chars(a, b));
       const pair: Pair = [head + tail, removed, added];
-      if (best.length === long.length && byShared(pair, best.at(-1)!) >= 0) continue;
+      if (best.length === long.length && byShared(pair, best.at(-1)!) >= 0) {
+        continue;
+      }
       const at = best.findIndex((other) => byShared(pair, other) < 0);
       best.splice(at < 0 ? best.length : at, 0, pair);
       best.length = Math.min(best.length, long.length);
@@ -252,7 +298,9 @@ function blockChanges(lines: readonly Line[], start: number, room: number): Map<
     });
   };
   for (const [, removed, added] of pairs) {
-    if (!changes.has(removed) && !changes.has(added)) differ(removed, added, "partner");
+    if (!changes.has(removed) && !changes.has(added)) {
+      differ(removed, added, "partner");
+    }
   }
   const shown = (n: number) =>
     excerpt(lines[n]!.text, visible(lines[n]!.text, LINE_CAP, changes.get(n)));
@@ -287,8 +335,11 @@ function differences(a: string, b: string): [Span[], Span[]] {
         old.push([x, x]);
         next.push([y, y]);
       }
-      if (sign === "-") x += count;
-      else y += count;
+      if (sign === "-") {
+        x += count;
+      } else {
+        y += count;
+      }
       old.at(-1)![1] = x;
       next.at(-1)![1] = y;
     }
@@ -298,14 +349,18 @@ function differences(a: string, b: string): [Span[], Span[]] {
 }
 
 function visible(text: string, budget: number, changes?: Changes): Span[] {
-  if (text.length <= budget) return [[0, text.length]];
+  if (text.length <= budget) {
+    return [[0, text.length]];
+  }
   if (changes === undefined || changes.partner.length + changes.others.length === 0) {
     return fit(text, [[0, text.length]], budget);
   }
   let windows = fit(text, merge(around(text, changes.partner)), budget);
   for (const window of around(text, changes.others)) {
     const wider = merge([...windows, window]);
-    if (excerpt(text, wider).length <= budget) windows = wider;
+    if (excerpt(text, wider).length <= budget) {
+      windows = wider;
+    }
   }
   return windows;
 }
@@ -325,8 +380,11 @@ function merge(windows: readonly Span[]): Span[] {
   const out: Span[] = [];
   for (const [from, to] of [...windows].sort((a, b) => a[0] - b[0])) {
     const last = out.at(-1);
-    if (last !== undefined && from <= last[1] + 1) last[1] = Math.max(last[1], to);
-    else out.push([from, to]);
+    if (last !== undefined && from <= last[1] + 1) {
+      last[1] = Math.max(last[1], to);
+    } else {
+      out.push([from, to]);
+    }
   }
   return out;
 }
@@ -339,7 +397,9 @@ function fit(text: string, windows: readonly Span[], budget: number): Span[] {
     const gap = from > at ? 1 : 0;
     if (used + gap + to - from + (to < text.length ? 1 : 0) > budget) {
       const end = snap(text, from + budget - used - gap - 1);
-      if (end > from) out.push([from, end]);
+      if (end > from) {
+        out.push([from, end]);
+      }
       break;
     }
     out.push([from, to]);

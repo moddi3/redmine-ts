@@ -57,11 +57,15 @@ type LookupCallback = (
 
 function publicLookup(hostname: string, options: LookupOptions, callback: LookupCallback): void {
   lookup(hostname, { ...options, all: true }, (error, addresses) => {
-    if (error) return callback(error, []);
+    if (error) {
+      return callback(error, []);
+    }
     if (addresses.length === 0 || !addresses.every(({ address }) => isPublic(address))) {
       return callback(new Error(`${hostname} does not resolve to public addresses only`), []);
     }
-    if (options.all) return callback(null, addresses);
+    if (options.all) {
+      return callback(null, addresses);
+    }
     const [first] = addresses;
     callback(null, first!.address, first!.family);
   });
@@ -103,7 +107,9 @@ export const publicFetch: typeof fetch = (input, init) => {
           const body = empty ? null : (Readable.toWeb(incoming) as ReadableStream);
           // Throws for a status outside 200 to 599, such as an informational one.
           const response = new Response(body, { status, headers });
-          if (empty) incoming.resume();
+          if (empty) {
+            incoming.resume();
+          }
           resolve(response);
         } catch (error) {
           incoming.destroy();

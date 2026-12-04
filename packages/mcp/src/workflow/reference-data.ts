@@ -201,7 +201,9 @@ async function customFields(
   try {
     return { custom_fields: (await lookups.customFields()).map(customField) };
   } catch (error) {
-    if (!(error instanceof RedmineError)) throw error;
+    if (!(error instanceof RedmineError)) {
+      throw error;
+    }
     return { custom_fields: null, custom_fields_note: `Redmine refused them: ${error.message}` };
   }
 }
@@ -235,7 +237,9 @@ async function projectData(
     try {
       return await load();
     } catch (error) {
-      if (!(error instanceof RedmineError)) throw error;
+      if (!(error instanceof RedmineError)) {
+        throw error;
+      }
       unavailable.push(`${what}: ${error.message}`);
       return null;
     }
@@ -269,7 +273,9 @@ const MEMBER_CALLS =
 function memberFields(
   read: MembersRead | null,
 ): Pick<Project, "members" | "members_total" | "members_note"> {
-  if (read === null) return { members: null };
+  if (read === null) {
+    return { members: null };
+  }
   if (read.more) {
     return {
       members: null,
@@ -280,8 +286,12 @@ function memberFields(
   return {
     members: read.members.flatMap(({ user, group, roles }): Member[] => {
       const names = roles.map((role) => role.name);
-      if (user) return [{ type: "user", id: user.id, name: user.name, roles: names }];
-      if (group) return [{ type: "group", id: group.id, name: group.name, roles: names }];
+      if (user) {
+        return [{ type: "user", id: user.id, name: user.name, roles: names }];
+      }
+      if (group) {
+        return [{ type: "group", id: group.id, name: group.name, roles: names }];
+      }
       return [];
     }),
   };
@@ -302,7 +312,9 @@ const inProject = (data: Output, change: (project: Project) => Partial<Project>)
 
 const restore = (data: Output, change: Partial<Project>, drop: readonly string[]): Output => {
   const project: Record<string, unknown> = { ...data.project, ...change };
-  for (const key of drop) delete project[key];
+  for (const key of drop) {
+    delete project[key];
+  }
   return { ...data, project: project as Project };
 };
 
@@ -338,7 +350,9 @@ function projectList(
     refill: (data, whole, budget) => {
       const entries = whole.project![key]!;
       const all = restore(data, { [key]: entries }, [omitted]);
-      if (fits(all, budget)) return all;
+      if (fits(all, budget)) {
+        return all;
+      }
       const count = fittingCount(budget, entries.length, (count) => build(data, entries, count));
       return fits(build(data, entries, count), budget) ? build(data, entries, count) : data;
     },
@@ -383,11 +397,15 @@ const BY_TIE_PRIORITY: readonly CuttableList[] = [
     refill: (data, whole, budget) => {
       const all = whole.custom_fields!;
       const { custom_fields_omitted: _, ...restored } = { ...data, custom_fields: all };
-      if (fits(restored, budget)) return restored;
+      if (fits(restored, budget)) {
+        return restored;
+      }
       let kept: Fields = [];
       for (const field of all) {
         const next = [...kept, field];
-        if (fits(withFields(data, next, all.length), budget)) kept = next;
+        if (fits(withFields(data, next, all.length), budget)) {
+          kept = next;
+        }
       }
       return kept.length === 0 ? data : withFields(data, kept, all.length);
     },
@@ -395,12 +413,16 @@ const BY_TIE_PRIORITY: readonly CuttableList[] = [
 ];
 
 function fit(data: Output, budget: ResultBudget): Output {
-  if (fits(data, budget)) return data;
+  if (fits(data, budget)) {
+    return data;
+  }
   const size = budget.size(data);
   const cut = BY_TIE_PRIORITY.filter((list) => budget.size(list.smallest(data)) < size)
     .map((list) => ({ list, bytes: size - budget.size(list.withoutEntries(data)) }))
     .sort((a, b) => a.bytes - b.bytes);
   let fitted = cut.reduce((result, { list }) => list.smallest(result), data);
-  for (const { list } of cut) fitted = list.refill(fitted, data, budget);
+  for (const { list } of cut) {
+    fitted = list.refill(fitted, data, budget);
+  }
   return fitted;
 }

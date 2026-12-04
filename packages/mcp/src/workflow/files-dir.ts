@@ -90,10 +90,14 @@ async function readChecked(
     let read = 0;
     while (read < size) {
       const { bytesRead } = await file.read(bytes, read, size - read, read);
-      if (bytesRead === 0) break;
+      if (bytesRead === 0) {
+        break;
+      }
       read += bytesRead;
     }
-    if (read !== size || (await file.stat()).size !== size) throw changed(path);
+    if (read !== size || (await file.stat()).size !== size) {
+      throw changed(path);
+    }
     return bytes;
   } finally {
     await file.close();
@@ -122,7 +126,9 @@ async function createUnique(
     try {
       return { path, file: await open(path, "wx") };
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+        throw error;
+      }
     }
   }
 }

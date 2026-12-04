@@ -172,7 +172,9 @@ describe("the filter table in where", () => {
   it("keeps wire syntax out of each filter's own description, which a bad-filter error quotes", () => {
     for (const tool of catalogTools) {
       const filters = tool.inputSchema.properties?.where;
-      if (filters === undefined) continue;
+      if (filters === undefined) {
+        continue;
+      }
       const own = [
         ...Object.values(filters.properties ?? {}),
         ...Object.values(filters.patternProperties ?? {}),
@@ -198,7 +200,9 @@ describe("the filter table in where", () => {
         const strict = ajv.compile(filter);
         const taken = FORMS.filter((form) => strict(form));
         expect(taken.length, key).toBeGreaterThan(2);
-        for (const form of taken) expect(condition(form), `${name} ${key}`).toBe(true);
+        for (const form of taken) {
+          expect(condition(form), `${name} ${key}`).toBe(true);
+        }
       }
     }
   });

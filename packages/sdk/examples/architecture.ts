@@ -31,7 +31,9 @@ await rm.issues.update({ issue_id: 42, notes: "ack", uploads: [upload] }, { as: 
 try {
   await rm.issues.update({ issue_id: 42, subject: "" });
 } catch (e) {
-  if (RedmineError.is(e, "validation")) show(e.data.messages); // raw and localized: display, never match
+  if (RedmineError.is(e, "validation")) {
+    show(e.data.messages); // raw and localized: display, never match
+  }
 }
 
 // @ts-expect-error removeUsers exists since Redmine 7.0; this client declared 6.1

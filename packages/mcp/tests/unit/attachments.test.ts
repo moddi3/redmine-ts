@@ -377,7 +377,9 @@ describe("attachments_download", () => {
       content: "none",
       note: expect.stringContaining(note),
     });
-    if (!filesDir) expect(texts(result).join("\n")).not.toContain("attachments_save");
+    if (!filesDir) {
+      expect(texts(result).join("\n")).not.toContain("attachments_save");
+    }
     expect(sent(seen)).toEqual([`GET /attachments/${id}.json`]);
   });
 

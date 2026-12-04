@@ -9,8 +9,12 @@ const rm = createRedmine({
 try {
   await rm.groups.removeUsers({ group_id: 3, user_ids: [7, 9] });
 } catch (error) {
-  if (!RedmineError.is(error, "unsupported_version")) throw error;
-  for (const user_id of [7, 9]) await rm.groups.removeUser({ group_id: 3, user_id });
+  if (!RedmineError.is(error, "unsupported_version")) {
+    throw error;
+  }
+  for (const user_id of [7, 9]) {
+    await rm.groups.removeUser({ group_id: 3, user_id });
+  }
 }
 
 const legacy = createRedmine({

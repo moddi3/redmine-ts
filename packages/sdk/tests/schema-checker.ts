@@ -20,7 +20,9 @@ export function schemaChecker(): (schema: JsonSchema, value: unknown) => string[
       validate = ajv.compile(schema);
       compiled.set(schema, validate);
     }
-    if (validate(value)) return [];
+    if (validate(value)) {
+      return [];
+    }
     return (validate.errors ?? []).map(
       (e) => `${e.instancePath || "/"} ${e.message ?? e.keyword} ${JSON.stringify(e.params)}`,
     );

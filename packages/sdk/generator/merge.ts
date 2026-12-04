@@ -68,16 +68,19 @@ export function mergeSpecs(specs: SpecFile[], resolved: Readonly<Record<string, 
       const n = s.doc.components.schemas[name];
       return n ? [{ version: s.version, node: n }] : [];
     });
-    if (having.length < specs.length) drift.addedSchemas.push({ name, since: having[0]!.version });
+    if (having.length < specs.length) {
+      drift.addedSchemas.push({ name, since: having[0]!.version });
+    }
     schemas[name] = mergeSchema(`#/components/schemas/${escapePointer(name)}`, having, ctx);
   }
   for (const s of specs) {
     for (const name of Object.keys(s.doc.components.schemas)) {
-      if (!(name in schemas))
+      if (!(name in schemas)) {
         ctx.conflict(
           `#/components/schemas/${escapePointer(name)}`,
           `schema removed after ${s.version}`,
         );
+      }
     }
   }
 
@@ -95,8 +98,12 @@ export function mergeSpecs(specs: SpecFile[], resolved: Readonly<Record<string, 
     const since = having[0]!.version;
     const last = having.at(-1)!;
     const until = last.version === newest.version ? null : last.version;
-    if (since !== versions[0]) drift.addedOps.push({ id, since });
-    if (until) drift.removedOps.push({ id, until });
+    if (since !== versions[0]) {
+      drift.addedOps.push({ id, since });
+    }
+    if (until) {
+      drift.removedOps.push({ id, until });
+    }
     for (const [i, h] of having.entries()) {
       if (h.version !== versions[versions.indexOf(since) + i]) {
         ctx.conflict(
@@ -114,9 +121,11 @@ export function mergeSpecs(specs: SpecFile[], resolved: Readonly<Record<string, 
 
   for (const { pointer, detail } of conflicts) {
     const reason = resolved[pointer];
-    if (reason === undefined) drift.conflicts.push(`${pointer}: ${detail}`);
-    else if (!drift.resolved.some((r) => r.pointer === pointer))
+    if (reason === undefined) {
+      drift.conflicts.push(`${pointer}: ${detail}`);
+    } else if (!drift.resolved.some((r) => r.pointer === pointer)) {
       drift.resolved.push({ pointer, reason });
+    }
   }
   for (const pointer of Object.keys(resolved)) {
     if (!conflicts.some((c) => c.pointer === pointer)) {
@@ -161,7 +170,9 @@ function shallowShape(s: Schema): string {
 function deepStructure(s: Schema, doc: OpenApi, seen: readonly string[] = []): unknown {
   if (s.$ref) {
     const name = refName(s.$ref);
-    if (seen.includes(name)) return { cycle: seen.length - seen.indexOf(name) };
+    if (seen.includes(name)) {
+      return { cycle: seen.length - seen.indexOf(name) };
+    }
     return deepStructure(deref<Schema>(doc, s), doc, [...seen, name]);
   }
   const additional =
@@ -187,7 +198,9 @@ function deepStructure(s: Schema, doc: OpenApi, seen: readonly string[] = []): u
 
 function mergeEnum(pointer: string, nodes: At<Schema>[], ctx: Ctx): string[] {
   const latest = nodes.at(-1)!.node.enum;
-  if (!latest) return [];
+  if (!latest) {
+    return [];
+  }
   const notes: string[] = [];
   for (const value of latest) {
     const first = nodes.findIndex((n) => n.node.enum?.includes(value));
@@ -202,8 +215,9 @@ function mergeEnum(pointer: string, nodes: At<Schema>[], ctx: Ctx): string[] {
   }
   for (const { version, node } of nodes) {
     for (const value of node.enum ?? []) {
-      if (!latest.includes(value))
+      if (!latest.includes(value)) {
         ctx.conflict(pointer, `enum value ${JSON.stringify(value)} removed after ${version}`);
+      }
     }
   }
   return notes;
@@ -223,8 +237,9 @@ function mergeSchema(pointer: string, nodes: At<Schema>[], ctx: Ctx, describe = 
     return { ...latest };
   }
   for (const { version, node } of nodes.slice(0, -1)) {
-    if (shallowShape(node) !== shallowShape(latest))
+    if (shallowShape(node) !== shallowShape(latest)) {
       ctx.conflict(pointer, `${version} ${shallowShape(node)} became ${shallowShape(latest)}`);
+    }
   }
   const out: Schema = { ...latest };
   const notes = [
@@ -237,8 +252,9 @@ function mergeSchema(pointer: string, nodes: At<Schema>[], ctx: Ctx, describe = 
         )
       : []),
   ];
-  if (notes.length > 0)
+  if (notes.length > 0) {
     out.description = [latest.description?.trim(), ...notes].filter(Boolean).join("\n");
+  }
   if (latest.properties) {
     out.properties = {};
     for (const key of Object.keys(latest.properties)) {

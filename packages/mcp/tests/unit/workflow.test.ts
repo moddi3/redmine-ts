@@ -236,7 +236,9 @@ describe("workflow tools in tools/list", () => {
 
   it("keeps the 8 newest kinds of tool set, so many files directories do not pile up", () => {
     const first = workflowTools("no-delete", "/first");
-    for (let at = 0; at < 7; at++) workflowTools("no-delete", `/other-${at}`);
+    for (let at = 0; at < 7; at++) {
+      workflowTools("no-delete", `/other-${at}`);
+    }
     expect(workflowTools("no-delete", "/first")).toBe(first);
     workflowTools("no-delete", "/other-7");
     expect(workflowTools("no-delete", "/first")).not.toBe(first);
@@ -678,8 +680,9 @@ describe("reference_data", () => {
       expect(scoped).not.toHaveProperty("issue_categories_omitted");
       expect(scoped.issue_custom_fields).toEqual([{ id: 3, name: "Severity" }]);
       expect(scoped).not.toHaveProperty("issue_custom_fields_omitted");
-      if (maxResultBytes > SMALLEST_RESULT_BYTES)
+      if (maxResultBytes > SMALLEST_RESULT_BYTES) {
         expect(size(result.structuredContent)).toBeLessThanOrEqual(maxResultBytes);
+      }
     },
   );
 
@@ -924,7 +927,9 @@ describe("reference_data", () => {
       );
       const result = await callOk(client, "reference_data", { project_id: "big" });
       const data = result.structuredContent as Record<string, any>;
-      if (fits) expect(size(data)).toBeLessThanOrEqual(maxResultBytes);
+      if (fits) {
+        expect(size(data)).toBeLessThanOrEqual(maxResultBytes);
+      }
       const { project } = data;
       expect(project.members).toBeNull();
       expect(project.members_total).toBe(500);
@@ -940,7 +945,9 @@ describe("reference_data", () => {
         if (length === "cut") {
           expect(list.length).toBeGreaterThan(0);
           expect(omitted).toBeGreaterThan(0);
-        } else expect(list.length).toBe(length);
+        } else {
+          expect(list.length).toBe(length);
+        }
       });
     },
   );
@@ -965,7 +972,9 @@ describe("reference_data", () => {
       );
       const data = (await callOk(client, "reference_data", { project_id: "big" }))
         .structuredContent as Record<string, any>;
-      for (const key of present) expect(key in data || key in data.project).toBe(true);
+      for (const key of present) {
+        expect(key in data || key in data.project).toBe(true);
+      }
       const top = [
         "statuses",
         "trackers",

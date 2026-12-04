@@ -107,8 +107,12 @@ export function isListed(
   access: Access,
   version: RedmineVersion | undefined,
 ): boolean {
-  if (!allows(access, tool.tier)) return false;
-  if (version === undefined) return true;
+  if (!allows(access, tool.tier)) {
+    return false;
+  }
+  if (version === undefined) {
+    return true;
+  }
   const at = VERSIONS.indexOf(version);
   return (
     at >= VERSIONS.indexOf(tool.since) &&

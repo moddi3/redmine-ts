@@ -66,12 +66,20 @@ function fakeRedmine() {
       return new Response(null, { status: 401 });
     }
     if (request.method === "POST" && path === "/issues.json") {
-      if (authorization === "Bearer write-failed") return new Response(null, { status: 503 });
-      if (authorization === "Bearer write-unanswered") throw new TypeError("fetch failed");
+      if (authorization === "Bearer write-failed") {
+        return new Response(null, { status: 503 });
+      }
+      if (authorization === "Bearer write-unanswered") {
+        throw new TypeError("fetch failed");
+      }
       return Response.json({ issue: { id: 9, subject: "x" } }, { status: 201 });
     }
-    if (authorization?.startsWith("Bearer write-")) return new Response(null, { status: 401 });
-    if (path === "/time_entries.json") return new Response(null, { status: 403 });
+    if (authorization?.startsWith("Bearer write-")) {
+      return new Response(null, { status: 401 });
+    }
+    if (path === "/time_entries.json") {
+      return new Response(null, { status: 403 });
+    }
     return Response.json({
       issue_statuses: [{ id: 1, name: `New for ${authorization}`, is_closed: false }],
     });

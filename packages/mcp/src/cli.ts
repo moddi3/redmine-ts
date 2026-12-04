@@ -19,7 +19,9 @@ switch (command.kind) {
     break;
   case "http": {
     const report = (error: Error) => console.error(`redmine-mcp: ${error.message}`);
-    for (const warning of command.warnings) console.error(`redmine-mcp: ${warning}`);
+    for (const warning of command.warnings) {
+      console.error(`redmine-mcp: ${warning}`);
+    }
     const { publicUrl, oauth } = command.options;
     const paths = publicUrl === undefined ? undefined : publicPaths(new URL(publicUrl));
     const mcp = createRedmineMcpHandler({ ...command.options, onError: report });
@@ -50,10 +52,14 @@ switch (command.kind) {
     });
     const signals = ["SIGINT", "SIGTERM"] as const;
     const closeAndRestoreDefaultSignals = () => {
-      for (const signal of signals) process.off(signal, closeAndRestoreDefaultSignals);
+      for (const signal of signals) {
+        process.off(signal, closeAndRestoreDefaultSignals);
+      }
       server.close();
     };
-    for (const signal of signals) process.on(signal, closeAndRestoreDefaultSignals);
+    for (const signal of signals) {
+      process.on(signal, closeAndRestoreDefaultSignals);
+    }
     break;
   }
   case "serve": {

@@ -101,7 +101,9 @@ describeServers("time entry filters that read a comma list", (server) => {
   beforeAll(async () => {
     projectId = (await freshProject(admin, cleanup, "idlt")).id;
     const activity = (await admin.enumerations.listTimeEntryActivities().all())[0];
-    if (!activity) throw new Error("the seeded server has no time entry activity");
+    if (!activity) {
+      throw new Error("the seeded server has no time entry activity");
+    }
     for (const subject of ["a", "b"]) {
       const parent = await admin.issues.create({
         project_id: projectId,

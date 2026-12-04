@@ -20,6 +20,8 @@ const agent = createRedmine({
 try {
   await agent.issues.update({ issue_id: 42, notes: "Sent unless the access refuses it." });
 } catch (error) {
-  if (!RedmineError.is(error, "access_denied")) throw error;
+  if (!RedmineError.is(error, "access_denied")) {
+    throw error;
+  }
   console.error(`${error.data.method} refused, the client is ${error.data.access}`);
 }

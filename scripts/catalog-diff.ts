@@ -23,7 +23,9 @@ const file = "packages/sdk/src/generated/catalog.ts";
 async function load(ref: string | null): Promise<Entry[]> {
   const text =
     ref === null ? null : execFileSync("git", ["show", `${ref}:${file}`], { encoding: "utf8" });
-  if (text === null) return (await import(join(process.cwd(), file))).CATALOG;
+  if (text === null) {
+    return (await import(join(process.cwd(), file))).CATALOG;
+  }
   const dir = mkdtempSync(join(tmpdir(), "catalog-"));
   try {
     writeFileSync(join(dir, "catalog.ts"), text);
@@ -40,7 +42,9 @@ function flatten(
   out: Map<string, string>,
   required = false,
 ): void {
-  if (!s) return;
+  if (!s) {
+    return;
+  }
   const {
     description: _,
     properties,
@@ -66,10 +70,16 @@ function flatten(
   for (const [key, p] of Object.entries((properties ?? {}) as Record<string, Schema>)) {
     flatten(p, `${path}.${key}`, out, ((req ?? []) as string[]).includes(key));
   }
-  if (items) flatten(items, `${path}[]`, out);
+  if (items) {
+    flatten(items, `${path}[]`, out);
+  }
   alternatives?.forEach((a, i) => flatten(a, `${path}|${i}`, out));
-  for (const [pattern, p] of Object.entries(patterns)) flatten(p, `${path}{/${pattern}/}`, out);
-  if (typeof additionalProperties === "object") flatten(additionalProperties, `${path}{}`, out);
+  for (const [pattern, p] of Object.entries(patterns)) {
+    flatten(p, `${path}{/${pattern}/}`, out);
+  }
+  if (typeof additionalProperties === "object") {
+    flatten(additionalProperties, `${path}{}`, out);
+  }
 }
 
 function diff(before: Schema | undefined, after: Schema | undefined, root: string): string[] {
@@ -78,20 +88,37 @@ function diff(before: Schema | undefined, after: Schema | undefined, root: strin
   flatten(after, root, b);
   const lines: string[] = [];
   for (const [path, value] of b) {
-    if (!a.has(path)) lines.push(`  + ${path} ${value}`);
-    else if (a.get(path) !== value) lines.push(`  ~ ${path} ${a.get(path)} -> ${value}`);
+    if (!a.has(path)) {
+      lines.push(`  + ${path} ${value}`);
+    } else if (a.get(path) !== value) {
+      lines.push(`  ~ ${path} ${a.get(path)} -> ${value}`);
+    }
   }
-  for (const [path, value] of a) if (!b.has(path)) lines.push(`  - ${path} ${value}`);
+  for (const [path, value] of a) {
+    if (!b.has(path)) {
+      lines.push(`  - ${path} ${value}`);
+    }
+  }
   return lines;
 }
 
 const [before, after] = [await load(base), await load(null)];
 const name = (e: Entry) => `${e.namespace}.${e.verb} (${e.id})`;
-for (const e of after) if (!before.some((b) => b.id === e.id)) console.log(`added ${name(e)}`);
-for (const e of before) if (!after.some((a) => a.id === e.id)) console.log(`removed ${name(e)}`);
+for (const e of after) {
+  if (!before.some((b) => b.id === e.id)) {
+    console.log(`added ${name(e)}`);
+  }
+}
+for (const e of before) {
+  if (!after.some((a) => a.id === e.id)) {
+    console.log(`removed ${name(e)}`);
+  }
+}
 for (const e of after) {
   const b = before.find((x) => x.id === e.id);
-  if (!b) continue;
+  if (!b) {
+    continue;
+  }
   const lines = [
     ...diff(b.inputSchema, e.inputSchema, "in"),
     ...(b.output.kind !== e.output.kind
@@ -99,5 +126,7 @@ for (const e of after) {
       : []),
     ...diff(b.output.schema, e.output.schema, "out"),
   ];
-  if (lines.length > 0) console.log(`${name(e)}\n${lines.join("\n")}`);
+  if (lines.length > 0) {
+    console.log(`${name(e)}\n${lines.join("\n")}`);
+  }
 }

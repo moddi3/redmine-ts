@@ -129,12 +129,22 @@ async function server(extra: Partial<RedmineConfig> = {}) {
 
 function validInput(schema: JsonSchema): Record<string, unknown> {
   const value = (s: JsonSchema): unknown => {
-    if (s.enum) return s.enum[0];
-    if (s.anyOf) return value(s.anyOf[0]!);
+    if (s.enum) {
+      return s.enum[0];
+    }
+    if (s.anyOf) {
+      return value(s.anyOf[0]!);
+    }
     const type = Array.isArray(s.type) ? s.type[0] : s.type;
-    if (type === "array") return [value(s.items ?? {})];
-    if (type === "string") return "x";
-    if (type === "object") return validInput(s);
+    if (type === "array") {
+      return [value(s.items ?? {})];
+    }
+    if (type === "string") {
+      return "x";
+    }
+    if (type === "object") {
+      return validInput(s);
+    }
     return 1;
   };
   return Object.fromEntries(
@@ -669,7 +679,9 @@ describe("tools/call", () => {
     const { client, seen } = await server();
     for (const tool of (await client.listTools()).tools) {
       const takes = Object.keys(tool.inputSchema.properties ?? {});
-      if (takes.length === 0) continue;
+      if (takes.length === 0) {
+        continue;
+      }
       const result = await client.callTool({
         name: tool.name,
         arguments: { colour: "red" },

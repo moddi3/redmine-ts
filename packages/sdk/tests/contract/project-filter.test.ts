@@ -32,11 +32,17 @@ describeServers("project_id filters other than one id", (server) => {
     });
     cleanup.add(() => admin.users.delete({ user_id: user.id }));
     const developer = (await admin.roles.list().all()).find((r) => r.name === "Developer");
-    if (!developer) throw new Error("the seeded server has no Developer role");
+    if (!developer) {
+      throw new Error("the seeded server has no Developer role");
+    }
     const closed = (await admin.issueStatuses.list().all()).find((s) => s.is_closed);
-    if (!closed) throw new Error("the seeded server has no closed status");
+    if (!closed) {
+      throw new Error("the seeded server has no closed status");
+    }
     const [activity] = await admin.enumerations.listTimeEntryActivities().all();
-    if (!activity) throw new Error("the seeded server has no time entry activity");
+    if (!activity) {
+      throw new Error("the seeded server has no time entry activity");
+    }
 
     const issue = async (project_id: number) =>
       (await admin.issues.create({ project_id, subject: `${needle} issue` })).id;

@@ -11,7 +11,9 @@ export function toNodeListener(
   return (req, res) => {
     const closed = new AbortController();
     res.once("close", () => {
-      if (!res.writableFinished) closed.abort();
+      if (!res.writableFinished) {
+        closed.abort();
+      }
     });
     const method = req.method ?? "GET";
     const serve = async (): Promise<void> => {
@@ -27,14 +29,22 @@ export function toNodeListener(
       });
       const response = await handler(request);
       res.writeHead(response.status, [...response.headers].flat());
-      if (response.body === null) res.end();
-      else await pipeline(Readable.fromWeb(response.body), res);
+      if (response.body === null) {
+        res.end();
+      } else {
+        await pipeline(Readable.fromWeb(response.body), res);
+      }
     };
     serve().catch((error: unknown) => {
-      if (closed.signal.aborted) return;
+      if (closed.signal.aborted) {
+        return;
+      }
       onError(error instanceof Error ? error : new Error(String(error)));
-      if (res.headersSent) res.destroy();
-      else res.writeHead(500).end();
+      if (res.headersSent) {
+        res.destroy();
+      } else {
+        res.writeHead(500).end();
+      }
     });
   };
 }

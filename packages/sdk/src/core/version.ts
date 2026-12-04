@@ -26,7 +26,9 @@ export function isAvailable(
   since: RedmineVersion,
   until: RedmineVersion | null,
 ): boolean {
-  if (declared === undefined) return true;
+  if (declared === undefined) {
+    return true;
+  }
   const at = VERSIONS.indexOf(declared);
   return at >= VERSIONS.indexOf(since) && (until === null || at <= VERSIONS.indexOf(until));
 }

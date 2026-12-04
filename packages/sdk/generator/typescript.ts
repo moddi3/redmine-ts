@@ -21,7 +21,9 @@ export function jsDoc(text: string | undefined, tags: readonly string[] = []): s
   const lines = [...(text?.trim().split("\n") ?? []), ...tags].map((l) =>
     l.trimEnd().replaceAll("*/", "*\\/"),
   );
-  if (lines.length === 0) return "";
+  if (lines.length === 0) {
+    return "";
+  }
   return `/**\n${lines.map((l) => (l ? ` * ${l}` : " *")).join("\n")}\n */\n`;
 }
 
@@ -40,24 +42,33 @@ export function tsType(s: Schema): string {
 
 function render(s: Schema): Rendered {
   let r: Rendered;
-  if (s.$ref) r = { text: pascal(refName(s.$ref)), union: false };
-  else if (s.oneOf)
+  if (s.$ref) {
+    r = { text: pascal(refName(s.$ref)), union: false };
+  } else if (s.oneOf) {
     r = { text: s.oneOf.map((o) => tsType(o)).join(" | "), union: s.oneOf.length > 1 };
-  else if (s.enum)
+  } else if (s.enum) {
     r = { text: s.enum.map((v) => JSON.stringify(v)).join(" | "), union: s.enum.length > 1 };
-  else if (s.type === "string")
+  } else if (s.type === "string") {
     r = { text: s.format === "binary" ? "BinarySource" : "string", union: false };
-  else if (s.type === "integer" || s.type === "number") r = { text: "number", union: false };
-  else if (s.type === "boolean") r = { text: "boolean", union: false };
-  else if (s.type === "array") {
+  } else if (s.type === "integer" || s.type === "number") {
+    r = { text: "number", union: false };
+  } else if (s.type === "boolean") {
+    r = { text: "boolean", union: false };
+  } else if (s.type === "array") {
     const item = render(s.items ?? {});
     r = { text: item.union ? `(${item.text})[]` : `${item.text}[]`, union: false };
-  } else if (s.properties) r = { text: objectType(s), union: false };
-  else if (typeof s.additionalProperties === "object") {
+  } else if (s.properties) {
+    r = { text: objectType(s), union: false };
+  } else if (typeof s.additionalProperties === "object") {
     r = { text: `Record<string, ${tsType(s.additionalProperties)}>`, union: false };
-  } else if (s.type === "object") r = { text: "Record<string, unknown>", union: false };
-  else r = { text: "unknown", union: false };
-  if (s.nullable && !/\bnull\b/.test(r.text)) r = { text: `${r.text} | null`, union: true };
+  } else if (s.type === "object") {
+    r = { text: "Record<string, unknown>", union: false };
+  } else {
+    r = { text: "unknown", union: false };
+  }
+  if (s.nullable && !/\bnull\b/.test(r.text)) {
+    r = { text: `${r.text} | null`, union: true };
+  }
   return r;
 }
 

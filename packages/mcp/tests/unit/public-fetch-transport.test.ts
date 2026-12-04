@@ -37,7 +37,9 @@ vi.mock("node:https", async (importOriginal) => ({
     const sent = Object.assign(new EventEmitter(), {
       end: () =>
         options.lookup(url.hostname, { all: true }, (error) => {
-          if (error !== null) return void sent.emit("error", error);
+          if (error !== null) {
+            return void sent.emit("error", error);
+          }
           setImmediate(() => {
             const incoming = Object.assign(
               Readable.from(network.body.map((part) => Buffer.from(part))),

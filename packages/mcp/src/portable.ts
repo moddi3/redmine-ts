@@ -45,14 +45,20 @@ export function portable(schema: Schema): Schema {
 function rewrite(node: Node): Node {
   const out: Node = {};
   for (const [key, value] of Object.entries(node)) {
-    if (ANY_BY_DEFAULT.has(key) && isEmpty(value)) continue;
-    if (ONE.has(key)) out[key] = subschema(value);
-    else if (MANY.has(key)) out[key] = (value as unknown[]).map(subschema);
-    else if (NAMED.has(key)) {
+    if (ANY_BY_DEFAULT.has(key) && isEmpty(value)) {
+      continue;
+    }
+    if (ONE.has(key)) {
+      out[key] = subschema(value);
+    } else if (MANY.has(key)) {
+      out[key] = (value as unknown[]).map(subschema);
+    } else if (NAMED.has(key)) {
       out[key] = Object.fromEntries(
         Object.entries(value as Node).map(([name, sub]) => [name, subschema(sub)]),
       );
-    } else out[key] = value;
+    } else {
+      out[key] = value;
+    }
   }
   if (Array.isArray(out.anyOf)) {
     out.anyOf = out.anyOf.flatMap((branch: unknown) =>
@@ -68,7 +74,9 @@ function split(node: Node, types: readonly JsonType[]): Node {
   const parent: Node = {};
   const branches = types.map((type): Node => ({ type }));
   for (const [key, value] of Object.entries(node)) {
-    if (key === "type") continue;
+    if (key === "type") {
+      continue;
+    }
     if (ANNOTATIONS.has(key)) {
       parent[key] = value;
       continue;
@@ -82,11 +90,17 @@ function split(node: Node, types: readonly JsonType[]): Node {
     });
   }
   parent.anyOf = branches.flatMap((branch) => {
-    if (!Array.isArray(branch.enum)) return [branch];
+    if (!Array.isArray(branch.enum)) {
+      return [branch];
+    }
     const type = branch.type as JsonType;
     const values = branch.enum.filter((value: unknown) => is(value, type));
-    if (values.length === 0) return [];
-    if (type === "null") return [{ type }];
+    if (values.length === 0) {
+      return [];
+    }
+    if (type === "null") {
+      return [{ type }];
+    }
     return [{ ...branch, enum: values }];
   });
   return parent;

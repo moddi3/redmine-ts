@@ -56,9 +56,15 @@ function referencedIds(journals: readonly Journal[]): Map<Kind, Set<string>> {
   for (const { details } of journals) {
     for (const { property, name, old_value, new_value } of details) {
       const kind = property === "attr" ? ATTRIBUTES[name]?.kind : undefined;
-      if (kind === undefined) continue;
+      if (kind === undefined) {
+        continue;
+      }
       const set = ids.get(kind) ?? new Set();
-      for (const value of [old_value, new_value]) if (value) set.add(value);
+      for (const value of [old_value, new_value]) {
+        if (value) {
+          set.add(value);
+        }
+      }
       ids.set(kind, set);
     }
   }
@@ -88,7 +94,9 @@ function change(
 ): Change {
   const field = fieldLabel(detail, customFields);
   const { old_value: from, new_value: to } = detail;
-  if (showsAsDiff(detail)) return { field, diff: lineDiff(from ?? "", to ?? "", rest) };
+  if (showsAsDiff(detail)) {
+    return { field, diff: lineDiff(from ?? "", to ?? "", rest) };
+  }
   const render = renderer(detail, names);
   const show = (value: string | null): string | null =>
     value === null || value === "" ? value : render(value);
@@ -100,7 +108,9 @@ function change(
 
 function showsAsDiff({ property, name, old_value, new_value }: Detail): boolean {
   const values = [old_value ?? "", new_value ?? ""];
-  if (property === "cf") return values.some(spansLines);
+  if (property === "cf") {
+    return values.some(spansLines);
+  }
   if (property === "attr" && name === "description") {
     return values.some((value) => spansLines(value) || value.length > FROM_TO_CAP);
   }
@@ -128,10 +138,16 @@ function fieldLabel({ property, name }: Detail, customFields: ReadonlyMap<string
 
 function renderer({ property, name }: Detail, names: Names): (value: string) => string {
   // The value is the other issue, and `name` is the type as it reads from this one.
-  if (property === "relation") return (id) => `${RELATION_PHRASES[name] ?? name} #${id}`;
+  if (property === "relation") {
+    return (id) => `${RELATION_PHRASES[name] ?? name} #${id}`;
+  }
   // A cf value is the stored value as is, an attachment's is its filename.
-  if (property !== "attr") return (value) => value;
-  if (name === "parent_id" || name === "child_id") return (id) => `#${id}`;
+  if (property !== "attr") {
+    return (value) => value;
+  }
+  if (name === "parent_id" || name === "child_id") {
+    return (id) => `#${id}`;
+  }
   const kind = ATTRIBUTES[name]?.kind;
   const known = kind === undefined ? undefined : names.get(kind);
   return (value) => known?.get(value) ?? value;
@@ -165,7 +181,9 @@ export async function resolveNames(
       const known = new Map<string, string>();
       const add = (refs: readonly Named[]): void => {
         for (const ref of refs) {
-          if (ref?.id !== undefined && ref.name !== undefined) known.set(String(ref.id), ref.name);
+          if (ref?.id !== undefined && ref.name !== undefined) {
+            known.set(String(ref.id), ref.name);
+          }
         }
       };
       add(seeds[kind]);
@@ -201,7 +219,9 @@ async function lookup(
         ),
       );
   }
-  if (project_id === undefined) return [];
+  if (project_id === undefined) {
+    return [];
+  }
   switch (kind) {
     case "user": {
       const { members } = await projectMembers(rm, project_id);

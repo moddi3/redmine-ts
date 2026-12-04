@@ -592,7 +592,9 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
   const kept = new Set<(typeof parts)[number]>();
   let length = -1;
   for (const part of [...parts].sort((a, b) => a.priority - b.priority)) {
-    if (length + 1 + part.text.length > DESCRIPTION_LIMIT) continue;
+    if (length + 1 + part.text.length > DESCRIPTION_LIMIT) {
+      continue;
+    }
     kept.add(part);
     length += 1 + part.text.length;
   }

@@ -9,7 +9,9 @@ import type { ContractServer } from "./servers.ts";
 const cli = fileURLToPath(new URL("../../dist/cli.mjs", import.meta.url));
 
 async function launch(server: ContractServer, env: Record<string, string>): Promise<Client> {
-  if (!existsSync(cli)) throw new Error(`${cli} is missing: run \`vp run build\` first`);
+  if (!existsSync(cli)) {
+    throw new Error(`${cli} is missing: run \`vp run build\` first`);
+  }
   const client = new Client({ name: "redmine-mcp-contract", version: "0.0.0" });
   await client.connect(
     new StdioClientTransport({

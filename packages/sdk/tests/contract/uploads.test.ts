@@ -31,7 +31,9 @@ describeServers("inline uploads", (server) => {
       () => new Error("expected the call to fail"),
       (e: unknown) => e,
     );
-    if (!(error instanceof RedmineError)) throw error;
+    if (!(error instanceof RedmineError)) {
+      throw error;
+    }
     return error;
   }
 

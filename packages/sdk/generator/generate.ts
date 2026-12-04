@@ -68,13 +68,17 @@ export async function generate(
   const files: Record<string, string> = {};
   for (const [path, text] of Object.entries(raw)) {
     const out = await format(path, HEADER + text, {});
-    if (out.errors.length > 0)
+    if (out.errors.length > 0) {
       throw new Error(`${path} does not parse: ${JSON.stringify(out.errors)}`);
+    }
     files[path] = out.code;
   }
   const namespaces: Report["namespaces"] = {};
-  for (const op of ops)
-    if (op.verb) (namespaces[op.namespace] ??= []).push([op.verb, op.descriptor.id]);
+  for (const op of ops) {
+    if (op.verb) {
+      (namespaces[op.namespace] ??= []).push([op.verb, op.descriptor.id]);
+    }
+  }
   return {
     files,
     report: {
@@ -122,8 +126,9 @@ function schemaTypes(merged: Merged, ops: OpModel[]): SchemaType[] {
   for (const { op } of operations(doc)) {
     for (const [code, r] of Object.entries(op.responses)) {
       for (const c of Object.values(deref<Response>(doc, r).content ?? {})) {
-        if (c.schema && isRef(c.schema))
+        if (c.schema && isRef(c.schema)) {
           (code.startsWith("2") ? wrappers : errors).add(refName(c.schema.$ref));
+        }
       }
     }
   }
@@ -138,18 +143,25 @@ function schemaTypes(merged: Merged, ops: OpModel[]): SchemaType[] {
       ...Object.values(m.op.responses).map((r) => deref<Response>(doc, r).content),
       m.op.requestBody?.content,
     ];
-    for (const c of contents)
+    for (const c of contents) {
       for (const { schema } of Object.values(c ?? {})) {
         refsIn(schema, doc.components.schemas, reached);
         sinceIn(schema, m.since, doc.components.schemas, merged.versions, reachable);
       }
+    }
     const op = ops.find((o) => o.descriptor.id === m.op.operationId)!;
-    for (const name of reached) exposedBy.set(name, [...(exposedBy.get(name) ?? []), op]);
+    for (const name of reached) {
+      exposedBy.set(name, [...(exposedBy.get(name) ?? []), op]);
+    }
   }
   return Object.entries(doc.components.schemas).flatMap(([name, schema]) => {
-    if (errors.has(name)) return [];
+    if (errors.has(name)) {
+      return [];
+    }
     const s = wrappers.has(name) ? Object.values(schema.properties ?? {})[0] : schema;
-    if (!s || s.$ref) throw new Error(`schema ${name}: cannot unwrap`);
+    if (!s || s.$ref) {
+      throw new Error(`schema ${name}: cannot unwrap`);
+    }
     const type = pascal(name);
     const exposing = exposedBy.get(name) ?? [];
     const alpha = exposing.length > 0 && exposing.every((o) => o.descriptor.stability === "alpha");
@@ -166,7 +178,9 @@ function schemaTypes(merged: Merged, ops: OpModel[]): SchemaType[] {
 }
 
 function refsIn(s: Schema | undefined, components: Record<string, Schema>, acc: Set<string>): void {
-  if (!s) return;
+  if (!s) {
+    return;
+  }
   if (s.$ref) {
     const name = refName(s.$ref);
     if (!acc.has(name)) {
@@ -175,10 +189,16 @@ function refsIn(s: Schema | undefined, components: Record<string, Schema>, acc: 
     }
     return;
   }
-  for (const p of Object.values(s.properties ?? {})) refsIn(p, components, acc);
-  for (const o of s.oneOf ?? []) refsIn(o, components, acc);
+  for (const p of Object.values(s.properties ?? {})) {
+    refsIn(p, components, acc);
+  }
+  for (const o of s.oneOf ?? []) {
+    refsIn(o, components, acc);
+  }
   refsIn(s.items, components, acc);
-  if (typeof s.additionalProperties === "object") refsIn(s.additionalProperties, components, acc);
+  if (typeof s.additionalProperties === "object") {
+    refsIn(s.additionalProperties, components, acc);
+  }
 }
 
 function sinceIn(
@@ -188,7 +208,9 @@ function sinceIn(
   versions: string[],
   acc: Map<string, string>,
 ): void {
-  if (!s) return;
+  if (!s) {
+    return;
+  }
   const own = s["x-since"];
   const here = own && versions.indexOf(own) > versions.indexOf(at) ? own : at;
   if (s.$ref) {
@@ -200,11 +222,16 @@ function sinceIn(
     }
     return;
   }
-  for (const p of Object.values(s.properties ?? {})) sinceIn(p, here, components, versions, acc);
-  for (const o of s.oneOf ?? []) sinceIn(o, here, components, versions, acc);
+  for (const p of Object.values(s.properties ?? {})) {
+    sinceIn(p, here, components, versions, acc);
+  }
+  for (const o of s.oneOf ?? []) {
+    sinceIn(o, here, components, versions, acc);
+  }
   sinceIn(s.items, here, components, versions, acc);
-  if (typeof s.additionalProperties === "object")
+  if (typeof s.additionalProperties === "object") {
     sinceIn(s.additionalProperties, here, components, versions, acc);
+  }
 }
 
 function schemasFile(schemas: SchemaType[]): string {
@@ -216,8 +243,9 @@ function imports(body: string, candidates: [name: string, from: string][]): stri
   const code = body.replace(/\/\*\*[\s\S]*?\*\//g, "");
   const byModule = new Map<string, string[]>();
   for (const [name, from] of candidates) {
-    if (new RegExp(`\\b${name}\\b`).test(code))
+    if (new RegExp(`\\b${name}\\b`).test(code)) {
       byModule.set(from, [...(byModule.get(from) ?? []), name]);
+    }
   }
   const lines = [...byModule].map(
     ([from, names]) => `import type { ${names.sort().join(", ")} } from "${from}";`,
@@ -246,10 +274,11 @@ function inputTypes(op: OpModel): string {
   const generic = op.descriptor.includes.length > 0;
   const hasWhere = op.where.length > 0 || op.descriptor.customFieldFilters;
   const out: string[] = [];
-  if (generic)
+  if (generic) {
     out.push(
       `export type ${n.include} = ${op.descriptor.includes.map((i) => JSON.stringify(i)).join(" | ")};\n`,
     );
+  }
   if (hasWhere) {
     const fields = op.where.map(
       (f) =>
@@ -276,9 +305,9 @@ function inputTypes(op: OpModel): string {
     });
   }
   const base = op.list ? `ListInput<${hasWhere ? n.where : "never"}>` : null;
-  if (fields.length === 0)
+  if (fields.length === 0) {
     out.push(`export type ${n.input} = ${base ?? "Record<string, never>"};\n`);
-  else {
+  } else {
     const params = generic ? `<I extends ${n.include} = ${n.include}>` : "";
     out.push(
       `export interface ${n.input}${params}${base ? ` extends ${base}` : ""} ${objectBody(fields)}\n`,
@@ -289,19 +318,27 @@ function inputTypes(op: OpModel): string {
 
 function returnType(op: OpModel, narrowed: boolean): string {
   const kind = op.descriptor.response.kind;
-  if (kind === "empty") return "Promise<void>";
-  if (kind === "binary") return "Promise<Download>";
+  if (kind === "empty") {
+    return "Promise<void>";
+  }
+  if (kind === "binary") {
+    return "Promise<Download>";
+  }
   const narrows = op.narrows.map((i) => JSON.stringify(i)).join(" | ");
   const item =
     narrowed && narrows
       ? `[I] extends [never] ? ${op.item} : Included<${op.item}, Extract<I, ${narrows}>>`
       : op.item!;
-  if (kind === "list") return `Listing<${item}>`;
+  if (kind === "list") {
+    return `Listing<${item}>`;
+  }
   return `Promise<${item}${op.maybeEmpty ? " | undefined" : ""}>`;
 }
 
 function literal(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(literal).join(", ")}]`;
+  if (Array.isArray(v)) {
+    return `[${v.map(literal).join(", ")}]`;
+  }
   if (v !== null && typeof v === "object") {
     return `{ ${Object.entries(v)
       .map(([k, x]) => `${propertyKey(k)}: ${literal(x)}`)
@@ -351,8 +388,9 @@ function opsFile(ops: OpModel[], schemas: SchemaType[]): string {
 
 function slotsFile(ops: OpModel[]): string {
   const byNamespace = new Map<string, VisibleOp[]>();
-  for (const op of ops.filter(isVisible))
+  for (const op of ops.filter(isVisible)) {
     byNamespace.set(op.namespace, [...(byNamespace.get(op.namespace) ?? []), op]);
+  }
   const entries = [...byNamespace].map(
     ([ns, list]) =>
       `${propertyKey(ns)}: { ${list.map((o) => `${propertyKey(o.verb)}: ops.${o.descriptor.id}`).join(", ")} },\n`,
@@ -399,7 +437,9 @@ function resourcesFile(ops: OpModel[], merged: Merged, schemas: SchemaType[]): s
     const members: string[] = [];
     for (const ns of namespaces) {
       const list = visible.filter((o) => o.namespace === ns && o.descriptor.since === version);
-      if (list.length === 0) continue;
+      if (list.length === 0) {
+        continue;
+      }
       const tag = merged.latest.tags.find((t) => t.name === list[0]!.tag)!;
       const name =
         version === oldest
@@ -414,7 +454,9 @@ function resourcesFile(ops: OpModel[], merged: Merged, schemas: SchemaType[]): s
       );
       members.push(`${propertyKey(ns)}: ${name};\n`);
     }
-    if (members.length > 0) groups.set(version, members);
+    if (members.length > 0) {
+      groups.set(version, members);
+    }
   }
 
   const methods = namespaces.map(

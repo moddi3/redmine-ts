@@ -15,7 +15,6 @@ export default defineConfig({
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",
-      curly: "off",
       "@typescript-eslint/array-type": "off",
       "typescript/no-unsafe-type-assertion": "off",
       "unicorn/numeric-separators-style": "off",

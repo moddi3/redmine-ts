@@ -124,7 +124,9 @@ async function content(input: Sources, files: LocalFiles | undefined): Promise<U
     }
     const binary = atob(base64);
     bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+    for (let index = 0; index < binary.length; index++) {
+      bytes[index] = binary.charCodeAt(index);
+    }
   } else {
     const file = await files!.open(input.path!);
     tooLarge(file.size);
@@ -192,7 +194,9 @@ export function downloadTool(files: boolean): ToolSpec {
         none(
           `${attachment.filename} is ${humanSize(size)}, over the ${humanSize(cap)} limit for inline ${kind === "image" ? "images. thumbnail: true returns a smaller version." : "text."}`,
         );
-      if (!thumbnail && attachment.filesize > cap) return tooLarge(attachment.filesize);
+      if (!thumbnail && attachment.filesize > cap) {
+        return tooLarge(attachment.filesize);
+      }
       const download = thumbnail
         ? await rm.attachments.thumbnail({
             id: attachment_id,
@@ -200,7 +204,9 @@ export function downloadTool(files: boolean): ToolSpec {
           })
         : await rm.attachments.download(attachment);
       const bytes = await download.bytes();
-      if (bytes.byteLength > cap) return tooLarge(bytes.byteLength);
+      if (bytes.byteLength > cap) {
+        return tooLarge(bytes.byteLength);
+      }
       if (kind === "text") {
         return {
           structured: {
@@ -269,15 +275,21 @@ function metadataOf(attachment: Attachment): z.output<typeof Metadata> {
 }
 
 function kindOf(attachment: Attachment): "image" | "text" | "other" {
-  if (imageType(attachment) !== undefined) return "image";
+  if (imageType(attachment) !== undefined) {
+    return "image";
+  }
   const type = mediaType(attachment.content_type);
-  if (type !== undefined && TEXT_TYPES.test(type)) return "text";
+  if (type !== undefined && TEXT_TYPES.test(type)) {
+    return "text";
+  }
   return TEXT_EXTENSIONS.has(extension(attachment.filename)) ? "text" : "other";
 }
 
 function imageType(attachment: Attachment): string | undefined {
   const type = mediaType(attachment.content_type);
-  if (type !== undefined) return [...IMAGE_TYPES.values()].find((known) => known === type);
+  if (type !== undefined) {
+    return [...IMAGE_TYPES.values()].find((known) => known === type);
+  }
   return IMAGE_TYPES.get(extension(attachment.filename));
 }
 

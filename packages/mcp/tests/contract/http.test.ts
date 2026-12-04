@@ -19,7 +19,9 @@ interface Running {
 }
 
 async function start(server: ContractServer, ...flags: string[]): Promise<Running> {
-  if (!existsSync(cli)) throw new Error(`${cli} is missing: run \`vp run build\` first`);
+  if (!existsSync(cli)) {
+    throw new Error(`${cli} is missing: run \`vp run build\` first`);
+  }
   const child = spawn(process.execPath, [cli, "--http", "--port", "0", ...flags], {
     env: { PATH: process.env.PATH, REDMINE_URL: server.baseUrl, REDMINE_VERSION: server.version },
     stdio: ["ignore", "ignore", "pipe"],
@@ -29,7 +31,9 @@ async function start(server: ContractServer, ...flags: string[]): Promise<Runnin
     child.stderr!.on("data", (chunk: Buffer) => {
       stderr += chunk;
       const printed = /serving MCP at (\S+)/.exec(stderr)?.[1];
-      if (printed) resolve(new URL(printed));
+      if (printed) {
+        resolve(new URL(printed));
+      }
     });
     child.once("exit", (code) => reject(new Error(`exited with ${code}: ${stderr}`)));
   });

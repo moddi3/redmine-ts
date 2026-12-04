@@ -31,7 +31,9 @@ export async function connect(
 export function lastJson(result: { content?: unknown }): unknown {
   const blocks = (result.content ?? []) as { type: string; text?: string }[];
   const last = blocks.at(-1);
-  if (last?.type !== "text" || last.text === undefined) throw new Error("no text block");
+  if (last?.type !== "text" || last.text === undefined) {
+    throw new Error("no text block");
+  }
   return JSON.parse(last.text);
 }
 

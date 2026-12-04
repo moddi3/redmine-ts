@@ -132,12 +132,16 @@ async function findPeople(
     throw invalidInput("pass project_id or issue_id, one of them");
   }
   const query = nameWords(name);
-  if (query.length === 0) throw invalidInput(`name "${name}" has no letter or digit to match`);
+  if (query.length === 0) {
+    throw invalidInput(`name "${name}" has no letter or digit to match`);
+  }
   const people = new Map<number, Person>();
   const groups = new Set<number>();
   const unavailable: string[] = [];
   const add = (ref: IdName | undefined, as: FoundAs): void => {
-    if (ref === undefined) return;
+    if (ref === undefined) {
+      return;
+    }
     const person = people.get(ref.id) ?? { id: ref.id, name: ref.name, found_as: new Set() };
     person.found_as.add(as);
     people.set(ref.id, person);
@@ -145,7 +149,9 @@ async function findPeople(
   const readMembers = async (project: number | string): Promise<void> => {
     const { members, more, failure } = await membersUntilFailure(rm, project);
     if (failure !== undefined) {
-      if (members.length === 0 && issue_id === undefined) throw failure;
+      if (members.length === 0 && issue_id === undefined) {
+        throw failure;
+      }
       unavailable.push(
         members.length === 0
           ? `members: ${failure.message}`
@@ -158,7 +164,9 @@ async function findPeople(
     }
     for (const { user, group } of members) {
       add(user, "member");
-      if (group !== undefined) groups.add(group.id);
+      if (group !== undefined) {
+        groups.add(group.id);
+      }
     }
   };
 
@@ -168,14 +176,22 @@ async function findPeople(
     const issue = await rm.issues.get({ issue_id, include: ["watchers", "journals"] });
     add(issue.author, "author");
     add(issue.assigned_to, "assignee");
-    for (const watcher of issue.watchers ?? []) add(watcher, "watcher");
-    for (const journal of issue.journals ?? []) add(journal.user, "journal");
+    for (const watcher of issue.watchers ?? []) {
+      add(watcher, "watcher");
+    }
+    for (const journal of issue.journals ?? []) {
+      add(journal.user, "journal");
+    }
     if (issue.watchers === undefined) {
       unavailable.push("watchers: this key's user may not view the issue's watchers");
     }
-    if (issue.project !== undefined) await readMembers(issue.project.id);
+    if (issue.project !== undefined) {
+      await readMembers(issue.project.id);
+    }
   }
-  for (const id of groups) people.delete(id);
+  for (const id of groups) {
+    people.delete(id);
+  }
 
   const memberOnly = (person: Person): number =>
     person.found_as.size === 1 && person.found_as.has("member") ? 1 : 0;
@@ -254,20 +270,28 @@ async function lookUpBest(
   let calls = 0;
   while (shown.length < MAX_MATCHES && next < ranked.length) {
     const partial = ranked[next]!.rank === RANK.partial;
-    if (partial && userAbovePartial()) break;
+    if (partial && userAbovePartial()) {
+      break;
+    }
     const wave: Candidate[] = [];
     let cost = calls;
     for (const candidate of ranked.slice(next, next + MAX_MATCHES - shown.length)) {
       cost += mayBeGroup(candidate.person) ? 2 : 1;
-      if ((candidate.rank === RANK.partial && !partial) || cost > LOOKUP_CALLS) break;
+      if ((candidate.rank === RANK.partial && !partial) || cost > LOOKUP_CALLS) {
+        break;
+      }
       wave.push(candidate);
     }
-    if (wave.length === 0) break;
+    if (wave.length === 0) {
+      break;
+    }
     next += wave.length;
     const found = await Promise.all(wave.map(({ person }) => lookUp(rm, person, () => calls++)));
     wave.forEach((candidate, at) => {
       const user = found[at]!;
-      if (user !== "group") shown.push({ ...candidate, user });
+      if (user !== "group") {
+        shown.push({ ...candidate, user });
+      }
     });
   }
   const left = ranked
@@ -292,16 +316,24 @@ async function lookUp(rm: Client, person: Person, call: () => void): Promise<Fou
     call();
     return await rm.users.get({ user_id: person.id });
   } catch (error) {
-    if (!(error instanceof RedmineError)) throw error;
-    if (!RedmineError.is(error, "not_found")) return error;
+    if (!(error instanceof RedmineError)) {
+      throw error;
+    }
+    if (!RedmineError.is(error, "not_found")) {
+      return error;
+    }
   }
-  if (!mayBeGroup(person)) return "hidden";
+  if (!mayBeGroup(person)) {
+    return "hidden";
+  }
   try {
     call();
     await rm.groups.get({ group_id: person.id });
     return "group";
   } catch (error) {
-    if (!(error instanceof RedmineError)) throw error;
+    if (!(error instanceof RedmineError)) {
+      throw error;
+    }
     return RedmineError.is(error, "not_found") ? "hidden" : error;
   }
 }
@@ -336,16 +368,24 @@ export function nameWords(text: string): string[] {
 }
 
 export function nameMatch(query: readonly string[], name: readonly string[]): Rank | undefined {
-  if (query.length === 0 || name.length === 0) return undefined;
+  if (query.length === 0 || name.length === 0) {
+    return undefined;
+  }
   const same = (a: string, b: string): boolean => a === b;
   const starts = (a: string, b: string): boolean => b.startsWith(a);
   if (eachTakesADifferent(query, name, same)) {
     return query.length === name.length ? RANK.sameWords : RANK.wholeWords;
   }
-  if (eachTakesADifferent(query, name, starts)) return RANK.wordStarts;
-  if (!name.some((word) => word.length > 1)) return undefined;
+  if (eachTakesADifferent(query, name, starts)) {
+    return RANK.wordStarts;
+  }
+  if (!name.some((word) => word.length > 1)) {
+    return undefined;
+  }
   const initial = (b: string, a: string): boolean => b === a || (b.length === 1 && a.startsWith(b));
-  if (eachTakesADifferent(name, query, initial)) return RANK.partial;
+  if (eachTakesADifferent(name, query, initial)) {
+    return RANK.partial;
+  }
   const either = (b: string, a: string): boolean => initial(b, a) || b.startsWith(a);
   if (name.length === query.length && eachTakesADifferent(name, query, either)) {
     return RANK.partial;
@@ -358,11 +398,15 @@ function eachTakesADifferent(
   to: readonly string[],
   fits: (a: string, b: string) => boolean,
 ): boolean {
-  if (from.length > to.length) return false;
+  if (from.length > to.length) {
+    return false;
+  }
   const holder: (number | undefined)[] = [];
   const take = (i: number, tried: Set<number>): boolean => {
     for (let j = 0; j < to.length; j++) {
-      if (tried.has(j) || !fits(from[i]!, to[j]!)) continue;
+      if (tried.has(j) || !fits(from[i]!, to[j]!)) {
+        continue;
+      }
       tried.add(j);
       const held = holder[j];
       if (held === undefined || take(held, tried)) {

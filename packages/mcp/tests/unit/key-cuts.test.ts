@@ -15,7 +15,9 @@ function keyParts(text: string): string[] {
   const parts: string[] = [];
   for (let start = 0; start + 4 <= KEY.length; start++) {
     const part = KEY.slice(start, start + 4);
-    if (text.includes(part)) parts.push(part);
+    if (text.includes(part)) {
+      parts.push(part);
+    }
   }
   return parts;
 }

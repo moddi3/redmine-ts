@@ -37,12 +37,18 @@ function fakeRedmine() {
     const key = request.headers.get("x-redmine-api-key");
     const path = new URL(request.url).pathname;
     (path === "/users/current.json" ? checks : keys).push(key);
-    if (key !== "alice-key" && key !== "bob-key") return new Response(null, { status: 401 });
+    if (key !== "alice-key" && key !== "bob-key") {
+      return new Response(null, { status: 401 });
+    }
     if (path === "/users/current.json") {
       return Response.json({ user: { id: 1, login: key, admin: key === "alice-key" } });
     }
-    if (path === "/users.json" && key === "bob-key") return new Response(null, { status: 403 });
-    if (path === "/my/page.js") return new Response(null, { status: 401 });
+    if (path === "/users.json" && key === "bob-key") {
+      return new Response(null, { status: 403 });
+    }
+    if (path === "/my/page.js") {
+      return new Response(null, { status: 401 });
+    }
     if (path === "/issue_statuses.json") {
       return Response.json({
         issue_statuses: [{ id: 1, name: `New for ${key}`, is_closed: false, description: null }],
@@ -71,8 +77,12 @@ function direct(handle: Handler, headers: Record<string, string> = {}): typeof f
     const body = request.body && (await request.arrayBuffer());
     const sent = new Headers(request.headers);
     sent.set("host", new URL(request.url).host);
-    if (body) sent.set("content-length", String(body.byteLength));
-    for (const [name, value] of Object.entries(headers)) sent.set(name, value);
+    if (body) {
+      sent.set("content-length", String(body.byteLength));
+    }
+    for (const [name, value] of Object.entries(headers)) {
+      sent.set(name, value);
+    }
     return handle(new Request(request, { method: request.method, headers: sent, body }));
   };
 }
@@ -536,12 +546,15 @@ describe("createRedmineMcpHandler", () => {
   it("imports no node: builtins, so Bun and Workers run it unchanged", () => {
     const seen = new Set<string>();
     const visit = (file: URL): void => {
-      if (seen.has(file.href)) return;
+      if (seen.has(file.href)) {
+        return;
+      }
       seen.add(file.href);
       for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from "([^"]+)"/g)) {
         expect(specifier, file.pathname).not.toMatch(/^node:/);
-        if (specifier!.startsWith(".") && specifier!.endsWith(".ts"))
+        if (specifier!.startsWith(".") && specifier!.endsWith(".ts")) {
           visit(new URL(specifier!, file));
+        }
       }
     };
     visit(new URL("../../src/index.ts", import.meta.url));

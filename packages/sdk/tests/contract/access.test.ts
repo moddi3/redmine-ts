@@ -70,7 +70,9 @@ describeServers("access modes", (server) => {
     const roles = await admin.roles.list().all();
     const [developer, reporter] = ["Developer", "Reporter"].map((name) => {
       const role = roles.find((r) => r.name === name);
-      if (!role) throw new Error(`the seeded server has no ${name} role`);
+      if (!role) {
+        throw new Error(`the seeded server has no ${name} role`);
+      }
       return role.id;
     }) as [number, number];
     const { id } = await admin.memberships.create({

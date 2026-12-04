@@ -59,7 +59,9 @@ export function compileWhere(
 ): Record<string, Compiled> {
   const query: Record<string, Compiled> = {};
   for (const [key, cond] of Object.entries(where)) {
-    if (cond === undefined) continue;
+    if (cond === undefined) {
+      continue;
+    }
     const spec =
       own(op.filters, key) ??
       (op.customFieldFilters && /^cf_\d+$/.test(key) ? CUSTOM_FIELD : undefined);
@@ -92,7 +94,9 @@ export function longForm(
   query: Readonly<Record<string, string>>,
 ): [string, string][] | undefined {
   const project = where.project_id?.wire;
-  if (project === undefined || isOneProject(project)) return undefined;
+  if (project === undefined || isOneProject(project)) {
+    return undefined;
+  }
   const filters: Record<string, Compiled> = { ...where };
   // The short form of an issue query starts from open issues, the long form from no filter.
   if (own(op.filters, "status_id") && filters.status_id === undefined) {
@@ -100,14 +104,21 @@ export function longForm(
   }
   const entries: [string, string][] = [];
   for (const [key, value] of Object.entries(query)) {
-    if (own(op.filters, key)) filters[key] = { code: null, wire: value };
-    else entries.push([key, value]);
+    if (own(op.filters, key)) {
+      filters[key] = { code: null, wire: value };
+    } else {
+      entries.push([key, value]);
+    }
   }
   for (const [key, filter] of Object.entries(filters)) {
     const { operator, values } = longCondition(op, key, filter);
-    if (key === "project_id") checkProjects(op, values);
+    if (key === "project_id") {
+      checkProjects(op, values);
+    }
     entries.push(["f[]", key], [`op[${key}]`, operator]);
-    for (const value of values) entries.push([`v[${key}][]`, value]);
+    for (const value of values) {
+      entries.push([`v[${key}][]`, value]);
+    }
   }
   return entries;
 }
@@ -164,7 +175,9 @@ function longCondition(
   { code, wire }: Compiled,
 ): { operator: string; values: string[] } {
   const spec = own(op.filters, key);
-  if (spec !== undefined) return addShortFilter(spec.ops, wire);
+  if (spec !== undefined) {
+    return addShortFilter(spec.ops, wire);
+  }
   if (code === null || (code === "=" && /^[<>!*~^$]/.test(wire))) {
     throw invalidInput(
       `filter "${key}" on ${op.id}: next to a project_id other than one id, a custom field takes no raw text and no value that starts with an operator character, because Redmine reads those by the field's format; use an operator object such as {not}, {contains}, {gte} or {any: true}, or one request per project`,
@@ -183,7 +196,9 @@ function addShortFilter(
     .sort()
     .reverse()
     .find((o) => wire.startsWith(o));
-  if (operator === undefined) return { operator: "=", values: split(wire) };
+  if (operator === undefined) {
+    return { operator: "=", values: split(wire) };
+  }
   const rest = wire.slice(operator.length);
   return { operator, values: rest.trim() === "" ? [""] : split(rest) };
 }
@@ -191,7 +206,9 @@ function addShortFilter(
 /** Ruby's `split("|")`, which drops trailing empty values. */
 function split(text: string): string[] {
   const values = text.split("|");
-  while (values.at(-1) === "") values.pop();
+  while (values.at(-1) === "") {
+    values.pop();
+  }
   return values;
 }
 
@@ -225,14 +242,20 @@ function compileCond(cond: unknown, spec: FilterSpec, at: string): Compiled {
     }
     case "any":
     case "none":
-      if (value !== true) throw invalidInput(`${at}: ${name} takes true`);
+      if (value !== true) {
+        throw invalidInput(`${at}: ${name} takes true`);
+      }
       return name === "any" ? { code: "*", wire: "*" } : { code: "!*", wire: "!*" };
     case "raw":
-      if (typeof value !== "string") throw invalidInput(`${at}: raw takes a string`);
+      if (typeof value !== "string") {
+        throw invalidInput(`${at}: raw takes a string`);
+      }
       return { code: null, wire: value };
   }
   const code = TEXT_AND_RANGE.get(name);
-  if (code !== undefined) return { code, wire: `${code}${scalar(value, at)}` };
+  if (code !== undefined) {
+    return { code, wire: `${code}${scalar(value, at)}` };
+  }
   throw invalidInput(`${at}: unknown operator "${name}"`);
 }
 
@@ -249,7 +272,9 @@ function compileWord(
   const named = values.filter(
     (v): v is string => typeof v === "string" && own(words, v) !== undefined,
   );
-  if (named.length === 0) return undefined;
+  if (named.length === 0) {
+    return undefined;
+  }
   if (values.length > 1) {
     const listed = Object.keys(words ?? {}).map((word) => `"${word}"`);
     throw invalidInput(
@@ -258,16 +283,22 @@ function compileWord(
   }
   const [word] = named;
   const code = own(words, word!)!;
-  if (!negated) return { code, wire: code };
+  if (!negated) {
+    return { code, wire: code };
+  }
   const opposite = OPPOSITE[code];
-  if (opposite === undefined) throw invalidInput(`${at}: {not: "${word}"} matches no issue`);
+  if (opposite === undefined) {
+    throw invalidInput(`${at}: {not: "${word}"} matches no issue`);
+  }
   return { code: opposite, wire: opposite };
 }
 
 function scalar(value: unknown, at: string): string {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     const refused = unsendable(value);
-    if (refused !== undefined) throw invalidInput(`${at}: ${refused}`);
+    if (refused !== undefined) {
+      throw invalidInput(`${at}: ${refused}`);
+    }
     return String(value);
   }
   throw invalidInput(`${at}: expected a string, number or boolean, got ${describeType(value)}`);
@@ -279,7 +310,9 @@ function joinValues(
   separator: "|" | NonNullable<FilterSpec["join"]> = "|",
 ): string {
   const values: readonly unknown[] = Array.isArray(value) ? value : [value];
-  if (values.length === 0) throw invalidInput(`${at}: an empty list matches nothing useful`);
+  if (values.length === 0) {
+    throw invalidInput(`${at}: an empty list matches nothing useful`);
+  }
   return values.map((v) => scalar(v, at)).join(separator);
 }
 
@@ -352,7 +385,9 @@ export function createListing<T>(
     if (input.paging !== undefined && input.paging !== "offset" && !keyset) {
       return invalidInput('paging must be "offset" or "keyset"', op.id);
     }
-    if (!keyset) return undefined;
+    if (!keyset) {
+      return undefined;
+    }
     if (keysetParam === undefined) {
       return invalidInput(`${op.id} does not support keyset paging`, op.id);
     }
@@ -374,10 +409,14 @@ export function createListing<T>(
     let offset = 0;
     let previousIds: string | undefined;
     for (let n = 0; ; n++) {
-      if (n >= PAGE_CAP) throw capped(`stopped after ${PAGE_CAP} pages`);
+      if (n >= PAGE_CAP) {
+        throw capped(`stopped after ${PAGE_CAP} pages`);
+      }
       const page = await fetchPage({ offset, limit: pageSize, extra: sortExtra });
       if (page.total_count === undefined) {
-        if (page.items.length > 0) yield page;
+        if (page.items.length > 0) {
+          yield page;
+        }
         return;
       }
       if (page.offset !== offset) {
@@ -390,7 +429,9 @@ export function createListing<T>(
           { op: op.id },
         );
       }
-      if (page.items.length === 0) return;
+      if (page.items.length === 0) {
+        return;
+      }
       const ids = idsOf(page.items);
       if (ids !== undefined && ids === previousIds) {
         throw stalled(`the page at offset ${offset} repeats the previous page`);
@@ -398,18 +439,26 @@ export function createListing<T>(
       previousIds = ids;
       yield page;
       offset += page.items.length;
-      if (offset >= page.total_count) return;
+      if (offset >= page.total_count) {
+        return;
+      }
     }
   }
 
   async function* walkKeyset(param: string): AsyncGenerator<Page<T>> {
     let after: number | undefined;
     for (let n = 0; ; n++) {
-      if (n >= PAGE_CAP) throw capped(`stopped after ${PAGE_CAP} pages`);
+      if (n >= PAGE_CAP) {
+        throw capped(`stopped after ${PAGE_CAP} pages`);
+      }
       const extra: Record<string, string> = { sort: "id" };
-      if (after !== undefined) extra[param] = `>=${after + 1}`;
+      if (after !== undefined) {
+        extra[param] = `>=${after + 1}`;
+      }
       const page = await fetchPage({ offset: 0, limit: pageSize, extra });
-      if (page.items.length === 0) return;
+      if (page.items.length === 0) {
+        return;
+      }
       const last = idOf(page.items[page.items.length - 1]);
       if (typeof last !== "number" || (after !== undefined && last <= after)) {
         throw stalled("keyset paging needs ascending numeric ids and the last id did not advance");
@@ -428,19 +477,25 @@ export function createListing<T>(
   }
 
   async function* pages(): AsyncGenerator<Page<T>> {
-    if (problem) throw problem;
+    if (problem) {
+      throw problem;
+    }
     yield* keysetParam !== undefined && keyset ? walkKeyset(keysetParam) : walkOffset();
   }
 
   async function* items(): AsyncGenerator<T> {
-    for await (const page of pages()) yield* page.items;
+    for await (const page of pages()) {
+      yield* page.items;
+    }
   }
 
   return {
     [Symbol.asyncIterator]: items,
     pages,
     async page(at) {
-      if (problem) throw problem;
+      if (problem) {
+        throw problem;
+      }
       return fetchPage({
         offset: nonNegativeInteger("offset", at?.offset ?? 0, op.id),
         limit: positiveInteger("limit", at?.limit ?? pageSize, op.id),
@@ -451,14 +506,17 @@ export function createListing<T>(
       const max = options?.max ?? Infinity;
       const out: T[] = [];
       for await (const item of items()) {
-        if (out.length >= max)
+        if (out.length >= max) {
           throw capped(`more than max=${max} items; raise \`max\` or iterate instead`);
+        }
         out.push(item);
       }
       return out;
     },
     async count() {
-      if (problem) throw problem;
+      if (problem) {
+        throw problem;
+      }
       const page = await fetchPage({ offset: 0, limit: 1, extra: {} });
       return page.total_count ?? page.items.length;
     },

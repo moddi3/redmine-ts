@@ -31,14 +31,17 @@ function fewestEdits(a: readonly string[], b: readonly string[]): number {
 
 function shared(a: string, b: string) {
   let prefix = 0;
-  while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) prefix++;
+  while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) {
+    prefix++;
+  }
   let suffix = 0;
   while (
     suffix < a.length - prefix &&
     suffix < b.length - prefix &&
     a[a.length - 1 - suffix] === b[b.length - 1 - suffix]
-  )
+  ) {
     suffix++;
+  }
   return { prefix, suffix };
 }
 
@@ -93,9 +96,13 @@ function texts(random: () => number): Case {
     const at = Math.floor(random() * (next.length + 1));
     const run = 1 + Math.floor(random() * 5);
     const roll = random();
-    if (roll < 0.25) next.splice(at, run);
-    else if (roll < 0.5) next.splice(at, 0, ...Array.from({ length: run }, line));
-    else if (at < next.length) next[at] = edit(next[at]!);
+    if (roll < 0.25) {
+      next.splice(at, run);
+    } else if (roll < 0.5) {
+      next.splice(at, 0, ...Array.from({ length: run }, line));
+    } else if (at < next.length) {
+      next[at] = edit(next[at]!);
+    }
   }
   return joined(random, old, next);
 }
@@ -106,7 +113,9 @@ function linesSharingAllButTwoWords(random: () => number): Case {
     Array.from({ length: 3 + int(6) }, () => String.fromCharCode(97 + int(26))).join("");
   const run = (length: number) => {
     const words: string[] = [];
-    while (words.join(" ").length < length) words.push(token());
+    while (words.join(" ").length < length) {
+      words.push(token());
+    }
     return words;
   };
   const few = random() < 0.4;
@@ -138,10 +147,18 @@ function linesSharingAllButTwoWords(random: () => number): Case {
         continue;
       }
       const roll = int(3);
-      if (roll !== 1) at[0].push(n);
-      if (roll !== 2) at[1].push(changed.length);
-      if (roll !== 2) changed.push(token());
-      if (roll === 1) changed.push(word);
+      if (roll !== 1) {
+        at[0].push(n);
+      }
+      if (roll !== 2) {
+        at[1].push(changed.length);
+      }
+      if (roll !== 2) {
+        changed.push(token());
+      }
+      if (roll === 1) {
+        changed.push(word);
+      }
     }
     edited.push({
       old: old.indexOf(words),
@@ -192,20 +209,28 @@ function read(
     if (hunk) {
       const at = Number(hunk[1]) - 1;
       const oldStart = at + oldAt - newAt;
-      if (!same(old.slice(oldAt, oldStart), next.slice(newAt, at))) fail(`${row} skips a change`);
+      if (!same(old.slice(oldAt, oldStart), next.slice(newAt, at))) {
+        fail(`${row} skips a change`);
+      }
       oldAt = oldStart;
       newAt = at;
       hunks.push([]);
       continue;
     }
     const sign = row.slice(0, 1);
-    if (!["-", "+", " "].includes(sign) || row.slice(1, 2) !== " ") fail(`bad row ${row}`);
+    if (!["-", "+", " "].includes(sign) || row.slice(1, 2) !== " ") {
+      fail(`bad row ${row}`);
+    }
     const line = sign === "+" ? newAt++ : oldAt++;
     const text = sign === "+" ? next[line]! : old[line]!;
-    if (sign === " " && next[newAt++] !== text) fail(`unchanged line ${line} differs`);
+    if (sign === " " && next[newAt++] !== text) {
+      fail(`unchanged line ${line} differs`);
+    }
     hunks.at(-1)!.push({ sign, shown: row.slice(2), line, text, budget });
   }
-  if (whole && !same(old.slice(oldAt), next.slice(newAt))) fail("a change after the last run");
+  if (whole && !same(old.slice(oldAt), next.slice(newAt))) {
+    fail("a change after the last run");
+  }
   return hunks;
 }
 
@@ -216,7 +241,9 @@ function possibleCutCounts(shown: string, text: string): Set<number> {
   const reach = (ends: Map<number, Set<number>>, end: number, count: number) =>
     ends.set(end, (ends.get(end) ?? new Set()).add(count));
   let ends = new Map<number, Set<number>>();
-  if (text.startsWith(pieces[0]!)) reach(ends, pieces[0]!.length, 0);
+  if (text.startsWith(pieces[0]!)) {
+    reach(ends, pieces[0]!.length, 0);
+  }
   for (const [n, piece] of pieces.slice(1).entries()) {
     const last = n === pieces.length - 2;
     const next = new Map<number, Set<number>>();
@@ -226,7 +253,9 @@ function possibleCutCounts(shown: string, text: string): Set<number> {
           reach(next, at + 1 + piece.length, count);
         }
         if (piece === "" && last) {
-          if (text.length - at >= MIN_CUT) reach(next, text.length, count + 1);
+          if (text.length - at >= MIN_CUT) {
+            reach(next, text.length, count + 1);
+          }
           continue;
         }
         const pieceOrNextEllipsis = piece === "" ? "…" : piece;
@@ -245,7 +274,9 @@ function pairs(block: readonly Row[]): [Row, Row][] {
   const candidates: [number, Row, Row][] = [];
   for (const removed of block.filter((row) => row.sign === "-")) {
     for (const added of block.filter((row) => row.sign === "+")) {
-      if (removed.text.length <= LINE_CAP && added.text.length <= LINE_CAP) continue;
+      if (removed.text.length <= LINE_CAP && added.text.length <= LINE_CAP) {
+        continue;
+      }
       const { prefix, suffix } = shared(removed.text, added.text);
       candidates.push([prefix + suffix, removed, added]);
     }
@@ -254,7 +285,9 @@ function pairs(block: readonly Row[]): [Row, Row][] {
   const taken = new Set<Row>();
   const out: [Row, Row][] = [];
   for (const [, removed, added] of candidates) {
-    if (taken.has(removed) || taken.has(added)) continue;
+    if (taken.has(removed) || taken.has(added)) {
+      continue;
+    }
     taken.add(removed).add(added);
     out.push([removed, added]);
   }
@@ -270,29 +303,43 @@ function check({ old, next, from, to, edited }: Case): string[] {
   const diff = lineDiff(from, to, REST);
   const edits = fewestEdits(old, next);
   if (edits === 0) {
-    if (diff !== (from === to ? "No change." : "Only line endings changed.")) fail(diff);
+    if (diff !== (from === to ? "No change." : "Only line endings changed.")) {
+      fail(diff);
+    }
     return problems;
   }
   const whole = lineDiff(from, to, NEVER_CLIP);
   const wholeRows = read(whole, old, next, true, fail).flat();
-  if (wholeRows.some((row) => row.shown !== row.text)) fail("a line in full is cut");
-  if (wholeRows.filter((row) => row.sign !== " ").length !== edits) fail("not the fewest edits");
+  if (wholeRows.some((row) => row.shown !== row.text)) {
+    fail("a line in full is cut");
+  }
+  if (wholeRows.filter((row) => row.sign !== " ").length !== edits) {
+    fail("not the fewest edits");
+  }
 
   const marker = MARKER.exec(diff);
   const body = marker === null ? diff : diff.slice(0, marker.index);
-  if (body.length > CHANGE_CAP) fail("past the cap");
+  if (body.length > CHANGE_CAP) {
+    fail("past the cap");
+  }
   const hunks = read(body, old, next, false, fail);
   const complete = hunks.flat().length === wholeRows.length;
   let added = new Set([0]);
   for (const row of hunks.flat()) {
     if (row.text.length <= row.budget) {
-      if (row.shown !== row.text) fail(`${row.sign} line ${row.line} is cut`);
+      if (row.shown !== row.text) {
+        fail(`${row.sign} line ${row.line} is cut`);
+      }
       continue;
     }
     tally.cut++;
-    if (row.shown.length > row.budget) fail(`${row.sign} line ${row.line} is past its room`);
+    if (row.shown.length > row.budget) {
+      fail(`${row.sign} line ${row.line} is past its room`);
+    }
     const counts = possibleCutCounts(row.shown, row.text);
-    if (counts.size === 0) fail(`${row.sign} line ${row.line} is not its text with …`);
+    if (counts.size === 0) {
+      fail(`${row.sign} line ${row.line} is not its text with …`);
+    }
     added = new Set([...added].flatMap((sum) => [...counts].map((count) => sum + count)));
   }
   const left = marker === null ? 0 : Number(marker[1]);
@@ -301,8 +348,12 @@ function check({ old, next, from, to, edited }: Case): string[] {
   }
   for (const hunk of hunks) {
     const blocks = hunk.reduce<Row[][]>((out, row, n) => {
-      if (row.sign === " ") return out;
-      if (n === 0 || hunk[n - 1]!.sign === " ") out.push([]);
+      if (row.sign === " ") {
+        return out;
+      }
+      if (n === 0 || hunk[n - 1]!.sign === " ") {
+        out.push([]);
+      }
       out.at(-1)!.push(row);
       return out;
     }, []);
@@ -314,7 +365,9 @@ function check({ old, next, from, to, edited }: Case): string[] {
           }
         }
       }
-      if (!complete) continue;
+      if (!complete) {
+        continue;
+      }
       for (const [removed, added] of pairs(block)) {
         const { prefix, suffix } = shared(removed.text, added.text);
         const made = edited.find((edit) => edit.old === removed.line && edit.next === added.line);
@@ -323,7 +376,9 @@ function check({ old, next, from, to, edited }: Case): string[] {
           [added, [prefix, added.text.length - suffix, ...(made?.at[1] ?? [])]],
         ];
         for (const [row, at] of sides) {
-          if (row.text.length <= row.budget) continue;
+          if (row.text.length <= row.budget) {
+            continue;
+          }
           if (row.shown.length >= row.budget - 1) {
             tally.hiddenByCut++;
             continue;

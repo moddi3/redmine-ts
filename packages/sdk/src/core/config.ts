@@ -31,9 +31,13 @@ export interface Authenticator {
 }
 
 export function authenticator(auth: Auth | undefined): Authenticator {
-  if (auth === undefined) return fixedHeaders({});
+  if (auth === undefined) {
+    return fixedHeaders({});
+  }
   if ("apiKey" in auth) {
-    if (!auth.apiKey) throw invalidInput("auth.apiKey is empty");
+    if (!auth.apiKey) {
+      throw invalidInput("auth.apiKey is empty");
+    }
     return fixedHeaders({ "X-Redmine-API-Key": auth.apiKey });
   }
   if ("basic" in auth) {
@@ -45,7 +49,9 @@ export function authenticator(auth: Auth | undefined): Authenticator {
     return fixedHeaders({ Authorization: `Basic ${toBase64(bytes)}` });
   }
   const bearer = auth.bearer;
-  if (typeof bearer === "string") return fixedHeaders({ Authorization: `Bearer ${bearer}` });
+  if (typeof bearer === "string") {
+    return fixedHeaders({ Authorization: `Bearer ${bearer}` });
+  }
   return bearerAuthenticator(bearer);
 }
 
@@ -65,8 +71,12 @@ function bearerAuthenticator(source: BearerSource): Authenticator {
       return { Authorization: `Bearer ${refreshed ?? (await source.token())}` };
     },
     async onUnauthorized(sent) {
-      if (!refresh) return false;
-      if (refreshed !== undefined && sent.Authorization !== `Bearer ${refreshed}`) return true;
+      if (!refresh) {
+        return false;
+      }
+      if (refreshed !== undefined && sent.Authorization !== `Bearer ${refreshed}`) {
+        return true;
+      }
       inflight ??= (async () => {
         try {
           refreshed = await refresh();
@@ -82,7 +92,9 @@ function bearerAuthenticator(source: BearerSource): Authenticator {
 
 function toBase64(bytes: Uint8Array): string {
   let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
   return btoa(binary);
 }
 
@@ -216,7 +228,9 @@ export function resolveConfig(config: RedmineConfig): ResolvedConfig {
 }
 
 export function resolveRetry(retry: Partial<RetryPolicy> | false): RetryPolicy | null {
-  if (retry === false) return null;
+  if (retry === false) {
+    return null;
+  }
   const { attempts, baseMs, maxMs } = { ...DEFAULT_RETRY, ...retry };
   return {
     attempts: nonNegativeInteger("retry.attempts", attempts),
@@ -238,7 +252,9 @@ function parseBase(raw: string | URL): BaseUrl {
   if (url.username || url.password) {
     throw invalidInput("baseUrl must not contain credentials, pass them through `auth`");
   }
-  if (!url.pathname.endsWith("/")) url.pathname += "/";
+  if (!url.pathname.endsWith("/")) {
+    url.pathname += "/";
+  }
   return url as BaseUrl;
 }
 
@@ -256,19 +272,22 @@ export function timerMs(name: string, value: number, op?: string): number {
 }
 
 export function positiveInteger(name: string, value: number, op?: string): number {
-  if (!Number.isInteger(value) || value < 1)
+  if (!Number.isInteger(value) || value < 1) {
     throw invalidInput(`${name} must be a positive integer`, op);
+  }
   return value;
 }
 
 function nonNegative(name: string, value: number): number {
-  if (!Number.isFinite(value) || value < 0)
+  if (!Number.isFinite(value) || value < 0) {
     throw invalidInput(`${name} must be a non-negative number`);
+  }
   return value;
 }
 
 export function nonNegativeInteger(name: string, value: number, op?: string): number {
-  if (!Number.isInteger(value) || value < 0)
+  if (!Number.isInteger(value) || value < 0) {
     throw invalidInput(`${name} must be a non-negative integer`, op);
+  }
   return value;
 }

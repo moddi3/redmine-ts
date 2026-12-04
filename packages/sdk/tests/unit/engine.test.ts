@@ -398,8 +398,9 @@ describe("the impersonation guard", () => {
     const { call, requests } = testEngine(keyOf("admin", ok), {
       onEvent: (event) => events.push(event),
     });
-    for (const as of ["jsmith", "jsmith", "other"])
+    for (const as of ["jsmith", "jsmith", "other"]) {
       await call(ops.getIssue, { issue_id: 1 }, { as });
+    }
 
     expect(checks(requests)).toHaveLength(1);
     expect(requests[0]?.headers.has("x-redmine-switch-user")).toBe(false);
@@ -489,7 +490,9 @@ describe("the impersonation guard", () => {
   test("a 401 on the check surfaces as unauthorized, sends nothing impersonated and is not cached", async () => {
     let answer: Response | undefined = empty(401);
     const { call, requests } = testEngine((request) => {
-      if (isGuardCheck(request)) return answer?.clone() ?? json({ user: { admin: true } });
+      if (isGuardCheck(request)) {
+        return answer?.clone() ?? json({ user: { admin: true } });
+      }
       return json({ issue });
     });
     const refused = await failure(call(ops.getIssue, { issue_id: 1 }, { as: "jsmith" }));
@@ -515,8 +518,12 @@ describe("the impersonation guard", () => {
     let down = true;
     const { call, requests } = testEngine(
       (request) => {
-        if (!isGuardCheck(request)) return json({ issue });
-        if (down) throw new TypeError("fetch failed");
+        if (!isGuardCheck(request)) {
+          return json({ issue });
+        }
+        if (down) {
+          throw new TypeError("fetch failed");
+        }
         return json({ user: { admin: true } });
       },
       { retry: false },
@@ -553,7 +560,9 @@ describe("the impersonation guard", () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
     const { call, requests } = testEngine(async (request) => {
-      if (!isGuardCheck(request)) return json({ issue });
+      if (!isGuardCheck(request)) {
+        return json({ issue });
+      }
       await gate;
       return json({ user: { admin: true } });
     });
@@ -879,7 +888,9 @@ describe("authentication", () => {
     const bearer = expiringBearer();
     const { call, requests } = testEngine(
       async (request, call) => {
-        if (request.headers.get("authorization") === "Bearer new") return json({ issue });
+        if (request.headers.get("authorization") === "Bearer new") {
+          return json({ issue });
+        }
         await sleep(call * 4);
         return empty(401);
       },

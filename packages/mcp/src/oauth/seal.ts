@@ -74,7 +74,9 @@ export function createSealer({ current, previous }: SealerSecrets, issuer: strin
     },
     async open<T extends object>(purpose: Purpose, sealed: string) {
       const bytes = fromBase64url(sealed);
-      if (bytes === undefined || bytes.length < IV_BYTES + TAG_BYTES) return undefined;
+      if (bytes === undefined || bytes.length < IV_BYTES + TAG_BYTES) {
+        return undefined;
+      }
       const iv = bytes.subarray(0, IV_BYTES);
       for (const key of (await keysFor(purpose)).opening) {
         let plain: ArrayBuffer;
@@ -134,12 +136,16 @@ function concat(a: Uint8Array, b: Uint8Array): Uint8Array<ArrayBuffer> {
 
 function base64url(bytes: Uint8Array): string {
   let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
 function fromBase64url(text: string): Uint8Array<ArrayBuffer> | undefined {
-  if (!/^[\w-]*$/.test(text)) return undefined;
+  if (!/^[\w-]*$/.test(text)) {
+    return undefined;
+  }
   try {
     const binary = atob(text.replaceAll("-", "+").replaceAll("_", "/"));
     return Uint8Array.from(binary, (char) => char.charCodeAt(0));

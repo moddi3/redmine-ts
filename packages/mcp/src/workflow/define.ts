@@ -43,8 +43,12 @@ export function jsonSchema(schema: z.ZodObject, io: "input" | "output"): Schema 
     z.toJSONSchema(schema, {
       io,
       override: ({ jsonSchema: node }) => {
-        if (node.maximum === Number.MAX_SAFE_INTEGER) delete node.maximum;
-        if (node.minimum === Number.MIN_SAFE_INTEGER) delete node.minimum;
+        if (node.maximum === Number.MAX_SAFE_INTEGER) {
+          delete node.maximum;
+        }
+        if (node.minimum === Number.MIN_SAFE_INTEGER) {
+          delete node.minimum;
+        }
       },
     }) as Schema,
   );
@@ -68,7 +72,9 @@ export async function bestEffort<T>(load: () => Promise<T>, fallback: T): Promis
   try {
     return await load();
   } catch (error) {
-    if (error instanceof RedmineError) return fallback;
+    if (error instanceof RedmineError) {
+      return fallback;
+    }
     throw error;
   }
 }

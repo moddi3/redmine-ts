@@ -60,14 +60,19 @@ describeServers("generated tools", (server) => {
   });
 
   afterAll(async () => {
-    for (const issue_id of created) await sdk.issues.delete({ issue_id }).catch(() => {});
+    for (const issue_id of created) {
+      await sdk.issues.delete({ issue_id }).catch(() => {});
+    }
   });
 
   it("lists groups_remove_users only where the declared version has it", () => {
     const names = tools.map((tool) => tool.name);
     expect(names).toHaveLength(toolCount("full", server.version));
-    if (server.version === "6.1") expect(names).not.toContain("groups_remove_users");
-    else expect(names).toContain("groups_remove_users");
+    if (server.version === "6.1") {
+      expect(names).not.toContain("groups_remove_users");
+    } else {
+      expect(names).toContain("groups_remove_users");
+    }
   });
 
   it("creates, reads, lists, updates and deletes an issue", async () => {
@@ -154,7 +159,9 @@ describeServers("generated tools", (server) => {
   it("reads a status word under not as its opposite, and refuses the filters Redmine would drop", async () => {
     const marker = `mcp-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     const closed = (await sdk.issueStatuses.list().all()).find((status) => status.is_closed);
-    if (!closed) throw new Error("the seeded server has no closed status");
+    if (!closed) {
+      throw new Error("the seeded server has no closed status");
+    }
     const open = await ok("issues_create", {
       project_id: server.projectIdentifier,
       subject: `MCP open ${marker}`,

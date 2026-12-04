@@ -52,10 +52,14 @@ export function cleanups() {
       try {
         await undo();
       } catch (error) {
-        if (!RedmineError.is(error, "not_found")) failures.push(error);
+        if (!RedmineError.is(error, "not_found")) {
+          failures.push(error);
+        }
       }
     }
-    if (failures.length > 0) throw new AggregateError(failures, "contract cleanup failed");
+    if (failures.length > 0) {
+      throw new AggregateError(failures, "contract cleanup failed");
+    }
   });
   return {
     add(undo: () => Promise<unknown>): void {

@@ -121,11 +121,15 @@ const Env = z.object({
       .string()
       .optional()
       .transform((raw, ctx) => {
-        if (raw === undefined) return undefined;
+        if (raw === undefined) {
+          return undefined;
+        }
         try {
           return parseRedmineVersion(raw);
         } catch (error) {
-          if (!RedmineError.is(error, "invalid_input")) throw error;
+          if (!RedmineError.is(error, "invalid_input")) {
+            throw error;
+          }
           ctx.addIssue({ code: "custom", message: error.data.detail });
           return z.NEVER;
         }
@@ -243,11 +247,15 @@ const HttpSettings = Env.omit({ REDMINE_API_KEY: true, REDMINE_MCP_FILES_DIR: tr
     const oauth = settings.REDMINE_MCP_AUTH_SECRET !== undefined;
     if (settings.REDMINE_MCP_PUBLIC_URL !== undefined) {
       const problem = publicUrlProblem(settings.REDMINE_MCP_PUBLIC_URL, oauth);
-      if (problem !== undefined) issue("REDMINE_MCP_PUBLIC_URL", problem);
+      if (problem !== undefined) {
+        issue("REDMINE_MCP_PUBLIC_URL", problem);
+      }
     }
     if (!oauth) {
       for (const name of OAUTH_ONLY) {
-        if (settings[name] !== undefined) issue(name, "needs REDMINE_MCP_AUTH_SECRET");
+        if (settings[name] !== undefined) {
+          issue(name, "needs REDMINE_MCP_AUTH_SECRET");
+        }
       }
       return;
     }
@@ -332,8 +340,12 @@ export function parseCli(
   } catch (error) {
     return { kind: "error", message: error instanceof Error ? error.message : String(error) };
   }
-  if (flags.help) return { kind: "help" };
-  if (flags.http) return httpCommand(flags, env);
+  if (flags.help) {
+    return { kind: "help" };
+  }
+  if (flags.http) {
+    return httpCommand(flags, env);
+  }
   const stray = HTTP_FLAGS.filter((flag) => flags[flag] !== undefined);
   if (stray.length > 0) {
     return {
@@ -343,7 +355,9 @@ export function parseCli(
   }
 
   const parsed = Env.safeParse(env);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) {
+    return invalid(parsed.error);
+  }
   const {
     REDMINE_URL,
     REDMINE_API_KEY,
@@ -385,7 +399,9 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
     "--api-key-login": flags["api-key-login"],
     "--allow-client": flags["allow-client"],
   });
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) {
+    return invalid(parsed.error);
+  }
   const settings = parsed.data;
   const { REDMINE_URL, REDMINE_VERSION, REDMINE_MCP_ACCESS, REDMINE_MCP_PUBLIC_URL } = settings;
   const { REDMINE_MCP_MAX_RESULT_BYTES } = settings;
@@ -395,8 +411,14 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
     host === "localhost" || host === "::1" || (isIPv4(host) && host.startsWith("127."));
   const hostnames = [...localhostAllowedHostnames(), isIPv6(host) ? `[${host}]` : host];
   const publicHost = REDMINE_MCP_PUBLIC_URL && new URL(REDMINE_MCP_PUBLIC_URL).hostname;
-  if (publicHost && !hostnames.includes(publicHost)) hostnames.push(publicHost);
-  for (const name of proxyHosts) if (!hostnames.includes(name)) hostnames.push(name);
+  if (publicHost && !hostnames.includes(publicHost)) {
+    hostnames.push(publicHost);
+  }
+  for (const name of proxyHosts) {
+    if (!hostnames.includes(name)) {
+      hostnames.push(name);
+    }
+  }
   const guardDnsRebinding = loopback || proxyHosts.length > 0;
   const oauth = oauthOptions(settings);
   return {
@@ -423,7 +445,9 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
 
 function oauthOptions(settings: z.infer<typeof HttpSettings>): RedmineOAuthOptions | undefined {
   const secret = settings.REDMINE_MCP_AUTH_SECRET;
-  if (secret === undefined) return undefined;
+  if (secret === undefined) {
+    return undefined;
+  }
   const shared = {
     secret,
     ...(settings.REDMINE_MCP_AUTH_PREVIOUS_SECRET === undefined

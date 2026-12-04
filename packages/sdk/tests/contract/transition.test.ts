@@ -30,7 +30,9 @@ describeServers("issues.transition", (server) => {
       include: ["allowed_statuses"],
     });
     const target = allowed_statuses.find((s) => s.id !== status?.id);
-    if (!target) throw new Error("admin has no status to move to");
+    if (!target) {
+      throw new Error("admin has no status to move to");
+    }
 
     await admin.issues.transition({ issue_id: issue.id, status_id: target.id, notes: "moved" });
 

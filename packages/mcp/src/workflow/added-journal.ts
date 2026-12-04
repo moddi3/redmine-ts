@@ -96,7 +96,9 @@ export async function writeAndReadBack(
         );
   await write();
   const journals = before !== undefined;
-  if (!journals && uploads.length === 0) return {};
+  if (!journals && uploads.length === 0) {
+    return {};
+  }
   const [issue, me] = await Promise.all([
     withoutFailingTheWrite(
       rm.issues.get({
@@ -182,8 +184,11 @@ function filesAttached(issue: Issue, uploads: readonly number[]): Added {
   const not_attached: number[] = [];
   for (const [index, id] of uploads.entries()) {
     const file = files.get(id);
-    if (file === undefined) not_attached.push(index);
-    else attachments.push(attachmentEntry(file));
+    if (file === undefined) {
+      not_attached.push(index);
+    } else {
+      attachments.push(attachmentEntry(file));
+    }
   }
   return { attachments, ...(not_attached.length === 0 ? {} : { not_attached }) };
 }

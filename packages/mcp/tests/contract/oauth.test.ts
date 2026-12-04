@@ -66,7 +66,9 @@ function browser(publicOrigin: string, serve: Serve, account: Account) {
       for (let step = 0; step < 12; step++) {
         if (response.status >= 300 && response.status < 400) {
           url = new URL(response.headers.get("location")!, url);
-          if (url.href.startsWith(CLIENT_REDIRECT)) return url;
+          if (url.href.startsWith(CLIENT_REDIRECT)) {
+            return url;
+          }
           response = await send(url);
           continue;
         }
@@ -96,7 +98,9 @@ function browser(publicOrigin: string, serve: Serve, account: Account) {
     async signOut(redmine: string): Promise<void> {
       const page = await (await send(new URL("logout", `${redmine}/`))).text();
       const logout = form(page, (action) => action.endsWith("/logout"));
-      if (logout !== undefined) await submit(new URL(logout.action, redmine), logout.fields);
+      if (logout !== undefined) {
+        await submit(new URL(logout.action, redmine), logout.fields);
+      }
     },
     async revokeAll(redmine: string): Promise<number> {
       const login = form(await (await send(new URL("login", `${redmine}/`))).text(), (action) =>
@@ -130,9 +134,13 @@ function form(
     const fields: Record<string, string> = {};
     for (const [input] of body!.matchAll(/<input[^>]*type="hidden"[^>]*>/g)) {
       const name = /name="([^"]*)"/.exec(input)?.[1];
-      if (name !== undefined) fields[name] = decode(/value="([^"]*)"/.exec(input)?.[1] ?? "");
+      if (name !== undefined) {
+        fields[name] = decode(/value="([^"]*)"/.exec(input)?.[1] ?? "");
+      }
     }
-    if (matches(action, fields)) return { action, fields };
+    if (matches(action, fields)) {
+      return { action, fields };
+    }
   }
   return undefined;
 }
@@ -355,7 +363,9 @@ describeServers("OAuth through Redmine", (server) => {
           jwks_uri: client.jwks,
         });
       }
-      if (holding) await new Promise<void>((resolve) => held.push(resolve));
+      if (holding) {
+        await new Promise<void>((resolve) => held.push(resolve));
+      }
       return Response.json({ keys: [client.key.jwk] });
     });
     const signIn = async (at: number) => {
@@ -369,7 +379,9 @@ describeServers("OAuth through Redmine", (server) => {
         code_challenge_method: "S256",
         resource: publicUrl,
       };
-      for (const [name, value] of Object.entries(params)) start.searchParams.set(name, value);
+      for (const [name, value] of Object.entries(params)) {
+        start.searchParams.set(name, value);
+      }
       const person = browser(new URL(publicUrl).origin, serve, JSMITH);
       const landed = await person.signIn(start);
       await person.signOut(browserUrl(server));
@@ -414,7 +426,9 @@ describeServers("OAuth through Redmine", (server) => {
     onTestFinished(() => void vi.useRealTimers());
     vi.setSystemTime(Date.now() + 10 * 60_000);
     const codes = [];
-    for (const at of [1, 2, 3, 4]) codes.push(await signIn(at));
+    for (const at of [1, 2, 3, 4]) {
+      codes.push(await signIn(at));
+    }
     holding = true;
     const filling = codes.map((grant, at) => token(at + 1, grant));
     await vi.waitFor(() => expect(held).toHaveLength(4));
@@ -437,7 +451,9 @@ describeServers("OAuth through Redmine", (server) => {
       (await client.listTools()).tools.map(({ name }) => name),
       "the renewed grant still says jsmith is no admin",
     ).not.toContain("users_list");
-    for (const resume of held) resume();
+    for (const resume of held) {
+      resume();
+    }
     expect((await Promise.all(filling)).map(({ status }) => status)).toEqual([200, 200, 200, 200]);
   });
 
@@ -486,7 +502,9 @@ describeServers("OAuth through Redmine", (server) => {
       await new Promise<void>((resolve, reject) => {
         child.stderr!.on("data", (chunk: Buffer) => {
           stderr += chunk;
-          if (stderr.includes("redirect URI is")) resolve();
+          if (stderr.includes("redirect URI is")) {
+            resolve();
+          }
         });
         child.once("exit", (code) => reject(new Error(`exited with ${code}: ${stderr}`)));
       });

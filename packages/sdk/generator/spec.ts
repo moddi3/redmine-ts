@@ -97,7 +97,9 @@ export function loadSpecs(dir: string): SpecFile[] {
   const newest = new Map<string, { file: string; rank: [number, number] }>();
   for (const file of readdirSync(dir)) {
     const m = FILE.exec(file);
-    if (!m) continue;
+    if (!m) {
+      continue;
+    }
     const version = `${m[1]}.${m[2]}`;
     const rank: [number, number] = [Number(m[3]), Number(m[4])];
     const seen = newest.get(version);
@@ -105,7 +107,9 @@ export function loadSpecs(dir: string): SpecFile[] {
       newest.set(version, { file, rank });
     }
   }
-  if (newest.size === 0) throw new Error(`no spec files matching x.y.z-rN.yaml in ${dir}`);
+  if (newest.size === 0) {
+    throw new Error(`no spec files matching x.y.z-rN.yaml in ${dir}`);
+  }
   return [...newest.entries()]
     .sort(([a], [b]) => compareVersions(a, b))
     .map(([version, { file }]) => ({
@@ -135,8 +139,12 @@ export function parseSpec(file: string, text: string): OpenApi {
  * `description`. That is the reference itself.
  */
 function refsWithDescriptions(node: unknown): unknown {
-  if (Array.isArray(node)) return node.map(refsWithDescriptions);
-  if (typeof node !== "object" || node === null) return node;
+  if (Array.isArray(node)) {
+    return node.map(refsWithDescriptions);
+  }
+  if (typeof node !== "object" || node === null) {
+    return node;
+  }
   const out = Object.fromEntries(
     Object.entries(node).map(([k, v]) => [k, refsWithDescriptions(v)]),
   ) as Record<string, unknown>;
@@ -168,7 +176,9 @@ export function deref<T>(doc: OpenApi, x: T | Ref): T {
     const { $ref } = node as Ref;
     const [, , kind, name] = $ref.split("/");
     node = (doc.components as Record<string, Record<string, unknown>>)[kind!]?.[name!];
-    if (!node) throw new Error(`unresolved $ref ${$ref}`);
+    if (!node) {
+      throw new Error(`unresolved $ref ${$ref}`);
+    }
   }
   return node as T;
 }
@@ -185,7 +195,9 @@ export function* operations(
   for (const [path, item] of Object.entries(doc.paths)) {
     for (const method of HTTP_METHODS) {
       const raw = item[method];
-      if (!raw) continue;
+      if (!raw) {
+        continue;
+      }
       const { parameters, requestBody, ...op } = raw;
       const own = (parameters ?? []).map((p) => deref<Param>(doc, p));
       const shared = (item.parameters ?? [])

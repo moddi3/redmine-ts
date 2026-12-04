@@ -18,7 +18,9 @@ describeServers("time entries", (server) => {
   let activity_id: number;
   beforeAll(async () => {
     const [first] = await admin.enumerations.listTimeEntryActivities().all();
-    if (!first) throw new Error("the seeded server has no time entry activity");
+    if (!first) {
+      throw new Error("the seeded server has no time entry activity");
+    }
     activity_id = first.id;
   });
 

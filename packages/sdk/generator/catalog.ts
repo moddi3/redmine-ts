@@ -51,11 +51,16 @@ export function catalogFile(ops: OpModel[], merged: Merged): string {
 
   const component = (name: string, mode: Mode): Ref | JsObject => {
     const id = `${mode === "input" ? "in" : "out"}${pascal(name)}`;
-    if (declared.has(id)) return new Ref(id);
-    if (pending.has(id))
+    if (declared.has(id)) {
+      return new Ref(id);
+    }
+    if (pending.has(id)) {
       return { type: "object", description: `Same shape as the enclosing ${name}.` };
+    }
     const schema = components[name];
-    if (!schema) throw new Error(`unknown schema ${name}`);
+    if (!schema) {
+      throw new Error(`unknown schema ${name}`);
+    }
     pending.add(id);
     const js = convert(schema, mode);
     pending.delete(id);
@@ -63,27 +68,45 @@ export function catalogFile(ops: OpModel[], merged: Merged): string {
   };
 
   const convert = (s: Schema, mode: Mode): Js => {
-    if (s.$ref) return component(refName(s.$ref), mode);
+    if (s.$ref) {
+      return component(refName(s.$ref), mode);
+    }
     const out: Record<string, Js> = {};
     const description = s.description?.trim();
-    if (description) out.description = description;
+    if (description) {
+      out.description = description;
+    }
     if (s.oneOf) {
       const alternatives = s.oneOf.map((o) => convert(o, mode));
       out.anyOf = s.nullable ? [...alternatives, { type: "null" }] : alternatives;
       return out;
     }
     const type = s.type ?? (s.properties || s.additionalProperties ? "object" : undefined);
-    if (type) out.type = s.nullable ? [type, "null"] : type;
-    if (s.enum) out.enum = s.nullable ? [...s.enum, null] : [...s.enum];
-    if (s.format && s.format !== "binary") out.format = s.format;
-    if (s.minimum !== undefined) out.minimum = s.minimum;
-    if (s.maximum !== undefined) out.maximum = s.maximum;
-    if (s.items) out.items = convert(s.items, mode);
+    if (type) {
+      out.type = s.nullable ? [type, "null"] : type;
+    }
+    if (s.enum) {
+      out.enum = s.nullable ? [...s.enum, null] : [...s.enum];
+    }
+    if (s.format && s.format !== "binary") {
+      out.format = s.format;
+    }
+    if (s.minimum !== undefined) {
+      out.minimum = s.minimum;
+    }
+    if (s.maximum !== undefined) {
+      out.maximum = s.maximum;
+    }
+    if (s.items) {
+      out.items = convert(s.items, mode);
+    }
     if (s.properties) {
       out.properties = Object.fromEntries(
         Object.entries(s.properties).map(([key, p]) => [key, convert(p, mode)]),
       );
-      if (s.required?.length) out.required = s.required;
+      if (s.required?.length) {
+        out.required = s.required;
+      }
     }
     if (typeof s.additionalProperties === "object") {
       out.additionalProperties = convert(s.additionalProperties, mode);
@@ -147,13 +170,17 @@ export function catalogFile(ops: OpModel[], merged: Merged): string {
 
   const input = (op: OpModel): Js => {
     const properties: Record<string, Js> = {};
-    for (const f of op.fields)
+    for (const f of op.fields) {
       properties[f.key] = describe(convert(f.schema, "input"), f.description);
-    if (op.where.length > 0 || op.descriptor.customFieldFilters) properties.where = where(op);
+    }
+    if (op.where.length > 0 || op.descriptor.customFieldFilters) {
+      properties.where = where(op);
+    }
     const { response } = op.descriptor;
     if (response.kind === "list") {
-      if (op.sort)
+      if (op.sort) {
         properties.sort = describe(convert(op.sort.schema, "input"), op.sort.description);
+      }
       if (response.paged) {
         properties.pageSize = {
           description: "Items per request. Default 100, the server maximum.",
@@ -181,8 +208,12 @@ export function catalogFile(ops: OpModel[], merged: Merged): string {
 
   const output = (op: OpModel): Js => {
     const { kind } = op.descriptor.response;
-    if (kind === "empty" || kind === "binary") return { kind };
-    if (!op.itemSpec) throw new Error(`${op.descriptor.id}: a ${kind} response without a schema`);
+    if (kind === "empty" || kind === "binary") {
+      return { kind };
+    }
+    if (!op.itemSpec) {
+      throw new Error(`${op.descriptor.id}: a ${kind} response without a schema`);
+    }
     const schema = withKeys(convert(op.itemSpec, "output"), { $schema: DRAFT });
     return kind === "item" ? { kind, schema, optional: op.maybeEmpty } : { kind, schema };
   };
@@ -223,8 +254,12 @@ function describe(js: Js, description: string | undefined): Js {
 }
 
 function withKeys(js: Js, extra: Readonly<Record<string, Js>>): Js {
-  if (js instanceof Ref) return new Spread(js, extra);
-  if (js instanceof Spread) return new Spread(js.base, { ...js.extra, ...extra });
+  if (js instanceof Ref) {
+    return new Spread(js, extra);
+  }
+  if (js instanceof Spread) {
+    return new Spread(js.base, { ...js.extra, ...extra });
+  }
   if (js === null || typeof js !== "object" || Array.isArray(js)) {
     throw new Error("only a schema object takes keys");
   }
@@ -232,12 +267,16 @@ function withKeys(js: Js, extra: Readonly<Record<string, Js>>): Js {
 }
 
 function code(js: Js): string {
-  if (js instanceof Ref) return js.name;
+  if (js instanceof Ref) {
+    return js.name;
+  }
   if (js instanceof Spread) {
     const extra = Object.entries(js.extra).map(([k, v]) => `, ${propertyKey(k)}: ${code(v)}`);
     return `{ ...${js.base.name}${extra.join("")} }`;
   }
-  if (Array.isArray(js)) return `[${js.map(code).join(", ")}]`;
+  if (Array.isArray(js)) {
+    return `[${js.map(code).join(", ")}]`;
+  }
   if (js !== null && typeof js === "object") {
     const fields = Object.entries(js as JsObject).map(([k, v]) => `${propertyKey(k)}: ${code(v)}`);
     return `{ ${fields.join(", ")} }`;

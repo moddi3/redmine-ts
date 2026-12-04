@@ -44,8 +44,9 @@ export function fakeRedmine({
     const params = url.searchParams;
     authorizeRequests.push(params);
     const redirect = new URL(params.get("redirect_uri")!);
-    if (params.get("client_id") !== REDMINE_APP.clientId)
+    if (params.get("client_id") !== REDMINE_APP.clientId) {
       return new Response("unknown client", { status: 401 });
+    }
     const code = random();
     codes.set(code, {
       user,
@@ -105,7 +106,9 @@ export function fakeRedmine({
       if (form.get("grant_type") === "refresh_token") {
         const used = form.get("refresh_token") ?? "";
         const grant = refreshTokens.get(used);
-        if (!previousRefreshToken) refreshTokens.delete(used);
+        if (!previousRefreshToken) {
+          refreshTokens.delete(used);
+        }
         return grant === undefined
           ? Response.json({ error: "invalid_grant" }, { status: 400 })
           : issue(grant, previousRefreshToken ? used : undefined);
@@ -124,7 +127,9 @@ export function fakeRedmine({
       delete grant.previous;
     }
     const who = authorization?.startsWith("Bearer ") ? grant?.user : keys.get(key ?? "");
-    if (who === undefined) return new Response(null, { status: 401 });
+    if (who === undefined) {
+      return new Response(null, { status: 401 });
+    }
     if (path === "/users/current.json") {
       return Response.json({
         user: { id: 2, login: who, admin: who === "admin", firstname: "John", lastname: "Smith" },
@@ -193,7 +198,9 @@ export function browser(
     send,
     async follow(response: Response): Promise<URL | Response> {
       for (let hops = 0; hops < 10; hops++) {
-        if (response.status < 300 || response.status >= 400) return response;
+        if (response.status < 300 || response.status >= 400) {
+          return response;
+        }
         const location = new URL(response.headers.get("location")!);
         if (
           location.origin !== publicOrigin &&

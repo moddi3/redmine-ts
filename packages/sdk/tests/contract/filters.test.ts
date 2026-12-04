@@ -29,7 +29,9 @@ describeServers("issue filters", (server) => {
     const jsmith = await clientFor(server, "user").users.current();
     const roles = await admin.roles.list().all();
     const developer = roles.find((r) => r.name === "Developer");
-    if (!developer) throw new Error("the seeded server has no Developer role");
+    if (!developer) {
+      throw new Error("the seeded server has no Developer role");
+    }
     await admin.memberships.create({
       project_id: projectId,
       user_id: jsmith.id,
@@ -38,7 +40,9 @@ describeServers("issue filters", (server) => {
 
     const statuses = await admin.issueStatuses.list().all();
     const closed = statuses.find((s) => s.is_closed);
-    if (!closed) throw new Error("the seeded server has no closed status");
+    if (!closed) {
+      throw new Error("the seeded server has no closed status");
+    }
     closedId = closed.id;
 
     const make = async (
@@ -126,7 +130,9 @@ describeServers("issue filters", (server) => {
       queries: { id: number; name: string }[];
     };
     const reported = queries.queries.find((q) => q.name === "Reported issues");
-    if (!reported) throw new Error("the seeded server has no Reported issues query");
+    if (!reported) {
+      throw new Error("the seeded server has no Reported issues query");
+    }
     const listed = async (where: object) =>
       ids(
         await admin.issues

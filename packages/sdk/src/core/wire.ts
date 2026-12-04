@@ -27,28 +27,39 @@ export function planRequest(
   }
 
   const params = url.searchParams;
-  for (const [key, style] of Object.entries(op.query))
+  for (const [key, style] of Object.entries(op.query)) {
     appendQuery(params, op, key, style, input[key]);
+  }
   let filters: Record<string, Compiled> = {};
   const where = filtersIn(op, input);
   if (where !== undefined) {
-    if (!isRecord(where)) throw invalidInput("`where` must be an object", op.id);
+    if (!isRecord(where)) {
+      throw invalidInput("`where` must be an object", op.id);
+    }
     filters = compileWhere(op, where);
   }
   checkScope(op, filters, params.has("query_id"));
   const query = extra.query ?? {};
   const long = longForm(op, filters, query);
   if (long === undefined) {
-    for (const [key, { wire }] of Object.entries(filters)) params.set(key, wire);
-    for (const [key, value] of Object.entries(query)) params.set(key, value);
+    for (const [key, { wire }] of Object.entries(filters)) {
+      params.set(key, wire);
+    }
+    for (const [key, value] of Object.entries(query)) {
+      params.set(key, value);
+    }
   } else {
-    for (const [key, value] of long) params.append(key, value);
+    for (const [key, value] of long) {
+      params.append(key, value);
+    }
   }
 
   const headers: Record<string, string> = {
     Accept: op.response.kind === "binary" ? "*/*" : "application/json",
   };
-  if (extra.as !== undefined) headers["X-Redmine-Switch-User"] = extra.as;
+  if (extra.as !== undefined) {
+    headers["X-Redmine-Switch-User"] = extra.as;
+  }
 
   const owned = new Set([...op.pathParams, ...Object.keys(op.query), "where"]);
   const { body } = op;
@@ -101,7 +112,9 @@ export function planRequest(
   const fields: Record<string, unknown> = {};
   const siblings: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
-    if (owned.has(key)) continue;
+    if (owned.has(key)) {
+      continue;
+    }
     const sent = value === null && body.clear?.includes(key) ? "" : value;
     (body.siblings.includes(key) ? siblings : fields)[key] = sent;
   }
@@ -210,14 +223,18 @@ function currentRoleCheck(route: string, roleIds: readonly unknown[]): Unless {
 }
 
 export function deletedBy(base: BaseUrl, plan: Plan): Deletion | undefined {
-  if (plan.method !== "PUT" && plan.method !== "PATCH") return undefined;
+  if (plan.method !== "PUT" && plan.method !== "PATCH") {
+    return undefined;
+  }
   // Rails squeezes repeated slashes and drops a trailing one before routing.
   const route = plan.url.pathname
     .slice(base.pathname.length)
     .replace(/\/+/g, "/")
     .replace(/^\/|\/$/g, "");
   const rule = DELETING_UPDATES.find((candidate) => candidate.route.test(route));
-  if (rule === undefined) return undefined;
+  if (rule === undefined) {
+    return undefined;
+  }
   const { effect } = rule;
   // Rails merges query parameters over the body's, so an envelope field there replaces the body's envelope.
   if ([...plan.url.searchParams.keys()].some((key) => key.startsWith(`${rule.envelope}[`))) {
@@ -226,7 +243,9 @@ export function deletedBy(base: BaseUrl, plan: Plan): Deletion | undefined {
   const body: unknown = typeof plan.body === "string" ? JSON.parse(plan.body) : undefined;
   const fields = isRecord(body) ? body[rule.envelope] : undefined;
   const deletes = isRecord(fields) && rule.deletes(fields, route);
-  if (deletes === false) return undefined;
+  if (deletes === false) {
+    return undefined;
+  }
   return deletes === true ? { effect } : { effect, unless: deletes };
 }
 
@@ -243,14 +262,18 @@ function jsonText(op: Op, value: unknown): string {
         throw new TypeError(`a ${kind} cannot be sent as JSON`);
       }
       const refused = unsendable(v instanceof Number ? v.valueOf() : v);
-      if (refused !== undefined) throw new TypeError(refused);
+      if (refused !== undefined) {
+        throw new TypeError(refused);
+      }
       return v;
     });
   } catch (cause) {
     const reason = cause instanceof Error ? cause.message : "it cannot be serialized";
     throw invalidInput(`request body is not JSON: ${reason}`, op.id);
   }
-  if (text === undefined) throw invalidInput("request body must be a JSON value", op.id);
+  if (text === undefined) {
+    throw invalidInput("request body must be a JSON value", op.id);
+  }
   return text;
 }
 
@@ -262,7 +285,9 @@ function fillPath(op: Op, input: Readonly<Record<string, unknown>>): string {
       throw invalidInput(`path parameter \`${key}\` is required (string or number)`, op.id);
     }
     const refused = unsendable(value);
-    if (refused !== undefined) throw invalidInput(`path parameter \`${key}\`: ${refused}`, op.id);
+    if (refused !== undefined) {
+      throw invalidInput(`path parameter \`${key}\`: ${refused}`, op.id);
+    }
     const text = String(value);
     if (text === "" || text === "." || text === "..") {
       throw invalidInput(`path parameter \`${key}\` is not a valid path segment`, op.id);
@@ -279,15 +304,23 @@ function appendQuery(
   style: QueryStyle,
   value: unknown,
 ): void {
-  if (value === undefined || value === null) return;
+  if (value === undefined || value === null) {
+    return;
+  }
   const values = (Array.isArray(value) ? value : [value]).map((v) => queryText(op, key, v));
-  if (Array.isArray(value) && values.length === 0) return;
+  if (Array.isArray(value) && values.length === 0) {
+    return;
+  }
   switch (style) {
     case "brackets":
-      for (const v of values) params.append(`${key}[]`, v);
+      for (const v of values) {
+        params.append(`${key}[]`, v);
+      }
       break;
     case "repeat":
-      for (const v of values) params.append(key, v);
+      for (const v of values) {
+        params.append(key, v);
+      }
       break;
     case "scalar":
     case "csv":
@@ -303,7 +336,9 @@ function appendQuery(
 function queryText(op: Op, key: string, value: unknown): string {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     const refused = unsendable(value);
-    if (refused !== undefined) throw invalidInput(`query parameter \`${key}\`: ${refused}`, op.id);
+    if (refused !== undefined) {
+      throw invalidInput(`query parameter \`${key}\`: ${refused}`, op.id);
+    }
     return String(value);
   }
   throw invalidInput(`query parameter \`${key}\` takes strings, numbers or booleans`, op.id);
@@ -324,8 +359,9 @@ function rejectLeftovers(
 }
 
 function toBodyInit(value: unknown): RequestInit["body"] {
-  if (value instanceof Blob || value instanceof ArrayBuffer || value instanceof ReadableStream)
+  if (value instanceof Blob || value instanceof ArrayBuffer || value instanceof ReadableStream) {
     return value;
+  }
   if (value instanceof Uint8Array) {
     return value.buffer instanceof ArrayBuffer
       ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
@@ -360,7 +396,9 @@ export function interpret(
   });
 
   if (status >= 200 && status < 300) {
-    if (text.trim() === "") return { type: "ok", value: undefined };
+    if (text.trim() === "") {
+      return { type: "ok", value: undefined };
+    }
     if (contentType !== null && !/json/i.test(contentType)) {
       return fail({
         kind: "protocol",
@@ -391,7 +429,9 @@ export function interpret(
     case 409:
       return fail({ kind: "conflict", status });
     case 412:
-      if (response.switchUser === undefined) break;
+      if (response.switchUser === undefined) {
+        break;
+      }
       return fail({
         kind: "switch_user_rejected",
         reason: "rejected_by_server",
@@ -400,8 +440,12 @@ export function interpret(
       });
     case 422: {
       const messages = validationMessages(text);
-      if (messages?.length === 0 && response.lockVersion) return fail({ kind: "conflict", status });
-      if (messages !== undefined) return fail({ kind: "validation", status, messages });
+      if (messages?.length === 0 && response.lockVersion) {
+        return fail({ kind: "conflict", status });
+      }
+      if (messages !== undefined) {
+        return fail({ kind: "validation", status, messages });
+      }
       break;
     }
   }
@@ -411,7 +455,9 @@ export function interpret(
 function validationMessages(text: string): readonly string[] | undefined {
   try {
     const parsed: unknown = JSON.parse(text);
-    if (!isRecord(parsed) || !Array.isArray(parsed.errors)) return undefined;
+    if (!isRecord(parsed) || !Array.isArray(parsed.errors)) {
+      return undefined;
+    }
     const errors: unknown[] = parsed.errors;
     return errors.every((e) => typeof e === "string") ? errors : undefined;
   } catch {
@@ -420,7 +466,9 @@ function validationMessages(text: string): readonly string[] | undefined {
 }
 
 function truncate(text: string): string {
-  if (text.length <= BODY_LIMIT) return text;
+  if (text.length <= BODY_LIMIT) {
+    return text;
+  }
   const bytes = new TextEncoder().encode(text);
   return bytes.length <= BODY_LIMIT
     ? text
@@ -444,7 +492,9 @@ export function retryDecision(
 
 function isRetryable(op: Op, error: RedmineError): boolean {
   const { data } = error;
-  if (data.kind === "http" && data.status === 429) return true;
+  if (data.kind === "http" && data.status === 429) {
+    return true;
+  }
   const transient =
     data.kind === "network" ||
     data.kind === "timeout" ||
@@ -473,7 +523,9 @@ export function decode(op: Op, value: unknown, normalize: boolean): unknown {
 
 export function decodePage(op: Op, value: unknown, normalize: boolean): Page<unknown> {
   const { response } = op;
-  if (response.kind !== "list") throw invalidInput(`${op.id} is not a list operation`, op.id);
+  if (response.kind !== "list") {
+    throw invalidInput(`${op.id} is not a list operation`, op.id);
+  }
   const wire = normalize ? normalizeResponse(value) : value;
   const items = isRecord(wire) ? wire[response.items] : undefined;
   if (!Array.isArray(items) || !isRecord(wire)) {

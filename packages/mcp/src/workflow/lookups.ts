@@ -26,11 +26,15 @@ export function createLookups(rm: Client): Lookups {
   const entries = new Map<string, { at: number; value: Promise<unknown> }>();
   const cached = <T>(key: string, load: () => Promise<T>): Promise<T> => {
     const hit = entries.get(key);
-    if (hit !== undefined && Date.now() - hit.at < LOOKUP_TTL_MS) return hit.value as Promise<T>;
+    if (hit !== undefined && Date.now() - hit.at < LOOKUP_TTL_MS) {
+      return hit.value as Promise<T>;
+    }
     const value = load();
     entries.set(key, { at: Date.now(), value });
     value.catch(() => {
-      if (entries.get(key)?.value === value) entries.delete(key);
+      if (entries.get(key)?.value === value) {
+        entries.delete(key);
+      }
     });
     return value;
   };
@@ -59,7 +63,9 @@ export async function projectMembers(
   project_id: number | string,
 ): Promise<MembersRead> {
   const { failure, ...read } = await membersUntilFailure(rm, project_id);
-  if (failure !== undefined) throw failure;
+  if (failure !== undefined) {
+    throw failure;
+  }
   return read;
 }
 
@@ -79,7 +85,9 @@ export async function membersUntilFailure(
       }
     }
   } catch (error) {
-    if (!(error instanceof RedmineError)) throw error;
+    if (!(error instanceof RedmineError)) {
+      throw error;
+    }
     return { members, more: false, total: members.length, failure: error };
   }
   return { members, more: false, total: members.length };

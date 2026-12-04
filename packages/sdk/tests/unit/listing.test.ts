@@ -116,7 +116,9 @@ async function sentQuery(
   );
   await list(op, { ...input, where }).page();
   const query: Record<string, string[]> = {};
-  for (const [key, value] of requests[0]?.url.searchParams ?? []) (query[key] ??= []).push(value);
+  for (const [key, value] of requests[0]?.url.searchParams ?? []) {
+    (query[key] ??= []).push(value);
+  }
   return query;
 }
 
@@ -395,7 +397,9 @@ describe("offset paging", () => {
   test("walks every page in order, in pages of 100 by default", async () => {
     const { list, requests } = testEngine(issueServer(250));
     const seen: unknown[] = [];
-    for await (const item of list(ops.getIssues)) seen.push(item);
+    for await (const item of list(ops.getIssues)) {
+      seen.push(item);
+    }
 
     expect(seen).toEqual(Array.from({ length: 250 }, (_, i) => ({ id: i + 1 })));
     expect(offsets(requests)).toEqual(["0", "100", "200"]);
@@ -415,7 +419,9 @@ describe("offset paging", () => {
     const { list, requests } = testEngine(issueServer(250));
     let taken = 0;
     for await (const _item of list(ops.getIssues, { pageSize: 10 })) {
-      if (++taken === 5) break;
+      if (++taken === 5) {
+        break;
+      }
     }
 
     expect(requests).toHaveLength(1);
@@ -458,8 +464,9 @@ describe("offset paging", () => {
   test("pages() yields whole pages", async () => {
     const { list } = testEngine(issueServer(25));
     const sizes: number[] = [];
-    for await (const page of list(ops.getIssues, { pageSize: 10 }).pages())
+    for await (const page of list(ops.getIssues, { pageSize: 10 }).pages()) {
       sizes.push(page.items.length);
+    }
 
     expect(sizes).toEqual([10, 10, 5]);
   });

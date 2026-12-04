@@ -619,9 +619,10 @@ describe("operation descriptors", () => {
         .fields.find((f) => f.key === "category_id")!.description;
     const clears = { ...overlay, clearAsEmpty: { updateIssue: ["assigned_to_id", "category_id"] } };
     const ignored = withSpecs((v) => {
-      for (const doc of Object.values(v))
+      for (const doc of Object.values(v)) {
         issueBody(doc).properties!.category_id!.description =
           "Category ID. The value `null` leaves the category unchanged.";
+      }
     });
     expect(description(overlay, ignored)).toContain("leaves the category unchanged");
     expect(description(clears, ignored)).toBe(

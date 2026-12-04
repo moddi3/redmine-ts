@@ -89,7 +89,9 @@ async function statusNamed(
   const allowed = issue.allowed_statuses ?? [];
   const key = wanted.trim().toLowerCase();
   const match = allowed.find((candidate) => candidate.name.toLowerCase() === key);
-  if (match !== undefined) return match;
+  if (match !== undefined) {
+    return match;
+  }
   const named = allowed.map(({ id, name }) => ({ id, name }));
   throw new ToolError(
     `No status issue ${issue_id} can move to is named "${wanted}". ${allowedText(named)} Nothing was changed.`,
@@ -117,7 +119,9 @@ async function notAllowed(
 }
 
 function allowedText(allowed: readonly Named[]): string {
-  if (allowed.length === 0) return "The workflow allows this user no status change on it.";
+  if (allowed.length === 0) {
+    return "The workflow allows this user no status change on it.";
+  }
   const each = allowed.map(({ id, name }) => (name === null ? `${id}` : `${id} "${name}"`));
   return `Allowed, by id and name: ${each.join(", ")}.`;
 }

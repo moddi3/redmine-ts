@@ -155,7 +155,9 @@ function page(
       </body>
     </html>`;
   const headers = new Headers(pageHeaders(nonce, formTargets));
-  for (const [header, value] of new Headers(init.headers)) headers.append(header, value);
+  for (const [header, value] of new Headers(init.headers)) {
+    headers.append(header, value);
+  }
   return new Response(document.text, { status: init.status ?? 200, headers });
 }
 

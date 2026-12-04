@@ -34,7 +34,9 @@ describeServers("pagination", (server) => {
 
   it("iterating with pageSize 3 yields all seven issues exactly once, in id order", async () => {
     const yielded: number[] = [];
-    for await (const issue of issues({ pageSize: 3, sort: "id" })) yielded.push(issue.id);
+    for await (const issue of issues({ pageSize: 3, sort: "id" })) {
+      yielded.push(issue.id);
+    }
 
     expect(yielded).toEqual(created);
   });
@@ -178,7 +180,9 @@ describeServers("pagination on non-issue lists", (server) => {
     });
 
     const sizes: number[] = [];
-    for await (const page of projects.pages()) sizes.push(page.items.length);
+    for await (const page of projects.pages()) {
+      sizes.push(page.items.length);
+    }
 
     expect(sizes).toEqual([2, 1]);
     expect(ids(await projects.all())).toEqual(made);

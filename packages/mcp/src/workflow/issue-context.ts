@@ -384,9 +384,13 @@ async function journalPage(
     }),
   );
   const pageOf = (count: number) => {
-    if (count === 0) return [];
+    if (count === 0) {
+      return [];
+    }
     let start = range.length - count;
-    while (start > 0 && whole.has(range[start - 1]!.id)) start -= 1;
+    while (start > 0 && whole.has(range[start - 1]!.id)) {
+      start -= 1;
+    }
     return range.slice(start);
   };
   return {
@@ -432,10 +436,14 @@ function fitJournalPage<H extends object>(
     ...start,
     ...journals.page(count, wholeNotes),
   });
-  if (budget === undefined) return build(clipped, journals.available, new Set());
+  if (budget === undefined) {
+    return build(clipped, journals.available, new Set());
+  }
   const fits = (result: object) => budget.size(result) <= budget.bytes;
   const all = build(complete, journals.available, new Set(journals.clippable(journals.available)));
-  if (fits(all)) return all;
+  if (fits(all)) {
+    return all;
+  }
   const page = (start: H) => {
     const count = fittingCount(budget, journals.available, (candidate) =>
       build(start, candidate, new Set()),
@@ -443,24 +451,32 @@ function fitJournalPage<H extends object>(
     const wholeNotes = new Set<number>();
     for (const id of journals.clippable(count)) {
       wholeNotes.add(id);
-      if (!fits(build(start, count, wholeNotes))) wholeNotes.delete(id);
+      if (!fits(build(start, count, wholeNotes))) {
+        wholeNotes.delete(id);
+      }
     }
     return build(start, count, wholeNotes);
   };
   const withDescription = page(described);
-  if (described === clipped || fits(withDescription)) return withDescription;
+  if (described === clipped || fits(withDescription)) {
+    return withDescription;
+  }
   const cut = page(clipped);
   return fits(cut) ? cut : withDescription;
 }
 
 function before(all: readonly Journal[], id: number | undefined): readonly Journal[] {
-  if (id === undefined) return all;
+  if (id === undefined) {
+    return all;
+  }
   const at = all.findIndex((journal) => journal.id === id);
   return at === -1 ? all.filter((journal) => journal.id < id) : all.slice(0, at);
 }
 
 function after(all: readonly Journal[], id: number | undefined): readonly Journal[] {
-  if (id === undefined) return all;
+  if (id === undefined) {
+    return all;
+  }
   const at = all.findIndex((journal) => journal.id === id);
   return at === -1 ? all.filter((journal) => journal.id > id) : all.slice(at + 1);
 }
@@ -477,7 +493,9 @@ function relationFrom(
   issueId: number,
   { id, issue_id: from, issue_to_id: to, relation_type: type, delay }: Relation,
 ): z.output<typeof Relations> {
-  if (from === undefined || to === undefined || type === undefined) return [];
+  if (from === undefined || to === undefined || type === undefined) {
+    return [];
+  }
   const outgoing = from === issueId;
   const own = outgoing ? type : (REVERSE[type] ?? type);
   return [
@@ -495,14 +513,18 @@ type Relation = NonNullable<Issue["relations"]>[number];
 /** include=children carries no status, so one list of the direct subtasks adds it. */
 async function childrenOf(rm: Client, issue: Issue): Promise<z.output<typeof Children>> {
   const direct = issue.children ?? [];
-  if (direct.length === 0) return [];
+  if (direct.length === 0) {
+    return [];
+  }
   const statuses = await bestEffort(async () => {
     const listing = rm.issues.list({ where: { parent_id: issue.id, status_id: "any" } });
     const { items } = await listing.page({ limit: 100 });
     return new Map(items.map((child) => [child.id, child.status]));
   }, new Map());
   return direct.flatMap(({ id, subject, tracker }) => {
-    if (id === undefined) return [];
+    if (id === undefined) {
+      return [];
+    }
     const status = statuses.get(id);
     return [
       {
@@ -609,8 +631,9 @@ function markdown(context: FirstPage, files: readonly Attachment[]): string {
             : [`- ${change.field}: ${change.from || "none"} → ${change.to || "none"}`],
         ),
       );
-      if (journal.notes !== "")
+      if (journal.notes !== "") {
         lines.push(...(journal.changes.length > 0 ? [""] : []), quote(journal.notes));
+      }
     }
   }
   return `${lines.join("\n")}\n`;
@@ -626,7 +649,9 @@ function diffBlock(diff: string): string[] {
 }
 
 function quote(text: string): string {
-  if (text === "") return "";
+  if (text === "") {
+    return "";
+  }
   return text
     .split(/\r?\n/)
     .map((line) => `> ${line}`.trimEnd())

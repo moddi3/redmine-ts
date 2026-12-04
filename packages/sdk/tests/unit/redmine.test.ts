@@ -62,7 +62,9 @@ describe("namespaces", () => {
     );
     const listing = rm.issues.list({ where: { status_id: "open" } });
     const seen: unknown[] = [];
-    for await (const item of listing) seen.push(item);
+    for await (const item of listing) {
+      seen.push(item);
+    }
 
     expect(seen).toEqual([issue]);
     expect(requests).toHaveLength(1);
@@ -683,7 +685,9 @@ describe("attachments", () => {
     const { rm } = client(() => new Response(bytes));
     const file = await rm.attachments.download({ id: 1, filename: "a.bin" });
     const chunks: number[] = [];
-    for await (const chunk of file.body) chunks.push(...chunk);
+    for await (const chunk of file.body) {
+      chunks.push(...chunk);
+    }
 
     expect(chunks).toEqual([1, 2, 3, 4]);
   });

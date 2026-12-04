@@ -21,18 +21,25 @@ async function probe<I, R>(
   run: (input: I) => R,
 ): Promise<{ value: Awaited<R>; problems: string[] }> {
   const entry: CatalogEntry | undefined = entries.get(method);
-  if (!entry) throw new Error(`no catalog entry for ${method}`);
+  if (!entry) {
+    throw new Error(`no catalog entry for ${method}`);
+  }
   const problems = check(entry.inputSchema, input).map((p) => `${method} input ${p}`);
   const value = (await run(input)) as Awaited<R>;
   const { output } = entry;
   const absent = value === undefined && output.kind === "item" && output.optional;
   const items = isListing(value) ? (await value.page({ limit: 100 })).items : absent ? [] : [value];
   if (output.kind === "item" || output.kind === "list") {
-    if (isListing(value) !== (output.kind === "list"))
+    if (isListing(value) !== (output.kind === "list")) {
       problems.push(`${method} is not a ${output.kind}`);
-    if (items.length === 0 && !absent) problems.push(`${method} returned nothing to check`);
+    }
+    if (items.length === 0 && !absent) {
+      problems.push(`${method} returned nothing to check`);
+    }
     items.forEach((item, i) => {
-      for (const p of check(output.schema, item)) problems.push(`${method} item ${i} ${p}`);
+      for (const p of check(output.schema, item)) {
+        problems.push(`${method} item ${i} ${p}`);
+      }
     });
   }
   return { value, problems };
@@ -86,10 +93,14 @@ describeServers("catalog schemas against real responses", (server) => {
     const jsmith = await clientFor(server, "user").users.current();
     s.userId = jsmith.id;
     const developer = (await admin.roles.list().all()).find((r) => r.name === "Developer");
-    if (!developer) throw new Error("the seeded server has no Developer role");
+    if (!developer) {
+      throw new Error("the seeded server has no Developer role");
+    }
     s.roleId = developer.id;
     const [activity] = await admin.enumerations.listTimeEntryActivities().all();
-    if (!activity) throw new Error("the seeded server has no time entry activity");
+    if (!activity) {
+      throw new Error("the seeded server has no time entry activity");
+    }
 
     const membership = await setup(
       "memberships.create",
@@ -231,7 +242,9 @@ describeServers("catalog schemas against real responses", (server) => {
       (i) => admin.news.create(i),
     );
     const [news] = await admin.news.listByProject({ project_id: s.projectId }).all();
-    if (!news) throw new Error("the news item was not created");
+    if (!news) {
+      throw new Error("the news item was not created");
+    }
     s.newsId = news.id;
 
     const file = await setup(

@@ -80,7 +80,9 @@ describeServers("issues", (server) => {
     });
     cleanup.add(() => admin.users.delete({ user_id: author.id }));
     const developer = (await admin.roles.list().all()).find((r) => r.name === "Developer");
-    if (!developer) throw new Error("the seeded server has no Developer role");
+    if (!developer) {
+      throw new Error("the seeded server has no Developer role");
+    }
     await admin.memberships.create({
       project_id: project.id,
       user_id: author.id,
@@ -197,7 +199,9 @@ describeServers("issues", (server) => {
     const project = await freshProject(admin, cleanup, "clear");
     const jsmith = await clientFor(server, "user").users.current();
     const developer = (await admin.roles.list().all()).find((r) => r.name === "Developer");
-    if (!developer) throw new Error("the seeded server has no Developer role");
+    if (!developer) {
+      throw new Error("the seeded server has no Developer role");
+    }
     await admin.memberships.create({
       project_id: project.id,
       user_id: jsmith.id,

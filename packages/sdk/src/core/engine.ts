@@ -56,7 +56,9 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     if (access !== "full" && !allows(access, op.method)) {
       return new RedmineError({ kind: "access_denied", access, method: op.method }, { op: op.id });
     }
-    if (version === undefined || isAvailable(version, op.since, op.until)) return undefined;
+    if (version === undefined || isAvailable(version, op.since, op.until)) {
+      return undefined;
+    }
     return new RedmineError(
       { kind: "unsupported_version", declared: version, since: op.since, until: op.until },
       { op: op.id },
@@ -69,13 +71,19 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     options: CallOptions,
   ): Promise<RedmineError | undefined> {
     const { access } = config;
-    if (access === "full") return undefined;
+    if (access === "full") {
+      return undefined;
+    }
     const deleting = deletedBy(config.base, plan);
-    if (deleting === undefined) return undefined;
+    if (deleting === undefined) {
+      return undefined;
+    }
     const { unless } = deleting;
     if (unless !== undefined) {
       const { value } = await run(unless.read, {}, options, undefined, "parsed");
-      if (unless.keeps(decode(unless.read, value, false))) return undefined;
+      if (unless.keeps(decode(unless.read, value, false))) {
+        return undefined;
+      }
     }
     return new RedmineError(
       { kind: "access_denied", access, method: op.method, deletes: deleting.effect },
@@ -135,7 +143,9 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
       });
       notifyObserver(() => options.onResponse?.({ status: response.status }));
       const ok = response.status >= 200 && response.status < 300;
-      if (body === "unread" && ok) return { body, response };
+      if (body === "unread" && ok) {
+        return { body, response };
+      }
       const outcome = interpret(op, {
         status: response.status,
         contentType: response.headers.get("content-type"),
@@ -144,7 +154,9 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         switchUser: options.as,
         lockVersion: plan.lockVersion,
       });
-      if (outcome.type === "ok") return { body: "parsed", value: outcome.value };
+      if (outcome.type === "ok") {
+        return { body: "parsed", value: outcome.value };
+      }
       return { error: outcome.error, sent, retryAfterMs: retryAfter(response) };
     } catch (cause) {
       return {
@@ -188,7 +200,9 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         ? config.timeoutMs
         : timerMs("timeoutMs", options.timeoutMs, op.id);
     const deleting = await checkDeletion(op, plan, options);
-    if (deleting) throw deleting;
+    if (deleting) {
+      throw deleting;
+    }
     if (
       options.as !== undefined &&
       !(await abortable(adminGuard.isAdmin(), options.signal, op.id))
@@ -207,7 +221,9 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     let replayed = false;
     for (;;) {
       const result = await attempt(op, plan, options, timeoutMs, ++attemptNo, body);
-      if (!("error" in result)) return result;
+      if (!("error" in result)) {
+        return result;
+      }
 
       let { error } = result;
       if (error.kind === "unauthorized" && !replayed && plan.replayable) {
@@ -215,7 +231,9 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         try {
           changed = await abortable(config.auth.onUnauthorized(result.sent), options.signal, op.id);
         } catch (cause) {
-          if (RedmineError.is(cause, "aborted") && options.signal?.aborted) return fail(op, cause);
+          if (RedmineError.is(cause, "aborted") && options.signal?.aborted) {
+            return fail(op, cause);
+          }
           return fail(op, new RedmineError(error.data, { op: op.id, cause }));
         }
         if (changed) {
@@ -227,7 +245,9 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
       const decision = policy
         ? retryDecision(op, error, retries, policy, plan.replayable, result.retryAfterMs)
         : { retry: false as const };
-      if (!decision.retry) return fail(op, error);
+      if (!decision.retry) {
+        return fail(op, error);
+      }
       emit({
         type: "retry",
         op: op.id,
@@ -241,15 +261,21 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
   }
 
   function callPolicy(options: CallOptions): RetryPolicy | null {
-    if (options.retry === undefined) return config.retry;
-    if (options.retry === false) return null;
+    if (options.retry === undefined) {
+      return config.retry;
+    }
+    if (options.retry === false) {
+      return null;
+    }
     return resolveRetry({ ...(config.retry ?? DEFAULT_RETRY), ...options.retry });
   }
 
   function withHint(op: Op, error: RedmineError): RedmineError {
     const { data } = error;
     const newerThanOldest = VERSIONS.indexOf(op.since) > 0;
-    if (data.kind !== "not_found" || config.version !== undefined || !newerThanOldest) return error;
+    if (data.kind !== "not_found" || config.version !== undefined || !newerThanOldest) {
+      return error;
+    }
     const hint = `${op.id} exists since Redmine ${op.since}; this server may be older. Declare \`version\` to get a typed refusal instead of a 404.`;
     return new RedmineError(
       { ...data, hint },
@@ -276,9 +302,12 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     request: Readonly<Record<string, unknown>>;
   } {
     const { sort, pageSize, paging, ...request } = input;
-    if (sort !== undefined && typeof sort !== "string") throw invalidInput("sort must be a string");
-    if (pageSize !== undefined && typeof pageSize !== "number")
+    if (sort !== undefined && typeof sort !== "string") {
+      throw invalidInput("sort must be a string");
+    }
+    if (pageSize !== undefined && typeof pageSize !== "number") {
       throw invalidInput("pageSize must be a number");
+    }
     if (paging !== undefined && paging !== "offset" && paging !== "keyset") {
       throw invalidInput('paging must be "offset" or "keyset"');
     }
@@ -288,8 +317,12 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
   function dispatch(op: Op, input: unknown, options: CallOptions): unknown {
     const refused = refusal(op);
     const asRecord = (): Readonly<Record<string, unknown>> => {
-      if (input === undefined || input === null) return {};
-      if (isRecord(input)) return input;
+      if (input === undefined || input === null) {
+        return {};
+      }
+      if (isRecord(input)) {
+        return input;
+      }
       throw invalidInput("input must be an object", op.id);
     };
     const response = op.response;
@@ -301,18 +334,24 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         ({ controls, request } = listControls(asRecord()));
       } catch (error) {
         problem ??= error instanceof RedmineError ? error : undefined;
-        if (problem === undefined) throw error;
+        if (problem === undefined) {
+          throw error;
+        }
       }
       const paged = response.paged;
       const fetchPage: FetchPage<unknown> = async ({ offset, limit, extra }) => {
-        if (problem) throw problem;
+        if (problem) {
+          throw problem;
+        }
         const query = paged ? { ...extra, offset: String(offset), limit: String(limit) } : extra;
         return decodePage(op, await execute(op, request, options, query), config.normalize);
       };
       return createListing(op, controls, fetchPage);
     }
     const start = async (): Promise<unknown> => {
-      if (refused) throw refused;
+      if (refused) {
+        throw refused;
+      }
       const record = asRecord();
       if (response.kind === "binary") {
         const filename = typeof record.filename === "string" ? record.filename : undefined;
@@ -327,7 +366,9 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
   function assertAllowed(...steps: readonly Op[]): void {
     for (const step of steps) {
       const refused = refusal(step);
-      if (refused) throw refused;
+      if (refused) {
+        throw refused;
+      }
     }
   }
 
@@ -353,17 +394,24 @@ function classify(
   timeout: AbortSignal,
   timeoutMs: number,
 ): RedmineError {
-  if (caller?.aborted) return new RedmineError({ kind: "aborted" }, { op: op.id, cause });
-  if (cause instanceof RedmineError) return cause;
-  if (timeout.aborted)
+  if (caller?.aborted) {
+    return new RedmineError({ kind: "aborted" }, { op: op.id, cause });
+  }
+  if (cause instanceof RedmineError) {
+    return cause;
+  }
+  if (timeout.aborted) {
     return new RedmineError({ kind: "timeout", after_ms: timeoutMs }, { op: op.id, cause });
+  }
   const message = cause instanceof Error ? cause.message : "fetch failed";
   return new RedmineError({ kind: "network", message }, { op: op.id, cause });
 }
 
 function retryAfter(response: Response): number | undefined {
   const raw = response.headers.get("retry-after")?.trim();
-  if (!raw) return undefined;
+  if (!raw) {
+    return undefined;
+  }
   const ms = /^\d+$/.test(raw) ? Number(raw) * 1000 : Date.parse(raw) - Date.now();
   return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
 }
@@ -372,8 +420,11 @@ function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     const aborted = (): void => reject(signal.reason);
     promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", aborted));
-    if (signal.aborted) aborted();
-    else signal.addEventListener("abort", aborted, { once: true });
+    if (signal.aborted) {
+      aborted();
+    } else {
+      signal.addEventListener("abort", aborted, { once: true });
+    }
   });
 }
 
@@ -382,7 +433,9 @@ function abortable<T>(
   signal: AbortSignal | undefined,
   op: string,
 ): Promise<T> {
-  if (signal === undefined) return promise;
+  if (signal === undefined) {
+    return promise;
+  }
   return untilAborted(promise, signal).catch((cause: unknown) => {
     throw signal.aborted && cause === signal.reason
       ? new RedmineError({ kind: "aborted" }, { op })
@@ -393,7 +446,9 @@ function abortable<T>(
 function sleep(ms: number, signal: AbortSignal | undefined, op: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const aborted = (): void => reject(new RedmineError({ kind: "aborted" }, { op }));
-    if (signal?.aborted) return aborted();
+    if (signal?.aborted) {
+      return aborted();
+    }
     const onAbort = (): void => {
       clearTimeout(timer);
       aborted();
@@ -417,7 +472,9 @@ function createLimiter(max: number): Limiter {
   const release = (): (() => void) => {
     let done = false;
     return () => {
-      if (done) return;
+      if (done) {
+        return;
+      }
       done = true;
       active--;
       queue.shift()?.();
@@ -427,7 +484,9 @@ function createLimiter(max: number): Limiter {
   return {
     acquire(signal, op) {
       const aborted = (): RedmineError => new RedmineError({ kind: "aborted" }, { op });
-      if (signal?.aborted) return Promise.reject(aborted());
+      if (signal?.aborted) {
+        return Promise.reject(aborted());
+      }
       if (active < max) {
         active++;
         return Promise.resolve(release());

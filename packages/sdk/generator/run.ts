@@ -22,7 +22,9 @@ if (process.argv.includes("--check")) {
   }
   console.log("generated code is up to date");
 } else {
-  for (const [path, code] of Object.entries(files)) writeFileSync(resolve(root, path), code);
+  for (const [path, code] of Object.entries(files)) {
+    writeFileSync(resolve(root, path), code);
+  }
   const { drift } = report;
   console.log(
     `operations ${report.ops}, hidden ${report.hidden.length}, schemas ${report.schemas}`,
@@ -30,19 +32,31 @@ if (process.argv.includes("--check")) {
   for (const [ns, verbs] of Object.entries(report.namespaces)) {
     console.log(`  ${ns}: ${verbs.map(([verb, id]) => `${verb} (${id})`).join(", ")}`);
   }
-  for (const { id, reason } of report.hidden) console.log(`  hidden ${id}: ${reason}`);
+  for (const { id, reason } of report.hidden) {
+    console.log(`  hidden ${id}: ${reason}`);
+  }
   console.log(`inline uploads: ${report.inlineUploads.join(", ")}`);
   console.log("drift:");
-  for (const { id, since } of drift.addedOps) console.log(`  added operation ${id} since ${since}`);
-  for (const { id, until } of drift.removedOps)
+  for (const { id, since } of drift.addedOps) {
+    console.log(`  added operation ${id} since ${since}`);
+  }
+  for (const { id, until } of drift.removedOps) {
     console.log(`  removed operation ${id} after ${until}`);
-  for (const { name, since } of drift.addedSchemas)
+  }
+  for (const { name, since } of drift.addedSchemas) {
     console.log(`  added schema ${name} since ${since}`);
-  for (const { pointer, since } of drift.addedProperties)
+  }
+  for (const { pointer, since } of drift.addedProperties) {
     console.log(`  added ${pointer} since ${since}`);
-  for (const { pointer, value, since } of drift.addedValues)
+  }
+  for (const { pointer, value, since } of drift.addedValues) {
     console.log(`  added ${JSON.stringify(value)} to ${pointer} since ${since}`);
-  for (const { pointer, reason } of drift.resolved) console.log(`  resolved ${pointer}: ${reason}`);
+  }
+  for (const { pointer, reason } of drift.resolved) {
+    console.log(`  resolved ${pointer}: ${reason}`);
+  }
   console.log(`  conflicts: ${drift.conflicts.length}`);
-  for (const miss of report.includeMisses) console.log(`warning: ${miss}`);
+  for (const miss of report.includeMisses) {
+    console.log(`warning: ${miss}`);
+  }
 }

@@ -35,7 +35,9 @@ export function accessFor(scopes: readonly string[]): Access | undefined {
 export function grantedScopes(requested: string | null, access: Access): Scope[] | undefined {
   const offered = scopesFor(access);
   const names = scopeNames(requested);
-  if (names.length === 0) return offered;
+  if (names.length === 0) {
+    return offered;
+  }
   const top = SCOPES_LEAST_TO_MOST.findLastIndex((scope) => names.includes(scope));
   return top === -1 ? undefined : offered.slice(0, top + 1);
 }

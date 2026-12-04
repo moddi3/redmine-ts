@@ -72,7 +72,9 @@ describeServers("lists for a user who reads comments newest first", (server) => 
     const project = await freshProject(admin, cleanup, "journals");
     const issue = await admin.issues.create({ project_id: project.id, subject: login });
     const written = ["Note 1", "Note 2", "Note 3"];
-    for (const notes of written) await admin.issues.update({ issue_id: issue.id, notes });
+    for (const notes of written) {
+      await admin.issues.update({ issue_id: issue.id, notes });
+    }
     const read = async (normalize: boolean) => {
       const { journals } = await as(normalize).issues.get({
         issue_id: issue.id,
@@ -113,7 +115,9 @@ describeServers("lists for a user who reads comments newest first", (server) => 
     const [news] = await admin.news.listByProject({ project_id: project.id }).all();
     const session = await signIn(server.baseUrl, login, password);
     const written = ["Comment 1", "Comment 2", "Comment 3"];
-    for (const text of written) await session.comment(news!.id, text);
+    for (const text of written) {
+      await session.comment(news!.id, text);
+    }
 
     const read = async (normalize: boolean) => {
       const rm = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: apiKey! }, normalize });

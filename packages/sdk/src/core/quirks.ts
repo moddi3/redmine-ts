@@ -26,12 +26,18 @@ export const normalizeResponse: Fix = fields({
 
 function fields(fixes: Readonly<Record<string, Fix>>): Fix {
   return (value) => {
-    if (!isRecord(value)) return value;
+    if (!isRecord(value)) {
+      return value;
+    }
     let copy: Record<string, unknown> | undefined;
     for (const [key, fix] of Object.entries(fixes)) {
-      if (!Object.hasOwn(value, key)) continue;
+      if (!Object.hasOwn(value, key)) {
+        continue;
+      }
       const fixed = fix(value[key]);
-      if (fixed !== value[key]) (copy ??= { ...value })[key] = fixed;
+      if (fixed !== value[key]) {
+        (copy ??= { ...value })[key] = fixed;
+      }
     }
     return copy ?? value;
   };
@@ -39,7 +45,9 @@ function fields(fixes: Readonly<Record<string, Fix>>): Fix {
 
 function each(fix: Fix): Fix {
   return (value) => {
-    if (!Array.isArray(value)) return value;
+    if (!Array.isArray(value)) {
+      return value;
+    }
     const fixed = value.map(fix);
     return fixed.some((entry, i) => entry !== value[i]) ? fixed : value;
   };
@@ -54,7 +62,9 @@ function oldestFirst(
   later: (first: Record<string, unknown>, last: Record<string, unknown>) => boolean,
 ): Fix {
   return (value) => {
-    if (!Array.isArray(value)) return value;
+    if (!Array.isArray(value)) {
+      return value;
+    }
     const first: unknown = value[0];
     const last: unknown = value.at(-1);
     return isRecord(first) && isRecord(last) && later(first, last) ? value.toReversed() : value;
@@ -81,10 +91,14 @@ function time(value: unknown): number | undefined {
 const HOURS = /^\s*(\d+(?:\.\d+)?)(?:\s*\/\s*(\d+(?:\.\d+)?))?\s*$/;
 
 function hours(value: unknown): unknown {
-  if (typeof value !== "string") return value;
+  if (typeof value !== "string") {
+    return value;
+  }
   const match = HOURS.exec(value);
   const numerator = Number(match?.[1]);
   const denominator = match?.[2] === undefined ? 1 : Number(match[2]);
-  if (!match || denominator === 0) return value;
+  if (!match || denominator === 0) {
+    return value;
+  }
   return numerator / denominator;
 }

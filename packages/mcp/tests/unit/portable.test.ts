@@ -135,7 +135,9 @@ describe("portable", () => {
 const ANNOTATIONS = new Set(["$schema", "title", "description", "default"]);
 
 function* schemas(schema: unknown, path: string): Generator<[string, Record<string, unknown>]> {
-  if (typeof schema !== "object" || schema === null) return;
+  if (typeof schema !== "object" || schema === null) {
+    return;
+  }
   const node = schema as Record<string, unknown>;
   yield [path, node];
   for (const key of ["properties", "patternProperties", "$defs"]) {

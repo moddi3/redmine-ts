@@ -95,7 +95,9 @@ function direct(handle: Handler): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
-    if (url.origin !== ORIGIN) throw new Error(`the client called ${url.href}`);
+    if (url.origin !== ORIGIN) {
+      throw new Error(`the client called ${url.href}`);
+    }
     return handle(
       new Request(new URL(url.pathname + url.search, "http://127.0.0.1:3737"), request),
     );
@@ -112,7 +114,9 @@ function form(handle: Handler, url: string, params: Record<string, string>): Pro
 
 function authorizeUrl(params: Record<string, string>): URL {
   const url = new URL(AUTHORIZE);
-  for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+  for (const [name, value] of Object.entries(params)) {
+    url.searchParams.set(name, value);
+  }
   return url;
 }
 
@@ -141,8 +145,9 @@ async function signIn(
     body: new URLSearchParams({ consent: consentValue(await page.text()), decision: "allow" }),
   });
   const landed = await person.follow(decision);
-  if (landed instanceof Response)
+  if (landed instanceof Response) {
     throw new Error(`stopped at ${landed.status}: ${await landed.text()}`);
+  }
   return { landed, verifier, clientId, redirectUri };
 }
 
@@ -310,7 +315,9 @@ describe("built-in authorization server", () => {
         body: new URLSearchParams({ consent: consentValue(html), decision: "allow" }),
       }),
     );
-    if (landed instanceof Response) throw new Error(await landed.text());
+    if (landed instanceof Response) {
+      throw new Error(await landed.text());
+    }
     expect(landed.searchParams.get("iss")).toBe(PUBLIC_URL);
     await pending.finishAuth(landed.searchParams);
 
@@ -1028,11 +1035,12 @@ describe("built-in authorization server", () => {
         fetchClientMetadata: async (input, init) => {
           calls.push(init!);
           const url = new Request(input).url;
-          if (url === moved)
+          if (url === moved) {
             return new Response(null, {
               status: 302,
               headers: { location: "http://169.254.169.254/" },
             });
+          }
           return new Response(
             JSON.stringify({
               client_id: big,
@@ -1090,7 +1098,9 @@ describe("built-in authorization server", () => {
   it("calls the global fetch unbound, as Workers require, when given none", async () => {
     const setupped = setup({ fetch: undefined });
     const strict = function (this: unknown, ...args: Parameters<typeof fetch>) {
-      if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError("Illegal invocation");
+      }
       return setupped.redmine.fetch(...args);
     };
     vi.stubGlobal("fetch", strict);
@@ -1176,7 +1186,9 @@ function heldDocuments() {
     open: () => open,
     peak: () => peak,
     release: () => {
-      for (const resume of waiting.splice(0)) resume();
+      for (const resume of waiting.splice(0)) {
+        resume();
+      }
     },
   };
 }
@@ -1246,7 +1258,9 @@ describe("metadata document fetches", () => {
       {},
       {
         fetchClientMetadata: (input, init) => {
-          if (new Request(input, init).url !== CLAUDE) return held.fetchClientMetadata(input, init);
+          if (new Request(input, init).url !== CLAUDE) {
+            return held.fetchClientMetadata(input, init);
+          }
           claudeFetches++;
           return Promise.resolve(
             Response.json({ client_id: CLAUDE, redirect_uris: [CLAUDE_REDIRECT] }),
@@ -1317,7 +1331,9 @@ describe("metadata document fetches", () => {
     expect(times(CLAUDE)).toBe(0);
     release();
     gate = undefined;
-    for (const page of await Promise.all(flooding)) expect(page.status).toBe(400);
+    for (const page of await Promise.all(flooding)) {
+      expect(page.status).toBe(400);
+    }
     expect((await authorizePage(setupped, CLAUDE)).status).toBe(200);
     expect(times(CLAUDE)).toBe(1);
 
@@ -1342,7 +1358,9 @@ describe("metadata document fetches", () => {
       {},
       {
         fetchClientMetadata: (input, init) => {
-          if (new Request(input, init).url !== CLAUDE) return held.fetchClientMetadata(input, init);
+          if (new Request(input, init).url !== CLAUDE) {
+            return held.fetchClientMetadata(input, init);
+          }
           return Promise.resolve(
             claudeStatus === 200
               ? Response.json({ client_id: CLAUDE, redirect_uris: [CLAUDE_REDIRECT] })
@@ -1540,7 +1558,9 @@ describe("metadata document fetches", () => {
       {},
       {
         fetchClientMetadata: (input, init) => {
-          if (new Request(input, init).url !== CLAUDE) return held.fetchClientMetadata(input, init);
+          if (new Request(input, init).url !== CLAUDE) {
+            return held.fetchClientMetadata(input, init);
+          }
           return hang
             ? new Promise<Response>((resolve) => answers.push(resolve))
             : Promise.resolve(
@@ -1581,9 +1601,13 @@ describe("metadata document fetches", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 6 * 60_000);
     const roomBesideClaude = METADATA_CACHE_SIZE - 2;
-    for (const id of others.slice(0, roomBesideClaude)) await admitted(id);
+    for (const id of others.slice(0, roomBesideClaude)) {
+      await admitted(id);
+    }
     await admitted(CLAUDE);
-    for (const id of others.slice(roomBesideClaude)) await admitted(id);
+    for (const id of others.slice(roomBesideClaude)) {
+      await admitted(id);
+    }
     await admitted(CLAUDE);
     await admitted(others[0]!);
     expect([times(CLAUDE), times(others[0]!)]).toEqual([2, 2]);
@@ -1924,17 +1948,23 @@ describe("private_key_jwt clients", () => {
     let refreshToken = issued.body.refresh_token;
     const attempt = async (jwt: string) => {
       const answer = await renew(setupped, refreshToken, proof(jwt));
-      if (answer.status === 200) refreshToken = answer.body.refresh_token;
+      if (answer.status === 200) {
+        refreshToken = answer.body.refresh_token;
+      }
       return [answer.status, answer.body.error];
     };
     const random = () => assertion(second, {}, { kid: randomBytes(8).toString("hex") });
-    for (let at = 0; at < 5; at++) expect(await attempt(random())).toEqual([401, "invalid_client"]);
+    for (let at = 0; at < 5; at++) {
+      expect(await attempt(random())).toEqual([401, "invalid_client"]);
+    }
     expect(await attempt(assertion(second))).toEqual([401, "invalid_client"]);
     expect(fetchesOf(setupped, CHATGPT_JWKS)).toBe(1);
 
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + KEY_SET_REFETCH_MS + 1000);
-    for (let at = 0; at < 5; at++) expect(await attempt(random())).toEqual([401, "invalid_client"]);
+    for (let at = 0; at < 5; at++) {
+      expect(await attempt(random())).toEqual([401, "invalid_client"]);
+    }
     expect(fetchesOf(setupped, CHATGPT_JWKS)).toBe(2);
     expect(await attempt(assertion(second))).toEqual([200, undefined]);
     expect(await attempt(assertion(first))).toEqual([401, "invalid_client"]);
@@ -1954,18 +1984,28 @@ describe("private_key_jwt clients", () => {
       {
         fetchClientMetadata: async (input, init) => {
           const url = new Request(input, init).url;
-          if (url === CHATGPT) return Response.json(CHATGPT_DOCUMENT);
+          if (url === CHATGPT) {
+            return Response.json(CHATGPT_DOCUMENT);
+          }
           calls.push(init!);
-          if (answer === "missing") return new Response(null, { status: 404 });
+          if (answer === "missing") {
+            return new Response(null, { status: 404 });
+          }
           if (answer === "moved") {
             return new Response(null, {
               status: 302,
               headers: { location: "http://169.254.169.254/" },
             });
           }
-          if (answer === "slow") throw new DOMException("The operation timed out.", "TimeoutError");
-          if (answer === "big") return Response.json({ keys: [key.jwk], pad: "x".repeat(17_000) });
-          if (answer === "broken") return new Response("{ not json");
+          if (answer === "slow") {
+            throw new DOMException("The operation timed out.", "TimeoutError");
+          }
+          if (answer === "big") {
+            return Response.json({ keys: [key.jwk], pad: "x".repeat(17_000) });
+          }
+          if (answer === "broken") {
+            return new Response("{ not json");
+          }
           return Response.json({ keys: [key.jwk] });
         },
       },
@@ -2032,7 +2072,9 @@ describe("private_key_jwt clients", () => {
             documentFetches++;
             return Promise.resolve(Response.json(CHATGPT_DOCUMENT));
           }
-          if (url === CHATGPT_JWKS) return Promise.resolve(Response.json({ keys: [key.jwk] }));
+          if (url === CHATGPT_JWKS) {
+            return Promise.resolve(Response.json({ keys: [key.jwk] }));
+          }
           return held.fetchClientMetadata(input, init);
         },
       },
@@ -2062,7 +2104,9 @@ describe("private_key_jwt clients", () => {
   it("shares a client's running key set fetch while every slot is taken", async () => {
     const held = heldKeySets(4);
     const signed: Awaited<ReturnType<typeof held.signedIn>>[] = [];
-    for (const at of [0, 1, 2, 3, 0]) signed.push(await held.signedIn(at));
+    for (const at of [0, 1, 2, 3, 0]) {
+      signed.push(await held.signedIn(at));
+    }
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const first = [0, 1, 2, 3].map((at) => redeem(held.setupped, signed[at]!, held.proved(at)));
     await vi.waitFor(() => expect(held.pending).toHaveLength(4));
@@ -2111,7 +2155,9 @@ describe("private_key_jwt clients", () => {
     }
     const refresh = async (at: number, key?: ClientKey) => {
       const answer = await renew(held.setupped, tokens[at]!, held.proved(at, key));
-      if (answer.status === 200) tokens[at] = answer.body.refresh_token;
+      if (answer.status === 200) {
+        tokens[at] = answer.body.refresh_token;
+      }
       return answer.status;
     };
     const fill = async () => {
@@ -2259,7 +2305,9 @@ describe("API key sign-in, the opt-in fallback", () => {
     const held = heldDocuments();
     let claudeStatus = 200;
     const fetchClientMetadata: typeof fetch = (input, init) => {
-      if (new Request(input, init).url !== CLAUDE) return held.fetchClientMetadata(input, init);
+      if (new Request(input, init).url !== CLAUDE) {
+        return held.fetchClientMetadata(input, init);
+      }
       return Promise.resolve(
         claudeStatus === 200
           ? Response.json({ client_id: CLAUDE, redirect_uris: [CLAUDE_REDIRECT] })
@@ -2303,7 +2351,9 @@ describe("API key sign-in, the opt-in fallback", () => {
       apiKeyLogin: true,
     } as never);
     const pages = await Promise.all(Array.from({ length: 5 }, () => consent(handle, redmine)));
-    for (const { submit } of pages.slice(0, 4)) void submit("stuck-key");
+    for (const { submit } of pages.slice(0, 4)) {
+      void submit("stuck-key");
+    }
     await vi.waitFor(() => expect(stuck).toBe(4));
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = Date.now();
@@ -2567,7 +2617,9 @@ describe("the grant store", () => {
   }
 
   async function signedIn(setupped: Setup, method: (typeof methods)[number][1]) {
-    if (!("apiKeyLogin" in method)) return tokens(setupped);
+    if (!("apiKeyLogin" in method)) {
+      return tokens(setupped);
+    }
     const { code, verifier } = await keyCode(setupped);
     return (await exchange(setupped.handle, code, verifier)).body;
   }

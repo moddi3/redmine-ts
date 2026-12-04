@@ -45,7 +45,9 @@ export function fakeFetch(respond: Responder): Fake {
 export function sequence(...responses: Array<Response | (() => Response)>): Responder {
   return (_request, call) => {
     const next = responses[Math.min(call, responses.length) - 1];
-    if (next === undefined) throw new Error("empty sequence");
+    if (next === undefined) {
+      throw new Error("empty sequence");
+    }
     return typeof next === "function" ? next() : next.clone();
   };
 }
@@ -126,7 +128,9 @@ export async function failure(promise: Promise<unknown>): Promise<RedmineError> 
   try {
     await promise;
   } catch (error) {
-    if (error instanceof RedmineError) return error;
+    if (error instanceof RedmineError) {
+      return error;
+    }
     throw error;
   }
   throw new Error("expected the call to reject");

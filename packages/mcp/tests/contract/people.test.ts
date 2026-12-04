@@ -119,11 +119,14 @@ describeServers("people_find", (server) => {
     const failed: unknown[] = [];
     for (const undo of cleanup) {
       await undo().catch((error: unknown) => {
-        if (!RedmineError.is(error, "not_found")) failed.push(error);
+        if (!RedmineError.is(error, "not_found")) {
+          failed.push(error);
+        }
       });
     }
-    if (failed.length > 0)
+    if (failed.length > 0) {
       throw new AggregateError(failed, `${failed.length} cleanup steps failed`);
+    }
   });
 
   it("is listed for a key that is not an admin's, in read-only mode too", async () => {

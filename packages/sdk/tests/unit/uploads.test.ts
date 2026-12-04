@@ -177,7 +177,9 @@ describe("inline uploads", () => {
           firstAnswered = true;
           return uploaded("1.t");
         }
-        if (call === 2) overlapped = !firstAnswered;
+        if (call === 2) {
+          overlapped = !firstAnswered;
+        }
         return request.url.pathname.endsWith("/uploads.json") ? uploaded("2.t") : json({ issue });
       },
       { maxConcurrent: 4 },
@@ -198,7 +200,9 @@ describe("inline uploads", () => {
     let call = 0;
     const { rm, requests } = client((request) => {
       call++;
-      if (call === 1) return empty(429);
+      if (call === 1) {
+        return empty(429);
+      }
       return request.url.pathname.endsWith("/uploads.json") ? uploaded("2.t") : json({ issue });
     });
     await rm.issues.create({
@@ -377,7 +381,9 @@ describe("a failed call hands back its uploads", () => {
         { signal: controller.signal },
       ),
     );
-    while (requests.length < 2) await sleep(1);
+    while (requests.length < 2) {
+      await sleep(1);
+    }
     controller.abort();
     const error = await pending;
 
@@ -390,7 +396,9 @@ describe("a failed call hands back its uploads", () => {
   test("a token() that fails after the first upload keeps its reference and sends nothing more", async () => {
     let asked = 0;
     const token = (): string => {
-      if (++asked > 1) throw new Error("vault down");
+      if (++asked > 1) {
+        throw new Error("vault down");
+      }
       return "t";
     };
     const { rm, requests } = client(server(), { auth: { bearer: { token } } });
@@ -478,7 +486,9 @@ describe("streams, which are read once", () => {
     let call = 0;
     const { rm, requests } = client((request) => {
       call++;
-      if (call === 2) return empty(503);
+      if (call === 2) {
+        return empty(503);
+      }
       return request.url.pathname.endsWith("/uploads.json")
         ? uploaded(`${call}.t`)
         : json({ issue }, 201);

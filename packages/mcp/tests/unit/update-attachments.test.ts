@@ -88,7 +88,9 @@ function redmine({
     },
     "PUT /issues/7.json": (request) => {
       const response = put(request);
-      if (response.status !== 204) return response;
+      if (response.status !== 204) {
+        return response;
+      }
       const { issue } = request.body as { issue: { notes?: string; uploads?: Upload[] } };
       if (issue.notes?.trim()) {
         journals.push({ id: 50 + journals.length, user: ME, notes: issue.notes });
@@ -96,7 +98,9 @@ function redmine({
       for (const upload of issue.uploads ?? []) {
         const id = Number(upload.token!.split(".")[0]);
         const filename = upload.filename?.trim() ? upload.filename : UPLOADED[id]!;
-        if (attach(upload)) files.push(file(id, filename, upload.description));
+        if (attach(upload)) {
+          files.push(file(id, filename, upload.description));
+        }
       }
       written = true;
       return response;

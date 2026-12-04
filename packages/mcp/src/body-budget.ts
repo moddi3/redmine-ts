@@ -59,15 +59,21 @@ export function createBodyBudget({
 
   function acquire(holder: Holder, bytes: number, now: number): boolean {
     let used = 0;
-    for (const other of holders) used += other.held;
+    for (const other of holders) {
+      used += other.held;
+    }
     if (used + bytes > limit) {
       const stalled = [...holders]
         .filter((other) => other !== holder && now - other.progressAt > STALL_MS)
         .sort((a, b) => a.progressAt - b.progressAt);
       const freeable = stalled.reduce((sum, other) => sum + other.held, 0);
-      if (used - freeable + bytes > limit) return false;
+      if (used - freeable + bytes > limit) {
+        return false;
+      }
       for (const other of stalled) {
-        if (used + bytes <= limit) break;
+        if (used + bytes <= limit) {
+          break;
+        }
         used -= other.held;
         holders.delete(other);
         other.ended ??= "stalled";
@@ -93,7 +99,9 @@ export function createBodyBudget({
   return {
     async read(request) {
       const declared = Number(request.headers.get("content-length"));
-      if (declared > largest) return refused("length");
+      if (declared > largest) {
+        return refused("length");
+      }
       const reader = request.body!.getReader();
       const lingering = (refusal: BodyRefusal): BodyRead => {
         linger(reader);
@@ -114,10 +122,16 @@ export function createBodyBudget({
             holder.wake = () => resolve(undefined);
             next.then(resolve, reject);
           });
-          if (holder.ended) return lingering(holder.ended);
-          if (chunk === undefined || chunk.done) break;
+          if (holder.ended) {
+            return lingering(holder.ended);
+          }
+          if (chunk === undefined || chunk.done) {
+            break;
+          }
           const size = received + chunk.value.byteLength;
-          if (size > largest) return lingering("too_large");
+          if (size > largest) {
+            return lingering("too_large");
+          }
           if (size - mark >= PROGRESS_BYTES) {
             holder.progressAt = Date.now();
             mark = size;
@@ -136,7 +150,9 @@ export function createBodyBudget({
                 holder.progressAt = now;
                 mark = size;
               }
-              if (!acquire(holder, charge, now)) return lingering("over_budget");
+              if (!acquire(holder, charge, now)) {
+                return lingering("over_budget");
+              }
             }
             const grown = new Uint8Array(room);
             grown.set(bytes.subarray(0, received));
@@ -172,7 +188,9 @@ function linger(reader: ReadableStreamDefaultReader<Uint8Array>): void {
   const timer = setTimeout(() => void reader.cancel().catch(() => undefined), LINGER_MS);
   const drain = async (): Promise<void> => {
     let chunk = await reader.read();
-    while (!chunk.done) chunk = await reader.read();
+    while (!chunk.done) {
+      chunk = await reader.read();
+    }
   };
   const stop = (): void => clearTimeout(timer);
   drain().then(stop, stop);

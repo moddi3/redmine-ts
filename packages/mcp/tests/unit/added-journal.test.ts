@@ -35,7 +35,9 @@ function redmine(
   journals: Journal[],
   {
     onPut = (body, add) => {
-      if (body.notes?.trim()) add(ME, body.notes, body.private_notes);
+      if (body.notes?.trim()) {
+        add(ME, body.notes, body.private_notes);
+      }
     },
     visible = () => true,
     afterPut = {},

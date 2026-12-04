@@ -76,7 +76,9 @@ describe("parseCli", () => {
   it.each(["missing", "file"])("refuses a REDMINE_MCP_FILES_DIR that is a %s", (what) => {
     const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-config-"));
     const path = join(dir, what);
-    if (what === "file") writeFileSync(path, "");
+    if (what === "file") {
+      writeFileSync(path, "");
+    }
     const command = parseCli([], { ...env, REDMINE_MCP_FILES_DIR: path });
     expect(command).toEqual({
       kind: "error",
@@ -204,7 +206,9 @@ describe("parseCli --http", () => {
     async (host) => {
       const argv = ["--http", "--host", host, "--allow-host", "mcp.example.com"];
       const command = parseCli([...argv, "--allow-host", "[fd00::1]"], url);
-      if (command.kind !== "http") throw new Error(JSON.stringify(command));
+      if (command.kind !== "http") {
+        throw new Error(JSON.stringify(command));
+      }
       const handle = createRedmineMcpHandler(command.options);
       const status = async (hostHeader: string) =>
         (await handle(new Request("http://localhost/mcp", { headers: { host: hostHeader } })))

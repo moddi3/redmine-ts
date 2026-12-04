@@ -139,11 +139,21 @@ function kindOf(
   special: boolean,
 ): Kind | undefined {
   const id = /(^|_)id$/.test(name);
-  if (listed) return undefined;
-  if (special) return "id";
-  if (codes.includes("t")) return "date";
-  if (codes.includes(">=")) return id ? "id" : "number";
-  if (codes.includes("~") && !id) return "text";
+  if (listed) {
+    return undefined;
+  }
+  if (special) {
+    return "id";
+  }
+  if (codes.includes("t")) {
+    return "date";
+  }
+  if (codes.includes(">=")) {
+    return id ? "id" : "number";
+  }
+  if (codes.includes("~") && !id) {
+    return "text";
+  }
   return id ? "id" : undefined;
 }
 

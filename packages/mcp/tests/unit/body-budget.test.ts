@@ -368,8 +368,9 @@ describe("the budget for request bodies in flight", () => {
       for (const headers of Object.values(credentials)) {
         for (const size of [bytes.byteLength || 1, 2]) {
           const sent = upload(headers);
-          for (let at = 0; at < bytes.byteLength; at += size)
+          for (let at = 0; at < bytes.byteLength; at += size) {
             sent.sendBytes(bytes.subarray(at, at + size));
+          }
           sent.end();
           expect({ headers, size, status: (await handle(sent.request)).status }).toEqual({
             headers,
@@ -407,7 +408,9 @@ describe("the budget for request bodies in flight", () => {
     expect(errors).toEqual([
       `Refused a large request with 503: bodies in flight hold all ${32 * 1024 * KiB} bytes`,
     ]);
-    for (const sent of uploads.slice(0, 4)) sent.leave();
+    for (const sent of uploads.slice(0, 4)) {
+      sent.leave();
+    }
     await Promise.all(answers);
   }, 10_000);
 
@@ -439,7 +442,9 @@ describe("the budget for request bodies in flight", () => {
     async function listen(options: Partial<RedmineMcpHandlerOptions>, keepAliveTimeout?: number) {
       const { handle } = handler(options);
       const server = createServer(toNodeListener(handle, () => undefined));
-      if (keepAliveTimeout !== undefined) server.keepAliveTimeout = keepAliveTimeout;
+      if (keepAliveTimeout !== undefined) {
+        server.keepAliveTimeout = keepAliveTimeout;
+      }
       server.listen(0, "127.0.0.1");
       await once(server, "listening");
       close = () => {
@@ -458,7 +463,9 @@ describe("the budget for request bodies in flight", () => {
             `X-Redmine-API-Key: good-key\r\n${head}\r\n`,
         );
         const answered = async (count: number) => {
-          while (answers.join("").split("HTTP/1.1 ").length - 1 < count) await once(socket, "data");
+          while (answers.join("").split("HTTP/1.1 ").length - 1 < count) {
+            await once(socket, "data");
+          }
           return answers.join("");
         };
         return { socket, answered };
@@ -559,7 +566,9 @@ describe("the buffer a body is charged for", () => {
     return {
       read: budget.read(request),
       send: async (...sizes: number[]) => {
-        for (const size of sizes) body.enqueue(new Uint8Array(size));
+        for (const size of sizes) {
+          body.enqueue(new Uint8Array(size));
+        }
         await settle();
       },
       end: () => body.close(),

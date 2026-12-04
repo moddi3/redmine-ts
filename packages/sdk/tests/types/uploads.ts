@@ -54,7 +54,9 @@ export async function retryWithErrorUploads(input: CreateIssueInput) {
   try {
     await rm.issues.create(input);
   } catch (error) {
-    if (!(error instanceof RedmineError) || error.uploads === undefined) throw error;
+    if (!(error instanceof RedmineError) || error.uploads === undefined) {
+      throw error;
+    }
     equal<typeof error.uploads, UploadEntry[]>(true);
     await rm.issues.create({ ...input, uploads: error.uploads });
   }

@@ -150,27 +150,32 @@ export function analyzeOperations(merged: Merged, overlay: Overlay): Operations 
   checkOverlay(ops, doc, overlay);
   for (const [id, params] of Object.entries(overlay.plainParams)) {
     for (const name of Object.keys(params)) {
-      if (!plainUsed.has(`${id} ${name}`))
+      if (!plainUsed.has(`${id} ${name}`)) {
         throw new Error(
           `overlay.plainParams: ${id} ${name} is no query parameter naming operators`,
         );
+      }
     }
   }
   for (const { ops: ids, filters } of overlay.filterSyntax) {
     for (const key of ids.flatMap((id) => Object.keys(filters).map((name) => `${id} ${name}`))) {
-      if (!syntaxUsed.has(key))
+      if (!syntaxUsed.has(key)) {
         throw new Error(`overlay.filterSyntax: ${key} is no filter without its own Operators line`);
+      }
     }
   }
   const slots = new Map<string, string>();
   for (const op of ops) {
-    if (!op.verb) continue;
+    if (!op.verb) {
+      continue;
+    }
     const slot = `${op.namespace}.${op.verb}`;
     const taken = slots.get(slot);
-    if (taken)
+    if (taken) {
       throw new Error(
         `${slot} is both ${taken} and ${op.descriptor.id}; name one in overlay.verbs`,
       );
+    }
     slots.set(slot, op.descriptor.id);
   }
   return { ops, includeMisses };
@@ -186,7 +191,9 @@ function filterDescription(
   const own = p.description ?? "";
   const syntax = overlay.filterSyntax.find((g) => g.ops.includes(id) && p.name in g.filters)
     ?.filters[p.name];
-  if (syntax === undefined || /^Operators: /m.test(own)) return own;
+  if (syntax === undefined || /^Operators: /m.test(own)) {
+    return own;
+  }
   used.add(`${id} ${p.name}`);
   const typed = p.schema.$ref ? resolve(p.schema).description : undefined;
   return [syntax, typed].filter(Boolean).join("\n");
@@ -207,7 +214,9 @@ function analyze(
   };
   const description = (): string | undefined => {
     const replaced = overlay.descriptions[id];
-    if (replaced === undefined) return op.description;
+    if (replaced === undefined) {
+      return op.description;
+    }
     if ((op.description?.trim() ?? "") !== replaced.replaces) {
       fail("the spec's description is not what overlay.descriptions replaces; re-read it");
     }
@@ -227,10 +236,14 @@ function analyze(
     });
 
   const pathParams = params.filter((p) => p.in === "path" && p.name !== "format");
-  for (const p of pathParams) field(p, p.name, tsType(p.schema));
+  for (const p of pathParams) {
+    field(p, p.name, tsType(p.schema));
+  }
   const path = m.path.slice(1).replace(".{format}", ".json");
   const placeholders = [...path.matchAll(/\{([^}]+)\}/g)].map((x) => x[1]);
-  if (placeholders.join() !== pathParams.map((p) => p.name).join()) fail(`path ${path} vs params`);
+  if (placeholders.join() !== pathParams.map((p) => p.name).join()) {
+    fail(`path ${path} vs params`);
+  }
 
   const query: Record<string, QueryStyle> = {};
   const where: Filter[] = [];
@@ -349,14 +362,17 @@ function analyze(
     const shadowed = overlay.shadowedSiblings[id] ?? [];
     const top = Object.entries(schema.properties ?? {}).filter(([k]) => !shadowed.includes(k));
     const envelopes = envelopeCandidates(top, schema.required ?? [], resolve);
-    if (envelopes.length > 1)
+    if (envelopes.length > 1) {
       fail(`ambiguous body envelope ${envelopes.map(([k]) => k).join(", ")}`);
+    }
     const envelope = envelopes[0];
     for (const key of shadowed) {
-      if (!schema.properties?.[key])
+      if (!schema.properties?.[key]) {
         fail(`overlay.shadowedSiblings: the body has no top-level ${key}`);
-      if (!envelope?.[1].properties?.[key])
+      }
+      if (!envelope?.[1].properties?.[key]) {
         fail(`overlay.shadowedSiblings: the envelope has no ${key}`);
+      }
     }
     const siblings = top.filter(([k]) => k !== envelope?.[0]).map(([k]) => k);
     const clear = overlay.clearAsEmpty[id];
@@ -387,17 +403,23 @@ function analyze(
   const list = response.kind === "list";
   if (itemSchema) {
     for (const inc of includes) {
-      if (!itemSchema.properties?.[inc])
+      if (!itemSchema.properties?.[inc]) {
         includeMisses.push(`${id}: include=${inc} names no property of ${item}`);
+      }
     }
   }
 
   const keys = fields.map((f) => f.key).filter((k) => !(list && k === "sort"));
-  if (list) keys.push(...LIST_KEYS);
-  else if (where.length > 0 || customFieldFilters) keys.push("where");
+  if (list) {
+    keys.push(...LIST_KEYS);
+  } else if (where.length > 0 || customFieldFilters) {
+    keys.push("where");
+  }
   const seen = new Set<string>();
   for (const k of keys) {
-    if (seen.has(k)) fail(`input key collision on "${k}"`);
+    if (seen.has(k)) {
+      fail(`input key collision on "${k}"`);
+    }
     seen.add(k);
   }
 
@@ -461,7 +483,9 @@ function envelopeCandidates(
 ): (readonly [string, Schema])[] {
   const isObject = (s: Schema) => s.type === "object" && s.properties !== undefined;
   const inline = top.filter(([, s]) => isObject(s));
-  if (inline.length > 0) return inline;
+  if (inline.length > 0) {
+    return inline;
+  }
   const requiredReferenced = top.filter(
     ([k, s]) => s.$ref && required.includes(k) && isObject(resolve(s)),
   );
@@ -488,9 +512,13 @@ function uploadListKey(
   const typed = (f: Member): boolean =>
     f.schema.$ref !== undefined && refName(f.schema.$ref) === component;
   const named = fields.find((f) => f.key === "uploads");
-  if (named && !typed(named)) fail(`body field uploads does not reference ${component}`);
+  if (named && !typed(named)) {
+    fail(`body field uploads does not reference ${component}`);
+  }
   const lists = fields.filter(typed);
-  if (lists.length > 1) fail(`several ${component} fields: ${lists.map((f) => f.key).join(", ")}`);
+  if (lists.length > 1) {
+    fail(`several ${component} fields: ${lists.map((f) => f.key).join(", ")}`);
+  }
   if (refersTo(body, component, doc, new Set(lists.map((f) => f.schema)))) {
     fail(`${component} is referenced below the top of the body`);
   }
@@ -504,11 +532,17 @@ function refersTo(
   allowed: ReadonlySet<Schema>,
   seen = new Set<string>(),
 ): boolean {
-  if (!s || allowed.has(s)) return false;
+  if (!s || allowed.has(s)) {
+    return false;
+  }
   if (s.$ref) {
     const name = refName(s.$ref);
-    if (name === component) return true;
-    if (seen.has(name)) return false;
+    if (name === component) {
+      return true;
+    }
+    if (seen.has(name)) {
+      return false;
+    }
     seen.add(name);
     return refersTo(doc.components.schemas[name], component, doc, allowed, seen);
   }
@@ -532,11 +566,17 @@ function analyzeResponse(
   const success = Object.values(m.op.responses).map((r) => deref(doc, r));
   const withBody = success.filter((r) => Object.keys(r.content ?? {}).length > 0);
   const none = { item: null, itemSchema: null, raw: null, maybeEmpty: false };
-  if (withBody.length === 0) return { response: { kind: "empty" }, ...none };
-  if (withBody.length > 1) fail("several success bodies");
+  if (withBody.length === 0) {
+    return { response: { kind: "empty" }, ...none };
+  }
+  if (withBody.length > 1) {
+    fail("several success bodies");
+  }
   const content = withBody[0]!.content!;
   const json = content["application/json"];
-  if (!json?.schema) return { response: { kind: "binary" }, ...none };
+  if (!json?.schema) {
+    return { response: { kind: "binary" }, ...none };
+  }
   const maybeEmpty = success.length > withBody.length;
 
   const wrapper = json.schema.$ref ? refName(json.schema.$ref) : null;
@@ -548,7 +588,9 @@ function analyzeResponse(
     const [key, s] = arrays[0]!;
     const names = new Set(props.map(([k]) => k));
     const paged = names.has("total_count") && names.has("offset") && names.has("limit");
-    if (maybeEmpty) fail("a list that may answer 204");
+    if (maybeEmpty) {
+      fail("a list that may answer 204");
+    }
     return {
       response: { kind: "list", items: key, paged },
       item: tsType(s.items ?? {}),
@@ -575,9 +617,15 @@ function analyzeResponse(
 
 function deriveVerb(id: string, method: HttpMethod, list: boolean, tag: string): string {
   if (/^(get|create|update|delete)[A-Z]/.test(id)) {
-    if (method === "GET") return list ? "list" : "get";
-    if (method === "POST") return "create";
-    if (method === "PUT" || method === "PATCH") return "update";
+    if (method === "GET") {
+      return list ? "list" : "get";
+    }
+    if (method === "POST") {
+      return "create";
+    }
+    if (method === "PUT" || method === "PATCH") {
+      return "update";
+    }
     return "delete";
   }
   const noun = pascal(tag.split(" ").at(-1)!).replace(/ies$/, "y").replace(/s$/, "");
@@ -603,27 +651,35 @@ function checkOverlay(ops: OpModel[], doc: OpenApi, overlay: Overlay): void {
   const byId = new Map(ops.map((o) => [o.descriptor.id, o]));
   const need = (where: string, id: string): OpModel => {
     const op = byId.get(id);
-    if (!op) throw new Error(`overlay.${where} names unknown operation ${id}`);
+    if (!op) {
+      throw new Error(`overlay.${where} names unknown operation ${id}`);
+    }
     return op;
   };
   for (const tag of Object.keys(overlay.namespaces)) {
-    if (!doc.tags.some((t) => t.name === tag))
+    if (!doc.tags.some((t) => t.name === tag)) {
       throw new Error(`overlay.namespaces names unknown tag ${tag}`);
+    }
   }
   for (const tag of overlay.stableTags) {
-    if (!doc.tags.some((t) => t.name === tag))
+    if (!doc.tags.some((t) => t.name === tag)) {
       throw new Error(`overlay.stableTags names unknown tag ${tag}`);
+    }
   }
   for (const [id, verb] of Object.entries(overlay.verbs)) {
-    if (!need("verbs", id).verb) throw new Error(`overlay.verbs names hidden operation ${id}`);
-    if (!/^[a-z][A-Za-z]*$/.test(verb))
+    if (!need("verbs", id).verb) {
+      throw new Error(`overlay.verbs names hidden operation ${id}`);
+    }
+    if (!/^[a-z][A-Za-z]*$/.test(verb)) {
       throw new Error(`overlay.verbs.${id} is not a camelCase verb`);
+    }
   }
   for (const [id, { sibling, key }] of Object.entries(overlay.scopedDuplicates)) {
     need("scopedDuplicates", id);
     const s = need("scopedDuplicates", sibling);
-    if (!s.verb)
+    if (!s.verb) {
       throw new Error(`overlay.scopedDuplicates.${id}: sibling ${sibling} is hidden too`);
+    }
     if (!s.fields.some((f) => f.key === key) && !s.where.some((f) => f.name === key)) {
       throw new Error(
         `overlay.scopedDuplicates.${id}: ${sibling} takes no "${key}", so hiding ${id} loses it`,
@@ -633,16 +689,21 @@ function checkOverlay(ops: OpModel[], doc: OpenApi, overlay: Overlay): void {
   if (!ops.some((o) => uploadKey(o.descriptor) !== undefined)) {
     throw new Error(`overlay.inlineUploads: no request body uses ${overlay.inlineUploads}`);
   }
-  for (const id of overlay.extras) need("extras", id);
+  for (const id of overlay.extras) {
+    need("extras", id);
+  }
   for (const [id, replaced] of Object.entries(overlay.coveredByExtras)) {
     need("coveredByExtras", id);
-    if (!overlay.extras.includes(replaced))
+    if (!overlay.extras.includes(replaced)) {
       throw new Error(`overlay.coveredByExtras.${id}: no extra replaces ${replaced}`);
+    }
   }
   for (const [id, sibling] of Object.entries(overlay.aliases)) {
     const a = need("aliases", id);
     const s = need("aliases", sibling);
-    if (!s.verb) throw new Error(`overlay.aliases.${id}: ${sibling} is hidden too (${s.hidden})`);
+    if (!s.verb) {
+      throw new Error(`overlay.aliases.${id}: ${sibling} is hidden too (${s.hidden})`);
+    }
     for (const [what, value] of Object.entries(observable(a))) {
       if (JSON.stringify(value) !== JSON.stringify(observable(s)[what as keyof Observable])) {
         throw new Error(`overlay.aliases.${id}: its ${what} differs from ${sibling}`);
@@ -659,7 +720,9 @@ function checkOverlay(ops: OpModel[], doc: OpenApi, overlay: Overlay): void {
     if (op.descriptor.response.kind !== "list" || !op.descriptor.response.paged) {
       throw new Error(`overlay.keyset.${id} is not a paged list`);
     }
-    if (!op.descriptor.filters[param]) throw new Error(`overlay.keyset.${id}: no filter ${param}`);
+    if (!op.descriptor.filters[param]) {
+      throw new Error(`overlay.keyset.${id}: no filter ${param}`);
+    }
   }
   for (const [id, keys] of Object.entries(overlay.clearAsEmpty)) {
     const op = need("clearAsEmpty", id);
@@ -673,8 +736,9 @@ function checkOverlay(ops: OpModel[], doc: OpenApi, overlay: Overlay): void {
   for (const { ops: ids, params } of overlay.queryIdIgnores) {
     for (const id of ids) {
       const query = need("queryIdIgnores", id).descriptor.query;
-      if (query.query_id === undefined)
+      if (query.query_id === undefined) {
         throw new Error(`overlay.queryIdIgnores.${id}: no query_id`);
+      }
       for (const name of params) {
         if (name === "query_id" || query[name] === undefined) {
           throw new Error(`overlay.queryIdIgnores.${id}: no top-level query input ${name}`);
@@ -696,40 +760,51 @@ function checkOverlay(ops: OpModel[], doc: OpenApi, overlay: Overlay): void {
     for (const id of ids) {
       const op = need("projectScoped", id);
       for (const name of filters) {
-        if (!op.descriptor.filters[name])
+        if (!op.descriptor.filters[name]) {
           throw new Error(`overlay.projectScoped.${id}: no filter ${name}`);
+        }
       }
     }
   }
   for (const [id, notes] of Object.entries(overlay.filterNotes)) {
     const op = need("filterNotes", id);
     for (const name of Object.keys(notes)) {
-      if (!op.descriptor.filters[name])
+      if (!op.descriptor.filters[name]) {
         throw new Error(`overlay.filterNotes.${id}: no filter ${name}`);
+      }
     }
   }
   const filters = ops.flatMap((o) => o.where);
   for (const name of Object.keys(overlay.filterValues)) {
-    if (!filters.some((f) => f.name === name))
+    if (!filters.some((f) => f.name === name)) {
       throw new Error(`overlay.filterValues names unknown filter ${name}`);
+    }
   }
   for (const name of Object.keys(overlay.subtrees)) {
-    if (!filters.some((f) => f.name === name && f.caps.includes("contains")))
+    if (!filters.some((f) => f.name === name && f.caps.includes("contains"))) {
       throw new Error(`overlay.subtrees.${name}: no id filter of that name documents ~`);
+    }
   }
   for (const [name, words] of Object.entries(overlay.filterWords)) {
     const specs = ops.flatMap((o) => o.where.filter((f) => f.name === name).map((f) => f.spec));
-    if (specs.length === 0) throw new Error(`overlay.filterWords names unknown filter ${name}`);
+    if (specs.length === 0) {
+      throw new Error(`overlay.filterWords names unknown filter ${name}`);
+    }
     for (const [word, code] of Object.entries(words)) {
       if (!specs.some((s) => s.ops.includes(code))) {
         throw new Error(`overlay.filterWords.${name}.${word}: no ${name} filter documents ${code}`);
       }
     }
   }
-  for (const id of Object.keys(overlay.safety)) need("safety", id);
-  for (const id of Object.keys(overlay.descriptions)) need("descriptions", id);
+  for (const id of Object.keys(overlay.safety)) {
+    need("safety", id);
+  }
+  for (const id of Object.keys(overlay.descriptions)) {
+    need("descriptions", id);
+  }
   for (const inc of overlay.sparseIncludes) {
-    if (!ops.some((o) => o.descriptor.includes.includes(inc)))
+    if (!ops.some((o) => o.descriptor.includes.includes(inc))) {
       throw new Error(`overlay.sparseIncludes names ${inc}, which no operation includes`);
+    }
   }
 }

@@ -54,13 +54,18 @@ export function fittingCount(
   buildGrowing: (count: number) => unknown,
 ): number {
   const fits = (candidate: number) => budget.size(buildGrowing(candidate)) <= budget.bytes;
-  if (count <= 1 || fits(count)) return count;
+  if (count <= 1 || fits(count)) {
+    return count;
+  }
   let low = 1;
   let high = count;
   while (high - low > 1) {
     const middle = Math.floor((low + high) / 2);
-    if (fits(middle)) low = middle;
-    else high = middle;
+    if (fits(middle)) {
+      low = middle;
+    } else {
+      high = middle;
+    }
   }
   return low;
 }
@@ -78,7 +83,9 @@ export function fitPage(
   budget: ResultBudget,
 ): Record<string, unknown> {
   const { items, offset } = page;
-  if (!Array.isArray(items) || typeof offset !== "number") return page;
+  if (!Array.isArray(items) || typeof offset !== "number") {
+    return page;
+  }
   return fitCount(budget, items.length, (count) =>
     count === items.length
       ? page
@@ -91,7 +98,9 @@ export function fitJournals(
   budget: ResultBudget,
 ): Record<string, unknown> {
   const { journals } = record;
-  if (!Array.isArray(journals)) return record;
+  if (!Array.isArray(journals)) {
+    return record;
+  }
   return fitCount(budget, journals.length, (count) => {
     const kept = journals.slice(journals.length - count) as { id: number }[];
     const omitted = journals.length - kept.length;

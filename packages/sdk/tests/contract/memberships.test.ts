@@ -9,7 +9,9 @@ describeServers("memberships", (server) => {
   let developer: number;
   beforeAll(async () => {
     const role = (await admin.roles.list().all()).find((r) => r.name === "Developer");
-    if (!role) throw new Error("the seeded server has no Developer role");
+    if (!role) {
+      throw new Error("the seeded server has no Developer role");
+    }
     developer = role.id;
   });
 

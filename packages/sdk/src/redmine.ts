@@ -184,7 +184,9 @@ export function createIssueTransition(
     const issue = await engine.call(get, { issue_id, include: ["allowed_statuses"] }, options);
     const { current, allowed } = readStatuses(issue, get.id);
     const hasNotes = notes !== undefined && notes !== "";
-    if (current === status_id && !hasNotes) return;
+    if (current === status_id && !hasNotes) {
+      return;
+    }
     if (current !== status_id && allowed !== undefined && !allowed.includes(status_id)) {
       throw new RedmineError(
         { kind: "transition_not_allowed", wanted: status_id, allowed },
@@ -252,6 +254,8 @@ function rawInput(raw: RawRequest): Record<string, unknown> {
 
 function bodyKey(query: Readonly<Record<string, unknown>>): string {
   let key = "body";
-  while (Object.hasOwn(query, key)) key = `_${key}`;
+  while (Object.hasOwn(query, key)) {
+    key = `_${key}`;
+  }
   return key;
 }

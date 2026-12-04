@@ -106,9 +106,13 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
   const admitted = (host: string) => allowedHosts === undefined || allowedHosts.includes(host);
 
   async function resolve(clientId: string): Promise<Client | string | typeof BUSY> {
-    if (clientId.startsWith("https://")) return fetchDocument(clientId);
+    if (clientId.startsWith("https://")) {
+      return fetchDocument(clientId);
+    }
     const sealed = await sealer.open<Sealed>("registration", clientId);
-    if (sealed === undefined) return "it is not a client this server registered or can fetch";
+    if (sealed === undefined) {
+      return "it is not a client this server registered or can fetch";
+    }
     if (!sealed.r.every((uri) => admitted(new URL(uri).hostname))) {
       return "its redirect URIs are not on allowed client hosts";
     }
@@ -123,10 +127,16 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
 
   async function fetchDocument(clientId: string): Promise<Client | string | typeof BUSY> {
     const url = documentUrl(clientId);
-    if (typeof url === "string") return url;
-    if (!admitted(url.hostname)) return `${url.hostname} is not an allowed client host`;
+    if (typeof url === "string") {
+      return url;
+    }
+    if (!admitted(url.hostname)) {
+      return `${url.hostname} is not an allowed client host`;
+    }
     const cached = documents.get(clientId);
-    if (cached !== undefined && cached.fetched + CACHE_MS > Date.now()) return cached.client;
+    if (cached !== undefined && cached.fetched + CACHE_MS > Date.now()) {
+      return cached.client;
+    }
     return documentFetches(
       clientId,
       (stillCurrent) => load(clientId, url, stillCurrent),
@@ -149,7 +159,9 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
     stillCurrent: () => boolean,
   ): Promise<Client | string> {
     const outcome = await fetchAndCheck(clientId, url);
-    if (!stillCurrent()) return outcome;
+    if (!stillCurrent()) {
+      return outcome;
+    }
     if (typeof outcome === "string") {
       documents.delete(clientId);
     } else {
@@ -188,17 +200,25 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
 
   async function fetchAndCheck(clientId: string, url: URL): Promise<Client | string> {
     const body = await download(url, DOCUMENT_MAX_BYTES);
-    if (body === "unfetched") return UNFETCHED;
-    if (body === "oversize") return `its metadata document is over ${DOCUMENT_MAX_BYTES} bytes`;
+    if (body === "unfetched") {
+      return UNFETCHED;
+    }
+    if (body === "oversize") {
+      return `its metadata document is over ${DOCUMENT_MAX_BYTES} bytes`;
+    }
     let parsed: z.infer<typeof Document>;
     try {
       parsed = Document.parse(JSON.parse(body.text));
     } catch {
       return "its metadata document is not valid client metadata";
     }
-    if (parsed.client_id !== clientId) return "its metadata document names another client_id";
+    if (parsed.client_id !== clientId) {
+      return "its metadata document names another client_id";
+    }
     const authentication = authenticationOf(parsed);
-    if (typeof authentication === "string") return authentication;
+    if (typeof authentication === "string") {
+      return authentication;
+    }
     if (!parsed.redirect_uris.every(isRedirectUri)) {
       return "its metadata document lists a redirect URI that is not https or loopback";
     }
@@ -246,7 +266,9 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
 
   async function fetchKeySet(url: URL): Promise<JSONWebKeySet | Unauthenticated> {
     const body = await download(url, KEY_SET_MAX_BYTES);
-    if (body === "unfetched") return { unreachable: "the client's key set could not be fetched" };
+    if (body === "unfetched") {
+      return { unreachable: "the client's key set could not be fetched" };
+    }
     if (body === "oversize") {
       return { refused: `the client's key set is over ${KEY_SET_MAX_BYTES} bytes` };
     }
@@ -264,7 +286,9 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
 
     async authenticate(clientId, assertion) {
       const client = await resolve(clientId);
-      if (client === BUSY) return BUSY;
+      if (client === BUSY) {
+        return BUSY;
+      }
       if (typeof client === "string") {
         return client === UNFETCHED
           ? { unreachable: "the client's metadata document could not be fetched" }
@@ -278,7 +302,9 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
         "set" in authentication.keys
           ? authentication.keys.set
           : await keySet(authentication.keys.uri, peek(assertion)?.kid);
-      if (keys === BUSY || !("keys" in keys)) return keys;
+      if (keys === BUSY || !("keys" in keys)) {
+        return keys;
+      }
       return verifyAssertion(assertion, { clientId, keys, alg: authentication.alg, audiences });
     },
 
@@ -339,7 +365,9 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
  * RFC 8252 asks for: Claude Code and Codex listen on a random port.
  */
 export function redirectMatches(registered: string, requested: string): boolean {
-  if (registered === requested) return true;
+  if (registered === requested) {
+    return true;
+  }
   let a: URL;
   let b: URL;
   try {
@@ -374,16 +402,26 @@ function createSharedFetches<T>(slots: number): SharedFetches<T> {
     let flight = flights.get(key);
     if (flight === undefined || flight.until <= now) {
       let running = 0;
-      for (const other of flights.values()) if (other.until > now) running++;
-      if (running >= slots) return whenSlotsFullOrLate();
+      for (const other of flights.values()) {
+        if (other.until > now) {
+          running++;
+        }
+      }
+      if (running >= slots) {
+        return whenSlotsFullOrLate();
+      }
       const stillCurrent = () => flights.get(key) === started;
       const started = { outcome: start(stillCurrent), until: now + FLIGHT_MS };
       const land = () => {
-        if (stillCurrent()) flights.delete(key);
+        if (stillCurrent()) {
+          flights.delete(key);
+        }
       };
       started.outcome.then(land, land);
       flights.delete(key);
-      if (flights.size >= CACHE_SIZE) forgetOldestExpired(flights, now);
+      if (flights.size >= CACHE_SIZE) {
+        forgetOldestExpired(flights, now);
+      }
       flights.set(key, started);
       flight = started;
     }
@@ -410,7 +448,9 @@ function outcomeWithin<T, F>(outcome: Promise<T>, ms: number, late: () => F): Pr
 
 function remember<V>(map: Map<string, V>, key: string, value: V, size: number): void {
   map.delete(key);
-  if (map.size >= size) map.delete(map.keys().next().value!);
+  if (map.size >= size) {
+    map.delete(map.keys().next().value!);
+  }
   map.set(key, value);
 }
 
@@ -422,7 +462,9 @@ const PUBLIC: ClientAuthentication = { method: "none" };
  */
 function authenticationOf(document: z.infer<typeof Document>): ClientAuthentication | string {
   const method = document.token_endpoint_auth_method;
-  if (method === undefined || method === "none") return PUBLIC;
+  if (method === undefined || method === "none") {
+    return PUBLIC;
+  }
   if (method !== "private_key_jwt") {
     return "its metadata document asks for a token_endpoint_auth_method other than none and private_key_jwt";
   }
@@ -456,7 +498,9 @@ function holds(set: JSONWebKeySet, kid: unknown): boolean {
 
 function signingKeys(value: unknown): JSONWebKeySet | undefined {
   const parsed = KeySet.safeParse(value);
-  if (!parsed.success) return undefined;
+  if (!parsed.success) {
+    return undefined;
+  }
   const keys = parsed.data.keys.filter(({ use }) => use === undefined || use === "sig");
   return keys.length === 0 ? undefined : { keys };
 }
@@ -478,7 +522,9 @@ function isRedirectUri(uri: string): boolean {
   } catch {
     return false;
   }
-  if (url.hash !== "" || url.username !== "" || url.password !== "") return false;
+  if (url.hash !== "" || url.username !== "" || url.password !== "") {
+    return false;
+  }
   return url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK.has(url.hostname));
 }
 
@@ -489,8 +535,12 @@ function documentUrl(clientId: string): URL | string {
   } catch {
     return "it is not a URL";
   }
-  if (url.href !== clientId) return "its URL is not in normalized form";
-  if (url.pathname === "/") return "its URL has no path";
+  if (url.href !== clientId) {
+    return "its URL is not in normalized form";
+  }
+  if (url.pathname === "/") {
+    return "its URL has no path";
+  }
   if (!hasNoPortCredentialsOrFragment(url)) {
     return "its URL carries a port, credentials or a fragment";
   }

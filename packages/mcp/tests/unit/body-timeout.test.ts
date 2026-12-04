@@ -77,10 +77,15 @@ function post(
     body: new ReadableStream({
       async start(controller) {
         for (const part of parts) {
-          if (typeof part === "string") controller.enqueue(encoder.encode(part));
-          else await sleep(part.pauseMs);
+          if (typeof part === "string") {
+            controller.enqueue(encoder.encode(part));
+          } else {
+            await sleep(part.pauseMs);
+          }
         }
-        if (end) controller.close();
+        if (end) {
+          controller.close();
+        }
       },
     }),
     duplex: "half",

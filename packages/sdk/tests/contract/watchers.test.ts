@@ -8,7 +8,9 @@ describeServers("watchers", (server) => {
 
   async function role(name: string): Promise<number> {
     const found = (await admin.roles.list().all()).find((r) => r.name === name);
-    if (!found) throw new Error(`the seeded server has no ${name} role`);
+    if (!found) {
+      throw new Error(`the seeded server has no ${name} role`);
+    }
     return found.id;
   }
 
@@ -62,10 +64,14 @@ describeServers("watchers", (server) => {
     const { users, issues } = await setup();
 
     await admin.watchers.add({ object_type: "issue", object_id: issues, user_ids: users });
-    for (const issue of issues) expect(await watchers(issue, users)).toEqual(sorted(users));
+    for (const issue of issues) {
+      expect(await watchers(issue, users)).toEqual(sorted(users));
+    }
 
     await admin.watchers.remove({ object_type: "issue", object_id: issues, user_id: users[0]! });
-    for (const issue of issues) expect(await watchers(issue, users)).toEqual([users[1]]);
+    for (const issue of issues) {
+      expect(await watchers(issue, users)).toEqual([users[1]]);
+    }
   });
 
   // The seeded Manager role has add_issue_watchers and delete_issue_watchers, and Developer has neither.
@@ -86,14 +92,20 @@ describeServers("watchers", (server) => {
     const remove = { object_type: "issue", object_id: issues, user_id: users[0]! } as const;
 
     await manager.watchers.add(add);
-    for (const issue of issues) expect(await watchers(issue, users)).toEqual(sorted(users));
+    for (const issue of issues) {
+      expect(await watchers(issue, users)).toEqual(sorted(users));
+    }
     await manager.watchers.remove(remove);
-    for (const issue of issues) expect(await watchers(issue, users)).toEqual([users[1]]);
+    for (const issue of issues) {
+      expect(await watchers(issue, users)).toEqual([users[1]]);
+    }
 
     const refused = async (call: Promise<unknown>) =>
       RedmineError.is(await call.catch((e: unknown) => e), "forbidden");
     expect(await refused(developer.watchers.add(add))).toBe(true);
     expect(await refused(developer.watchers.remove({ ...remove, user_id: users[1]! }))).toBe(true);
-    for (const issue of issues) expect(await watchers(issue, users)).toEqual([users[1]]);
+    for (const issue of issues) {
+      expect(await watchers(issue, users)).toEqual([users[1]]);
+    }
   });
 });

@@ -21,8 +21,12 @@ function fakeRedmine({ down = false, checkDelayMs = 0 } = {}) {
     const request = new Request(input, init);
     const path = new URL(request.url).pathname;
     calls.push(path);
-    if (down) throw new TypeError("fetch failed");
-    if (path === "/users/current.json") await sleep(checkDelayMs, request.signal);
+    if (down) {
+      throw new TypeError("fetch failed");
+    }
+    if (path === "/users/current.json") {
+      await sleep(checkDelayMs, request.signal);
+    }
     if (request.headers.get("x-redmine-api-key") !== "good-key") {
       return new Response(null, { status: 401 });
     }
@@ -33,7 +37,9 @@ function fakeRedmine({ down = false, checkDelayMs = 0 } = {}) {
       uploads.push(new Uint8Array(await request.arrayBuffer()));
       return Response.json({ upload: { id: 1, token: "1.abc" } }, { status: 201 });
     }
-    if (path === "/issue_statuses.json") return Response.json({ issue_statuses: [] });
+    if (path === "/issue_statuses.json") {
+      return Response.json({ issue_statuses: [] });
+    }
     return Response.json({}, { status: 404 });
   };
   return { fetch, calls, uploads };
@@ -85,10 +91,15 @@ function post(
     body: new ReadableStream({
       async start(controller) {
         for (const part of chunksAndWaits) {
-          if (typeof part === "number") await sleep(part);
-          else controller.enqueue(encoder.encode(part));
+          if (typeof part === "number") {
+            await sleep(part);
+          } else {
+            controller.enqueue(encoder.encode(part));
+          }
         }
-        if (end) controller.close();
+        if (end) {
+          controller.close();
+        }
       },
     }),
     duplex: "half",
@@ -112,7 +123,9 @@ async function connect(
         const headers = new Headers(request.headers);
         headers.set("host", "localhost:3737");
         headers.set("x-redmine-api-key", key);
-        if (body) headers.set("content-length", String(body.byteLength));
+        if (body) {
+          headers.set("content-length", String(body.byteLength));
+        }
         return handle(new Request(request, { method: request.method, headers, body }));
       },
     }),
@@ -320,7 +333,9 @@ describe("an X-Redmine-API-Key that Redmine accepts", () => {
     );
     expect(response.status).toBe(200);
     const text = await response.text();
-    for (const id of [1, 2, 3]) expect(text).toContain(`"id":${id}`);
+    for (const id of [1, 2, 3]) {
+      expect(text).toContain(`"id":${id}`);
+    }
     expect(calls).toEqual(["/users/current.json"]);
   });
 });

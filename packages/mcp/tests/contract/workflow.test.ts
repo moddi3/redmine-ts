@@ -52,8 +52,12 @@ describeServers("workflow tools", (server) => {
   });
 
   afterAll(async () => {
-    if (issue_id !== undefined) await sdk.issues.delete({ issue_id }).catch(() => {});
-    for (const undo of cleanup) await undo().catch(() => {});
+    if (issue_id !== undefined) {
+      await sdk.issues.delete({ issue_id }).catch(() => {});
+    }
+    for (const undo of cleanup) {
+      await undo().catch(() => {});
+    }
   });
 
   it("lists every workflow tool, attachments_save included with a files directory", () => {
@@ -263,7 +267,9 @@ describeServers("workflow tools", (server) => {
     });
     cleanup.push(() => sdk.issues.delete({ issue_id: issue.id }));
     const written = ["Note 1", "Note 2", "Note 3", "Note 4", "Note 5"];
-    for (const notes of written) await sdk.issues.update({ issue_id: issue.id, notes });
+    for (const notes of written) {
+      await sdk.issues.update({ issue_id: issue.id, notes });
+    }
 
     const notes = (journals: { notes: string | null }[]) =>
       journals.map((journal) => journal.notes);
@@ -663,7 +669,9 @@ describeServers("workflow tools", (server) => {
       context.attachments.map((entry: { id: number }) => [entry.id, entry] as const),
     );
     for (const result of [withNotes, reversed, privately, dropped, resent]) {
-      for (const entry of result.attachments) expect(listed.get(entry.id)).toEqual(entry);
+      for (const entry of result.attachments) {
+        expect(listed.get(entry.id)).toEqual(entry);
+      }
     }
     expect(context.attachments_total).toBe(10);
     expect(context.journals_total).toBe(6);

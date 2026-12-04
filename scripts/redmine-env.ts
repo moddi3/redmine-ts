@@ -134,10 +134,13 @@ async function waitForHttp(key: ServerKey) {
   for (;;) {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
-      if (response.ok) return;
+      if (response.ok) {
+        return;
+      }
     } catch {}
-    if (Date.now() > deadline)
+    if (Date.now() > deadline) {
       throw new Error(`${key}: no HTTP answer from ${url} within boot timeout`);
+    }
     await new Promise((done) => setTimeout(done, 2_000));
   }
 }
@@ -157,7 +160,9 @@ async function seed(key: ServerKey): Promise<ServerEnv> {
     seedRuby,
   );
   const line = stdout.split("\n").find((l) => l.startsWith(seedMarker));
-  if (!line) throw new Error(`${key}: seed printed no result:\n${stdout}`);
+  if (!line) {
+    throw new Error(`${key}: seed printed no result:\n${stdout}`);
+  }
   return { baseUrl, ...JSON.parse(line.slice(seedMarker.length)) };
 }
 
@@ -223,7 +228,9 @@ async function smoke() {
       }
     };
     const expect = (condition: unknown, message: string) => {
-      if (!condition) throw new Error(message);
+      if (!condition) {
+        throw new Error(message);
+      }
     };
 
     let issueId = 0;
@@ -274,7 +281,9 @@ async function smoke() {
     }
   }
 
-  if (failed) process.exitCode = 1;
+  if (failed) {
+    process.exitCode = 1;
+  }
 }
 
 const commands = {

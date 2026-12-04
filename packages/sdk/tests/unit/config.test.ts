@@ -11,7 +11,9 @@ function refusal(config: Parameters<typeof resolveConfig>[0]): RedmineError {
   try {
     resolveConfig(config);
   } catch (error) {
-    if (error instanceof RedmineError) return error;
+    if (error instanceof RedmineError) {
+      return error;
+    }
     throw error;
   }
   throw new Error("expected resolveConfig to throw");
@@ -90,7 +92,9 @@ describe("options", () => {
   test("the default fetch is the current global one, called as a function", async () => {
     const seen: string[] = [];
     vi.stubGlobal("fetch", function (this: unknown, input: string) {
-      if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError("Illegal invocation");
+      }
       seen.push(input);
       return Promise.resolve(json({ issue: { id: 1 } }));
     });

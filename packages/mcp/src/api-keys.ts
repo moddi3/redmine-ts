@@ -30,9 +30,15 @@ export function redactor(auth: Auth | undefined): Redact {
     if (typeof value === "string") {
       return credential === undefined ? value : value.replaceAll(credential, HIDDEN);
     }
-    if (value instanceof RedmineError) return redact(value.toJSON());
-    if (Array.isArray(value)) return value.map(redact);
-    if (typeof value !== "object" || value === null) return value;
+    if (value instanceof RedmineError) {
+      return redact(value.toJSON());
+    }
+    if (Array.isArray(value)) {
+      return value.map(redact);
+    }
+    if (typeof value !== "object" || value === null) {
+      return value;
+    }
     return Object.fromEntries(
       Object.entries(value).map(([key, field]) => [
         key,
@@ -50,7 +56,9 @@ const API_KEY_IN_TEXT = /("api_key"\s*:\s*)"(?:[^"\\]|\\.)*"?/g;
 export function hidingKeys(send: typeof fetch, redact: Redact): typeof fetch {
   return async (input, init) => {
     const response = await send(input, init);
-    if (response.ok && isSdkDownload(input, init)) return response;
+    if (response.ok && isSdkDownload(input, init)) {
+      return response;
+    }
     const text = await response.text();
     const headers = new Headers(response.headers);
     headers.delete("content-length");
