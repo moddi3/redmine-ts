@@ -27,7 +27,7 @@ import {
   TokenAnswer,
 } from "./oauth-fakes.ts";
 import type { ClientKey, ClientStore, FakeRedmine, SigningAlg } from "./oauth-fakes.ts";
-import { asInput } from "../input.ts";
+import { asInput } from "../../../toolkit/tests/input.ts";
 import { createSealer } from "../../src/oauth/seal.ts";
 import { KEY_CHECK_TIMEOUT_MS } from "../../src/redmine-key.ts";
 

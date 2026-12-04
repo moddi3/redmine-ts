@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import { createRedmineTools } from "../../src/index.ts";
-import { asInput } from "../../../mcp/tests/input.ts";
+import { asInput } from "../input.ts";
 
 const refuse: typeof fetch = () => {
   throw new Error("the tools sent a request");

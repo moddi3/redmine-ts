@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vite-plus/test";
 import { createRedmineTools } from "../../src/index.ts";
-import { asInput } from "../../../mcp/tests/input.ts";
+import { asInput } from "../input.ts";
 
 vi.mock("#validator", () => import("../../src/validator/cfworker.ts"));
 

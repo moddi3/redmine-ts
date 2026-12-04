@@ -14,7 +14,7 @@ import { createRedmineMcpHandler, createRedmineMcpServer } from "../../src/index
 import { toNodeListener } from "../../src/node-http.ts";
 import type { JsonObject } from "@redmine-ts/toolkit";
 import { stdioServer } from "../../src/stdio.ts";
-import { portOf } from "../input.ts";
+import { portOf } from "../../../toolkit/tests/input.ts";
 import { sampleArgs } from "../../../toolkit/tests/sample-args.ts";
 
 const KEY = "0d1e2a3d4b5e6e7f8a9b0c1d2e3f4a5b6c7d8e9f";
