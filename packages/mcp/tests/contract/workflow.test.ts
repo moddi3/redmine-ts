@@ -23,7 +23,7 @@ describeServers("workflow tools", (server) => {
   let client: Client;
   let tools: Array<Tool>;
   let issue_id: number;
-  const cleanup: Array<() => Promise<unknown>> = [];
+  const cleanup: Array<() => Promise<void>> = [];
   const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-contract-"));
   const marker = `mcp-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const sdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });

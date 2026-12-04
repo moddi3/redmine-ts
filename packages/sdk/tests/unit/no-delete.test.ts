@@ -25,16 +25,16 @@ function client<A extends Access>(access: A, baseUrl = BASE_URL) {
 
 type Rm = ReturnType<typeof client<"no-delete">>["rm"];
 
-const deleting: Record<string, (rm: Rm) => Promise<unknown>> = {
-  "journals.update with empty notes": (rm) => rm.journals.update({ journal_id: 1, notes: "" }),
-  "journals.update with whitespace notes": (rm) =>
+const deleting = {
+  "journals.update with empty notes": (rm: Rm) => rm.journals.update({ journal_id: 1, notes: "" }),
+  "journals.update with whitespace notes": (rm: Rm) =>
     rm.journals.update({ journal_id: 1, notes: " \n" }),
-  "journals.update with null notes": (rm) => rm.journals.update({ journal_id: 1, notes: null }),
-  "memberships.update with empty role_ids": (rm) =>
+  "journals.update with null notes": (rm: Rm) => rm.journals.update({ journal_id: 1, notes: null }),
+  "memberships.update with empty role_ids": (rm: Rm) =>
     rm.memberships.update({ membership_id: 1, role_ids: [] }),
-  "issues.update with deleted_attachment_ids": (rm) =>
+  "issues.update with deleted_attachment_ids": (rm: Rm) =>
     rm.issues.update({ issue_id: 1, deleted_attachment_ids: [5] }),
-  "wiki.update with deleted_attachment_ids": (rm) =>
+  "wiki.update with deleted_attachment_ids": (rm: Rm) =>
     rm.wiki.update({
       project_id: "ops",
       wiki_page_title: "Runbook",
@@ -43,17 +43,17 @@ const deleting: Record<string, (rm: Rm) => Promise<unknown>> = {
     }),
 };
 
-const keeping: Record<string, (rm: Rm) => Promise<unknown>> = {
-  "journals.update with notes": (rm) => rm.journals.update({ journal_id: 1, notes: "Fixed" }),
-  "journals.update without notes": (rm) =>
+const keeping = {
+  "journals.update with notes": (rm: Rm) => rm.journals.update({ journal_id: 1, notes: "Fixed" }),
+  "journals.update without notes": (rm: Rm) =>
     rm.journals.update({ journal_id: 1, private_notes: true }),
-  "issues.update without deleted_attachment_ids": (rm) =>
+  "issues.update without deleted_attachment_ids": (rm: Rm) =>
     rm.issues.update({ issue_id: 1, notes: "n" }),
-  "issues.update with empty deleted_attachment_ids": (rm) =>
+  "issues.update with empty deleted_attachment_ids": (rm: Rm) =>
     rm.issues.update({ issue_id: 1, deleted_attachment_ids: [] }),
-  "wiki.update without deleted_attachment_ids": (rm) =>
+  "wiki.update without deleted_attachment_ids": (rm: Rm) =>
     rm.wiki.update({ project_id: "ops", wiki_page_title: "Runbook", text: "t" }),
-  "wiki.update with empty deleted_attachment_ids": (rm) =>
+  "wiki.update with empty deleted_attachment_ids": (rm: Rm) =>
     rm.wiki.update({
       project_id: "ops",
       wiki_page_title: "Runbook",
@@ -63,9 +63,9 @@ const keeping: Record<string, (rm: Rm) => Promise<unknown>> = {
 };
 
 describe("no-delete refuses updates that delete", () => {
-  test.each(Object.keys(deleting))("%s", async (name) => {
+  test.each(Object.entries(deleting))("%s", async (_name, call) => {
     const { rm, requests } = client("no-delete");
-    const error = await failure(deleting[name]!(rm));
+    const error = await failure(call(rm));
 
     expect(error.data).toMatchObject({
       kind: "access_denied",
@@ -77,16 +77,16 @@ describe("no-delete refuses updates that delete", () => {
     expect(requests).toHaveLength(0);
   });
 
-  test.each(Object.keys(keeping))("%s is sent", async (name) => {
+  test.each(Object.entries(keeping))("%s is sent", async (_name, call) => {
     const { rm, requests } = client("no-delete");
-    await keeping[name]!(rm);
+    await call(rm);
 
     expect(requests.map((request) => request.method)).toEqual(["PUT"]);
   });
 
-  test.each(Object.keys(deleting))("full access sends %s", async (name) => {
+  test.each(Object.entries(deleting))("full access sends %s", async (_name, call) => {
     const { rm, requests } = client("full");
-    await deleting[name]!(rm);
+    await call(rm);
 
     expect(requests.map((request) => request.method)).toEqual(["PUT"]);
   });

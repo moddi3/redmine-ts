@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vite-plus/test";
+import { RedmineError } from "../../src/core/errors.ts";
 import { createRedmine } from "../../src/redmine.ts";
 import {
   BASE_URL,
@@ -97,25 +98,32 @@ describe("access", () => {
     "read-only": ["GET"],
   };
   const tiers = Object.keys(allowed) as Array<Access>;
-  const calls: Record<string, (rm: ReturnType<typeof client>["rm"]) => Promise<unknown>> = {
-    GET: (rm) => rm.issues.get({ issue_id: 1 }),
-    POST: (rm) => rm.users.create({ login: "x" }),
-    PUT: (rm) => rm.issues.update({ issue_id: 1, notes: "n" }),
-    PATCH: (rm) => rm.attachments.update({ attachment_id: 1, description: "d" }),
-    DELETE: (rm) => rm.issues.remove({ issue_id: 1 }),
+  type Rm = ReturnType<typeof client>["rm"];
+  const calls = {
+    GET: (rm: Rm) => rm.issues.get({ issue_id: 1 }),
+    POST: (rm: Rm) => rm.users.create({ login: "x" }),
+    PUT: (rm: Rm) => rm.issues.update({ issue_id: 1, notes: "n" }),
+    PATCH: (rm: Rm) => rm.attachments.update({ attachment_id: 1, description: "d" }),
+    DELETE: (rm: Rm) => rm.issues.remove({ issue_id: 1 }),
   };
   const answer = (request: { method: string }): Response =>
     request.method === "GET" ? json({ issue }) : empty();
-  const settle = (promise: Promise<unknown>): Promise<unknown> =>
-    promise.then(
-      () => undefined,
-      (error: unknown) => error,
-    );
+  const settle = async (promise: Promise<unknown>): Promise<RedmineError | undefined> => {
+    try {
+      await promise;
+      return undefined;
+    } catch (error) {
+      if (error instanceof RedmineError) {
+        return error;
+      }
+      throw error;
+    }
+  };
 
   describe.each(tiers)("%s", (access) => {
-    test.each(Object.keys(calls))("a generated %s method", async (method) => {
+    test.each(Object.entries(calls))("a generated %s method", async (method, call) => {
       const { rm, requests } = client(answer, { access });
-      const outcome = await settle(calls[method]!(rm));
+      const outcome = await settle(call(rm));
 
       if (allowed[access].includes(method)) {
         expect(outcome).toBeUndefined();

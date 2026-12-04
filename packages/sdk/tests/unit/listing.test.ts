@@ -90,8 +90,7 @@ describe("compileWhere", () => {
       "done_ratio",
     ],
   ])("rejects %s with invalid_input naming it", (_name, where, mention) => {
-    const run = (): unknown =>
-      compileWhere("cf_1" in where ? ops.getProjects : ops.getIssues, where);
+    const run = () => compileWhere("cf_1" in where ? ops.getProjects : ops.getIssues, where);
 
     expect(run).toThrowError(
       expect.objectContaining({ data: expect.objectContaining({ kind: "invalid_input" }) }),

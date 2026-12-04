@@ -28,7 +28,9 @@ export async function connect(
   return client;
 }
 
-export function lastJson(result: { content?: unknown }): unknown {
+export type Json = string | number | boolean | null | Array<Json> | { [key: string]: Json };
+
+export function lastJson(result: { content?: unknown }): Json {
   const blocks = (result.content ?? []) as Array<{ type: string; text?: string }>;
   const last = blocks.at(-1);
   if (last?.type !== "text" || last.text === undefined) {

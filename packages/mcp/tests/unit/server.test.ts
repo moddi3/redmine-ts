@@ -7,6 +7,7 @@ import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { ADMIN_ONLY, catalogTools, describeTool, toolName } from "../../src/catalog-tools.ts";
 import { INSTRUCTIONS_KEPT_BY_EVERY_CLIENT } from "../../src/server.ts";
 import { connect, lastJson, texts } from "../connect.ts";
+import type { Json } from "../connect.ts";
 import { toolCount } from "../tool-counts.ts";
 
 // ajv-formats is CommonJS with its plugin on `default`.
@@ -127,9 +128,9 @@ async function server(extra: Partial<RedmineConfig> = {}) {
   return { client, seen: fake.seen };
 }
 
-function validInput(schema: JsonSchema): Record<string, unknown> {
-  const value = (s: JsonSchema): unknown => {
-    if (s.enum) {
+function validInput(schema: JsonSchema): { [key: string]: Json } {
+  const value = (s: JsonSchema): Json => {
+    if (s.enum?.[0] !== undefined) {
       return s.enum[0];
     }
     if (s.anyOf) {

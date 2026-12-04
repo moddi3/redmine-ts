@@ -7,6 +7,8 @@ import { RedmineError } from "../../../src/core/errors.ts";
 import { resolveConfig } from "../../../src/core/config.ts";
 import type { CallOptions, RedmineConfig } from "../../../src/core/config.ts";
 
+export type Json = string | number | boolean | null | Array<Json> | { [key: string]: Json };
+
 export interface Recorded {
   readonly url: URL;
   readonly method: string;
@@ -14,7 +16,7 @@ export interface Recorded {
   readonly bytes: Uint8Array;
   readonly signal: AbortSignal;
   text(): string;
-  json(): unknown;
+  json(): Json;
 }
 
 export type Responder = (request: Recorded, call: number) => Response | Promise<Response>;
@@ -91,11 +93,11 @@ export const BASE_URL = "https://tracker.example.com/redmine";
 
 export interface TestEngine extends Fake {
   readonly engine: Engine;
-  readonly call: (
-    op: Op<string, unknown, Promise<unknown>>,
+  readonly call: <T>(
+    op: Op<string, unknown, Promise<T>>,
     input: Record<string, unknown>,
     options?: CallOptions,
-  ) => Promise<unknown>;
+  ) => Promise<T>;
   readonly list: (
     op: Op<string, unknown, Listing<unknown>>,
     input?: Record<string, unknown>,

@@ -29,7 +29,7 @@ describeServers("people_find", (server) => {
   const marker = `pf${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const sdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });
   const asJsmith = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.jsmithKey } });
-  const cleanup: Array<() => Promise<unknown>> = [];
+  const cleanup: Array<() => Promise<void>> = [];
   const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true });
   addFormats(ajv);
   let jsmith: Client;

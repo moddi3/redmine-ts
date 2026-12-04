@@ -45,7 +45,7 @@ export function unique(prefix: string): string {
 }
 
 export function cleanups() {
-  const stack: Array<() => Promise<unknown>> = [];
+  const stack: Array<() => Promise<void>> = [];
   afterAll(async () => {
     const failures: Array<unknown> = [];
     for (const undo of stack.reverse()) {
@@ -62,7 +62,7 @@ export function cleanups() {
     }
   });
   return {
-    add(undo: () => Promise<unknown>): void {
+    add(undo: () => Promise<void>): void {
       stack.push(undo);
     },
   };
