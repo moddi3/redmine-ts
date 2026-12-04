@@ -2,16 +2,18 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
 import type { Access, RedmineConfig, RedmineVersion } from "@redmine-ts/sdk";
 import { describe, expect, it } from "vite-plus/test";
+import { z } from "zod";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { ADMIN_ONLY, catalogTools, describeTool, toolName } from "../../src/catalog-tools.ts";
 import { INSTRUCTIONS_KEPT_BY_EVERY_CLIENT } from "../../src/server.ts";
 import { connect, lastJson, texts } from "../connect.ts";
-import type { Json } from "../connect.ts";
+import type { Json, JsonObject } from "../connect.ts";
+import { outputOf } from "./harness.ts";
 import { toolCount } from "../tool-counts.ts";
 
 // ajv-formats is CommonJS with its plugin on `default`.
-const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
+const addFormats = addFormatsModule.default;
 
 interface Seen {
   method: string;
@@ -20,6 +22,12 @@ interface Seen {
 }
 
 type Route = (request: Seen) => Response | undefined;
+
+const Described = z.object({ description: z.string() });
+
+const CreateBody = z.looseObject({
+  issue: z.looseObject({ subject: z.string().optional() }).optional(),
+});
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -70,7 +78,7 @@ const redmine: Route = ({ method, url, body }) => {
     });
   }
   if (at === "POST /issues.json") {
-    const subject = (body as { issue?: { subject?: string } }).issue?.subject;
+    const subject = CreateBody.parse(body).issue?.subject;
     return subject
       ? json({ issue: { ...issue(4), subject } }, 201)
       : json({ errors: ["Subject cannot be blank"] }, 422);
@@ -286,8 +294,9 @@ describe("tools/list", () => {
   it("describes filters in the input grammar, not Redmine's wire syntax", async () => {
     const { client } = await server();
     const { tools } = await client.listTools();
-    const where = tools.find((tool) => tool.name === "issues_list")?.inputSchema.properties
-      ?.where as { description: string };
+    const where = Described.parse(
+      tools.find((tool) => tool.name === "issues_list")?.inputSchema.properties?.where,
+    );
     const lines = where.description.split("\n");
     const row = (name: string) => lines.findIndex((line) => line.startsWith(`${name} | `));
     const takes = (name: string) =>
@@ -429,7 +438,7 @@ describe("tools/call", () => {
       limit: 2,
       next_offset: 2,
     });
-    const items = (first.structuredContent as { items: Array<Record<string, unknown>> }).items;
+    const { items } = await outputOf<{ items: Array<JsonObject> }>(client, "issues_list", first);
     expect(items.map((item) => item.id)).toEqual([1, 2]);
     expect(items[0]).toHaveProperty("subject", "Issue 1");
     expect(items[0]).not.toHaveProperty("description");
@@ -443,7 +452,7 @@ describe("tools/call", () => {
   it("keeps the heavy fields with detailed: true", async () => {
     const { client } = await server();
     const result = await client.callTool({ name: "issues_list", arguments: { detailed: true } });
-    const items = (result.structuredContent as { items: Array<Record<string, unknown>> }).items;
+    const { items } = await outputOf<{ items: Array<JsonObject> }>(client, "issues_list", result);
     expect(items[0]).toHaveProperty("description", "Steps to reproduce 1");
   });
 

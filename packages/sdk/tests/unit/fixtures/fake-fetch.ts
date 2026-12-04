@@ -89,6 +89,13 @@ export function keyOf(role: "admin" | "member", respond: Responder): Responder {
 export const exceptGuard = (requests: ReadonlyArray<Recorded>): Array<Recorded> =>
   requests.filter((request) => !isGuardCheck(request));
 
+export function idOf(item: unknown): number {
+  if (typeof item === "object" && item !== null && "id" in item && typeof item.id === "number") {
+    return item.id;
+  }
+  throw new Error(`no numeric id in ${JSON.stringify(item)}`);
+}
+
 export const BASE_URL = "https://tracker.example.com/redmine";
 
 export interface TestEngine extends Fake {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { lastJson } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
 import type { Routes, Seen } from "./harness.ts";
+import { z } from "zod";
 
 interface File {
   id: number;
@@ -13,11 +14,20 @@ interface File {
   created_on: string;
 }
 
-interface Upload {
-  token?: string;
-  filename?: string;
-  description?: string;
-}
+const UploadSchema = z.looseObject({
+  token: z.string().optional(),
+  filename: z.string().optional(),
+  description: z.string().optional(),
+});
+
+type Upload = z.infer<typeof UploadSchema>;
+
+const PutBody = z.looseObject({
+  issue: z.looseObject({
+    notes: z.string().optional(),
+    uploads: z.array(UploadSchema).optional(),
+  }),
+});
 
 const ME = { id: 1, name: "Redmine Admin" };
 
@@ -99,7 +109,7 @@ function redmine({
       if (response.status !== 204) {
         return response;
       }
-      const { issue } = request.body as { issue: { notes?: string; uploads?: Array<Upload> } };
+      const { issue } = PutBody.parse(request.body);
       if (issue.notes?.trim()) {
         journals.push({ id: 50 + journals.length, user: ME, notes: issue.notes });
       }

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { resolveConfig } from "../../src/core/config.ts";
 import { createEngine } from "../../src/core/engine.ts";
 import { RedmineError } from "../../src/core/errors.ts";
+import type { RedmineConfig } from "../../src/index.ts";
+import { asInput } from "../input.ts";
 import { json } from "./fixtures/fake-fetch.ts";
 import * as ops from "./fixtures/registry.ts";
 
@@ -52,14 +54,14 @@ describe("options", () => {
   });
 
   test.each([
-    ["an unsupported version", { version: "5.1" as never }],
+    ["an unsupported version", { version: asInput<RedmineConfig["version"]>("5.1") }],
     ["a zero timeout", { timeoutMs: 0 }],
     ["a timeout a timer cannot hold", { timeoutMs: 2 ** 31 }],
     ["a fractional concurrency", { maxConcurrent: 1.5 }],
     ["zero concurrency", { maxConcurrent: 0 }],
     ["a negative retry count", { retry: { attempts: -1 } }],
     ["an empty api key", { auth: { apiKey: "" } }],
-    ["an unknown access mode", { access: "write-only" as never }],
+    ["an unknown access mode", { access: asInput<RedmineConfig["access"]>("write-only") }],
     ["a basic login with a colon", { auth: { basic: { login: "a:b", password: "x" } } }],
   ])("refuses %s", (_name, options) => {
     expect(refusal({ baseUrl: "https://h.example", ...options }).kind).toBe("invalid_input");

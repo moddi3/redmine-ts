@@ -9,6 +9,9 @@ import { lastJson, texts } from "../connect.ts";
 import { toolCount } from "../tool-counts.ts";
 import { describeServers, expectAdminToolsHidden } from "./servers.ts";
 import type { ContractServer } from "./servers.ts";
+import { z } from "zod";
+
+const Created = z.object({ id: z.number() });
 
 const cli = fileURLToPath(new URL("../../dist/cli.mjs", import.meta.url));
 
@@ -115,7 +118,7 @@ describeServers("Streamable HTTP", (server) => {
       arguments: { project_id: server.projectIdentifier, subject },
     });
     expect(issue.isError, texts(issue).join("\n")).toBeFalsy();
-    const issue_id = (issue.structuredContent as { id: number }).id;
+    const issue_id = Created.parse(issue.structuredContent).id;
     created.push(issue_id);
     const read = await client.callTool({ name: "issues_get", arguments: { issue_id } });
     expect(read.structuredContent).toMatchObject({ id: issue_id, subject });
@@ -177,7 +180,7 @@ describeServers("Streamable HTTP", (server) => {
       },
     });
     expect(issue.isError, texts(issue).join("\n")).toBeFalsy();
-    const issue_id = (issue.structuredContent as { id: number }).id;
+    const issue_id = Created.parse(issue.structuredContent).id;
     created.push(issue_id);
     const read = await client.callTool({
       name: "issues_get",

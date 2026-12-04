@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { connect as tcp } from "node:net";
-import type { AddressInfo, Socket } from "node:net";
+import type { Socket } from "node:net";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createBodyBudget } from "../../src/body-budget.ts";
@@ -9,6 +9,7 @@ import type { BodyBudget, BodyRead } from "../../src/body-budget.ts";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { toNodeListener } from "../../src/node-http.ts";
+import { asInput, portOf } from "../input.ts";
 
 const KiB = 1024;
 const publicUrl = "http://localhost:3737/mcp";
@@ -215,9 +216,7 @@ describe("the budget for request bodies in flight", () => {
     expect(() => handler({ maxBodyBytesInFlight: -1 })).toThrow(RangeError);
     expect(() => handler({ maxBodyBytesInFlight: Number.NaN })).toThrow(RangeError);
     for (const value of [null, "1000"]) {
-      expect(() => handler({ maxBodyBytesInFlight: value as unknown as number })).toThrow(
-        RangeError,
-      );
+      expect(() => handler({ maxBodyBytesInFlight: asInput<number>(value) })).toThrow(RangeError);
     }
   });
 
@@ -456,7 +455,7 @@ describe("the budget for request bodies in flight", () => {
         server.closeAllConnections();
         server.close();
       };
-      const port = (server.address() as AddressInfo).port;
+      const port = portOf(server);
       const open = (head: string) => {
         const socket = tcp(port, "127.0.0.1");
         const answers: Array<string> = [];

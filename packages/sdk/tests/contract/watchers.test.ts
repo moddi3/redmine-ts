@@ -51,7 +51,8 @@ describeServers("watchers", (server) => {
 
   it("issues.addWatcher adds one user_id or several user_ids", async () => {
     const { users, issues } = await setup();
-    const [one, two] = issues as [number, number];
+    const one = issues[0]!;
+    const two = issues[1]!;
 
     await admin.issues.addWatcher({ issue_id: one, user_id: users[0]! });
     await admin.issues.addWatcher({ issue_id: two, user_ids: users });

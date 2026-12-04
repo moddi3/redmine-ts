@@ -1,13 +1,11 @@
-import { Ajv2020 } from "ajv/dist/2020.js";
-import addFormatsModule from "ajv-formats";
 import type { Client } from "@modelcontextprotocol/client";
 import type { RedmineConfig } from "@redmine-ts/sdk";
 import { expect } from "vite-plus/test";
 import { connect, texts } from "../connect.ts";
 import type { ServerSettings } from "../connect.ts";
+import { checkedOutput, createAjv } from "../output.ts";
 
-// ajv-formats is CommonJS with its plugin on `default`.
-const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
+type ToolResult = Awaited<ReturnType<Client["callTool"]>>;
 
 export interface Seen {
   method: string;
@@ -58,15 +56,23 @@ export function sent(seen: ReadonlyArray<Seen>): Array<string> {
   return seen.map(({ method, url }) => `${method} ${url.pathname}${url.search}`);
 }
 
-export async function callOk(client: Client, name: string, args: Record<string, unknown>) {
+export async function outputOf<T>(
+  client: Client,
+  name: string,
+  result: { structuredContent?: unknown },
+): Promise<T> {
+  const { tools } = await client.listTools();
+  return checkedOutput<T>(createAjv(), tools, name, result.structuredContent);
+}
+
+export async function callOk<T = ToolResult["structuredContent"]>(
+  client: Client,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<ToolResult & { structuredContent: T }> {
   const result = await client.callTool({ name, arguments: args });
   expect(result.isError, `${name}: ${texts(result).join("\n")}`).toBeFalsy();
-  const tool = (await client.listTools()).tools.find((candidate) => candidate.name === name);
-  const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true });
-  addFormats(ajv);
-  const validate = ajv.compile(tool!.outputSchema!);
-  expect(validate(result.structuredContent) ? [] : validate.errors, name).toEqual([]);
-  return result;
+  return { ...result, structuredContent: await outputOf<T>(client, name, result) };
 }
 
 export async function checkOutputSchemaOnce(

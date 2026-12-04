@@ -1,3 +1,4 @@
+import type { JSONSchemaType } from "ajv/dist/2020.js";
 import { describe, expect, test } from "vite-plus/test";
 import type { SdkEvent } from "../../src/core/config.ts";
 import { RedmineError } from "../../src/core/errors.ts";
@@ -15,6 +16,7 @@ import {
   testEngine,
 } from "./fixtures/fake-fetch.ts";
 import type { Responder } from "./fixtures/fake-fetch.ts";
+import { parsed } from "../schema-checker.ts";
 import * as ops from "./fixtures/registry.ts";
 import { normalizeResponse } from "../../src/core/quirks.ts";
 
@@ -1230,15 +1232,44 @@ describe("quirks", () => {
 });
 
 describe("lists that Redmine reverses for a user who reads comments newest first", () => {
+  const ids: JSONSchemaType<Array<{ id: number }>> = {
+    type: "array",
+    items: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] },
+  };
+  const JOURNALS: JSONSchemaType<{ journals: Array<{ id: number }> }> = {
+    type: "object",
+    properties: { journals: ids },
+    required: ["journals"],
+  };
+  const COMMENTS: JSONSchemaType<{ comments: Array<{ id: number }> }> = {
+    type: "object",
+    properties: { comments: ids },
+    required: ["comments"],
+  };
+  const CHANGESETS: JSONSchemaType<{ changesets: Array<{ revision: string }> }> = {
+    type: "object",
+    properties: {
+      changesets: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { revision: { type: "string" } },
+          required: ["revision"],
+        },
+      },
+    },
+    required: ["changesets"],
+  };
   const at = (second: number) => `2026-10-27T10:00:${String(second).padStart(2, "0")}Z`;
   const journal = (id: number, second: number) => ({ id, created_on: at(second) });
   const changeset = (revision: string, second: number) => ({ revision, committed_on: at(second) });
 
   async function journalIds(journals: ReadonlyArray<object>, config = {}) {
     const { call } = testEngine(() => json({ issue: { id: 42, journals } }), config);
-    const issue = (await call(ops.getIssue, { issue_id: 42, include: ["journals"] })) as {
-      journals: Array<{ id: number }>;
-    };
+    const issue = parsed(
+      JOURNALS,
+      await call(ops.getIssue, { issue_id: 42, include: ["journals"] }),
+    );
     return issue.journals.map((entry) => entry.id);
   }
 
@@ -1272,9 +1303,7 @@ describe("lists that Redmine reverses for a user who reads comments newest first
     ["empty", [], []],
   ])("issue changesets sent %s come back oldest first", async (_, changesets, expected) => {
     const { call } = testEngine(() => json({ issue: { id: 42, changesets } }));
-    const issue = (await call(ops.getIssue, { issue_id: 42 })) as {
-      changesets: Array<{ revision: string }>;
-    };
+    const issue = parsed(CHANGESETS, await call(ops.getIssue, { issue_id: 42 }));
     expect(issue.changesets.map((entry) => entry.revision)).toEqual(expected);
   });
 
@@ -1295,9 +1324,7 @@ describe("lists that Redmine reverses for a user who reads comments newest first
   ])("news comments sent %s come back in id order", async (_, sent, expected) => {
     const comments = sent.map((id) => ({ id, content: `Comment ${id}` }));
     const { call } = testEngine(() => json({ news: { id: 5, comments } }));
-    const news = (await call(ops.getNews, { news_id: 5, include: ["comments"] })) as {
-      comments: Array<{ id: number }>;
-    };
+    const news = parsed(COMMENTS, await call(ops.getNews, { news_id: 5, include: ["comments"] }));
     expect(news.comments.map((entry) => entry.id)).toEqual(expected);
   });
 

@@ -1,4 +1,4 @@
-import { expect, it } from "vite-plus/test";
+import { assert, expect, it } from "vite-plus/test";
 import { createRedmine, RedmineError } from "../../src/index.ts";
 import { cleanups, clientFor, describeServers, ids, recorder, unique, sorted } from "./helpers.ts";
 import type { ContractServer } from "./helpers.ts";
@@ -22,8 +22,8 @@ describeServers("version gate on a client declared 6.1", (server) => {
       (unsupportedVersionError: unknown) => unsupportedVersionError,
     );
 
-    expect(RedmineError.is(error, "unsupported_version")).toBe(true);
-    expect((error as RedmineError).data).toMatchObject({
+    assert(RedmineError.is(error, "unsupported_version"));
+    expect(error.data).toMatchObject({
       declared: "6.1",
       since: "7.0",
       until: null,
@@ -100,8 +100,8 @@ describeServers(
         .removeUsers({ group_id: group.id, user_ids: [jsmith.id] })
         .catch((notFoundError: unknown) => notFoundError);
 
-      expect(RedmineError.is(error, "not_found")).toBe(true);
-      expect((error as RedmineError).data).toMatchObject({
+      assert(RedmineError.is(error, "not_found"));
+      expect(error.data).toMatchObject({
         kind: "not_found",
         hint: expect.stringContaining("7.0"),
       });

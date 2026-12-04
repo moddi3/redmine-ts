@@ -1,31 +1,20 @@
-import { Ajv2020 } from "ajv/dist/2020.js";
-import type { ValidateFunction } from "ajv/dist/2020.js";
-import addFormatsModule from "ajv-formats";
 import type { Client } from "@modelcontextprotocol/client";
 import type { Tool } from "@modelcontextprotocol/client";
 import { createRedmine } from "@redmine-ts/sdk";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { lastJson, texts } from "../connect.ts";
+import type { JsonObject } from "../connect.ts";
+import { checkedOutput, createAjv } from "../output.ts";
 import { toolCount } from "../tool-counts.ts";
 import { connectTo, describeServers } from "./servers.ts";
 
-// ajv-formats is CommonJS with its plugin on `default`.
-const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
+interface Created {
+  id: number;
+  project: { id: number };
+}
 
-function outputChecker(tools: ReadonlyArray<Tool>) {
-  const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true });
-  addFormats(ajv);
-  const compiled = new Map<string, ValidateFunction>();
-  return (name: string, value: unknown): Array<string> => {
-    let validate = compiled.get(name);
-    if (!validate) {
-      validate = ajv.compile(tools.find((tool) => tool.name === name)!.outputSchema!);
-      compiled.set(name, validate);
-    }
-    return validate(value)
-      ? []
-      : (validate.errors ?? []).map((e) => `${e.instancePath} ${e.message}`);
-  };
+interface Items<T = JsonObject> {
+  items: Array<T>;
 }
 
 const ISSUES_LIST_DEFAULT_KEYS = [
@@ -41,22 +30,22 @@ const ISSUES_LIST_DEFAULT_KEYS = [
 describeServers("generated tools", (server) => {
   let client: Client;
   let tools: Array<Tool>;
-  let violations: (name: string, value: unknown) => Array<string>;
   const created: Array<number> = [];
   const sdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });
 
-  async function ok(name: string, args: Record<string, unknown>) {
+  const ajv = createAjv();
+
+  async function ok<T = JsonObject>(name: string, args: Record<string, unknown>): Promise<T> {
     const result = await client.callTool({ name, arguments: args });
     expect(result.isError, `${name}: ${texts(result).join("\n")}`).toBeFalsy();
-    expect(violations(name, result.structuredContent), name).toEqual([]);
+    const content = checkedOutput<T>(ajv, tools, name, result.structuredContent);
     expect(lastJson(result)).toEqual(result.structuredContent);
-    return result.structuredContent as Record<string, unknown>;
+    return content;
   }
 
   beforeAll(async () => {
     client = await connectTo(server);
     tools = (await client.listTools()).tools;
-    violations = outputChecker(tools);
   });
 
   afterAll(async () => {
@@ -77,19 +66,19 @@ describeServers("generated tools", (server) => {
 
   it("creates, reads, lists, updates and deletes an issue", async () => {
     const marker = `mcp-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    const issue = await ok("issues_create", {
+    const issue = await ok<Created>("issues_create", {
       project_id: server.projectIdentifier,
       subject: `MCP round trip ${marker}`,
       description: "Created by the MCP contract test.",
     });
-    const issue_id = issue.id as number;
+    const issue_id = issue.id;
     created.push(issue_id);
     expect(issue).toMatchObject({ subject: `MCP round trip ${marker}` });
 
     const read = await ok("issues_get", { issue_id });
     expect(read).toMatchObject({ id: issue_id, description: "Created by the MCP contract test." });
 
-    const page = await ok("issues_list", {
+    const page = await ok<Items>("issues_list", {
       where: {
         project_id: server.projectIdentifier,
         subject: { contains: marker },
@@ -97,7 +86,7 @@ describeServers("generated tools", (server) => {
       },
     });
     expect(page).toMatchObject({ total_count: 1, offset: 0, limit: 25, next_offset: null });
-    const [summary] = page.items as Array<Record<string, unknown>>;
+    const [summary] = page.items;
     expect(summary).toMatchObject({ id: issue_id });
     expect(summary).not.toHaveProperty("description");
 
@@ -132,23 +121,23 @@ describeServers("generated tools", (server) => {
     expect(outputOf("issues_list")).toMatchObject({ properties: { items: { items: short } } });
 
     const marker = `mcp-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    const parent = await ok("issues_create", {
+    const parent = await ok<Created>("issues_create", {
       project_id: server.projectIdentifier,
       subject: `MCP parent ${marker}`,
     });
-    created.push(parent.id as number);
-    const child = await ok("issues_create", {
+    created.push(parent.id);
+    const child = await ok<Created>("issues_create", {
       project_id: server.projectIdentifier,
       subject: `MCP subtask ${marker}`,
       parent_issue_id: parent.id,
     });
-    created.push(child.id as number);
+    created.push(child.id);
 
     expect(await ok("issues_get", { issue_id: child.id })).toMatchObject({
       parent: { id: parent.id },
     });
     const page = await ok("issues_list", {
-      where: { parent_id: { contains: parent.id as number } },
+      where: { parent_id: { contains: parent.id } },
       fields: ["parent"],
     });
     expect(page.items).toEqual([
@@ -162,23 +151,23 @@ describeServers("generated tools", (server) => {
     if (!closed) {
       throw new Error("the seeded server has no closed status");
     }
-    const open = await ok("issues_create", {
+    const open = await ok<Created>("issues_create", {
       project_id: server.projectIdentifier,
       subject: `MCP open ${marker}`,
     });
-    created.push(open.id as number);
-    const shut = await ok("issues_create", {
+    created.push(open.id);
+    const shut = await ok<Created>("issues_create", {
       project_id: server.projectIdentifier,
       subject: `MCP closed ${marker}`,
     });
-    created.push(shut.id as number);
-    await sdk.issues.update({ issue_id: shut.id as number, status_id: closed.id });
+    created.push(shut.id);
+    await sdk.issues.update({ issue_id: shut.id, status_id: closed.id });
 
     const listed = async (status_id: unknown) => {
-      const page = await ok("issues_list", {
+      const page = await ok<Items<Created>>("issues_list", {
         where: { project_id: server.projectIdentifier, subject: { contains: marker }, status_id },
       });
-      return (page.items as Array<{ id: number }>).map((item) => item.id);
+      return page.items.map((item) => item.id);
     };
     expect(await listed({ not: "closed" })).toEqual([open.id]);
     expect(await listed({ not: "open" })).toEqual([shut.id]);
@@ -201,16 +190,16 @@ describeServers("generated tools", (server) => {
     const marker = `mcp-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     const issueCount = 5;
     for (let n = 1; n <= issueCount; n += 1) {
-      const issue = await ok("issues_create", {
+      const issue = await ok<Created>("issues_create", {
         project_id: server.projectIdentifier,
         subject: `MCP budget ${n} ${marker} ${"ш".repeat(200)}`,
       });
-      created.push(issue.id as number);
+      created.push(issue.id);
     }
     const where = { project_id: server.projectIdentifier, subject: { contains: marker } };
-    const whole = await ok("issues_list", { where, limit: 100 });
+    const whole = await ok<Items<Created>>("issues_list", { where, limit: 100 });
     expect(whole).toMatchObject({ total_count: issueCount, next_offset: null });
-    const ids = (whole.items as Array<{ id: number }>).map((item) => item.id);
+    const ids = whole.items.map((item) => item.id);
 
     const small = await connectTo(server, "full", { maxResultBytes: 2000 });
     const read: Array<number> = [];
@@ -221,12 +210,9 @@ describeServers("generated tools", (server) => {
         arguments: { where, limit: 100, offset },
       });
       expect(result.isError, texts(result).join("\n")).toBeFalsy();
-      expect(violations("issues_list", result.structuredContent)).toEqual([]);
-      const page = result.structuredContent as {
-        items: Array<{ id: number }>;
-        total_count: number;
-        next_offset: number | null;
-      };
+      const page = checkedOutput<
+        Items<Created> & { total_count: number; next_offset: number | null }
+      >(ajv, tools, "issues_list", result.structuredContent);
       expect(new TextEncoder().encode(JSON.stringify(page)).length).toBeLessThanOrEqual(2000);
       expect(page.items.length).toBeGreaterThan(0);
       expect(page.items.length).toBeLessThan(issueCount);
@@ -241,24 +227,24 @@ describeServers("generated tools", (server) => {
 
   it("returns short issues_list items, adds what fields names, and rounds a real time entry's hours", async () => {
     const marker = `mcp-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    const issue = await ok("issues_create", {
+    const issue = await ok<Created>("issues_create", {
       project_id: server.projectIdentifier,
       subject: `MCP short item ${marker}`,
       description: "Created by the MCP contract test.",
       due_date: "2026-12-31",
       estimated_hours: 2 / 3,
     });
-    const issue_id = issue.id as number;
+    const issue_id = issue.id;
     created.push(issue_id);
     expect(issue).toMatchObject({ estimated_hours: 0.67 });
     // Redmine rounds a time entry's own hours, but not the issue's sum of them.
     const [activity] = await sdk.enumerations.listTimeEntryActivities().all();
-    const entry = await ok("time_entries_create", {
+    const entry = await ok<Created>("time_entries_create", {
       issue_id,
       activity_id: activity!.id,
       hours: 1 / 3,
     });
-    const time_entry_id = entry.id as number;
+    const time_entry_id = entry.id;
     expect(entry).toMatchObject({ hours: 0.33 });
     expect((await sdk.timeEntries.get({ time_entry_id })).hours).toBe(0.33);
     expect(await sdk.issues.get({ issue_id })).toMatchObject({
@@ -277,19 +263,19 @@ describeServers("generated tools", (server) => {
         (key) => key !== "assigned_to" || "assigned_to" in issue,
       );
       const where = { issue_id, status_id: "any" };
-      const short = await ok("issues_list", { where });
-      const [item] = short.items as Array<Record<string, unknown>>;
+      const short = await ok<Items>("issues_list", { where });
+      const [item] = short.items;
       expect(short.items).toHaveLength(1);
       expect(Object.keys(item!).toSorted()).toEqual(carried.toSorted());
       expect(item).toMatchObject({
         id: issue_id,
-        project: { id: (issue.project as { id: number }).id },
+        project: { id: issue.project.id },
         subject: `MCP short item ${marker}`,
       });
 
       const fields = ["due_date", "estimated_hours", "spent_hours"];
-      const added = await ok("issues_list", { where, fields });
-      const [more] = added.items as Array<Record<string, unknown>>;
+      const added = await ok<Items>("issues_list", { where, fields });
+      const [more] = added.items;
       expect(Object.keys(more!).toSorted()).toEqual([...carried, ...fields].toSorted());
       expect(more).toMatchObject({
         due_date: "2026-12-31",

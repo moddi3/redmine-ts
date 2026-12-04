@@ -5,6 +5,9 @@ import { assert, describe, expect, it } from "vite-plus/test";
 import { hidingKeys, redactor } from "../../src/api-keys.ts";
 import { lastJson } from "../connect.ts";
 import { callError, callOk, json, serve } from "./harness.ts";
+import { z } from "zod";
+
+const ErrorBody = z.object({ body: z.string() });
 
 const HIDDEN = "[hidden by @redmine-ts/mcp]";
 const KEY = "4f1c9e0b7a2d6e8f3b5c1a9d0e7f2b4c6a8d0e1f";
@@ -107,7 +110,7 @@ describe("API keys", () => {
         new Response(body, { status: 400, headers: { "content-type": "application/json" } }),
     });
     const result = await callError(client, "raw_request", { method: "GET", path: "custom.json" });
-    const sent = (lastJson(result) as { body: string }).body;
+    const sent = ErrorBody.parse(lastJson(result)).body;
     expect(sent).toContain(`{"user":{"api_key":"${HIDDEN}"}`);
     for (const part of ["SECRET", "TAIL", KEY.slice(0, 20)]) {
       expect(JSON.stringify(result)).not.toContain(part);
@@ -214,7 +217,7 @@ describe("api_key in an error body that is not JSON", () => {
     });
     const result = await callError(client, "raw_request", { method: "GET", path: "custom.json" });
     expect(lastJson(result)).toMatchObject({ kind: "http", status: 500 });
-    expect((lastJson(result) as { body: string }).body).toContain(`"api_key"`);
+    expect(ErrorBody.parse(lastJson(result)).body).toContain(`"api_key"`);
     expect(JSON.stringify(result)).toContain(HIDDEN);
     expect(JSON.stringify(result)).not.toContain(OTHER_KEY.slice(0, 20));
   });
@@ -310,12 +313,12 @@ describe("hidingKeys", () => {
         auth: { apiKey: CREDENTIAL },
         fetch: hidingKeys(async () => new Response(nonUtf8AroundKey), redact),
       });
-      const call = (
-        rm as unknown as Record<
-          string,
-          Record<string, (input: unknown) => Promise<{ bytes(): Promise<Uint8Array> }>>
-        >
-      )[entry.namespace]![entry.verb]!;
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const namespaces = rm as unknown as Record<
+        string,
+        Record<string, (input: unknown) => Promise<{ bytes(): Promise<Uint8Array> }>>
+      >;
+      const call = namespaces[entry.namespace]![entry.verb]!;
       const download = await call({ id: 30, filename: "settings.json" });
       expect(await download.bytes()).toEqual(nonUtf8AroundKey);
     },

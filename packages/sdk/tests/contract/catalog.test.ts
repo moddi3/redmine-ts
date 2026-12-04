@@ -75,7 +75,22 @@ describeServers("catalog schemas against real responses", (server) => {
     return value;
   }
 
-  const s = {} as Seeded;
+  const s: Seeded = {
+    projectId: 0,
+    issueId: 0,
+    relationId: 0,
+    attachmentId: 0,
+    attachmentName: "",
+    timeEntryId: 0,
+    versionId: 0,
+    categoryId: 0,
+    newsId: 0,
+    membershipId: 0,
+    groupId: 0,
+    roleId: 0,
+    userId: 0,
+    wikiTitle: "",
+  };
 
   beforeAll(async () => {
     const identifier = unique("cat");

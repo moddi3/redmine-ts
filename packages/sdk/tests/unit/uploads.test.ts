@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vite-plus/test";
+import { assert, describe, expect, test, vi } from "vite-plus/test";
 import type { SdkEvent } from "../../src/core/config.ts";
 import { RedmineError } from "../../src/core/errors.ts";
 import { createRedmine } from "../../src/redmine.ts";
@@ -131,7 +131,7 @@ describe("inline uploads", () => {
     },
   ])("$call uploads first, then sends the token in $envelope", async (row) => {
     const { rm, requests } = client(server(() => empty()));
-    const [namespace, verb] = row.call.split(".") as [string, string];
+    const [namespace = "", verb = ""] = row.call.split(".");
     const result = await rm[namespace][verb]({
       ...row.path,
       ...row.fields,
@@ -592,7 +592,9 @@ describe("streams, which are read once", () => {
     ]);
 
     expect(first.status).toBe("fulfilled");
-    const error = (second as PromiseRejectedResult).reason as RedmineError;
+    assert(second.status === "rejected");
+    const error: unknown = second.reason;
+    assert(error instanceof RedmineError);
     expect(error.data.kind).toBe("invalid_input");
     expect(error.message).toContain("uploads[0].file");
     expect(paths(requests)).toEqual(["POST uploads.json?filename=s.bin", "POST issues.json"]);

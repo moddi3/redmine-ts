@@ -8,10 +8,25 @@ import {
 } from "node:crypto";
 import type { KeyObject } from "node:crypto";
 import type { OAuthClientProvider } from "@modelcontextprotocol/client";
+import { z } from "zod";
 
 export const REDMINE_INTERNAL = "http://redmine.internal:3000/";
 export const REDMINE_PUBLIC = "https://redmine.example.com/";
 export const REDMINE_APP = { clientId: "redmine-app-id", clientSecret: "redmine-app-secret" };
+
+export const IssuedSchema = z.looseObject({
+  access_token: z.string(),
+  refresh_token: z.string(),
+  expires_in: z.number(),
+  scope: z.string(),
+});
+
+export const TokenAnswer = z.looseObject({
+  access_token: z.string().optional(),
+  refresh_token: z.string().optional(),
+  error: z.string().optional(),
+  error_description: z.string().optional(),
+});
 
 export interface ClientStore {
   tokens?: Parameters<OAuthClientProvider["saveTokens"]>[0];

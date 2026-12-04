@@ -1,15 +1,34 @@
+import type { JSONSchemaType } from "ajv/dist/2020.js";
 import { beforeAll, expect, it } from "vite-plus/test";
 import { RedmineError } from "../../src/index.ts";
 import type { GetIssuesWhere } from "../../src/index.ts";
+import { asInput } from "../input.ts";
+import { parsed } from "../schema-checker.ts";
 import {
   cleanups,
   clientFor,
   describeServers,
   freshProject,
   ids,
+  ISSUE_IDS,
   isoDay,
   unique,
 } from "./helpers.ts";
+
+const QUERIES: JSONSchemaType<{ queries: Array<{ id: number; name: string }> }> = {
+  type: "object",
+  properties: {
+    queries: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { id: { type: "integer" }, name: { type: "string" } },
+        required: ["id", "name"],
+      },
+    },
+  },
+  required: ["queries"],
+};
 
 describeServers("issue filters", (server) => {
   const admin = clientFor(server);
@@ -93,11 +112,14 @@ describeServers("issue filters", (server) => {
   });
 
   it("a status word next to a status id is refused, since Redmine reads o|id as every open issue", async () => {
-    const sent = (await admin.request({
-      method: "GET",
-      path: "issues.json",
-      query: { project_id: projectId, status_id: `o|${closedId}`, sort: "id" },
-    })) as { issues: Array<{ id: number }> };
+    const sent = parsed(
+      ISSUE_IDS,
+      await admin.request({
+        method: "GET",
+        path: "issues.json",
+        query: { project_id: projectId, status_id: `o|${closedId}`, sort: "id" },
+      }),
+    );
     expect(ids(sent.issues)).toEqual([a, b, d]);
 
     const error = await admin.issues
@@ -112,11 +134,14 @@ describeServers("issue filters", (server) => {
     await admin.issues.update({ issue_id: a, category_id: category.id });
     expect(await found({ category_id: category.id })).toEqual([a]);
 
-    const sent = (await admin.request({
-      method: "GET",
-      path: "issues.json",
-      query: { category_id: category.id, issue_id: `${a},${b}`, sort: "id" },
-    })) as { issues: Array<{ id: number }> };
+    const sent = parsed(
+      ISSUE_IDS,
+      await admin.request({
+        method: "GET",
+        path: "issues.json",
+        query: { category_id: category.id, issue_id: `${a},${b}`, sort: "id" },
+      }),
+    );
     expect(ids(sent.issues)).toEqual([a, b]);
 
     const error = await admin.issues
@@ -127,9 +152,7 @@ describeServers("issue filters", (server) => {
   });
 
   it("a saved query takes no filter but one project, since Redmine runs the query's own filters", async () => {
-    const queries = (await admin.request({ method: "GET", path: "queries.json" })) as {
-      queries: Array<{ id: number; name: string }>;
-    };
+    const queries = parsed(QUERIES, await admin.request({ method: "GET", path: "queries.json" }));
     const reported = queries.queries.find((q) => q.name === "Reported issues");
     if (!reported) {
       throw new Error("the seeded server has no Reported issues query");
@@ -142,11 +165,14 @@ describeServers("issue filters", (server) => {
       );
     expect(await listed({})).toEqual([a, b, d]);
 
-    const sent = (await admin.request({
-      method: "GET",
-      path: "issues.json",
-      query: { query_id: reported.id, project_id: projectId, status_id: "c", sort: "id" },
-    })) as { issues: Array<{ id: number }> };
+    const sent = parsed(
+      ISSUE_IDS,
+      await admin.request({
+        method: "GET",
+        path: "issues.json",
+        query: { query_id: reported.id, project_id: projectId, status_id: "c", sort: "id" },
+      }),
+    );
     expect(ids(sent.issues)).toEqual([a, b, d]);
 
     const error = await listed({ status_id: "closed" }).catch(
@@ -226,7 +252,7 @@ describeServers("issue filters", (server) => {
 
   it("an unknown filter key is refused before it can silently match every row", async () => {
     const error = await admin.issues
-      .list({ where: { project_id: projectId, nonsense: "x" } as never })
+      .list({ where: asInput<GetIssuesWhere>({ project_id: projectId, nonsense: "x" }) })
       .all()
       .catch((invalidInputError: unknown) => invalidInputError);
 

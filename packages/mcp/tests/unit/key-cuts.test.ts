@@ -258,8 +258,10 @@ describe("an attachment that holds the server's own key", () => {
     const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-key-"));
     try {
       const { client } = await serve(attachmentRoutes, { auth }, { filesDir: dir });
-      const saved = await callOk(client, "attachments_save", { attachment_id: 30 });
-      const { path } = saved.structuredContent as { path: string };
+      const saved = await callOk<{ path: string }>(client, "attachments_save", {
+        attachment_id: 30,
+      });
+      const { path } = saved.structuredContent;
       expect(new Uint8Array(readFileSync(path))).toEqual(file);
     } finally {
       rmSync(dir, { recursive: true });
@@ -268,9 +270,11 @@ describe("an attachment that holds the server's own key", () => {
 
   it("returns the text with the key hidden from attachments_download", async () => {
     const { client } = await serve(attachmentRoutes, { auth });
-    const result = await callOk(client, "attachments_download", { attachment_id: 30 });
+    const result = await callOk<{ text: string }>(client, "attachments_download", {
+      attachment_id: 30,
+    });
     expect(result.structuredContent).toMatchObject({ content: "text" });
-    expect((result.structuredContent as { text: string }).text).toContain(`key ${HIDDEN}`);
+    expect(result.structuredContent.text).toContain(`key ${HIDDEN}`);
     expect(keyParts(JSON.stringify(result))).toEqual([]);
   });
 });

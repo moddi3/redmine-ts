@@ -126,8 +126,7 @@ describe("catalog", () => {
   });
 
   test("recursive issue children are checked one level deep", () => {
-    const issue = schemaOf(entry("issues.get").output) as { properties: Record<string, object> };
-    const children = issue.properties.children!;
+    const children = schemaOf(entry("issues.get").output)!.properties!.children!;
     const tracker = { id: 1, name: "Bug" };
 
     expect(

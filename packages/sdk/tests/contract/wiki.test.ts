@@ -1,4 +1,4 @@
-import { expect, it } from "vite-plus/test";
+import { assert, expect, it } from "vite-plus/test";
 import { CATALOG } from "../../src/generated/catalog.ts";
 import { RedmineError } from "../../src/index.ts";
 import { cleanups, clientFor, describeServers, freshProject, unique } from "./helpers.ts";
@@ -46,8 +46,8 @@ describeServers("wiki pages and URL encoding", (server) => {
       .update({ project_id: project.id, wiki_page_title, text: "stale", version: 1 })
       .catch((conflictError: unknown) => conflictError);
 
-    expect(RedmineError.is(error, "conflict")).toBe(true);
-    expect((error as RedmineError).data).toEqual({ kind: "conflict", status: 409 });
+    assert(RedmineError.is(error, "conflict"));
+    expect(error.data).toEqual({ kind: "conflict", status: 409 });
     expect((await admin.wiki.get({ project_id: project.id, wiki_page_title })).text).toBe("v2");
   });
 
@@ -79,7 +79,7 @@ describeServers("wiki pages and URL encoding", (server) => {
     const failure = (call: Promise<unknown>) =>
       call.then(
         () => undefined,
-        (error: unknown) => (error as RedmineError).data,
+        (error: unknown) => (error instanceof RedmineError ? error.data : error),
       );
     const at = { project_id: project.id, wiki_page_title: old };
 

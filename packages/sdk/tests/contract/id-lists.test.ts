@@ -7,10 +7,17 @@ describeServers("issue filters that read a comma list", (server) => {
   const admin = clientFor(server);
   const cleanup = cleanups();
   let projectId: number;
-  const issue = {} as Record<
-    "a" | "b" | "c" | "parentA" | "parentB" | "childA" | "childB" | "targetA" | "targetB",
-    number
-  >;
+  const issue = {
+    a: 0,
+    b: 0,
+    c: 0,
+    parentA: 0,
+    parentB: 0,
+    childA: 0,
+    childB: 0,
+    targetA: 0,
+    targetB: 0,
+  };
 
   beforeAll(async () => {
     projectId = (await freshProject(admin, cleanup, "idl")).id;

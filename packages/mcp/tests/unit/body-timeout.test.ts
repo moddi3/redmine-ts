@@ -1,12 +1,12 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { connect as dial } from "node:net";
-import type { AddressInfo } from "node:net";
 import { Server } from "@modelcontextprotocol/server";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { toNodeListener } from "../../src/node-http.ts";
+import { asInput, portOf } from "../input.ts";
 
 const sleep = (ms: number) =>
   new Promise((resolve) => {
@@ -251,7 +251,7 @@ describe("a request body that arrives in time", () => {
 it.each([0, 0.5, -1, Number.NaN, 2 ** 31, null, "300"])(
   "throws on bodyTimeoutMs %s when created",
   (value) => {
-    expect(() => handler({ bodyTimeoutMs: value as number })).toThrow(/bodyTimeoutMs/);
+    expect(() => handler({ bodyTimeoutMs: asInput<number>(value) })).toThrow(/bodyTimeoutMs/);
   },
 );
 
@@ -275,7 +275,7 @@ describe("over node:http", () => {
         server.closeAllConnections();
         server.close(() => resolve());
       });
-    const socket = dial((server.address() as AddressInfo).port, "127.0.0.1");
+    const socket = dial(portOf(server), "127.0.0.1");
     await once(socket, "connect");
     socket.write(
       [

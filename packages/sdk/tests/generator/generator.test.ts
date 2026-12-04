@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, expectTypeOf, test } from "vite-plus/test";
+import { assert, describe, expect, expectTypeOf, test } from "vite-plus/test";
 import { generate } from "../../generator/generate.ts";
 import { mergeSpecs } from "../../generator/merge.ts";
 import { analyzeOperations } from "../../generator/operations.ts";
@@ -274,8 +274,8 @@ describe("operation descriptors", () => {
     const q = "#/paths/~1search.{format}/get/parameters/q";
     const changedParam = withSpecs((v) => {
       const param = v["7.0"]!.paths["/search.{format}"]!.get!.parameters!.find(
-        (p) => "name" in p && p.name === "q",
-      ) as { description: string };
+        (p): p is Param => "name" in p && p.name === "q",
+      )!;
       param.description = "Fixed upstream.";
     });
     await expect(generate(changedParam)).rejects.toThrow(
@@ -295,8 +295,8 @@ describe("operation descriptors", () => {
     expect(field.description).toMatch(/^List of associated data to include/);
     const changed = withSpecs((v) => {
       const param = v["7.0"]!.paths["/issues/{issue_id}.{format}"]!.get!.parameters!.find(
-        (p) => "name" in p && p.name === "include",
-      ) as { description: string };
+        (p): p is Param => "name" in p && p.name === "include",
+      )!;
       param.description = "Associated data, separated by commas.";
     });
     await expect(generate(changed)).rejects.toThrow(
@@ -423,7 +423,7 @@ describe("operation descriptors", () => {
     });
   };
   const param = (op: Operation, name: string) =>
-    (op.parameters as Array<Param>).find((p) => "name" in p && p.name === name)!;
+    op.parameters!.find((p): p is Param => "name" in p && p.name === name)!;
 
   test("an alias that differs from its target only in custom-field filters fails generation", async () => {
     const withoutCustomFields = (op: Operation) => {
@@ -463,8 +463,9 @@ describe("operation descriptors", () => {
       "/issues/{issue_id}.{format}",
       "getIssue",
       (op) => {
-        const body = op.responses["200"] as { content: Record<string, { schema: Schema }> };
-        const schema = body.content["application/json"]!.schema;
+        const body = op.responses["200"]!;
+        assert("content" in body);
+        const schema = body.content!["application/json"]!.schema!;
         schema.properties = { ticket: schema.properties!.issue! };
         schema.required = ["ticket"];
       },
@@ -727,8 +728,8 @@ describe("operation descriptors", () => {
     const listed = withSpecs((v) => {
       for (const doc of Object.values(v)) {
         const param = doc.paths["/issues.{format}"]!.get!.parameters!.find(
-          (p) => "name" in p && p.name === "project_id",
-        ) as { description: string };
+          (p): p is Param => "name" in p && p.name === "project_id",
+        )!;
         param.description = "Filter by project.\nOperators: `=`, `!`";
       }
     });
@@ -748,8 +749,8 @@ describe("operation descriptors", () => {
     );
     const prose = withSpecs((v) => {
       const param = v["7.0"]!.paths["/projects.{format}"]!.get!.parameters!.find(
-        (p) => "name" in p && p.name === "sort",
-      ) as { description: string };
+        (p): p is Param => "name" in p && p.name === "sort",
+      )!;
       param.description += " Prefix a field with `!` to exclude it.";
     });
     await expect(generate(prose)).rejects.toThrow(
@@ -757,8 +758,8 @@ describe("operation descriptors", () => {
     );
     const words = withSpecs((v) => {
       const param = v["7.0"]!.paths["/projects.{format}"]!.get!.parameters!.find(
-        (p) => "name" in p && p.name === "sort",
-      ) as { description: string };
+        (p): p is Param => "name" in p && p.name === "sort",
+      )!;
       param.description += " The not operator reverses a field.";
     });
     await expect(generate(words)).rejects.toThrow(
@@ -794,10 +795,9 @@ describe("operation descriptors", () => {
     }
     const unshadowed = withSpecs((v) => {
       delete v["7.0"]!.components.schemas.add_watcher!.properties!.user_id;
-      const inline = v["6.1"]!.paths["/issues/{issue_id}/watchers.{format}"]!.post!.requestBody as {
-        content: Record<string, { schema: { properties: Record<string, unknown> } }>;
-      };
-      delete inline.content["application/json"]!.schema.properties.user_id;
+      const inline = v["6.1"]!.paths["/issues/{issue_id}/watchers.{format}"]!.post!.requestBody!;
+      assert("content" in inline);
+      delete inline.content["application/json"]!.schema!.properties!.user_id;
     });
     await expect(generate(unshadowed)).rejects.toThrow(
       "addWatcher: overlay.shadowedSiblings: the body has no top-level user_id",
@@ -837,8 +837,11 @@ describe("operation descriptors", () => {
         .map((o) => o.id)
         .sort(),
     );
+    const isList = (op: Op): op is Op<string, unknown, Listing<unknown>> =>
+      op.response.kind === "list";
     for (const [id, description] of notes) {
-      const op = ops[id as keyof typeof ops] as Op<string, unknown, Listing<unknown>>;
+      const op: Op = Object.values(ops).find((o) => o.id === id)!;
+      assert(isList(op));
       const note = /Next to it, ([^;.]*)/.exec(description)?.[1] ?? "";
       const send = async (where: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
         const items = op.response.kind === "list" ? op.response.items : "";

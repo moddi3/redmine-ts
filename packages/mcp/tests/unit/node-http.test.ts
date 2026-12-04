@@ -1,8 +1,8 @@
 import { once } from "node:events";
 import { createServer, request as send } from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { toNodeListener } from "../../src/node-http.ts";
+import { portOf } from "../input.ts";
 
 let close: (() => Promise<void>) | undefined;
 afterEach(() => close?.());
@@ -16,7 +16,7 @@ async function listen(handler: (request: Request) => Promise<Response>) {
     new Promise((resolve) => {
       server.close(() => resolve());
     });
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, errors };
+  return { url: `http://127.0.0.1:${portOf(server)}`, errors };
 }
 
 describe("toNodeListener", () => {

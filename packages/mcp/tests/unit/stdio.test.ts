@@ -1,12 +1,12 @@
 import { mkdtempSync } from "node:fs";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { parseCli } from "../../src/config.ts";
 import { stdioServer } from "../../src/stdio.ts";
+import { portOf } from "../input.ts";
 
 const KEY = "0d1e2a3d4b5e6e7f8a9b0c1d2e3f4a5b6c7d8e9f";
 const USER_KEY = "1d1e2a3d4b5e6e7f8a9b0c1d2e3f4a5b6c7d8e9f";
@@ -30,7 +30,7 @@ beforeAll(async () => {
   await new Promise<void>((done) => {
     redmine.listen(0, "127.0.0.1", done);
   });
-  const { port } = redmine.address() as AddressInfo;
+  const port = portOf(redmine);
   env = { REDMINE_URL: `http://127.0.0.1:${port}`, REDMINE_API_KEY: KEY };
 });
 afterAll(() => redmine.close());

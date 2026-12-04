@@ -2,7 +2,7 @@ import { describe, expect, test } from "vite-plus/test";
 import { compileWhere, createListing } from "../../src/core/listing.ts";
 import type { Listing, Page } from "../../src/core/listing.ts";
 import type { Op } from "../../src/core/op.ts";
-import { failure, json, testEngine } from "./fixtures/fake-fetch.ts";
+import { failure, idOf, json, testEngine } from "./fixtures/fake-fetch.ts";
 import type { Responder } from "./fixtures/fake-fetch.ts";
 import * as ops from "./fixtures/registry.ts";
 
@@ -499,7 +499,7 @@ describe("offset paging", () => {
     const all = await list(ops.getIssues).all();
 
     expect(all).toHaveLength(300);
-    expect(new Set(all.map((i) => (i as { id: number }).id)).size).toBe(300);
+    expect(new Set(all.map(idOf)).size).toBe(300);
     expect(offsets(requests)).toEqual(["0", "150"]);
   });
 
@@ -619,7 +619,7 @@ describe("keyset paging", () => {
     const { list, requests } = testEngine(issueServer(0, 100, ids));
     const all = await list(ops.getIssues, { paging: "keyset", pageSize: 3 }).all();
 
-    expect(all.map((i) => (i as { id: number }).id)).toEqual(ids);
+    expect(all.map(idOf)).toEqual(ids);
     expect(requests.map((r) => r.url.searchParams.get("issue_id"))).toEqual([null, ">=5", ">=10"]);
     expect(requests.every((r) => r.url.searchParams.get("sort") === "id")).toBe(true);
     expect(offsets(requests)).toEqual(["0", "0", "0"]);

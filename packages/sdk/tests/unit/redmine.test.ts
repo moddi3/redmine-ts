@@ -91,13 +91,13 @@ describe("namespaces", () => {
 });
 
 describe("access", () => {
-  type Access = "full" | "no-delete" | "read-only";
+  const tiers = ["full", "no-delete", "read-only"] as const;
+  type Access = (typeof tiers)[number];
   const allowed: Record<Access, Array<string>> = {
     full: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     "no-delete": ["GET", "POST", "PUT", "PATCH"],
     "read-only": ["GET"],
   };
-  const tiers = Object.keys(allowed) as Array<Access>;
   type Rm = ReturnType<typeof client>["rm"];
   const calls = {
     GET: (rm: Rm) => rm.issues.get({ issue_id: 1 }),

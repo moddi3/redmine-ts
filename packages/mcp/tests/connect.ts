@@ -28,19 +28,41 @@ export async function connect(
   return client;
 }
 
-export type Json = string | number | boolean | null | Array<Json> | { [key: string]: Json };
+export type Json = string | number | boolean | null | Array<Json> | JsonObject;
 
-export function lastJson(result: { content?: unknown }): Json {
-  const blocks = (result.content ?? []) as Array<{ type: string; text?: string }>;
-  const last = blocks.at(-1);
-  if (last?.type !== "text" || last.text === undefined) {
+export interface JsonObject {
+  [key: string]: Json;
+}
+
+type Content = Awaited<ReturnType<Client["callTool"]>>["content"];
+type ResourceContents = Awaited<ReturnType<Client["readResource"]>>["contents"];
+
+export function lastJson(result: { content?: Content }): Json {
+  const last = (result.content ?? []).at(-1);
+  if (last?.type !== "text") {
     throw new Error("no text block");
   }
   return JSON.parse(last.text);
 }
 
-export function texts(result: { content?: unknown }): Array<string> {
-  return ((result.content ?? []) as Array<{ type: string; text?: string }>).map(
-    (b) => b.text ?? "",
-  );
+export function texts(result: { content?: Content }): Array<string> {
+  return (result.content ?? []).map((b) => (b.type === "text" ? b.text : ""));
+}
+
+export function jsonObject(value: Json | undefined): JsonObject {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`${JSON.stringify(value)} is not a JSON object`);
+  }
+  return value;
+}
+
+export function textContents(
+  contents: ResourceContents,
+): Array<Extract<ResourceContents[number], { text: string }>> {
+  return contents.map((content) => {
+    if (!("text" in content)) {
+      throw new Error(`${content.uri} is not text`);
+    }
+    return content;
+  });
 }

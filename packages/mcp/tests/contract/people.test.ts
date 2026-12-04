@@ -1,14 +1,10 @@
-import { Ajv2020 } from "ajv/dist/2020.js";
-import addFormatsModule from "ajv-formats";
 import type { Client, Tool } from "@modelcontextprotocol/client";
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { User } from "@redmine-ts/sdk";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { texts } from "../connect.ts";
+import { checkedOutput, createAjv } from "../output.ts";
 import { connectTo, describeServers } from "./servers.ts";
-
-// ajv-formats is CommonJS with its plugin on `default`.
-const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
 
 interface Match {
   id: number;
@@ -30,8 +26,7 @@ describeServers("people_find", (server) => {
   const sdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });
   const asJsmith = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.jsmithKey } });
   const cleanup: Array<() => Promise<void>> = [];
-  const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true });
-  addFormats(ajv);
+  const ajv = createAjv();
   let jsmith: Client;
   let admin: Client;
   let tools: Array<Tool>;
@@ -47,9 +42,7 @@ describeServers("people_find", (server) => {
   async function find(on: Client, args: Record<string, unknown>): Promise<People> {
     const result = await on.callTool({ name: "people_find", arguments: args });
     expect(result.isError, texts(result).join("\n")).toBeFalsy();
-    const validate = ajv.compile(tools.find((tool) => tool.name === "people_find")!.outputSchema!);
-    expect(validate(result.structuredContent) ? [] : validate.errors).toEqual([]);
-    return result.structuredContent as People;
+    return checkedOutput<People>(ajv, tools, "people_find", result.structuredContent);
   }
 
   async function person(key: string, firstname: string, lastname: string): Promise<User> {

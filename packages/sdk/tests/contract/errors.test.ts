@@ -1,6 +1,74 @@
-import { expect, it } from "vite-plus/test";
+import type { JSONSchemaType } from "ajv/dist/2020.js";
+import { assert, expect, it } from "vite-plus/test";
 import { createRedmine, RedmineError } from "../../src/index.ts";
+import { parsed } from "../schema-checker.ts";
 import { clientFor, describeServers, recorder } from "./helpers.ts";
+
+const STATUSES: JSONSchemaType<{
+  issue_statuses: Array<{ id: number; name: string; is_closed: boolean }>;
+}> = {
+  type: "object",
+  properties: {
+    issue_statuses: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "integer" },
+          name: { type: "string" },
+          is_closed: { type: "boolean" },
+        },
+        required: ["id", "name", "is_closed"],
+      },
+    },
+  },
+  required: ["issue_statuses"],
+};
+
+const ID: JSONSchemaType<{ id: number }> = {
+  type: "object",
+  properties: { id: { type: "integer" } },
+  required: ["id"],
+};
+
+const CREATED: JSONSchemaType<{ issue: { id: number } }> = {
+  type: "object",
+  properties: { issue: ID },
+  required: ["issue"],
+};
+
+const PAGE: JSONSchemaType<{ issues: Array<{ id: number }>; total_count: number }> = {
+  type: "object",
+  properties: { issues: { type: "array", items: ID }, total_count: { type: "integer" } },
+  required: ["issues", "total_count"],
+};
+
+const READ: JSONSchemaType<{
+  issue: { subject: string; journals: Array<{ id: number }>; watchers: Array<{ name: string }> };
+}> = {
+  type: "object",
+  properties: {
+    issue: {
+      type: "object",
+      properties: {
+        subject: { type: "string" },
+        journals: { type: "array", items: ID },
+        watchers: {
+          type: "array",
+          items: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
+        },
+      },
+      required: ["subject", "journals", "watchers"],
+    },
+  },
+  required: ["issue"],
+};
+
+const ISSUE: JSONSchemaType<{ issue: object }> = {
+  type: "object",
+  properties: { issue: { type: "object" } },
+  required: ["issue"],
+};
 
 describeServers("errors and the raw escape hatch", (server) => {
   const admin = clientFor(server);
@@ -17,8 +85,8 @@ describeServers("errors and the raw escape hatch", (server) => {
       .current()
       .catch((unauthorizedError: unknown) => unauthorizedError);
 
-    expect(RedmineError.is(error, "unauthorized")).toBe(true);
-    expect((error as RedmineError).data).toMatchObject({ status: 401 });
+    assert(RedmineError.is(error, "unauthorized"));
+    expect(error.data).toMatchObject({ status: 401 });
   });
 
   it("a missing key on an authenticated endpoint is unauthorized", async () => {
@@ -72,12 +140,8 @@ describeServers("errors and the raw escape hatch", (server) => {
       .create({ project_id: server.projectIdentifier, subject: "" })
       .catch((validationError: unknown) => validationError);
 
-    expect(RedmineError.is(error, "validation")).toBe(true);
-    const { data } = error as RedmineError<{
-      kind: "validation";
-      status: 422;
-      messages: ReadonlyArray<string>;
-    }>;
+    assert(RedmineError.is(error, "validation"));
+    const { data } = error;
     expect(data.status).toBe(422);
     expect(data.messages.length).toBeGreaterThan(0);
     expect(data.messages.every((m) => typeof m === "string" && m.length > 0)).toBe(true);
@@ -105,8 +169,8 @@ describeServers("errors and the raw escape hatch", (server) => {
       .get({ issue_id: 2_000_000_000 })
       .catch((notFoundError: unknown) => notFoundError);
 
-    expect(RedmineError.is(error, "not_found")).toBe(true);
-    expect((error as RedmineError).data).toMatchObject({ status: 404 });
+    assert(RedmineError.is(error, "not_found"));
+    expect(error.data).toMatchObject({ status: 404 });
   });
 
   it("a non-admin key creating a user is forbidden", async () => {
@@ -128,9 +192,10 @@ describeServers("errors and the raw escape hatch", (server) => {
   });
 
   it("rm.request GET of issue_statuses.json returns the parsed body", async () => {
-    const body = (await admin.request({ method: "GET", path: "issue_statuses.json" })) as {
-      issue_statuses: Array<{ id: number; name: string; is_closed: boolean }>;
-    };
+    const body = parsed(
+      STATUSES,
+      await admin.request({ method: "GET", path: "issue_statuses.json" }),
+    );
 
     expect(body.issue_statuses.length).toBeGreaterThanOrEqual(6);
     expect(body.issue_statuses[0]).toMatchObject({
@@ -143,17 +208,23 @@ describeServers("errors and the raw escape hatch", (server) => {
   });
 
   it("rm.request sends a query and a JSON body like a typed call", async () => {
-    const created = (await admin.request({
-      method: "POST",
-      path: "issues.json",
-      body: { issue: { project_id: server.projectIdentifier, subject: "raw create" } },
-    })) as { issue: { id: number } };
-    try {
-      const page = (await admin.request({
-        method: "GET",
+    const created = parsed(
+      CREATED,
+      await admin.request({
+        method: "POST",
         path: "issues.json",
-        query: { issue_id: created.issue.id, limit: 1 },
-      })) as { issues: Array<{ id: number }>; total_count: number };
+        body: { issue: { project_id: server.projectIdentifier, subject: "raw create" } },
+      }),
+    );
+    try {
+      const page = parsed(
+        PAGE,
+        await admin.request({
+          method: "GET",
+          path: "issues.json",
+          query: { issue_id: created.issue.id, limit: 1 },
+        }),
+      );
 
       expect(page.issues.map((i) => i.id)).toEqual([created.issue.id]);
       expect(page.total_count).toBe(1);
@@ -176,8 +247,8 @@ describeServers("errors and the raw escape hatch", (server) => {
         })
         .catch((conflictError: unknown) => conflictError);
 
-      expect(RedmineError.is(error, "conflict")).toBe(true);
-      expect((error as RedmineError).data).toEqual({ kind: "conflict", status: 422 });
+      assert(RedmineError.is(error, "conflict"));
+      expect(error.data).toEqual({ kind: "conflict", status: 422 });
       expect((await admin.issues.get({ issue_id: issue.id })).subject).toBe("locked");
 
       await admin.issues.update({ issue_id: issue.id, subject: "no lock sent" });
@@ -198,12 +269,15 @@ describeServers("errors and the raw escape hatch", (server) => {
         path: `issues/${issue.id}.json`,
         body: { issue: { subject: "raw put done", notes: "via request" } },
       });
-      const read = (await admin.request({
-        method: "GET",
-        path: `issues/${issue.id}.json`,
-        query: { include: ["journals", "watchers"] },
-        arrayFormat: "comma",
-      })) as { issue: { subject: string; journals: Array<unknown>; watchers: Array<unknown> } };
+      const read = parsed(
+        READ,
+        await admin.request({
+          method: "GET",
+          path: `issues/${issue.id}.json`,
+          query: { include: ["journals", "watchers"] },
+          arrayFormat: "comma",
+        }),
+      );
 
       expect(updated).toBeUndefined();
       expect(read.issue.subject).toBe("raw put done");
@@ -221,12 +295,15 @@ describeServers("errors and the raw escape hatch", (server) => {
     });
     try {
       const keys = async (arrayFormat: "brackets" | "comma" | "repeat") => {
-        const { issue: read } = (await admin.request({
-          method: "GET",
-          path: `issues/${issue.id}.json`,
-          query: { include: ["journals", "watchers"] },
-          arrayFormat,
-        })) as { issue: Record<string, unknown> };
+        const { issue: read } = parsed(
+          ISSUE,
+          await admin.request({
+            method: "GET",
+            path: `issues/${issue.id}.json`,
+            query: { include: ["journals", "watchers"] },
+            arrayFormat,
+          }),
+        );
         return ["journals", "watchers"].filter((key) => key in read);
       };
 

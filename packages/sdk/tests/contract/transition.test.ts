@@ -1,4 +1,4 @@
-import { expect, it } from "vite-plus/test";
+import { assert, expect, it } from "vite-plus/test";
 import { RedmineError } from "../../src/index.ts";
 import { cleanups, clientFor, describeServers, ids, recorder, unique } from "./helpers.ts";
 
@@ -61,8 +61,8 @@ describeServers("issues.transition", (server) => {
       .transition({ issue_id: issue.id, status_id: forbidden.id, notes: "should not land" })
       .catch((transitionError: unknown) => transitionError);
 
-    expect(RedmineError.is(error, "transition_not_allowed")).toBe(true);
-    expect((error as RedmineError).data).toMatchObject({
+    assert(RedmineError.is(error, "transition_not_allowed"));
+    expect(error.data).toMatchObject({
       wanted: forbidden.id,
       allowed: expect.arrayContaining(ids(allowed_statuses)),
     });

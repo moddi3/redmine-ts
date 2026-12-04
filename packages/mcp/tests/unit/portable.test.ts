@@ -10,7 +10,7 @@ import type { Schema } from "../../src/tools.ts";
 import { connect } from "../connect.ts";
 
 // ajv-formats is CommonJS with its plugin on `default`.
-const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
+const addFormats = addFormatsModule.default;
 
 const PROBES: ReadonlyArray<unknown> = [
   null,
@@ -138,15 +138,16 @@ function* schemas(schema: unknown, path: string): Generator<[string, Record<stri
   if (typeof schema !== "object" || schema === null) {
     return;
   }
-  const node = schema as Record<string, unknown>;
+  const node: Record<string, unknown> = Object.fromEntries(Object.entries(schema));
   yield [path, node];
   for (const key of ["properties", "patternProperties", "$defs"]) {
-    for (const [name, sub] of Object.entries((node[key] ?? {}) as Record<string, unknown>)) {
+    for (const [name, sub] of Object.entries(node[key] ?? {})) {
       yield* schemas(sub, `${path}.${key}.${name}`);
     }
   }
   for (const key of ["anyOf", "allOf", "oneOf", "prefixItems"]) {
-    for (const [i, sub] of ((node[key] ?? []) as Array<unknown>).entries()) {
+    const subs = node[key] ?? [];
+    for (const [i, sub] of (Array.isArray(subs) ? subs : []).entries()) {
       yield* schemas(sub, `${path}.${key}[${i}]`);
     }
   }

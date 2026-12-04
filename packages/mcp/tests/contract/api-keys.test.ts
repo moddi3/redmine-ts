@@ -1,14 +1,10 @@
-import { Ajv2020 } from "ajv/dist/2020.js";
-import addFormatsModule from "ajv-formats";
 import type { Client, Tool } from "@modelcontextprotocol/client";
 import { createRedmine } from "@redmine-ts/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { TEXT_CAP } from "../../src/workflow/clip.ts";
-import { lastJson, texts } from "../connect.ts";
+import { lastJson, textContents, texts } from "../connect.ts";
+import { checkedOutput, createAjv } from "../output.ts";
 import { connectTo, describeServers } from "./servers.ts";
-
-// ajv-formats is CommonJS with its plugin on `default`.
-const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
 
 const HIDDEN = "[hidden by @redmine-ts/mcp]";
 
@@ -41,8 +37,7 @@ function apiKeyPaths(value: unknown, at = "$"): Array<string> {
 describeServers("API keys", (server) => {
   const asAdminSdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });
   const asUserSdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.jsmithKey } });
-  const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true });
-  addFormats(ajv);
+  const ajv = createAjv();
   let asAdmin: Client;
   let asUser: Client;
   let tools: Array<Tool>;
@@ -161,10 +156,10 @@ describeServers("API keys", (server) => {
           arguments: { issue_id, journals },
         });
         expect(result.isError, texts(result).join("\n")).toBeFalsy();
-        const context = result.structuredContent as {
+        const context = checkedOutput<{
           issue: { description: string };
           journals: Array<{ notes: string }>;
-        };
+        }>(ajv, tools, "issue_context", result.structuredContent);
         const cut = [context.issue.description, ...context.journals.map(({ notes }) => notes)];
         expect(
           cut.some((value) => value.includes("[clipped:")),
@@ -178,7 +173,7 @@ describeServers("API keys", (server) => {
 
     it("the issue resource cuts the description and the note after the key is hidden", async () => {
       const read = await asUser.readResource({ uri: `redmine://issues/${issue_id}` });
-      const markdown = (read.contents[0] as { text: string }).text;
+      const markdown = textContents(read.contents)[0]!.text;
       const cut = markdown.split("\n").filter((line) => line.includes("zzzz"));
       expect(cut).toHaveLength(2);
       for (const line of cut) {

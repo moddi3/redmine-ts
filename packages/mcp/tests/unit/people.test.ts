@@ -373,13 +373,16 @@ describe("people_find", () => {
       ],
     });
     const user = await serve(routes);
-    const asUser = await callOk(user.client, "people_find", { name: "anonymous", issue_id: 7 });
+    const asUser = await callOk<{ unavailable: Array<string> }>(user.client, "people_find", {
+      name: "anonymous",
+      issue_id: 7,
+    });
     expect(asUser.structuredContent).toEqual({
       matches: [expected],
       more: 0,
       unavailable: [expect.stringMatching(HIDDEN)],
     });
-    expect((asUser.structuredContent as { unavailable: Array<string> }).unavailable[0]).toContain(
+    expect(asUser.structuredContent.unavailable[0]).toContain(
       "the Anonymous user that takes the place of deleted users",
     );
     expect(sent(user.seen).filter((request) => request.includes("/groups/"))).toEqual([]);
@@ -398,11 +401,11 @@ describe("people_find", () => {
       ),
       ...users([...alexes, exact]),
     });
-    const result = await callOk(client, "people_find", { name: "alex", project_id: 1 });
-    const { matches, more } = result.structuredContent as {
+    const result = await callOk<{
       matches: Array<{ id: number; login: string }>;
       more: number;
-    };
+    }>(client, "people_find", { name: "alex", project_id: 1 });
+    const { matches, more } = result.structuredContent;
     expect(matches).toHaveLength(MAX_MATCHES);
     expect(matches[0]).toMatchObject({ id: 60, login: "alex" });
     expect(matches.slice(1).map(({ login }) => login)).toEqual(
@@ -471,11 +474,11 @@ describe("people_find", () => {
       ...users(alexes),
       ...groups(teams),
     });
-    const result = await callOk(client, "people_find", { name: "alex", issue_id: 7 });
-    const { matches, more } = result.structuredContent as {
+    const result = await callOk<{
       matches: Array<{ login: string }>;
       more: number;
-    };
+    }>(client, "people_find", { name: "alex", issue_id: 7 });
+    const { matches, more } = result.structuredContent;
     expect(matches.map(({ login }) => login)).toEqual(
       alexes.slice(0, MAX_MATCHES).map(({ login }) => login),
     );

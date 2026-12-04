@@ -17,6 +17,12 @@ import { clientKey, pkce, signJwt } from "../unit/oauth-fakes.ts";
 import type { ClientKey, ClientStore } from "../unit/oauth-fakes.ts";
 import { describeServers, expectAdminToolsHidden } from "./servers.ts";
 import type { ContractServer } from "./servers.ts";
+import { portOf } from "../input.ts";
+import { z } from "zod";
+
+const Renewed = z.object({ access_token: z.string(), refresh_token: z.string() });
+
+const Fresh = z.object({ token_type: z.string(), access_token: z.string() });
 
 const REDMINE_APP = {
   clientId: "redmine-mcp-contract",
@@ -230,10 +236,7 @@ async function signInAndUse(
       }),
     });
   const first = store.tokens!.refresh_token!;
-  const renewed = (await (await refresh(first)).json()) as {
-    access_token: string;
-    refresh_token: string;
-  };
+  const renewed = Renewed.parse(await (await refresh(first)).json());
   const callTool = (name: string, args: Record<string, unknown> = {}) =>
     toServer(publicUrl, {
       method: "POST",
@@ -418,7 +421,7 @@ describeServers("OAuth through Redmine", (server) => {
 
     const issued = await token(0, await signIn(0));
     expect(issued.status).toBe(200);
-    const { refresh_token } = (await issued.json()) as { refresh_token: string };
+    const { refresh_token } = Renewed.pick({ refresh_token: true }).parse(await issued.json());
     vi.useFakeTimers({ toFake: ["Date"] });
     onTestFinished(() => void vi.useRealTimers());
     vi.setSystemTime(Date.now() + 10 * 60_000);
@@ -435,7 +438,7 @@ describeServers("OAuth through Redmine", (server) => {
     expect(await busy.json()).toMatchObject({ error: "temporarily_unavailable" });
     const renewed = await token(0, { grant_type: "refresh_token", refresh_token });
     expect(renewed.status, "the kept key set answers").toBe(200);
-    const fresh = (await renewed.json()) as { token_type: string; access_token: string };
+    const fresh = Fresh.parse(await renewed.json());
     expect(fresh.token_type).toBe("Bearer");
     const client = new Client({ name: "contract", version: "0" });
     await client.connect(
@@ -520,7 +523,7 @@ async function freePort(): Promise<number> {
   await new Promise<void>((resolve) => {
     probe.listen(0, "127.0.0.1", resolve);
   });
-  const { port } = probe.address() as { port: number };
+  const port = portOf(probe);
   await new Promise((resolve) => {
     probe.close(resolve);
   });

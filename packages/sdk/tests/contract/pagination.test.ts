@@ -1,4 +1,4 @@
-import { beforeAll, expect, it } from "vite-plus/test";
+import { assert, beforeAll, expect, it } from "vite-plus/test";
 import { RedmineError } from "../../src/index.ts";
 import {
   cleanups,
@@ -95,8 +95,8 @@ describeServers("pagination", (server) => {
       .all({ max: TOTAL - 1 })
       .catch((pageCapError: unknown) => pageCapError);
 
-    expect(RedmineError.is(error, "protocol")).toBe(true);
-    expect((error as RedmineError).data).toMatchObject({ kind: "protocol", reason: "page_cap" });
+    assert(RedmineError.is(error, "protocol"));
+    expect(error.data).toMatchObject({ kind: "protocol", reason: "page_cap" });
   });
 
   it("breaking out of the loop stops fetching further pages", async () => {

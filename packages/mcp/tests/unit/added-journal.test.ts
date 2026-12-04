@@ -2,6 +2,14 @@ import { describe, expect, it } from "vite-plus/test";
 import { lastJson } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
 import type { Routes, Seen } from "./harness.ts";
+import { z } from "zod";
+
+const PutBody = z.looseObject({
+  issue: z.looseObject({
+    notes: z.string().optional(),
+    private_notes: z.boolean().optional(),
+  }),
+});
 
 interface Journal {
   id: number;
@@ -84,7 +92,7 @@ function redmine(
         },
       }),
     "PUT /issues/7.json": ({ body }: Seen) => {
-      onPut((body as { issue: { notes?: string; private_notes?: boolean } }).issue, add);
+      onPut(PutBody.parse(body).issue, add);
       written = true;
       return new Response(null, { status: 204 });
     },

@@ -1,4 +1,5 @@
 import { createRedmine } from "../../src/index.ts";
+import { asInput } from "../input.ts";
 import type {
   Issue,
   IssueSummary,
@@ -67,7 +68,7 @@ export function filters() {
   });
   type Listed = typeof issues extends Listing<infer T> ? T : never;
   // @ts-expect-error relations stays optional: the server omits the key when there are none
-  const listedRelations: NonNullable<IssueSummary["relations"]> = ({} as Listed).relations;
+  const listedRelations: NonNullable<IssueSummary["relations"]> = asInput<Listed>({}).relations;
 
   // @ts-expect-error status_id documents no text operators
   rm.issues.list({ where: { status_id: { contains: "x" } } });

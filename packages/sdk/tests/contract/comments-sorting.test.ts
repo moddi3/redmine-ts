@@ -1,4 +1,4 @@
-import { expect, it } from "vite-plus/test";
+import { assert, expect, it } from "vite-plus/test";
 import { createRedmine } from "../../src/index.ts";
 import { clientFor, cleanups, describeServers, freshProject, unique } from "./helpers.ts";
 
@@ -44,8 +44,8 @@ async function signIn(baseUrl: string, username: string, password: string) {
         /<option selected="selected" value="(\w+)"/.exec(options) ??
         /<option value="(\w+)"/.exec(options)
       )?.[1];
-      expect(value, "the selected comments_sorting on my/account").toBeDefined();
-      return value as "asc" | "desc";
+      assert(value === "asc" || value === "desc", "the selected comments_sorting on my/account");
+      return value;
     },
   };
 }

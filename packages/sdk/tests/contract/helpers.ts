@@ -1,3 +1,4 @@
+import type { JSONSchemaType } from "ajv/dist/2020.js";
 import { afterAll, describe, it } from "vite-plus/test";
 import { createRedmine, RedmineError } from "../../src/index.ts";
 import type { CallOptions, RedmineConfig, SdkEvent } from "../../src/index.ts";
@@ -96,6 +97,17 @@ export function isoDay(offsetDays = 0): string {
 
 export const sorted = (values: ReadonlyArray<number>): Array<number> =>
   [...values].sort((a, b) => a - b);
+
+export const ISSUE_IDS: JSONSchemaType<{ issues: Array<{ id: number }> }> = {
+  type: "object",
+  properties: {
+    issues: {
+      type: "array",
+      items: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] },
+    },
+  },
+  required: ["issues"],
+};
 
 export function ids(items: ReadonlyArray<{ id: number }>): Array<number> {
   return items.map((i) => i.id);

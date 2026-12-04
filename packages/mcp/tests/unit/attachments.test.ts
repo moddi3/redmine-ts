@@ -197,8 +197,10 @@ describe("attachments_upload", () => {
 
     it("names the directory in the path description as attachments_save returns it", async () => {
       const { client } = await serve(ROUTES, {}, { filesDir: dir });
-      const saved = await callOk(client, "attachments_save", { attachment_id: 30 });
-      const named = dirname((saved.structuredContent as { path: string }).path);
+      const saved = await callOk<{ path: string }>(client, "attachments_save", {
+        attachment_id: 30,
+      });
+      const named = dirname(saved.structuredContent.path);
       expect(named).toBe(real);
       const upload = (await client.listTools()).tools.find(
         (tool) => tool.name === "attachments_upload",
@@ -413,8 +415,10 @@ describe("attachments_save", () => {
     const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-save-"));
     writeFileSync(join(dir, "build.log"), "mine");
     const { client } = await serve(ROUTES, { access: "read-only" }, { filesDir: dir });
-    const first = await callOk(client, "attachments_save", { attachment_id: 30 });
-    const second = await callOk(client, "attachments_save", { attachment_id: 30 });
+    const first = await callOk<{ path: string }>(client, "attachments_save", { attachment_id: 30 });
+    const second = await callOk<{ path: string }>(client, "attachments_save", {
+      attachment_id: 30,
+    });
     const real = readdirSync(dir).sort();
     expect(real).toEqual(["build (1).log", "build (2).log", "build.log"]);
     expect(readFileSync(join(dir, "build.log"), "utf8")).toBe("mine");
@@ -422,12 +426,10 @@ describe("attachments_save", () => {
       bytes: FILES[30].bytes.length,
       attachment: { id: 30 },
     });
-    const path = (first.structuredContent as { path: string }).path;
+    const path = first.structuredContent.path;
     expect(path.endsWith(join("", "build (1).log"))).toBe(true);
     expect(readFileSync(path, "utf8")).toBe("build ok\n🙂");
-    expect((second.structuredContent as { path: string }).path.endsWith("build (2).log")).toBe(
-      true,
-    );
+    expect(second.structuredContent.path.endsWith("build (2).log")).toBe(true);
   });
 
   it("keeps a stored filename with separators inside the directory", async () => {

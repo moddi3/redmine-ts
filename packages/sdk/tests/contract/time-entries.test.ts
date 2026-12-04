@@ -1,5 +1,6 @@
-import { beforeAll, expect, it } from "vite-plus/test";
+import { assert, beforeAll, expect, it } from "vite-plus/test";
 import { RedmineError } from "../../src/index.ts";
+import { asInput } from "../input.ts";
 import {
   clientFor,
   cleanups,
@@ -128,13 +129,10 @@ describeServers("time entries", (server) => {
     const { issue } = await projectWithIssue();
 
     const error = await admin.timeEntries
-      .create({ issue_id: issue.id, activity_id, hours: undefined as unknown as number })
+      .create({ issue_id: issue.id, activity_id, hours: asInput<number>(undefined) })
       .catch((validationError: unknown) => validationError);
 
-    expect(RedmineError.is(error, "validation")).toBe(true);
-    expect(
-      (error as RedmineError<{ kind: "validation"; status: 422; messages: Array<string> }>).data
-        .messages.length,
-    ).toBeGreaterThan(0);
+    assert(RedmineError.is(error, "validation"));
+    expect(error.data.messages.length).toBeGreaterThan(0);
   });
 });

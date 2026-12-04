@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerGrant, BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { texts } from "../connect.ts";
+import { outputOf } from "./harness.ts";
 import { toolCount } from "../tool-counts.ts";
 
 type Handler = (request: Request) => Promise<Response>;
@@ -431,11 +432,16 @@ describe("createRedmineMcpHandler", () => {
         client.callTool({ name: "issue_statuses_list", arguments: {} }),
       ),
     );
-    expect(
-      results.map(
-        (result) => (result.structuredContent as { items: Array<{ name: string }> }).items[0]?.name,
+    const pages = await Promise.all(
+      results.map((result) =>
+        outputOf<{ items: Array<{ name: string }> }>(alice, "issue_statuses_list", result),
       ),
-    ).toEqual(["New for alice-key", "New for bob-key", "New for alice-key"]);
+    );
+    expect(pages.map((page) => page.items[0]?.name)).toEqual([
+      "New for alice-key",
+      "New for bob-key",
+      "New for alice-key",
+    ]);
     expect(keys).toHaveLength(3);
   });
 
