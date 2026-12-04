@@ -7,7 +7,7 @@ import type { Download } from "./files.ts";
 import { createAdminGuard } from "./impersonation.ts";
 import type { JsonValue } from "./json.ts";
 import { createListing } from "./listing.ts";
-import type { FetchPage, Listing, ListInput, Page } from "./listing.ts";
+import type { FetchPage, Listing, ListControls, Page } from "./listing.ts";
 import type { Op, InputOf, ReturnOf } from "./op.ts";
 import { invalidInput, isRecord } from "./util.ts";
 import { isAvailable } from "./version.ts";
@@ -60,7 +60,13 @@ function listControls(input: Readonly<RawRecord>) {
   if (paging !== undefined && paging !== "offset" && paging !== "keyset") {
     throw invalidInput('paging must be "offset" or "keyset"');
   }
-  const controls: ListInput<unknown> = { where: request.where, sort, pageSize, paging };
+  const controls: ListControls = {
+    where: request.where,
+    query_id: request.query_id,
+    sort,
+    pageSize,
+    paging,
+  };
   return { controls, request };
 }
 
@@ -335,7 +341,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     };
     const response = op.response;
     if (response.kind === "list") {
-      let controls: ListInput<unknown> = {};
+      let controls: ListControls = {};
       let request: Readonly<RawRecord> = {};
       let problem = refused;
       try {

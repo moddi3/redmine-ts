@@ -827,7 +827,7 @@ describe("operation descriptors", () => {
     expectTypeOf<User["auth_source"]>().toEqualTypeOf<IdName | undefined>();
   });
 
-  test("every query_id note says what the client sends beside a saved query", async () => {
+  test("every query_id note says what the client sends and refuses beside a saved query", async () => {
     const merged = mergeSpecs(replaceSentences(specs, overlay.sentences), overlay.resolved);
     const notes = analyzeOperations(merged, overlay).ops.flatMap((m) => {
       const field = m.fields.find((f) => f.key === "query_id");
@@ -839,6 +839,7 @@ describe("operation descriptors", () => {
         .map((o) => o.id)
         .sort(),
     );
+    let refusing = 0;
     const isList = (op: Op): op is Op<string, unknown, Listing<unknown>> =>
       op.response.kind === "list";
     for (const [id, description] of notes) {
@@ -864,8 +865,8 @@ describe("operation descriptors", () => {
         expect(urls, id).toHaveLength(1);
         return urls[0]!;
       };
-      const refused = async (where: Where) =>
-        expect(await send(where), `${id} ${JSON.stringify(where)}`).toEqual({
+      const refused = async (where: Where, extra?: OpInput) =>
+        expect(await send(where, extra), `${id} ${JSON.stringify({ where, ...extra })}`).toEqual({
           error: "invalid_input",
           sent: [],
         });
@@ -888,13 +889,19 @@ describe("operation descriptors", () => {
       expect(note.includes("the saved query runs inside `project_id`"), id).toBe(
         op.pathParams.includes("project_id"),
       );
-      const ignored = [...(/Redmine ignores (.*)$/.exec(note)?.[1] ?? "").matchAll(/`(\w+)`/g)];
-      for (const [, name] of ignored) {
-        expect(op.query, `${id} ${name}`).toHaveProperty(name!);
-        const url = await sent({}, { [name!]: "2099-01-01" });
-        expect(url.searchParams.get(name!), `${id} ${name}`).toBe("2099-01-01");
+      const ignored = [
+        ...(/the client refuses (.*), which Redmine ignores$/.exec(note)?.[1] ?? "").matchAll(
+          /`(\w+)`/g,
+        ),
+      ].flatMap(([, name]) => name ?? []);
+      expect(ignored, id).toEqual(op.queryIdIgnores ?? []);
+      for (const name of ignored) {
+        expect(op.query, `${id} ${name}`).toHaveProperty(name);
+        await refused({}, { [name]: "2099-01-01" });
       }
+      refusing += ignored.length;
     }
+    expect(refusing, "operations that refuse an input beside query_id").toBeGreaterThan(0);
 
     const fixed = withSpecs((v) => {
       v["7.0"]!.components.parameters.query_id!.description = "ID of a saved query.";

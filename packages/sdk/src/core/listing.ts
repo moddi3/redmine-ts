@@ -132,16 +132,23 @@ function isOneProject(wire: string): boolean {
 export function checkScope(
   op: Op,
   where: Readonly<Record<string, Compiled>>,
-  queryId: boolean,
+  params: URLSearchParams,
 ): void {
   const project = where.project_id?.wire;
   const oneProject =
     op.pathParams.includes("project_id") || (project !== undefined && isOneProject(project));
-  if (queryId) {
+  if (params.has("query_id")) {
     const other = Object.keys(where).find((key) => key !== "project_id");
     if (other !== undefined) {
       throw invalidInput(
         `query_id on ${op.id} runs the saved query's own filters, and Redmine ignores where.${other}; drop where or drop query_id`,
+        op.id,
+      );
+    }
+    const ignored = (op.queryIdIgnores ?? []).filter((name) => params.has(name)).join(" and ");
+    if (ignored !== "") {
+      throw invalidInput(
+        `query_id on ${op.id} runs the saved query's own filters, and Redmine ignores ${ignored}; drop ${ignored} or drop query_id`,
         op.id,
       );
     }
@@ -352,9 +359,13 @@ export interface ListInput<W> {
   pageSize?: number;
   /**
    * "offset" (default) or "keyset": a full export immune to inserts and deletes during the walk.
-   * Keyset needs an operation with a keyset param and conflicts with `sort` (invalid_input).
+   * Keyset needs an operation with a keyset param and conflicts with `sort` and `query_id` (invalid_input).
    */
   paging?: "offset" | "keyset";
+}
+
+export interface ListControls extends ListInput<unknown> {
+  query_id?: unknown;
 }
 
 export type FetchPage<T> = (query: {
@@ -366,11 +377,7 @@ export type FetchPage<T> = (query: {
 const PAGE_CAP = 10_000;
 const DEFAULT_PAGE_SIZE = 100;
 
-export function createListing<T>(
-  op: Op,
-  input: ListInput<unknown>,
-  fetchPage: FetchPage<T>,
-): Listing<T> {
+export function createListing<T>(op: Op, input: ListControls, fetchPage: FetchPage<T>): Listing<T> {
   const pageSize = input.pageSize ?? DEFAULT_PAGE_SIZE;
   const keyset = input.paging === "keyset";
   const keysetParam = op.response.kind === "list" ? op.response.keyset?.param : undefined;
@@ -395,6 +402,12 @@ export function createListing<T>(
     }
     if (input.sort !== undefined) {
       return invalidInput("keyset paging orders by id itself and conflicts with `sort`", op.id);
+    }
+    if (input.query_id !== undefined && input.query_id !== null) {
+      return invalidInput(
+        `keyset paging bounds each page with a filter on \`${keysetParam}\`, and Redmine ignores filters beside query_id; drop paging or drop query_id`,
+        op.id,
+      );
     }
     if (isRecord(input.where) && input.where[keysetParam] !== undefined) {
       return invalidInput(`keyset paging owns \`${keysetParam}\`; remove it from \`where\``, op.id);

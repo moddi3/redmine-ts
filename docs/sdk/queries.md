@@ -73,7 +73,7 @@ console.log(`${twoProjects} open issues in projects 1 and 2, not counting their 
 
 ### Filters that need one project
 
-Redmine drops some filters without an error and returns a wider list, so the client refuses them with `invalid_input` on every request. `category_id` and `subproject_id`, and `issue.category_id` on time entries, need one `project_id`, because Redmine offers them only inside one project. Next to a `query_id`, `where` may hold only one `project_id`, on the issue and time entry lists that have that filter, because Redmine runs the saved query's own filters. On time entries, Redmine also ignores `from` and `to` next to a `query_id`. The client still sends them, so leave them out.
+Redmine drops some filters without an error and returns a wider list, so the client refuses them with `invalid_input` on every request. `category_id` and `subproject_id`, and `issue.category_id` on time entries, need one `project_id`, because Redmine offers them only inside one project. Next to a `query_id`, `where` may hold only one `project_id`, on the issue and time entry lists that have that filter, because Redmine runs the saved query's own filters. On time entries, Redmine also ignores `from` and `to` next to a `query_id`, so the client refuses them there. Keyset paging bounds each page with an `issue_id` filter, so the client refuses `paging: "keyset"` next to a `query_id` too. `sort` and `include` still work next to a `query_id`.
 
 ### Include closed issues
 
@@ -128,6 +128,6 @@ for await (const page of rm.timeEntries.list({ from: "2026-10-01", to: "2026-10-
 - `count()` sends one request with `limit=1` and returns `total_count`. For a list Redmine does not page, it returns the number of items in the answer, which is the whole list.
 - `all({ max })` collects every item into an array. If the list has more than `max` items, `all` throws `protocol` with reason `page_cap` instead of returning a truncated list.
 - `pages()` yields whole pages.
-- `paging: "keyset"` on `issues.list` walks by ascending id, so issues created or deleted during the walk do not shift the pages. You cannot combine keyset paging with `sort`.
+- `paging: "keyset"` on `issues.list` walks by ascending id, so issues created or deleted during the walk do not shift the pages. You cannot combine keyset paging with `sort` or `query_id`.
 
 When the server ignores `offset` or repeats a page, the walk stops with a `protocol` error instead of looping or skipping items.

@@ -277,3 +277,33 @@ describe("calls with where", () => {
     expect(query.get("parent_id")).toBe("~42");
   });
 });
+
+describe("calls with query_id", () => {
+  it.each([["from"], ["to"], ["from", "to"]])(
+    "refuse %s on time_entries_list, which Redmine ignores beside a saved query, before sending",
+    async (...names) => {
+      const { client, sent } = await listed();
+      const input = names.join(" and ");
+      const result = await client.callTool({
+        name: "time_entries_list",
+        arguments: { query_id: 3, ...Object.fromEntries(names.map((n) => [n, "2026-01-01"])) },
+      });
+      expect(result.isError).toBe(true);
+      expect(texts(result)[0]).toBe(
+        `Invalid input for time_entries_list: query_id on getTimeEntries runs the saved query's own filters, and Redmine ignores ${input}; drop ${input} or drop query_id. Nothing was sent.`,
+      );
+      expect(sent).toEqual([]);
+    },
+  );
+
+  it("send sort beside a saved query", async () => {
+    const { client, sent } = await listed();
+    await client.callTool({
+      name: "time_entries_list",
+      arguments: { query_id: 3, sort: "spent_on:desc" },
+    });
+    const query = new URL(sent.at(-1)!.url).searchParams;
+    expect(query.get("query_id")).toBe("3");
+    expect(query.get("sort")).toBe("spent_on:desc");
+  });
+});
