@@ -87,6 +87,19 @@ When the key's user is not an admin, the server leaves these tools out of `tools
 
 When Redmine does not answer or refuses the key, the server lists every tool. It also lists every tool for a token issued before version 0.6.
 
+### How long a client may keep the list
+
+To a client on the 2026-07-28 protocol, `tools/list` and `resources/templates/list` answer with `ttlMs: 300000` and `cacheScope: "private"`. The client may reuse either list for 5 minutes, for the credential that fetched it only. A shared gateway must not give the list to another credential, because the access mode, the declared Redmine version, and the key's admin rights decide what it holds. A client on a 2025 revision gets neither field, because those revisions define none.
+
+One server object never changes its list. The list for one credential can still change between requests when an admin grants or removes admin rights, or when the deployment restarts with another access mode or Redmine version. A client that keeps the old list misses a tool the credential just gained, or calls a tool that now fails, for at most 5 minutes. The server already keeps Redmine's global lists, such as statuses and trackers, for the same 5 minutes. Over HTTP with the key header, a client that keeps the list also saves the request to Redmine that each `tools/list` makes to check admin rights.
+
+No client was found that uses the value, as of 2026-12-04:
+
+- Codex turns off the response cache of its MCP library and fetches the list again ([`rmcp_client.rs`](https://github.com/openai/codex/blob/460c589244808f6be679cffa15570af94b8c35df/codex-rs/rmcp-client/src/rmcp_client.rs)).
+- VS Code's MCP protocol types define no `ttlMs` ([`modelContextProtocol.ts`](https://github.com/microsoft/vscode/blob/e93a7abd029a1f647aed8d675a40429e32b33325/src/vs/workbench/contrib/mcp/common/modelContextProtocol.ts)).
+- Claude Code needs both fields on the 2026-07-28 protocol, and its [changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) names no use of the value.
+- Claude Desktop, Cursor, and ChatGPT document none.
+
 ## Filter a list
 
 List tools filter with `where`, keyed by Redmine's filter names, such as `status_id`, `assigned_to_id`, or `cf_12`. A value or an array of values means equals:
