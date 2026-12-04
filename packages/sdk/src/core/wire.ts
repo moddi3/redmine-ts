@@ -195,8 +195,14 @@ const DELETING_UPDATES: ReadonlyArray<{
  */
 function currentRoleCheck(route: string, roleIds: ReadonlyArray<unknown>): Unless {
   // Redmine reads ids with Ruby's to_i, which takes "3x" as 3, so only ids that read the same here count.
-  const named = roleIds.flatMap((id) =>
-    typeof id === "number" ? [id] : typeof id === "string" && /^\d+$/.test(id) ? [Number(id)] : [],
+  const named = new Set(
+    roleIds.flatMap((id) =>
+      typeof id === "number"
+        ? [id]
+        : typeof id === "string" && /^\d+$/.test(id)
+          ? [Number(id)]
+          : [],
+    ),
   );
   return {
     read: {
@@ -219,7 +225,7 @@ function currentRoleCheck(route: string, roleIds: ReadonlyArray<unknown>): Unles
       isRecord(membership) &&
       Array.isArray(membership.roles) &&
       membership.roles.some(
-        (role) => isRecord(role) && typeof role.id === "number" && named.includes(role.id),
+        (role) => isRecord(role) && typeof role.id === "number" && named.has(role.id),
       ),
   };
 }

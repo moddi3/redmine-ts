@@ -68,10 +68,10 @@ describeServers("users", (server) => {
     };
     const first = await group(member.id);
     const second = await group(other.id);
-    const mine = [member.id, other.id, loner.id];
+    const mine = new Set([member.id, other.id, loner.id]);
     const listed = async (where: GetUsersWhere) =>
       ids(await admin.users.list({ where }).all())
-        .filter((id) => mine.includes(id))
+        .filter((id) => mine.has(id))
         .toSorted((a, b) => a - b);
 
     expect(await listed({ is_member_of_group: first })).toEqual([member.id]);

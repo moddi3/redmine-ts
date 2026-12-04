@@ -35,7 +35,6 @@ export default defineConfig({
       "import-x/no-namespace": "off",
       "typescript/consistent-type-imports": "off",
       "unicorn/prefer-import-meta-properties": "off",
-      "unicorn/prefer-set-has": "off",
       "typescript/no-explicit-any": "off",
       "no-empty": "off",
       "unicorn/prefer-top-level-await": "off",
