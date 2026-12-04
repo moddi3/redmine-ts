@@ -3,6 +3,7 @@ import type { Listing } from "../../../src/core/listing.ts";
 import type { Op, ResponseShape, ReturnOf, SlotTable } from "../../../src/core/op.ts";
 import { isRecord, own } from "../../../src/core/util.ts";
 import type { planRequest } from "../../../src/core/wire.ts";
+import type { RedmineVersion } from "../../../src/generated/versions.ts";
 import type { Core, Extras } from "../../../src/redmine.ts";
 
 const defaults = {
@@ -306,8 +307,8 @@ export type FixtureRedmine = {
   } & (N extends keyof Extras ? Extras[N] : unknown);
 } & {
   with(defaults: CallOptions): FixtureRedmine;
-  request(request: unknown, options?: CallOptions): ReturnType<Core<"7.0">["request"]>;
-  readonly version: Core<"7.0">["version"];
+  request(request: unknown, options?: CallOptions): ReturnType<Core<RedmineVersion>["request"]>;
+  readonly version: RedmineVersion | undefined;
 };
 
 function hasFunctions(value: unknown, names: ReadonlyArray<string>): boolean {
