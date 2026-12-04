@@ -23,7 +23,6 @@ export default defineConfig({
       "quality/no-known-value-widening": "off",
       "quality/no-unknown-returns": "off",
       "quality/no-chained-type-assertions": "off",
-      "typescript/no-unsafe-return": "off",
       "@nkzw/no-instanceof": "off",
       "quality/no-array-filter-map": "off",
       "typescript/no-unsafe-assignment": "off",
@@ -32,7 +31,11 @@ export default defineConfig({
     overrides: [
       {
         files: ["packages/*/tests/**"],
-        rules: { "import-x/no-namespace": "off", "typescript/no-unsafe-call": "off" },
+        rules: {
+          "import-x/no-namespace": "off",
+          "typescript/no-unsafe-call": "off",
+          "typescript/no-unsafe-return": "off",
+        },
       },
       {
         files: [
@@ -56,6 +59,7 @@ export default defineConfig({
         rules: {
           "typescript/no-unsafe-call": "off",
           "typescript/no-unsafe-member-access": "off",
+          "typescript/no-unsafe-return": "off",
         },
       },
     ],

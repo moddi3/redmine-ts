@@ -48,8 +48,9 @@ function each(fix: Fix): Fix {
     if (!Array.isArray(value)) {
       return value;
     }
-    const fixed = value.map(fix);
-    return fixed.some((entry, i) => entry !== value[i]) ? fixed : value;
+    const list: ReadonlyArray<unknown> = value;
+    const fixed = list.map(fix);
+    return fixed.some((entry, i) => entry !== list[i]) ? fixed : list;
   };
 }
 
@@ -65,9 +66,10 @@ function oldestFirst(
     if (!Array.isArray(value)) {
       return value;
     }
-    const first: unknown = value[0];
-    const last: unknown = value.at(-1);
-    return isRecord(first) && isRecord(last) && later(first, last) ? value.toReversed() : value;
+    const list: ReadonlyArray<unknown> = value;
+    const first = list[0];
+    const last = list.at(-1);
+    return isRecord(first) && isRecord(last) && later(first, last) ? list.toReversed() : list;
   };
 }
 

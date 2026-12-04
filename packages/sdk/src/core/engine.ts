@@ -1,7 +1,7 @@
 import { VERSIONS } from "../generated/versions.ts";
 import { allows, DEFAULT_RETRY, resolveRetry, timerMs } from "./config.ts";
 import type { CallOptions, ResolvedConfig, RetryPolicy, SdkEvent } from "./config.ts";
-import { RedmineError } from "./errors.ts";
+import { isRedmineError, RedmineError } from "./errors.ts";
 import { singleUseStreams, toDownload } from "./files.ts";
 import { createAdminGuard } from "./impersonation.ts";
 import { createListing } from "./listing.ts";
@@ -397,7 +397,7 @@ function classify(
   if (caller?.aborted) {
     return new RedmineError({ kind: "aborted" }, { op: op.id, cause });
   }
-  if (cause instanceof RedmineError) {
+  if (isRedmineError(cause)) {
     return cause;
   }
   if (timeout.aborted) {

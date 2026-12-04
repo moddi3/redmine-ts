@@ -61,7 +61,7 @@ function rewrite(node: Node): Node {
     }
   }
   if (Array.isArray(out.anyOf)) {
-    out.anyOf = out.anyOf.flatMap((branch: unknown) =>
+    out.anyOf = out.anyOf.flatMap((branch: unknown): ReadonlyArray<unknown> =>
       isRecord(branch) && Object.keys(branch).length === 1 && Array.isArray(branch.anyOf)
         ? branch.anyOf
         : [branch],
