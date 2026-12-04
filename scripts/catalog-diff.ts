@@ -7,19 +7,9 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { JsonSchema } from "../packages/sdk/src/core/catalog.ts";
 
-type Schema = Record<string, unknown>;
-interface SchemaParts {
-  description?: unknown;
-  properties?: Record<string, Schema>;
-  items?: Schema;
-  anyOf?: Array<Schema>;
-  additionalProperties?: Schema | boolean;
-  required?: Array<string>;
-  $schema?: unknown;
-  patternProperties?: Record<string, Schema>;
-  [key: string]: unknown;
-}
+type Schema = JsonSchema;
 interface Entry {
   id: string;
   namespace: string;
@@ -31,16 +21,37 @@ interface Entry {
 const base = process.argv[2] ?? "origin/main";
 const file = "packages/sdk/src/generated/catalog.ts";
 
+function fieldsOf(value: unknown): Map<string, unknown> {
+  return new Map(typeof value === "object" && value !== null ? Object.entries(value) : []);
+}
+
+function isEntry(value: unknown): value is Entry {
+  const fields = fieldsOf(value);
+  return (
+    ["id", "namespace", "verb"].every((key) => typeof fields.get(key) === "string") &&
+    ["inputSchema", "output"].every((key) => fieldsOf(fields.get(key)).size > 0)
+  );
+}
+
+async function catalogIn(path: string): Promise<Array<Entry>> {
+  const module: unknown = await import(path);
+  const catalog = fieldsOf(module).get("CATALOG");
+  if (!Array.isArray(catalog) || !catalog.every(isEntry)) {
+    throw new Error(`${path} exports no CATALOG of operations`);
+  }
+  return catalog;
+}
+
 async function load(ref: string | null): Promise<Array<Entry>> {
   const text =
     ref === null ? null : execFileSync("git", ["show", `${ref}:${file}`], { encoding: "utf8" });
   if (text === null) {
-    return (await import(join(process.cwd(), file))).CATALOG;
+    return catalogIn(join(process.cwd(), file));
   }
   const dir = mkdtempSync(join(tmpdir(), "catalog-"));
   try {
     writeFileSync(join(dir, "catalog.ts"), text);
-    return (await import(join(dir, "catalog.ts"))).CATALOG;
+    return await catalogIn(join(dir, "catalog.ts"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -66,7 +77,7 @@ function flatten(
     $schema: __,
     patternProperties,
     ...own
-  }: SchemaParts = s;
+  } = s;
   out.set(
     path,
     JSON.stringify({

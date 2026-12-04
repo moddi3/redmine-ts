@@ -19,11 +19,19 @@ function compare(a: Array<number>, b: Array<number>): number {
   return 0;
 }
 
+function isTag(value: unknown): value is { name: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof new Map(Object.entries(value)).get("name") === "string"
+  );
+}
+
 async function upstreamTags(): Promise<Array<string>> {
-  const headers: Record<string, string> = { Accept: "application/vnd.github+json" };
-  if (process.env.GITHUB_TOKEN) {
-    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-  }
+  const headers = {
+    Accept: "application/vnd.github+json",
+    ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}),
+  };
   const tags: Array<string> = [];
   for (let page = 1; ; page++) {
     const response = await fetch(
@@ -33,7 +41,10 @@ async function upstreamTags(): Promise<Array<string>> {
     if (!response.ok) {
       throw new Error(`GitHub tags API answered ${response.status}`);
     }
-    const batch = (await response.json()) as Array<{ name: string }>;
+    const batch: unknown = await response.json();
+    if (!Array.isArray(batch) || !batch.every(isTag)) {
+      throw new Error(`GitHub tags API answered ${JSON.stringify(batch)}, not a list of tags`);
+    }
     tags.push(...batch.map((tag) => tag.name));
     if (batch.length < 100) {
       return tags;
@@ -54,17 +65,17 @@ const newest = (versions: Array<Array<number>>) =>
 const newestLine = newest(vendored).slice(0, 2);
 
 const newer = (await upstreamTags())
-  .map((tag) => ({ tag, version: parse(tag) }))
+  .flatMap((tag) => {
+    const version = parse(tag);
+    return version === undefined ? [] : [{ tag, version }];
+  })
   .filter(({ version }) => {
-    if (!version) {
-      return false;
-    }
     const line = vendored.filter((v) => v[0] === version[0] && v[1] === version[1]);
     return line.length > 0
       ? compare(version, newest(line)) > 0
       : compare(version.slice(0, 2), newestLine) > 0;
   })
-  .sort((a, b) => compare(a.version!, b.version!))
+  .sort((a, b) => compare(a.version, b.version))
   .map(({ tag }) => tag);
 
 for (const tag of newer) {

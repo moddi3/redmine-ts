@@ -90,7 +90,7 @@ function checkLinks(file: string, text: string): Array<string> {
     ...prose.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g),
     ...prose.matchAll(/^[ \t>]*\[[^\]]+\]:\s*<?([^\s>]+)>?/gm),
     ...prose.matchAll(/<[a-z][^>]*?\s(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi),
-  ].map(([, ...groups]) => groups.find((group) => group !== undefined)!);
+  ].flatMap(([, ...groups]) => groups.find((group) => group !== undefined) ?? []);
   for (const target of targets) {
     let targetPath: string;
     let anchor: string | undefined;
@@ -141,7 +141,7 @@ function checkFences(file: string, text: string): Array<string> {
       continue;
     }
     if (open === undefined) {
-      open = fence[1]!;
+      open = fence[1];
       const label = fence[2].toLowerCase();
       const at = `${file}:${index + 1}:`;
       if (label === "") {

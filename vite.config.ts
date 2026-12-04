@@ -63,13 +63,6 @@ export default defineConfig({
         ],
         rules: { "typescript/no-unsafe-call": "off" },
       },
-      {
-        files: ["scripts/catalog-diff.ts"],
-        rules: {
-          "typescript/no-unsafe-member-access": "off",
-          "typescript/no-unsafe-return": "off",
-        },
-      },
     ],
     options: { typeAware: true, typeCheck: true },
   },
