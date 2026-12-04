@@ -37,11 +37,11 @@ const HEADER = "// Generated from spec/redmine-openapi/*.yaml by `vp run gen`. D
 export interface Report {
   drift: Drift;
   ops: number;
-  hidden: { id: string; reason: string }[];
+  hidden: Array<{ id: string; reason: string }>;
   schemas: number;
-  namespaces: Record<string, [verb: string, operationId: string][]>;
-  includeMisses: string[];
-  inlineUploads: string[];
+  namespaces: Record<string, Array<[verb: string, operationId: string]>>;
+  includeMisses: Array<string>;
+  inlineUploads: Array<string>;
 }
 
 export interface Generated {
@@ -50,7 +50,7 @@ export interface Generated {
 }
 
 export async function generate(
-  specs: SpecFile[],
+  specs: Array<SpecFile>,
   overlay: Overlay = defaultOverlay,
 ): Promise<Generated> {
   const merged = mergeSpecs(replaceSentences(specs, overlay.sentences), overlay.resolved);
@@ -93,7 +93,7 @@ export async function generate(
   };
 }
 
-function versionsFile(versions: string[]): string {
+function versionsFile(versions: Array<string>): string {
   const ladder = versions.map(
     (v, i) =>
       `${JSON.stringify(v)}: ${versions
@@ -119,7 +119,7 @@ interface SchemaType {
   text: string;
 }
 
-function schemaTypes(merged: Merged, ops: OpModel[]): SchemaType[] {
+function schemaTypes(merged: Merged, ops: Array<OpModel>): Array<SchemaType> {
   const doc = merged.latest;
   const errors = new Set<string>();
   const wrappers = new Set<string>();
@@ -133,7 +133,7 @@ function schemaTypes(merged: Merged, ops: OpModel[]): SchemaType[] {
     }
   }
   const added = new Map(merged.drift.addedSchemas.map((s) => [s.name, s.since]));
-  const exposedBy = new Map<string, OpModel[]>();
+  const exposedBy = new Map<string, Array<OpModel>>();
   // A schema new to a later spec can name a shape older servers already send (issue_child in 7.0.2-r1),
   // so its type dates from the first version whose payloads can hold it.
   const reachable = new Map<string, string>();
@@ -205,7 +205,7 @@ function sinceIn(
   s: Schema | undefined,
   at: string,
   components: Record<string, Schema>,
-  versions: string[],
+  versions: Array<string>,
   acc: Map<string, string>,
 ): void {
   if (!s) {
@@ -234,14 +234,14 @@ function sinceIn(
   }
 }
 
-function schemasFile(schemas: SchemaType[]): string {
+function schemasFile(schemas: Array<SchemaType>): string {
   const body = schemas.map((s) => s.text).join("\n");
   return imports(body, [["BinarySource", "../core/files.ts"]]) + body;
 }
 
-function imports(body: string, candidates: [name: string, from: string][]): string {
+function imports(body: string, candidates: Array<[name: string, from: string]>): string {
   const code = body.replace(/\/\*\*[\s\S]*?\*\//g, "");
-  const byModule = new Map<string, string[]>();
+  const byModule = new Map<string, Array<string>>();
   for (const [name, from] of candidates) {
     if (new RegExp(`\\b${name}\\b`).test(code)) {
       byModule.set(from, [...(byModule.get(from) ?? []), name]);
@@ -253,11 +253,11 @@ function imports(body: string, candidates: [name: string, from: string][]): stri
   return lines.length > 0 ? `${lines.join("\n")}\n\n` : "";
 }
 
-function schemaImports(schemas: SchemaType[]): [string, string][] {
+function schemaImports(schemas: Array<SchemaType>): Array<[string, string]> {
   return schemas.map((s) => [s.name, "./schemas.ts"]);
 }
 
-function inputImports(ops: OpModel[]): [string, string][] {
+function inputImports(ops: Array<OpModel>): Array<[string, string]> {
   return ops.flatMap((o) => {
     const n = names(o);
     return [n.input, n.where, n.include].map((x): [string, string] => [x, "./inputs.ts"]);
@@ -273,7 +273,7 @@ function inputTypes(op: OpModel): string {
   const n = names(op);
   const generic = op.descriptor.includes.length > 0;
   const hasWhere = op.where.length > 0 || op.descriptor.customFieldFilters;
-  const out: string[] = [];
+  const out: Array<string> = [];
   if (generic) {
     out.push(
       `export type ${n.include} = ${op.descriptor.includes.map((i) => JSON.stringify(i)).join(" | ")};\n`,
@@ -293,7 +293,7 @@ function inputTypes(op: OpModel): string {
       `${jsDoc(whereLegend(op.where, op.descriptor.customFieldFilters))}export interface ${n.where} {\n${fields.join("")}}\n`,
     );
   }
-  const fields: Member[] = [...op.fields];
+  const fields: Array<Member> = [...op.fields];
   if (hasWhere && !op.list) {
     fields.push({
       key: "where",
@@ -347,7 +347,7 @@ function literal(v: unknown): string {
   return JSON.stringify(v);
 }
 
-function inputsFile(ops: OpModel[], schemas: SchemaType[]): string {
+function inputsFile(ops: Array<OpModel>, schemas: Array<SchemaType>): string {
   const body = ops.filter(isVisible).map(inputTypes).join("\n");
   return (
     imports(body, [
@@ -360,7 +360,7 @@ function inputsFile(ops: OpModel[], schemas: SchemaType[]): string {
   );
 }
 
-function opsFile(ops: OpModel[], schemas: SchemaType[]): string {
+function opsFile(ops: Array<OpModel>, schemas: Array<SchemaType>): string {
   const types = ops
     .filter((o) => !o.verb)
     .map(inputTypes)
@@ -386,8 +386,8 @@ function opsFile(ops: OpModel[], schemas: SchemaType[]): string {
   );
 }
 
-function slotsFile(ops: OpModel[]): string {
-  const byNamespace = new Map<string, VisibleOp[]>();
+function slotsFile(ops: Array<OpModel>): string {
+  const byNamespace = new Map<string, Array<VisibleOp>>();
   for (const op of ops.filter(isVisible)) {
     byNamespace.set(op.namespace, [...(byNamespace.get(op.namespace) ?? []), op]);
   }
@@ -415,7 +415,7 @@ function method(op: VisibleOp, oldest: string): string {
   return `${jsDoc(text, tags)}${op.verb}${generic ? `<const I extends ${n.include} = never>` : ""}(input${optional ? "?" : ""}: ${n.input}${generic ? "<I>" : ""}, options?: CallOptions): ${returnType(op, generic)};\n`;
 }
 
-function resourcesFile(ops: OpModel[], merged: Merged, schemas: SchemaType[]): string {
+function resourcesFile(ops: Array<OpModel>, merged: Merged, schemas: Array<SchemaType>): string {
   const oldest = merged.versions[0]!;
   const removed = ops.filter((o) => o.descriptor.until !== null && o.verb);
   if (removed.length > 0) {
@@ -431,10 +431,10 @@ function resourcesFile(ops: OpModel[], merged: Merged, schemas: SchemaType[]): s
       tagOrder.indexOf(visible.find((o) => o.namespace === b)!.tag),
   );
 
-  const interfaces: string[] = [];
-  const groups = new Map<string, string[]>();
+  const interfaces: Array<string> = [];
+  const groups = new Map<string, Array<string>>();
   for (const version of merged.versions) {
-    const members: string[] = [];
+    const members: Array<string> = [];
     for (const ns of namespaces) {
       const list = visible.filter((o) => o.namespace === ns && o.descriptor.since === version);
       if (list.length === 0) {

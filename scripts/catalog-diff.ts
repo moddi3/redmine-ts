@@ -20,7 +20,7 @@ interface Entry {
 const base = process.argv[2] ?? "origin/main";
 const file = "packages/sdk/src/generated/catalog.ts";
 
-async function load(ref: string | null): Promise<Entry[]> {
+async function load(ref: string | null): Promise<Array<Entry>> {
   const text =
     ref === null ? null : execFileSync("git", ["show", `${ref}:${file}`], { encoding: "utf8" });
   if (text === null) {
@@ -56,7 +56,7 @@ function flatten(
     patternProperties,
     ...own
   } = s as Record<string, never>;
-  const alternatives = anyOf as Schema[] | undefined;
+  const alternatives = anyOf as Array<Schema> | undefined;
   const patterns = (patternProperties ?? {}) as Record<string, Schema>;
   out.set(
     path,
@@ -68,7 +68,7 @@ function flatten(
     }),
   );
   for (const [key, p] of Object.entries((properties ?? {}) as Record<string, Schema>)) {
-    flatten(p, `${path}.${key}`, out, ((req ?? []) as string[]).includes(key));
+    flatten(p, `${path}.${key}`, out, ((req ?? []) as Array<string>).includes(key));
   }
   if (items) {
     flatten(items, `${path}[]`, out);
@@ -82,11 +82,11 @@ function flatten(
   }
 }
 
-function diff(before: Schema | undefined, after: Schema | undefined, root: string): string[] {
+function diff(before: Schema | undefined, after: Schema | undefined, root: string): Array<string> {
   const [a, b] = [new Map<string, string>(), new Map<string, string>()];
   flatten(before, root, a);
   flatten(after, root, b);
-  const lines: string[] = [];
+  const lines: Array<string> = [];
   for (const [path, value] of b) {
     if (!a.has(path)) {
       lines.push(`  + ${path} ${value}`);

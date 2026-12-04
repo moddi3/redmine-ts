@@ -98,8 +98,8 @@ const redmine: Route = ({ method, url, body }) => {
   return json({}, 404);
 };
 
-function fakeRedmine(): { fetch: typeof fetch; seen: Seen[] } {
-  const seen: Seen[] = [];
+function fakeRedmine(): { fetch: typeof fetch; seen: Array<Seen> } {
+  const seen: Array<Seen> = [];
   return {
     seen,
     fetch: async (input, init) => {
@@ -152,7 +152,7 @@ function validInput(schema: JsonSchema): Record<string, unknown> {
   );
 }
 
-async function toolNames(access: Access, version?: RedmineVersion): Promise<string[]> {
+async function toolNames(access: Access, version?: RedmineVersion): Promise<Array<string>> {
   const { client } = await server({ access, ...(version ? { version } : {}) });
   return (await client.listTools()).tools.map((tool) => tool.name);
 }
@@ -421,7 +421,7 @@ describe("tools/call", () => {
       limit: 2,
       next_offset: 2,
     });
-    const items = (first.structuredContent as { items: Record<string, unknown>[] }).items;
+    const items = (first.structuredContent as { items: Array<Record<string, unknown>> }).items;
     expect(items.map((item) => item.id)).toEqual([1, 2]);
     expect(items[0]).toHaveProperty("subject", "Issue 1");
     expect(items[0]).not.toHaveProperty("description");
@@ -435,7 +435,7 @@ describe("tools/call", () => {
   it("keeps the heavy fields with detailed: true", async () => {
     const { client } = await server();
     const result = await client.callTool({ name: "issues_list", arguments: { detailed: true } });
-    const items = (result.structuredContent as { items: Record<string, unknown>[] }).items;
+    const items = (result.structuredContent as { items: Array<Record<string, unknown>> }).items;
     expect(items[0]).toHaveProperty("description", "Steps to reproduce 1");
   });
 

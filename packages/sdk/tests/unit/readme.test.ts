@@ -69,11 +69,11 @@ describe("SDK documentation", () => {
 });
 
 /** Column-aligned, as the formatter writes it. */
-function markdownTable(header: string[], rows: string[][]): string {
+function markdownTable(header: Array<string>, rows: Array<Array<string>>): string {
   const widths = header.map((cell, i) =>
     Math.max(cell.length, ...rows.map((row) => row[i]!.length)),
   );
-  const line = (cells: string[]) =>
+  const line = (cells: Array<string>) =>
     `| ${cells.map((cell, i) => cell.padEnd(widths[i]!)).join(" | ")} |`;
   return [line(header), line(widths.map((w) => "-".repeat(w))), ...rows.map(line)].join("\n");
 }

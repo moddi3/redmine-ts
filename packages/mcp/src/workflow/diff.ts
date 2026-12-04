@@ -16,8 +16,8 @@ interface Line {
 type Span = [from: number, to: number];
 
 interface Changes {
-  partner: Span[];
-  others: Span[];
+  partner: Array<Span>;
+  others: Array<Span>;
 }
 
 const CONTEXT = 1;
@@ -75,12 +75,12 @@ export function lineDiff(from: string, to: string, rest: Rest): string {
   return shown === all.length ? diff : `${diff}${marker(all.length - shown, rest)}`;
 }
 
-function split(text: string): string[] {
+function split(text: string): Array<string> {
   return text === "" ? [] : text.split(/\r\n|\r|\n/);
 }
 
-function numbered(a: readonly string[], b: readonly string[]): Line[] {
-  const lines: Line[] = [];
+function numbered(a: ReadonlyArray<string>, b: ReadonlyArray<string>): Array<Line> {
+  const lines: Array<Line> = [];
   let x = 0;
   let y = 0;
   for (const [sign, count] of script(a.length, b.length, (i, j) => a[i] === b[j])) {
@@ -97,9 +97,9 @@ function numbered(a: readonly string[], b: readonly string[]): Line[] {
   return lines;
 }
 
-function script(n: number, m: number, same: Same): Run[] {
+function script(n: number, m: number, same: Same): Array<Run> {
   const [head, tail] = ends(n, m, same);
-  const runs: Run[] = [];
+  const runs: Array<Run> = [];
   add(runs, " ", head);
   for (const [sign, count] of myers(same, head, n - tail, m - tail)) {
     add(runs, sign, count);
@@ -124,7 +124,7 @@ function chars(a: string, b: string): Same {
   return (x, y) => a.charCodeAt(x) === b.charCodeAt(y);
 }
 
-function add(runs: Run[], sign: Sign, count: number): void {
+function add(runs: Array<Run>, sign: Sign, count: number): void {
   if (count === 0) {
     return;
   }
@@ -143,12 +143,12 @@ function add(runs: Run[], sign: Sign, count: number): void {
   }
 }
 
-function myers(same: Same, start: number, endA: number, endB: number): Run[] {
+function myers(same: Same, start: number, endA: number, endB: number): Array<Run> {
   const n = endA - start;
   const m = endB - start;
   const most = Math.min(n + m, MAX_EDITS);
   const reached = new Diagonals(most + 1);
-  const trace: Diagonals[] = [];
+  const trace: Array<Diagonals> = [];
   for (let d = 0; d <= most; d++) {
     trace.push(reached.around(d));
     for (let k = -d; k <= d; k += 2) {
@@ -177,8 +177,8 @@ function myers(same: Same, start: number, endA: number, endB: number): Run[] {
   return [...backtrack(trace, x, y), ["-", n - x], ["+", m - y]];
 }
 
-function backtrack(trace: readonly Diagonals[], endX: number, endY: number): Run[] {
-  const out: Run[] = [];
+function backtrack(trace: ReadonlyArray<Diagonals>, endX: number, endY: number): Array<Run> {
+  const out: Array<Run> = [];
   let x = endX;
   let y = endY;
   for (let d = trace.length - 1; d >= 0; d--) {
@@ -226,8 +226,8 @@ class Diagonals {
   }
 }
 
-function hunks(lines: readonly Line[]): [number, number][] {
-  const out: [number, number][] = [];
+function hunks(lines: ReadonlyArray<Line>): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
   lines.forEach(({ sign }, n) => {
     if (sign === " ") {
       return;
@@ -244,7 +244,7 @@ function hunks(lines: readonly Line[]): [number, number][] {
   return out;
 }
 
-function whole(lines: readonly Line[]): string {
+function whole(lines: ReadonlyArray<Line>): string {
   return hunks(lines)
     .map(([first, last]) =>
       [
@@ -255,21 +255,25 @@ function whole(lines: readonly Line[]): string {
     .join("\n");
 }
 
-function blockChanges(lines: readonly Line[], start: number, room: number): Map<number, Changes> {
+function blockChanges(
+  lines: ReadonlyArray<Line>,
+  start: number,
+  room: number,
+): Map<number, Changes> {
   let end = start;
   while (end < lines.length && lines[end]!.sign !== " ") {
     end++;
   }
   const showable = room / LEAD;
-  const long: number[] = [];
+  const long: Array<number> = [];
   for (let n = start; n < end && long.length < showable; n++) {
     if (lines[n]!.text.length > LINE_CAP) {
       long.push(n);
     }
   }
-  const pairs: Pair[] = [];
+  const pairs: Array<Pair> = [];
   for (const n of long) {
-    const best: Pair[] = [];
+    const best: Array<Pair> = [];
     for (let k = start; k < end; k++) {
       if (lines[k]!.sign === lines[n]!.sign) {
         continue;
@@ -320,9 +324,9 @@ function byShared(a: Pair, b: Pair): number {
   return b[0] - a[0] || a[1] - b[1] || a[2] - b[2];
 }
 
-function differences(a: string, b: string): [Span[], Span[]] {
-  const old: Span[] = [];
-  const next: Span[] = [];
+function differences(a: string, b: string): [Array<Span>, Array<Span>] {
+  const old: Array<Span> = [];
+  const next: Array<Span> = [];
   let x = 0;
   let y = 0;
   let previous: Sign = " ";
@@ -348,7 +352,7 @@ function differences(a: string, b: string): [Span[], Span[]] {
   return [old, next];
 }
 
-function visible(text: string, budget: number, changes?: Changes): Span[] {
+function visible(text: string, budget: number, changes?: Changes): Array<Span> {
   if (text.length <= budget) {
     return [[0, text.length]];
   }
@@ -365,7 +369,7 @@ function visible(text: string, budget: number, changes?: Changes): Span[] {
   return windows;
 }
 
-function around(text: string, spans: readonly Span[]): Span[] {
+function around(text: string, spans: ReadonlyArray<Span>): Array<Span> {
   return spans.map(([from, to]) => {
     const start = snap(text, Math.max(0, from - LEAD));
     const end = to + LEAD;
@@ -376,8 +380,8 @@ function around(text: string, spans: readonly Span[]): Span[] {
   });
 }
 
-function merge(windows: readonly Span[]): Span[] {
-  const out: Span[] = [];
+function merge(windows: ReadonlyArray<Span>): Array<Span> {
+  const out: Array<Span> = [];
   for (const [from, to] of [...windows].sort((a, b) => a[0] - b[0])) {
     const last = out.at(-1);
     if (last !== undefined && from <= last[1] + 1) {
@@ -389,8 +393,8 @@ function merge(windows: readonly Span[]): Span[] {
   return out;
 }
 
-function fit(text: string, windows: readonly Span[], budget: number): Span[] {
-  const out: Span[] = [];
+function fit(text: string, windows: ReadonlyArray<Span>, budget: number): Array<Span> {
+  const out: Array<Span> = [];
   let used = 0;
   let at = 0;
   for (const [from, to] of windows) {
@@ -413,7 +417,7 @@ function snap(text: string, at: number): number {
   return at > 0 && at < text.length && /[\uD800-\uDBFF]/.test(text.charAt(at - 1)) ? at - 1 : at;
 }
 
-function excerpt(text: string, windows: readonly Span[]): string {
+function excerpt(text: string, windows: ReadonlyArray<Span>): string {
   let out = "";
   let at = 0;
   for (const [from, to] of windows) {

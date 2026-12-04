@@ -50,7 +50,7 @@ export interface BearerGrant {
    * Granted scopes: redmine:read, redmine:write, redmine:delete. Each includes the ones before it,
    * and the highest decides the access mode, capped by the handler's own.
    */
-  scopes: readonly string[];
+  scopes: ReadonlyArray<string>;
   /**
    * Whether the token's Redmine user was an admin when they signed in. false leaves the tools that need
    * an admin key out of tools/list. Left out, every tool is listed.
@@ -82,13 +82,13 @@ export interface RedmineMcpHandlerOptions extends Omit<RedmineConfig, "auth"> {
    * 403. A request without Origin, as non-browser clients send it, passes without CORS headers. A
    * `*` throws when the handler is created, as `--allow-origin` refuses it. Default: none.
    */
-  allowedOrigins?: readonly string[];
+  allowedOrigins?: ReadonlyArray<string>;
   /**
    * Hostnames the Host header may name, against DNS rebinding. Set it when listening on loopback, or
    * when you know every name clients reach the handler by. Each entry matches one name exactly, and a
    * `*` throws when the handler is created, as `--allow-host` refuses it.
    */
-  allowedHosts?: readonly string[];
+  allowedHosts?: ReadonlyArray<string>;
   /** Requests the MCP SDK rejects and failures outside a tool result. None of them carries the key. */
   onError?: (error: Error) => void;
   /**
@@ -477,7 +477,7 @@ function bearerGate(
       if (bearer instanceof Response) {
         return bearer;
       }
-      const seen: Observation[] = [];
+      const seen: Array<Observation> = [];
       const redmine: RequestAuth = {
         kind: "bearer",
         auth: bearer.auth,
@@ -545,7 +545,7 @@ async function withAdmin(authInfo: AuthInfo, body: unknown): Promise<AuthInfo> {
 type Verdict =
   | { readonly kind: "pass" }
   | { readonly kind: "invalid_token" }
-  | { readonly kind: "insufficient_scope"; readonly scopes: readonly [Scope, ...Scope[]] };
+  | { readonly kind: "insufficient_scope"; readonly scopes: readonly [Scope, ...Array<Scope>] };
 
 const REVOKED = "Redmine no longer accepts this sign-in. Sign in again.";
 
@@ -566,7 +566,7 @@ async function bufferEventStream(request: Request, response: Response): Promise<
   return new Response(await response.arrayBuffer(), response);
 }
 
-function verdict(seen: readonly Observation[], serverAccess: Access): Verdict {
+function verdict(seen: ReadonlyArray<Observation>, serverAccess: Access): Verdict {
   const exchanges = seen.filter((observation) => observation.kind === "exchange");
   // The client retries a refused request after signing in again: a write Redmine applied would run twice.
   if (exchanges.some((exchange) => exchange.method !== "GET" && mayHaveApplied(exchange.status))) {

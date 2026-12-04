@@ -93,13 +93,13 @@ class SingleUseStreams {
     return this.#sent.has(stream) || this.#claimed.has(stream);
   }
 
-  claim(streams: readonly ReadableStream[]): void {
+  claim(streams: ReadonlyArray<ReadableStream>): void {
     for (const stream of streams) {
       this.#claimed.add(stream);
     }
   }
 
-  release(streams: readonly ReadableStream[]): void {
+  release(streams: ReadonlyArray<ReadableStream>): void {
     for (const stream of streams) {
       this.#claimed.delete(stream);
     }
@@ -184,11 +184,11 @@ export function createUploadingCall(engine: Engine, upload: Op): UploadingCall {
 }
 
 function checkEntries(
-  list: readonly unknown[],
+  list: ReadonlyArray<unknown>,
   key: string,
   op: string,
   dryRunUpload: (entry: FileEntry) => void,
-): { entries: UploadEntry[]; streams: ReadableStream[] } {
+): { entries: Array<UploadEntry>; streams: Array<ReadableStream> } {
   const streams = new Map<ReadableStream, string>();
   const entries = list.map((entry, at): UploadEntry => {
     const where = `${key}[${at}]`;
@@ -242,7 +242,7 @@ function checkStream(
   }
 }
 
-function withUploads(error: unknown, uploads: UploadEntry[]): unknown {
+function withUploads(error: unknown, uploads: Array<UploadEntry>): unknown {
   if (!(error instanceof RedmineError)) {
     return error;
   }

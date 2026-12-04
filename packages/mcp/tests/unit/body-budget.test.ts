@@ -36,7 +36,7 @@ const credentials = {
 };
 
 function handler(options: Partial<RedmineMcpHandlerOptions> = {}) {
-  const errors: string[] = [];
+  const errors: Array<string> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     if (request.headers.get("x-redmine-api-key") !== "good-key") {
@@ -454,7 +454,7 @@ describe("the budget for request bodies in flight", () => {
       const port = (server.address() as AddressInfo).port;
       const open = (head: string) => {
         const socket = tcp(port, "127.0.0.1");
-        const answers: string[] = [];
+        const answers: Array<string> = [];
         socket.on("data", (data) => answers.push(String(data)));
         socket.on("error", () => undefined);
         socket.write(
@@ -565,7 +565,7 @@ describe("the buffer a body is charged for", () => {
     });
     return {
       read: budget.read(request),
-      send: async (...sizes: number[]) => {
+      send: async (...sizes: Array<number>) => {
         for (const size of sizes) {
           body.enqueue(new Uint8Array(size));
         }

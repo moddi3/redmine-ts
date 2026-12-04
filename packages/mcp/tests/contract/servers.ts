@@ -18,7 +18,7 @@ export interface ContractServer {
 
 const envFile = fileURLToPath(new URL("../../../../.redmine/env.json", import.meta.url));
 
-function contractServers(): ContractServer[] {
+function contractServers(): Array<ContractServer> {
   if (!existsSync(envFile)) {
     if (process.env.REDMINE_CONTRACT === "1") {
       throw new Error(`${envFile} is missing: run \`node scripts/redmine-env.ts up\` first`);

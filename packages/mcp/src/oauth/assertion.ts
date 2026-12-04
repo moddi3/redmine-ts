@@ -11,7 +11,7 @@ const CLOCK_TOLERANCE = 60;
 const MAX_LIFETIME = 3600;
 
 export function isSigningAlg(alg: unknown): alg is SigningAlg {
-  return (SIGNING_ALGS as readonly unknown[]).includes(alg);
+  return (SIGNING_ALGS as ReadonlyArray<unknown>).includes(alg);
 }
 
 export interface Verified {
@@ -33,7 +33,7 @@ export async function verifyAssertion(
     clientId: string;
     keys: JSONWebKeySet;
     alg: SigningAlg | undefined;
-    audiences: readonly string[];
+    audiences: ReadonlyArray<string>;
   },
 ): Promise<Verified | { refused: string }> {
   let payload: JWTPayload;

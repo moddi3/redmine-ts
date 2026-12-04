@@ -394,7 +394,7 @@ describe("the impersonation guard", () => {
   const checks = (requests: Parameters<typeof exceptGuard>[0]) => requests.filter(isGuardCheck);
 
   test("an admin key passes, and one check serves every later impersonated call", async () => {
-    const events: SdkEvent[] = [];
+    const events: Array<SdkEvent> = [];
     const { call, requests } = testEngine(keyOf("admin", ok), {
       onEvent: (event) => events.push(event),
     });
@@ -641,7 +641,7 @@ describe("retries by safety class", () => {
   });
 
   test("Retry-After is honored and capped by maxMs", async () => {
-    const events: SdkEvent[] = [];
+    const events: Array<SdkEvent> = [];
     const { call, requests } = testEngine(
       sequence(empty(429, { "retry-after": "2" }), json({ issue })),
       {
@@ -658,7 +658,7 @@ describe("retries by safety class", () => {
   });
 
   test("without Retry-After the delay stays inside the jittered backoff window", async () => {
-    const events: SdkEvent[] = [];
+    const events: Array<SdkEvent> = [];
     const { call } = testEngine(() => empty(503), {
       retry: { attempts: 2, baseMs: 4, maxMs: 1000 },
       onEvent: (event) => events.push(event),
@@ -1145,7 +1145,7 @@ describe("declared version", () => {
 
 describe("events", () => {
   test("report each attempt, retry and the final error without credentials", async () => {
-    const events: SdkEvent[] = [];
+    const events: Array<SdkEvent> = [];
     const { call } = testEngine(() => empty(503), { onEvent: (e) => events.push(e) });
     await failure(call(ops.getIssue, { issue_id: 1 }));
 
@@ -1228,10 +1228,10 @@ describe("lists that Redmine reverses for a user who reads comments newest first
   const journal = (id: number, second: number) => ({ id, created_on: at(second) });
   const changeset = (revision: string, second: number) => ({ revision, committed_on: at(second) });
 
-  async function journalIds(journals: readonly object[], config = {}) {
+  async function journalIds(journals: ReadonlyArray<object>, config = {}) {
     const { call } = testEngine(() => json({ issue: { id: 42, journals } }), config);
     const issue = (await call(ops.getIssue, { issue_id: 42, include: ["journals"] })) as {
-      journals: { id: number }[];
+      journals: Array<{ id: number }>;
     };
     return issue.journals.map((entry) => entry.id);
   }
@@ -1267,7 +1267,7 @@ describe("lists that Redmine reverses for a user who reads comments newest first
   ])("issue changesets sent %s come back oldest first", async (_, changesets, expected) => {
     const { call } = testEngine(() => json({ issue: { id: 42, changesets } }));
     const issue = (await call(ops.getIssue, { issue_id: 42 })) as {
-      changesets: { revision: string }[];
+      changesets: Array<{ revision: string }>;
     };
     expect(issue.changesets.map((entry) => entry.revision)).toEqual(expected);
   });
@@ -1290,7 +1290,7 @@ describe("lists that Redmine reverses for a user who reads comments newest first
     const comments = sent.map((id) => ({ id, content: `Comment ${id}` }));
     const { call } = testEngine(() => json({ news: { id: 5, comments } }));
     const news = (await call(ops.getNews, { news_id: 5, include: ["comments"] })) as {
-      comments: { id: number }[];
+      comments: Array<{ id: number }>;
     };
     expect(news.comments.map((entry) => entry.id)).toEqual(expected);
   });

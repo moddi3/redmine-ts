@@ -123,7 +123,7 @@ const member = (id: number, principal: Ref, kind: "user" | "group" = "user") => 
 });
 
 const memberships =
-  (list: readonly unknown[]): Route =>
+  (list: ReadonlyArray<unknown>): Route =>
   ({ url }) => {
     const offset = Number(url.searchParams.get("offset") ?? 0);
     const limit = Number(url.searchParams.get("limit") ?? 25);
@@ -136,7 +136,7 @@ const memberships =
   };
 
 function users(
-  people: readonly (Ref & { login: string; status?: number })[],
+  people: ReadonlyArray<Ref & { login: string; status?: number }>,
 ): Record<string, Route> {
   return Object.fromEntries(
     people.map(({ id, name, login, status }) => {
@@ -157,7 +157,7 @@ function users(
   );
 }
 
-function groups(list: readonly Ref[]): Record<string, Route> {
+function groups(list: ReadonlyArray<Ref>): Record<string, Route> {
   return Object.fromEntries(
     list.map((group) => [`GET /groups/${group.id}.json`, () => json({ group })]),
   );
@@ -381,7 +381,7 @@ describe("people_find", () => {
       more: 0,
       unavailable: [expect.stringMatching(HIDDEN)],
     });
-    expect((asUser.structuredContent as { unavailable: string[] }).unavailable[0]).toContain(
+    expect((asUser.structuredContent as { unavailable: Array<string> }).unavailable[0]).toContain(
       "the Anonymous user that takes the place of deleted users",
     );
     expect(sent(user.seen).filter((request) => request.includes("/groups/"))).toEqual([]);
@@ -402,7 +402,7 @@ describe("people_find", () => {
     });
     const result = await callOk(client, "people_find", { name: "alex", project_id: 1 });
     const { matches, more } = result.structuredContent as {
-      matches: { id: number; login: string }[];
+      matches: Array<{ id: number; login: string }>;
       more: number;
     };
     expect(matches).toHaveLength(MAX_MATCHES);
@@ -475,7 +475,7 @@ describe("people_find", () => {
     });
     const result = await callOk(client, "people_find", { name: "alex", issue_id: 7 });
     const { matches, more } = result.structuredContent as {
-      matches: { login: string }[];
+      matches: Array<{ login: string }>;
       more: number;
     };
     expect(matches.map(({ login }) => login)).toEqual(

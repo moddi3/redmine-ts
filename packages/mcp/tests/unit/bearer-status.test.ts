@@ -16,7 +16,7 @@ type Handler = (request: Request) => Promise<Response>;
 const publicUrl = "https://redmine.example.com/redmine/mcp";
 const ALL = ["redmine:read", "redmine:write", "redmine:delete"];
 const now = () => Math.floor(Date.now() / 1000);
-const signedIn = (credential: BearerGrant["credential"], scopes: string[]): BearerGrant => ({
+const signedIn = (credential: BearerGrant["credential"], scopes: Array<string>): BearerGrant => ({
   credential,
   scopes,
   resource: publicUrl,
@@ -47,8 +47,8 @@ const scopeChallenge = (scopes: string, needed: string) =>
 const REDMINE_LATENCY_MS = 5;
 
 function fakeRedmine() {
-  const seen: (string | null)[] = [];
-  const requests: string[] = [];
+  const seen: Array<string | null> = [];
+  const requests: Array<string> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     await new Promise((resolve) => setTimeout(resolve, REDMINE_LATENCY_MS));
     const request = new Request(input, init);
@@ -89,7 +89,7 @@ function fakeRedmine() {
 
 function gated(options: Partial<RedmineMcpHandlerOptions> = {}) {
   const redmine = fakeRedmine();
-  const errors: Error[] = [];
+  const errors: Array<Error> = [];
   const handle = createRedmineMcpHandler({
     baseUrl: "http://redmine.test",
     fetch: redmine.fetch,
@@ -145,8 +145,8 @@ async function bearerClient(
   handle: Handler,
   era: "legacy" | "modern",
   authProvider: AuthProvider,
-): Promise<{ client: Client; responses: Response[] }> {
-  const responses: Response[] = [];
+): Promise<{ client: Client; responses: Array<Response> }> {
+  const responses: Array<Response> = [];
   const client = new Client(
     { name: "redmine-mcp-tests", version: "0.0.0" },
     era === "modern" ? { versionNegotiation: { mode: { pin: "2026-07-28" } } } : {},

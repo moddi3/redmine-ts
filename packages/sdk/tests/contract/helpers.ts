@@ -47,7 +47,7 @@ export function unique(prefix: string): string {
 export function cleanups() {
   const stack: Array<() => Promise<unknown>> = [];
   afterAll(async () => {
-    const failures: unknown[] = [];
+    const failures: Array<unknown> = [];
     for (const undo of stack.reverse()) {
       try {
         await undo();
@@ -80,7 +80,7 @@ export async function freshProject(
 }
 
 export function recorder() {
-  const events: SdkEvent[] = [];
+  const events: Array<SdkEvent> = [];
   return {
     events,
     onEvent: (event: SdkEvent) => void events.push(event),
@@ -94,9 +94,10 @@ export function isoDay(offsetDays = 0): string {
   return new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
 }
 
-export const sorted = (values: readonly number[]): number[] => [...values].sort((a, b) => a - b);
+export const sorted = (values: ReadonlyArray<number>): Array<number> =>
+  [...values].sort((a, b) => a - b);
 
-export function ids(items: readonly { id: number }[]): number[] {
+export function ids(items: ReadonlyArray<{ id: number }>): Array<number> {
   return items.map((i) => i.id);
 }
 

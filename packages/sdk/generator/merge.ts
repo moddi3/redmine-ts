@@ -13,13 +13,13 @@ import {
 } from "./spec.ts";
 
 export interface Drift {
-  addedOps: { id: string; since: string }[];
-  removedOps: { id: string; until: string }[];
-  addedSchemas: { name: string; since: string }[];
-  addedProperties: { pointer: string; since: string }[];
-  addedValues: { pointer: string; value: string | number | boolean; since: string }[];
-  conflicts: string[];
-  resolved: { pointer: string; reason: string }[];
+  addedOps: Array<{ id: string; since: string }>;
+  removedOps: Array<{ id: string; until: string }>;
+  addedSchemas: Array<{ name: string; since: string }>;
+  addedProperties: Array<{ pointer: string; since: string }>;
+  addedValues: Array<{ pointer: string; value: string | number | boolean; since: string }>;
+  conflicts: Array<string>;
+  resolved: Array<{ pointer: string; reason: string }>;
 }
 
 export interface MergedOp {
@@ -31,9 +31,9 @@ export interface MergedOp {
 }
 
 export interface Merged {
-  versions: string[];
+  versions: Array<string>;
   latest: OpenApi;
-  ops: MergedOp[];
+  ops: Array<MergedOp>;
   drift: Drift;
 }
 
@@ -42,7 +42,10 @@ interface At<T> {
   node: T;
 }
 
-export function mergeSpecs(specs: SpecFile[], resolved: Readonly<Record<string, string>>): Merged {
+export function mergeSpecs(
+  specs: Array<SpecFile>,
+  resolved: Readonly<Record<string, string>>,
+): Merged {
   const versions = specs.map((s) => s.version);
   const newest = specs.at(-1)!;
   const drift: Drift = {
@@ -54,7 +57,7 @@ export function mergeSpecs(specs: SpecFile[], resolved: Readonly<Record<string, 
     conflicts: [],
     resolved: [],
   };
-  const conflicts: { pointer: string; detail: string }[] = [];
+  const conflicts: Array<{ pointer: string; detail: string }> = [];
   const ctx: Ctx = {
     conflict: (pointer, detail) => conflicts.push({ pointer, detail }),
     added: (pointer, since) => drift.addedProperties.push({ pointer, since }),
@@ -84,7 +87,10 @@ export function mergeSpecs(specs: SpecFile[], resolved: Readonly<Record<string, 
     }
   }
 
-  const byId = new Map<string, At<{ path: string; method: string; op: ResolvedOperation }>[]>();
+  const byId = new Map<
+    string,
+    Array<At<{ path: string; method: string; op: ResolvedOperation }>>
+  >();
   for (const s of specs) {
     for (const entry of operations(s.doc)) {
       const list = byId.get(entry.op.operationId) ?? [];
@@ -93,7 +99,7 @@ export function mergeSpecs(specs: SpecFile[], resolved: Readonly<Record<string, 
     }
   }
 
-  const ops: MergedOp[] = [];
+  const ops: Array<MergedOp> = [];
   for (const [id, having] of byId) {
     const since = having[0]!.version;
     const last = having.at(-1)!;
@@ -167,7 +173,7 @@ function shallowShape(s: Schema): string {
   ]);
 }
 
-function deepStructure(s: Schema, doc: OpenApi, seen: readonly string[] = []): unknown {
+function deepStructure(s: Schema, doc: OpenApi, seen: ReadonlyArray<string> = []): unknown {
   if (s.$ref) {
     const name = refName(s.$ref);
     if (seen.includes(name)) {
@@ -196,12 +202,12 @@ function deepStructure(s: Schema, doc: OpenApi, seen: readonly string[] = []): u
   ];
 }
 
-function mergeEnum(pointer: string, nodes: At<Schema>[], ctx: Ctx): string[] {
+function mergeEnum(pointer: string, nodes: Array<At<Schema>>, ctx: Ctx): Array<string> {
   const latest = nodes.at(-1)!.node.enum;
   if (!latest) {
     return [];
   }
-  const notes: string[] = [];
+  const notes: Array<string> = [];
   for (const value of latest) {
     const first = nodes.findIndex((n) => n.node.enum?.includes(value));
     if (nodes.slice(first).some((n) => !n.node.enum?.includes(value))) {
@@ -223,7 +229,7 @@ function mergeEnum(pointer: string, nodes: At<Schema>[], ctx: Ctx): string[] {
   return notes;
 }
 
-function mergeSchema(pointer: string, nodes: At<Schema>[], ctx: Ctx, describe = true): Schema {
+function mergeSchema(pointer: string, nodes: Array<At<Schema>>, ctx: Ctx, describe = true): Schema {
   const at = nodes.at(-1)!;
   const latest = at.node;
   if (nodes.some(({ node }) => node.$ref !== latest.$ref)) {
@@ -318,7 +324,7 @@ function mergeSchema(pointer: string, nodes: At<Schema>[], ctx: Ctx, describe = 
   return out;
 }
 
-function present<T>(nodes: At<Schema>[], pick: (s: Schema) => T | undefined): At<T>[] {
+function present<T>(nodes: Array<At<Schema>>, pick: (s: Schema) => T | undefined): Array<At<T>> {
   return nodes.flatMap(({ version, node }) => {
     const n = pick(node);
     return n === undefined ? [] : [{ version, node: n }];
@@ -326,8 +332,8 @@ function present<T>(nodes: At<Schema>[], pick: (s: Schema) => T | undefined): At
 }
 
 function mergeOperation(
-  having: At<{ path: string; method: string; op: ResolvedOperation }>[],
-  specs: SpecFile[],
+  having: Array<At<{ path: string; method: string; op: ResolvedOperation }>>,
+  specs: Array<SpecFile>,
   ctx: Ctx,
 ): ResolvedOperation {
   const last = having.at(-1)!.node;

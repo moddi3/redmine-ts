@@ -131,8 +131,8 @@ describeServers("time entries", (server) => {
 
     expect(RedmineError.is(error, "validation")).toBe(true);
     expect(
-      (error as RedmineError<{ kind: "validation"; status: 422; messages: string[] }>).data.messages
-        .length,
+      (error as RedmineError<{ kind: "validation"; status: 422; messages: Array<string> }>).data
+        .messages.length,
     ).toBeGreaterThan(0);
   });
 });

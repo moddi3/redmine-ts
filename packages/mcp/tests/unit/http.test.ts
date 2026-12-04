@@ -30,8 +30,8 @@ const ADMIN_ONLY = [
  * its API.
  */
 function fakeRedmine() {
-  const keys: (string | null)[] = [];
-  const checks: (string | null)[] = [];
+  const keys: Array<string | null> = [];
+  const checks: Array<string | null> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     const key = request.headers.get("x-redmine-api-key");
@@ -61,7 +61,7 @@ function fakeRedmine() {
 
 function handler(options: Partial<RedmineMcpHandlerOptions> = {}) {
   const redmine = fakeRedmine();
-  const errors: Error[] = [];
+  const errors: Array<Error> = [];
   const handle = createRedmineMcpHandler({
     baseUrl: "http://redmine.test",
     fetch: redmine.fetch,
@@ -433,7 +433,7 @@ describe("createRedmineMcpHandler", () => {
     );
     expect(
       results.map(
-        (result) => (result.structuredContent as { items: { name: string }[] }).items[0]?.name,
+        (result) => (result.structuredContent as { items: Array<{ name: string }> }).items[0]?.name,
       ),
     ).toEqual(["New for alice-key", "New for bob-key", "New for alice-key"]);
     expect(keys).toHaveLength(3);
@@ -611,7 +611,7 @@ describe("createRedmineMcpHandler with a verifier", () => {
   };
 
   function bearerRedmine() {
-    const seen: (string | null)[] = [];
+    const seen: Array<string | null> = [];
     const fetch: typeof globalThis.fetch = async (input, init) => {
       const authorization = new Request(input, init).headers.get("authorization");
       seen.push(authorization);

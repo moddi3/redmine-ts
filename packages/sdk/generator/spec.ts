@@ -6,14 +6,14 @@ export interface Schema {
   type?: string;
   format?: string;
   nullable?: boolean;
-  enum?: readonly (string | number | boolean)[];
+  enum?: ReadonlyArray<string | number | boolean>;
   minimum?: number;
   maximum?: number;
   $ref?: string;
-  oneOf?: Schema[];
+  oneOf?: Array<Schema>;
   items?: Schema;
   properties?: Record<string, Schema>;
-  required?: string[];
+  required?: Array<string>;
   additionalProperties?: Schema | boolean;
   description?: string;
   "x-since"?: string;
@@ -47,18 +47,18 @@ export interface Operation {
   summary?: string;
   description?: string;
   externalDocs?: { url: string };
-  parameters?: (Param | Ref)[];
+  parameters?: Array<Param | Ref>;
   requestBody?: RequestBody | Ref;
   responses: Record<string, Response | Ref>;
 }
 
 export type ResolvedOperation = Omit<Operation, "parameters" | "requestBody"> & {
-  parameters: Param[];
+  parameters: Array<Param>;
   requestBody?: RequestBody;
 };
 
 /** Parameters on the path item apply to every operation under it, unless the operation names the same one. */
-export type PathItem = { parameters?: (Param | Ref)[] } & Partial<
+export type PathItem = { parameters?: Array<Param | Ref> } & Partial<
   Record<(typeof HTTP_METHODS)[number], Operation>
 >;
 
@@ -75,7 +75,7 @@ export interface Tag {
 
 export interface OpenApi {
   openapi: string;
-  tags: Tag[];
+  tags: Array<Tag>;
   paths: Record<string, PathItem>;
   components: {
     parameters: Record<string, Param>;
@@ -93,7 +93,7 @@ export interface SpecFile {
 
 const FILE = /^(\d+)\.(\d+)\.(\d+)-r(\d+)\.ya?ml$/;
 
-export function loadSpecs(dir: string): SpecFile[] {
+export function loadSpecs(dir: string): Array<SpecFile> {
   const newest = new Map<string, { file: string; rank: [number, number] }>();
   for (const file of readdirSync(dir)) {
     const m = FILE.exec(file);
@@ -217,9 +217,9 @@ export function* operations(
 }
 
 export function replaceSentences(
-  specs: readonly SpecFile[],
+  specs: ReadonlyArray<SpecFile>,
   sentences: Readonly<Record<string, { replaces: string; text: string }>>,
-): SpecFile[] {
+): Array<SpecFile> {
   const latest = structuredClone(specs.at(-1)!);
   for (const [pointer, { replaces, text }] of Object.entries(sentences)) {
     let node: unknown = latest.doc;

@@ -232,7 +232,7 @@ async function projectData(
     project_id,
     include: ["trackers", "issue_categories", "enabled_modules", "issue_custom_fields"],
   });
-  const unavailable: string[] = [];
+  const unavailable: Array<string> = [];
   const optional = async <T>(what: string, load: () => Promise<T>): Promise<T | null> => {
     try {
       return await load();
@@ -250,7 +250,7 @@ async function projectData(
   ]);
   // Redmine refuses a closed or locked version as an issue's target version.
   const listed = versions?.filter((version) => allVersions || version.status === "open");
-  const pairs = (list: readonly { id: number; name: string }[] | undefined) =>
+  const pairs = (list: ReadonlyArray<{ id: number; name: string }> | undefined) =>
     (list ?? []).map(({ id, name }) => ({ id, name }));
   return {
     id: project.id,
@@ -284,7 +284,7 @@ function memberFields(
     };
   }
   return {
-    members: read.members.flatMap(({ user, group, roles }): Member[] => {
+    members: read.members.flatMap(({ user, group, roles }): Array<Member> => {
       const names = roles.map((role) => role.name);
       if (user) {
         return [{ type: "user", id: user.id, name: user.name, roles: names }];
@@ -310,7 +310,7 @@ const fits = (data: Output, budget: ResultBudget) => budget.size(data) <= budget
 const inProject = (data: Output, change: (project: Project) => Partial<Project>): Output =>
   data.project ? { ...data, project: { ...data.project, ...change(data.project) } } : data;
 
-const restore = (data: Output, change: Partial<Project>, drop: readonly string[]): Output => {
+const restore = (data: Output, change: Partial<Project>, drop: ReadonlyArray<string>): Output => {
   const project: Record<string, unknown> = { ...data.project, ...change };
   for (const key of drop) {
     delete project[key];
@@ -321,7 +321,7 @@ const restore = (data: Output, change: Partial<Project>, drop: readonly string[]
 const TOP_KEYS = Object.keys(ReferenceDataSchema.shape);
 const PROJECT_KEYS = Object.keys(ReferenceDataSchema.shape.project.unwrap().shape);
 
-const ordered = <T extends object>(value: T, keys: readonly string[]): T =>
+const ordered = <T extends object>(value: T, keys: ReadonlyArray<string>): T =>
   Object.fromEntries(
     keys.filter((key) => key in value).map((key) => [key, value[key as keyof T]]),
   ) as T;
@@ -331,7 +331,7 @@ const inSchemaOrder = (data: Output): Output => {
   return result.project ? { ...result, project: ordered(result.project, PROJECT_KEYS) } : result;
 };
 
-type Entries = readonly { id: number; name: string }[];
+type Entries = ReadonlyArray<{ id: number; name: string }>;
 
 function projectList(
   key: "versions" | "issue_categories" | "issue_custom_fields",
@@ -367,7 +367,7 @@ const withFields = (data: Output, kept: Fields, all: number): Output => ({
   custom_fields_omitted: all - kept.length,
 });
 
-const BY_TIE_PRIORITY: readonly CuttableList[] = [
+const BY_TIE_PRIORITY: ReadonlyArray<CuttableList> = [
   {
     withoutEntries: (data) =>
       data.project?.members?.length ? inProject(data, () => ({ members: [] })) : data,

@@ -26,7 +26,7 @@ const verifier: BearerVerifier = {
 };
 
 function handler(options: Partial<RedmineMcpHandlerOptions> = {}, slowMs = 0) {
-  const errors: Error[] = [];
+  const errors: Array<Error> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     const key = request.headers.get("x-redmine-api-key");
@@ -61,7 +61,7 @@ const pause = (pauseMs: number): Pause => ({ pauseMs });
 
 function post(
   headers: Record<string, string>,
-  parts: (string | Pause)[],
+  parts: Array<string | Pause>,
   { end = true } = {},
 ): Request {
   const encoder = new TextEncoder();

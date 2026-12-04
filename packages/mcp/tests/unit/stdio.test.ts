@@ -33,7 +33,7 @@ beforeAll(async () => {
 });
 afterAll(() => redmine.close());
 
-async function connect(argv: string[], settings: Record<string, string>) {
+async function connect(argv: Array<string>, settings: Record<string, string>) {
   const command = parseCli(argv, { ...env, ...settings });
   if (command.kind !== "serve") {
     throw new Error(`expected serve, got ${command.kind}`);

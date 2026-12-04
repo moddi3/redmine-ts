@@ -51,7 +51,7 @@ const NULL_BODY = new Set([204, 205, 304]);
 
 type LookupCallback = (
   error: NodeJS.ErrnoException | null,
-  address: string | LookupAddress[],
+  address: string | Array<LookupAddress>,
   family?: number,
 ) => void;
 

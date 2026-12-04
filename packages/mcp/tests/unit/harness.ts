@@ -26,8 +26,8 @@ export async function serve(
   routes: Readonly<Record<string, Route>>,
   config: Partial<RedmineConfig> = {},
   settings?: ServerSettings,
-): Promise<{ client: Client; seen: Seen[] }> {
-  const seen: Seen[] = [];
+): Promise<{ client: Client; seen: Array<Seen> }> {
+  const seen: Array<Seen> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     const bytes = new Uint8Array(await request.arrayBuffer());
@@ -52,7 +52,7 @@ export async function serve(
   return { client, seen };
 }
 
-export function sent(seen: readonly Seen[]): string[] {
+export function sent(seen: ReadonlyArray<Seen>): Array<string> {
   return seen.map(({ method, url }) => `${method} ${url.pathname}${url.search}`);
 }
 

@@ -118,7 +118,7 @@ async function notAllowed(
   );
 }
 
-function allowedText(allowed: readonly Named[]): string {
+function allowedText(allowed: ReadonlyArray<Named>): string {
   if (allowed.length === 0) {
     return "The workflow allows this user no status change on it.";
   }

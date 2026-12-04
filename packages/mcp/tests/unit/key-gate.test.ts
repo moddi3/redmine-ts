@@ -15,8 +15,8 @@ const sleep = (ms: number, signal?: AbortSignal | null) =>
   });
 
 function fakeRedmine({ down = false, checkDelayMs = 0 } = {}) {
-  const calls: string[] = [];
-  const uploads: Uint8Array[] = [];
+  const calls: Array<string> = [];
+  const uploads: Array<Uint8Array> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     const path = new URL(request.url).pathname;
@@ -47,7 +47,7 @@ function fakeRedmine({ down = false, checkDelayMs = 0 } = {}) {
 
 function handler(redmine = {}, options: Partial<RedmineMcpHandlerOptions> = {}) {
   const { fetch, calls, uploads } = fakeRedmine(redmine);
-  const errors: Error[] = [];
+  const errors: Array<Error> = [];
   const handle = createRedmineMcpHandler({
     baseUrl: "http://redmine.test",
     fetch,
@@ -70,7 +70,7 @@ const toolsList = (pad = 0, id = 7) =>
 
 function post(
   key: string,
-  chunksAndWaits: (string | number)[],
+  chunksAndWaits: Array<string | number>,
   { end = true, length = true, headers = {} as Record<string, string> } = {},
 ): Request {
   const encoder = new TextEncoder();

@@ -24,7 +24,7 @@ const HAND_WRITTEN = new Set([
   "downloadAttachmentThumbnail",
 ]);
 
-export const HEAVY_KEYS: readonly string[] = [
+export const HEAVY_KEYS: ReadonlyArray<string> = [
   "description",
   "notes",
   "text",
@@ -33,7 +33,7 @@ export const HEAVY_KEYS: readonly string[] = [
   "changesets",
 ];
 
-export const SHORT_ISSUE: readonly string[] = [
+export const SHORT_ISSUE: ReadonlyArray<string> = [
   "id",
   "project",
   "tracker",
@@ -43,7 +43,7 @@ export const SHORT_ISSUE: readonly string[] = [
   "updated_on",
 ];
 
-const SHORT_ITEMS: Readonly<Record<string, readonly string[]>> = { getIssues: SHORT_ISSUE };
+const SHORT_ITEMS: Readonly<Record<string, ReadonlyArray<string>>> = { getIssues: SHORT_ISSUE };
 
 export const DEFAULT_LIMIT = 25;
 export const MAX_LIMIT = 100;
@@ -229,7 +229,7 @@ const LISTED_FILTER_CONDITION: JsonSchema = {
   ],
 };
 
-export const catalogTools: readonly ToolSpec[] = catalog
+export const catalogTools: ReadonlyArray<ToolSpec> = catalog
   .filter((entry) => !HAND_WRITTEN.has(entry.id))
   .map((entry) => {
     const tool = toolFor(entry);
@@ -323,7 +323,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
             const { issue_id, ...sent } = input as {
               issue_id: number;
               notes?: string;
-              uploads?: { token?: string; filename?: string; description?: string }[];
+              uploads?: Array<{ token?: string; filename?: string; description?: string }>;
             };
             const added = await writeAndReadBack(rm, context, issue_id, sent, async () =>
               call(rm, input),
@@ -353,7 +353,11 @@ async function listPage(
   rm: Client,
   input: Record<string, unknown>,
   short:
-    | { carries: readonly string[]; known: readonly string[]; includes: readonly string[] }
+    | {
+        carries: ReadonlyArray<string>;
+        known: ReadonlyArray<string>;
+        includes: ReadonlyArray<string>;
+      }
     | undefined,
 ): Promise<Record<string, unknown>> {
   const {
@@ -362,7 +366,7 @@ async function listPage(
     detailed = false,
     fields = [],
     ...rest
-  } = input as { limit?: number; offset?: number; detailed?: boolean; fields?: string[] };
+  } = input as { limit?: number; offset?: number; detailed?: boolean; fields?: Array<string> };
   const known = short?.known ?? [];
   const unknown = [...new Set(fields.filter((name) => !known.includes(name)))];
   if (unknown.length > 0) {
@@ -370,7 +374,7 @@ async function listPage(
       `unknown item ${unknown.length === 1 ? "field" : "fields"} ${unknown.map((name) => `"${name}"`).join(", ")} in fields, item fields: ${known.join(", ")}`,
     );
   }
-  const asked = (rest as { include?: string[] }).include ?? [];
+  const asked = (rest as { include?: Array<string> }).include ?? [];
   const include = [
     ...new Set([...asked, ...fields.filter((name) => short?.includes.includes(name))]),
   ];
@@ -400,11 +404,11 @@ function concise(item: Item): Item {
   return Object.fromEntries(Object.entries(item).filter(([key]) => !HEAVY_KEYS.includes(key)));
 }
 
-function only(item: Item, keys: readonly string[]): Item {
+function only(item: Item, keys: ReadonlyArray<string>): Item {
   return Object.fromEntries(Object.entries(item).filter(([key]) => keys.includes(key)));
 }
 
-function pagedInput(schema: JsonSchema, short: readonly string[] | undefined): JsonSchema {
+function pagedInput(schema: JsonSchema, short: ReadonlyArray<string> | undefined): JsonSchema {
   const kept = Object.entries(schema.properties ?? {}).filter(
     ([key]) => key !== "pageSize" && key !== "paging",
   );
@@ -414,7 +418,7 @@ function pagedInput(schema: JsonSchema, short: readonly string[] | undefined): J
   };
 }
 
-function pageOutput(item: JsonSchema, short: readonly string[] | undefined): JsonSchema {
+function pageOutput(item: JsonSchema, short: ReadonlyArray<string> | undefined): JsonSchema {
   const count: JsonSchema = { type: "integer", minimum: 0 };
   return {
     $schema: DRAFT,
@@ -495,7 +499,7 @@ function filterLine(name: string, description: string): string {
   return [name, value, about].join(" | ").replace(/( \| )+$/, "");
 }
 
-function operatorsOf(filter: JsonSchema): string[] {
+function operatorsOf(filter: JsonSchema): Array<string> {
   return (filter.anyOf ?? [])
     .flatMap((form) => form.required ?? [])
     .filter((name) => name !== "raw");
@@ -503,7 +507,7 @@ function operatorsOf(filter: JsonSchema): string[] {
 
 export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefined): string {
   const { output } = entry;
-  const fields = (schema: JsonSchema, omit: readonly string[] = []): string => {
+  const fields = (schema: JsonSchema, omit: ReadonlyArray<string> = []): string => {
     const keys = Object.keys(schema.properties ?? {}).filter((key) => !omit.includes(key));
     return keys.length > 12
       ? `${keys.slice(0, 12).join(", ")} and ${keys.length - 12} more`
@@ -553,7 +557,7 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
   const spec = sentences(entry.description).filter(
     (sentence) => !said.some((text) => restates(sentence, text)),
   );
-  const parts: { text: string; priority: number }[] = [
+  const parts: Array<{ text: string; priority: number }> = [
     { text: `${entry.title}.`, priority: PRIORITY.identity },
     {
       text:
@@ -602,7 +606,7 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
   return text.length > 0 ? text.join(" ") : `${entry.title}.`.slice(0, DESCRIPTION_LIMIT);
 }
 
-function sentences(text: string): string[] {
+function sentences(text: string): Array<string> {
   return text
     .replace(/\s+/g, " ")
     .trim()

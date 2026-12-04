@@ -75,7 +75,7 @@ function byId(value: unknown): unknown {
   if (!Array.isArray(value) || !value.every((e) => isRecord(e) && typeof e.id === "number")) {
     return value;
   }
-  const sorted = (value as { id: number }[]).toSorted((a, b) => a.id - b.id);
+  const sorted = (value as Array<{ id: number }>).toSorted((a, b) => a.id - b.id);
   return sorted.every((entry, i) => entry === value[i]) ? value : sorted;
 }
 

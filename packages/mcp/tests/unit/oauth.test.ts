@@ -52,9 +52,9 @@ const noMetadataFetch: typeof fetch = () => Promise.reject(new Error("no metadat
 interface Setup {
   handle: Handler;
   redmine: FakeRedmine;
-  errors: Error[];
+  errors: Array<Error>;
   documents: Map<string, unknown>;
-  fetched: string[];
+  fetched: Array<string>;
 }
 
 function setup(
@@ -62,11 +62,11 @@ function setup(
   oauth: Partial<NonNullable<RedmineMcpHandlerOptions["oauth"]>> = {},
   redmine = fakeRedmine(),
 ): Setup {
-  const errors: Error[] = [];
+  const errors: Array<Error> = [];
   const documents = new Map<string, unknown>([
     [CLAUDE, { client_id: CLAUDE, client_name: "Claude", redirect_uris: [CLAUDE_REDIRECT] }],
   ]);
-  const fetched: string[] = [];
+  const fetched: Array<string> = [];
   const fetchClientMetadata: typeof fetch = async (input, init) => {
     const url = new Request(input, init).url;
     fetched.push(url);
@@ -572,7 +572,7 @@ describe("built-in authorization server", () => {
       code_challenge_method: "S256",
       state: "s1",
     };
-    const cases: [Record<string, string>, string][] = [
+    const cases: Array<[Record<string, string>, string]> = [
       [{ code_challenge_method: "plain" }, "PKCE with code_challenge_method=S256 is required"],
       [{ code_challenge: "" }, "PKCE with code_challenge_method=S256 is required"],
       [{ response_type: "token" }, "only response_type=code is supported"],
@@ -917,7 +917,7 @@ describe("built-in authorization server", () => {
     for (const document of admitted) {
       expect([document, (await page(document)).status]).toEqual([document, 200]);
     }
-    const refused: [Record<string, unknown>, string][] = [
+    const refused: Array<[Record<string, unknown>, string]> = [
       [jwt, "its metadata document declares private_key_jwt without jwks or jwks_uri"],
       [
         { ...jwt, jwks_uri: "https://jwt.example/jwks.json", jwks: { keys: [key.jwk] } },
@@ -1026,7 +1026,7 @@ describe("built-in authorization server", () => {
   });
 
   it("does not follow a metadata document's redirect and caps its size", async () => {
-    const calls: RequestInit[] = [];
+    const calls: Array<RequestInit> = [];
     const big = "https://big.example/meta.json";
     const moved = "https://moved.example/meta.json";
     const { handle, redmine } = setup(
@@ -1167,8 +1167,8 @@ describe("built-in authorization server", () => {
 });
 
 function heldDocuments() {
-  const fetched: string[] = [];
-  const waiting: (() => void)[] = [];
+  const fetched: Array<string> = [];
+  const waiting: Array<() => void> = [];
   let open = 0;
   let peak = 0;
   const fetchClientMetadata: typeof fetch = async (input, init) => {
@@ -1273,7 +1273,7 @@ describe("metadata document fetches", () => {
       await vi.waitFor(() => expect(held.open()).toBe(8));
       return pages;
     };
-    const drain = async (pages: Promise<Response>[]) => {
+    const drain = async (pages: Array<Promise<Response>>) => {
       held.release();
       await Promise.all(pages);
     };
@@ -1307,7 +1307,7 @@ describe("metadata document fetches", () => {
       [CLAUDE, { client_id: CLAUDE, redirect_uris: [CLAUDE_REDIRECT] }],
       [wrongId, { client_id: "https://claude.ai/someone-else", redirect_uris: [CLAUDE_REDIRECT] }],
     ]);
-    const fetched: string[] = [];
+    const fetched: Array<string> = [];
     let gate: Promise<void> | undefined;
     const setupped = setup(
       {},
@@ -1383,8 +1383,8 @@ describe("metadata document fetches", () => {
 
   it("frees the slot of a fetch that never settles, as a cancelled request's fetch on Workers", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-    const fetched: string[] = [];
-    const starts: number[] = [];
+    const fetched: Array<string> = [];
+    const starts: Array<number> = [];
     const setupped = setup(
       {},
       {
@@ -1395,7 +1395,7 @@ describe("metadata document fetches", () => {
         },
       },
     );
-    const answered: Response[] = [];
+    const answered: Array<Response> = [];
     const stuck = ids("stuck", 8).map(async (id) => {
       const page = await authorizePage(setupped, id);
       answered.push(page);
@@ -1421,7 +1421,7 @@ describe("metadata document fetches", () => {
   it("answers sign-ins that share a fetch that never settles with the copy fetched within the hour, or else 503", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     let hang = true;
-    const starts: number[] = [];
+    const starts: Array<number> = [];
     const setupped = setup(
       {},
       {
@@ -1435,7 +1435,7 @@ describe("metadata document fetches", () => {
         },
       },
     );
-    const answered: Response[] = [];
+    const answered: Array<Response> = [];
     const page = async () => answered.push(await authorizePage(setupped, CLAUDE));
     void page();
     await vi.waitFor(() => expect(starts).toHaveLength(1));
@@ -1462,7 +1462,7 @@ describe("metadata document fetches", () => {
 
   it("keeps sharing a client's newer fetch when an older one lands after its time", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-    const answers: ((response: Response) => void)[] = [];
+    const answers: Array<(response: Response) => void> = [];
     const setupped = setup(
       {},
       { fetchClientMetadata: () => new Promise<Response>((resolve) => answers.push(resolve)) },
@@ -1483,7 +1483,7 @@ describe("metadata document fetches", () => {
 
   it("keeps a client's newer document when an older fetch of it fails after its time", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-    const answers: ((response: Response) => void)[] = [];
+    const answers: Array<(response: Response) => void> = [];
     let fetches = 0;
     const document = () => Response.json({ client_id: CLAUDE, redirect_uris: [CLAUDE_REDIRECT] });
     const setupped = setup(
@@ -1527,7 +1527,7 @@ describe("metadata document fetches", () => {
 
   it("keeps a client's newer document when an older fetch of it lands one after its time", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-    const answers: ((response: Response) => void)[] = [];
+    const answers: Array<(response: Response) => void> = [];
     const setupped = setup(
       {},
       { fetchClientMetadata: () => new Promise<Response>((resolve) => answers.push(resolve)) },
@@ -1553,7 +1553,7 @@ describe("metadata document fetches", () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     const held = heldDocuments();
     let hang = false;
-    const answers: ((response: Response) => void)[] = [];
+    const answers: Array<(response: Response) => void> = [];
     const setupped = setup(
       {},
       {
@@ -1658,7 +1658,7 @@ const CHATGPT_DOCUMENT = {
 /** ChatGPT's key set publishes one RSA key under this kid. */
 const CHATGPT_KID = "cimd-20260428030119";
 
-function keyed(keys: object[], document: object = CHATGPT_DOCUMENT, oauth = {}): Setup {
+function keyed(keys: Array<object>, document: object = CHATGPT_DOCUMENT, oauth = {}): Setup {
   const setupped = setup({}, oauth);
   setupped.documents.set(CHATGPT, document);
   setupped.documents.set(CHATGPT_JWKS, { keys });
@@ -1730,7 +1730,7 @@ function heldKeySets(count: number) {
     jwks: id.replace("meta.json", "jwks.json"),
     key: clientKey("RS256"),
   }));
-  const pending: { url: string; answer: (keys: object[]) => void }[] = [];
+  const pending: Array<{ url: string; answer: (keys: Array<object>) => void }> = [];
   const setupped = setup(
     {},
     {
@@ -1764,7 +1764,7 @@ describe("private_key_jwt clients", () => {
     ["RS256", "jwks"],
     ["PS256", "jwks"],
     ["ES256", "jwks"],
-  ] as [SigningAlg, string][])(
+  ] as Array<[SigningAlg, string]>)(
     "signs in a %s client whose keys are in its %s, and asks for an assertion at every refresh",
     async (alg, source) => {
       const key = clientKey(alg);
@@ -1845,7 +1845,7 @@ describe("private_key_jwt clients", () => {
         header.alg === "HS256" ? key.publicKey : key.privateKey,
       );
     const other = "https://evil.example/client.json";
-    const cases: [string, Record<string, string>, string][] = [
+    const cases: Array<[string, Record<string, string>, string]> = [
       ["no assertion", { client_id: CHATGPT }, "client_assertion"],
       [
         "another assertion type",
@@ -1978,7 +1978,7 @@ describe("private_key_jwt clients", () => {
   it("answers while a key set cannot be fetched, and remembers no failure", async () => {
     const key = clientKey("RS256", { kid: CHATGPT_KID });
     let answer = "missing";
-    const calls: RequestInit[] = [];
+    const calls: Array<RequestInit> = [];
     const setupped = setup(
       {},
       {
@@ -2011,7 +2011,7 @@ describe("private_key_jwt clients", () => {
       },
     );
     const signed = await chatGptSignIn(setupped);
-    const outcomes: [string, number, string][] = [
+    const outcomes: Array<[string, number, string]> = [
       ["missing", 502, "server_error"],
       ["moved", 502, "server_error"],
       ["slow", 502, "server_error"],
@@ -2103,7 +2103,7 @@ describe("private_key_jwt clients", () => {
 
   it("shares a client's running key set fetch while every slot is taken", async () => {
     const held = heldKeySets(4);
-    const signed: Awaited<ReturnType<typeof held.signedIn>>[] = [];
+    const signed: Array<Awaited<ReturnType<typeof held.signedIn>>> = [];
     for (const at of [0, 1, 2, 3, 0]) {
       signed.push(await held.signedIn(at));
     }
@@ -2146,7 +2146,7 @@ describe("private_key_jwt clients", () => {
 
   it("answers from the key set fetched within the hour while no fetch can, if it holds the assertion's kid", async () => {
     const held = heldKeySets(5);
-    const tokens: string[] = [];
+    const tokens: Array<string> = [];
     for (const at of [0, 1, 2, 3, 4]) {
       const issued = redeem(held.setupped, await held.signedIn(at), held.proved(at));
       await vi.waitFor(() => expect(held.pending).toHaveLength(at + 1));
@@ -2694,7 +2694,7 @@ describe("the grant store", () => {
         },
       },
     ],
-  ] as [string, GrantStore][])(
+  ] as Array<[string, GrantStore]>)(
     "fails closed, with answers to retry, when the store %s",
     async (_, broken) => {
       const shared = secret();

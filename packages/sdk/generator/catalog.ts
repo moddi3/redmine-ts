@@ -28,7 +28,7 @@ class Spread {
   }
 }
 
-type Js = Ref | Spread | string | number | boolean | null | readonly Js[] | JsObject;
+type Js = Ref | Spread | string | number | boolean | null | ReadonlyArray<Js> | JsObject;
 interface JsObject {
   readonly [key: string]: Js;
 }
@@ -37,9 +37,9 @@ type Mode = "input" | "output";
 
 const DRAFT = new Ref("DRAFT");
 
-export function catalogFile(ops: OpModel[], merged: Merged): string {
+export function catalogFile(ops: Array<OpModel>, merged: Merged): string {
   const components = merged.latest.components.schemas;
-  const decls: string[] = [];
+  const decls: Array<string> = [];
   const declared = new Set<string>();
   const pending = new Set<string>();
 
@@ -244,7 +244,7 @@ const DRAFT = "https://json-schema.org/draft/2020-12/schema";
 
 ${decls.join("\n")}
 /** One entry per generated namespace method, in spec order. */
-export const CATALOG: readonly CatalogEntry[] = [\n${entries.join(",\n")}\n];
+export const CATALOG: ReadonlyArray<CatalogEntry> = [\n${entries.join(",\n")}\n];
 `;
 }
 

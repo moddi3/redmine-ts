@@ -28,7 +28,7 @@ export type CliCommand =
       host: string;
       port: number;
       options: RedmineMcpHandlerOptions;
-      warnings: readonly string[];
+      warnings: ReadonlyArray<string>;
     }
   | { kind: "help" }
   | { kind: "error"; message: string };
@@ -170,7 +170,7 @@ const Env = z.object({
 const PORT = "must be a port from 0 to 65535, where 0 picks a free one";
 
 /** URL parsing keeps a `*` in a hostname, so a wildcard passes as one and then matches only itself. */
-const noWildcards = (entries: string[]) => entries.every((entry) => !entry.includes("*"));
+const noWildcards = (entries: Array<string>) => entries.every((entry) => !entry.includes("*"));
 const WILDCARDS = "does not support wildcards: repeat the flag for each hostname";
 
 const NOT_READ_OVER_HTTP = {
@@ -298,10 +298,10 @@ interface Flags {
   http?: boolean;
   port?: string;
   host?: string;
-  "allow-origin"?: string[];
-  "allow-host"?: string[];
+  "allow-origin"?: Array<string>;
+  "allow-host"?: Array<string>;
   "api-key-login"?: boolean;
-  "allow-client"?: string[];
+  "allow-client"?: Array<string>;
   help?: boolean;
 }
 
@@ -314,7 +314,7 @@ function isDirectory(path: string): boolean {
 }
 
 export function parseCli(
-  argv: readonly string[],
+  argv: ReadonlyArray<string>,
   env: Readonly<Record<string, string | undefined>>,
 ): CliCommand {
   let flags: Flags;

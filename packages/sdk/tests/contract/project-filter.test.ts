@@ -153,7 +153,7 @@ describeServers("project_id filters other than one id", (server) => {
     await admin.issues.update({ issue_id: a.open, category_id: category.id });
 
     expect(await issues({ project_id: a.id, category_id: category.id })).toEqual([a.open]);
-    const dropped: IssueWhere[] = [
+    const dropped: Array<IssueWhere> = [
       { project_id: [a.id, b.id], category_id: category.id },
       { project_id: { not: c.id }, subproject_id: { none: true } },
     ];

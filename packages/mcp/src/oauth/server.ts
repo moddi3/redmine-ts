@@ -65,7 +65,7 @@ interface OAuthSettings {
    * of a registered client. Each entry matches one name exactly, and a `*` throws when the server is
    * created, as `--allow-client` refuses it. Default: any client.
    */
-  allowedClientHosts?: readonly string[];
+  allowedClientHosts?: ReadonlyArray<string>;
   /**
    * Fetches the Client ID Metadata Documents clients name by URL, and the key sets those documents
    * name. Required, because those URLs are the caller's choice: the fetch must not reach the server's
@@ -148,7 +148,7 @@ interface ConsentPayload {
   client: string;
   redirect: string;
   challenge: string;
-  scopes: Scope[];
+  scopes: Array<Scope>;
   state: string | undefined;
   auth?: KeyBound;
 }
@@ -159,7 +159,7 @@ interface StatePayload {
   client: ClientIdHash;
   redirect: string;
   challenge: string;
-  scopes: Scope[];
+  scopes: Array<Scope>;
   state: string | undefined;
   verifier: string;
   auth?: KeyBound;
@@ -182,14 +182,14 @@ interface CodePayload extends SignIn {
   grant: CodeGrant;
   redirect: string;
   challenge: string;
-  scopes: Scope[];
+  scopes: Array<Scope>;
 }
 
 interface AccessPayload {
   family: string;
   credential: BearerGrant["credential"];
   admin?: boolean;
-  scopes: Scope[];
+  scopes: Array<Scope>;
   client: ClientIdHash;
   audience: string;
 }
@@ -197,7 +197,7 @@ interface AccessPayload {
 interface RefreshPayload extends SignIn {
   id: string;
   grant: RefreshGrant;
-  scopes: Scope[];
+  scopes: Array<Scope>;
 }
 
 interface Upstream {
@@ -830,7 +830,7 @@ export function createAuthorizationServer(
       return unauthenticated;
     }
     const requested = scopeNames(form.get("scope"));
-    if (requested.some((name) => !(old.scopes as string[]).includes(name))) {
+    if (requested.some((name) => !(old.scopes as Array<string>).includes(name))) {
       return {
         status: 400,
         error: "invalid_scope",
@@ -865,7 +865,7 @@ export function createAuthorizationServer(
 
   async function issue(
     upstream: Upstream,
-    scopes: Scope[],
+    scopes: Array<Scope>,
     { family, until, client, auth, admin }: SignIn,
   ): Promise<TokenSet> {
     const left = until === undefined ? REFRESH_TTL : until - nowSeconds();

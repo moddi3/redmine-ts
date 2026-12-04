@@ -10,7 +10,7 @@ import type {
 
 export const where: GetIssuesWhere = { status_id: "open", cf_12: ["S1", "S2"] };
 export const input: GetIssuesInput<"relations"> = { where, include: ["relations"] };
-export const include: GetIssueInclude[] = ["journals"];
+export const include: Array<GetIssueInclude> = ["journals"];
 export const create: CreateIssueInput = { project_id: "web", subject: "Crash on save" };
 export const update: UpdateIssueInput = { issue_id: 42, notes: "ack" };
 export declare const issue: Issue;

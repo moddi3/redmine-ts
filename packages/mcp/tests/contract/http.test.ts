@@ -18,7 +18,7 @@ interface Running {
   stderr: () => string;
 }
 
-async function start(server: ContractServer, ...flags: string[]): Promise<Running> {
+async function start(server: ContractServer, ...flags: Array<string>): Promise<Running> {
   if (!existsSync(cli)) {
     throw new Error(`${cli} is missing: run \`vp run build\` first`);
   }
@@ -56,7 +56,7 @@ async function connect(url: URL, key: string, era: "legacy" | "modern"): Promise
 describeServers("Streamable HTTP", (server) => {
   let full: Running;
   let readOnly: Running;
-  const created: number[] = [];
+  const created: Array<number> = [];
 
   beforeAll(async () => {
     [full, readOnly] = await Promise.all([start(server), start(server, "--read-only")]);

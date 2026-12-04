@@ -38,7 +38,7 @@ export interface SealerSecrets {
 
 interface PurposeKeys {
   sealing: CryptoKey;
-  opening: readonly CryptoKey[];
+  opening: ReadonlyArray<CryptoKey>;
 }
 
 export function createSealer({ current, previous }: SealerSecrets, issuer: string): Sealer {

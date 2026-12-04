@@ -29,7 +29,7 @@ export async function connect(
 }
 
 export function lastJson(result: { content?: unknown }): unknown {
-  const blocks = (result.content ?? []) as { type: string; text?: string }[];
+  const blocks = (result.content ?? []) as Array<{ type: string; text?: string }>;
   const last = blocks.at(-1);
   if (last?.type !== "text" || last.text === undefined) {
     throw new Error("no text block");
@@ -37,6 +37,8 @@ export function lastJson(result: { content?: unknown }): unknown {
   return JSON.parse(last.text);
 }
 
-export function texts(result: { content?: unknown }): string[] {
-  return ((result.content ?? []) as { type: string; text?: string }[]).map((b) => b.text ?? "");
+export function texts(result: { content?: unknown }): Array<string> {
+  return ((result.content ?? []) as Array<{ type: string; text?: string }>).map(
+    (b) => b.text ?? "",
+  );
 }

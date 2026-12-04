@@ -102,7 +102,7 @@ export function fitJournals(
     return record;
   }
   return fitCount(budget, journals.length, (count) => {
-    const kept = journals.slice(journals.length - count) as { id: number }[];
+    const kept = journals.slice(journals.length - count) as Array<{ id: number }>;
     const omitted = journals.length - kept.length;
     return {
       ...record,

@@ -22,7 +22,7 @@ describe("the contract lock", () => {
     const lock = fresh();
     mkdirSync(lock);
     writeFileSync(join(lock, "pid"), JSON.stringify({ pid: 1, by: "/elsewhere", since: "then" }));
-    const lines: string[] = [];
+    const lines: Array<string> = [];
     let release: (() => void) | undefined;
     const waiting = acquireContractLock(lock, { ...fast, log: (line) => lines.push(line) }).then(
       (taken) => (release = taken),
@@ -49,7 +49,7 @@ describe("the contract lock", () => {
   it("waits on a lock made by hand, names it, gives up, and leaves it in place", async () => {
     const lock = fresh();
     mkdirSync(lock);
-    const lines: string[] = [];
+    const lines: Array<string> = [];
     await expect(
       acquireContractLock(lock, { ...fast, timeoutMs: 300, log: (line) => lines.push(line) }),
     ).rejects.toThrow(/Gave up on the contract lock after 0.3 s: .* was made by hand/);
@@ -64,7 +64,7 @@ describe("the contract lock", () => {
     const gone = spawnSync(process.execPath, ["-e", ""]).pid!;
     mkdirSync(lock);
     writeFileSync(join(lock, "pid"), JSON.stringify({ pid: gone, by: "/elsewhere", since: "" }));
-    const lines: string[] = [];
+    const lines: Array<string> = [];
     const release = await acquireContractLock(lock, { ...fast, log: (line) => lines.push(line) });
     expect(pidIn(lock)).toBe(process.pid);
     expect(lines).toEqual([`${lock}: took over from pid ${gone}, which is gone`]);

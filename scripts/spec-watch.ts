@@ -6,11 +6,11 @@ import { readdir } from "node:fs/promises";
 
 const tagPattern = /^(\d+)\.(\d+)\.(\d+)-r(\d+)$/;
 
-function parse(tag: string): number[] | undefined {
+function parse(tag: string): Array<number> | undefined {
   return tagPattern.exec(tag)?.slice(1).map(Number);
 }
 
-function compare(a: number[], b: number[]): number {
+function compare(a: Array<number>, b: Array<number>): number {
   for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i]) {
       return a[i]! - b[i]!;
@@ -19,12 +19,12 @@ function compare(a: number[], b: number[]): number {
   return 0;
 }
 
-async function upstreamTags(): Promise<string[]> {
+async function upstreamTags(): Promise<Array<string>> {
   const headers: Record<string, string> = { Accept: "application/vnd.github+json" };
   if (process.env.GITHUB_TOKEN) {
     headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   }
-  const tags: string[] = [];
+  const tags: Array<string> = [];
   for (let page = 1; ; page++) {
     const response = await fetch(
       `https://api.github.com/repos/d-yoshi/redmine-openapi/tags?per_page=100&page=${page}`,
@@ -33,7 +33,7 @@ async function upstreamTags(): Promise<string[]> {
     if (!response.ok) {
       throw new Error(`GitHub tags API answered ${response.status}`);
     }
-    const batch = (await response.json()) as { name: string }[];
+    const batch = (await response.json()) as Array<{ name: string }>;
     tags.push(...batch.map((tag) => tag.name));
     if (batch.length < 100) {
       return tags;
@@ -49,7 +49,8 @@ if (vendored.length === 0) {
   throw new Error("no vendored specs found in spec/redmine-openapi");
 }
 
-const newest = (versions: number[][]) => versions.reduce((a, b) => (compare(a, b) >= 0 ? a : b));
+const newest = (versions: Array<Array<number>>) =>
+  versions.reduce((a, b) => (compare(a, b) >= 0 ? a : b));
 const newestLine = newest(vendored).slice(0, 2);
 
 const newer = (await upstreamTags())

@@ -9,7 +9,7 @@ export type Safety = "read" | "idempotent" | "write";
 export type Stability = "stable" | "alpha";
 
 export interface FilterSpec {
-  readonly ops: readonly string[];
+  readonly ops: ReadonlyArray<string>;
   readonly words?: Readonly<Record<string, string>>;
   /**
    * Separator for a list under `=` and `!`. Absent means "|", which Redmine's short syntax splits on. A filter
@@ -27,9 +27,9 @@ export type RequestBody =
   | {
       readonly kind: "json";
       readonly envelope: string | null;
-      readonly siblings: readonly string[];
+      readonly siblings: ReadonlyArray<string>;
       /** Fields Redmine ignores as `null` but clears as `""`: a `null` input value goes on the wire as `""`. */
-      readonly clear?: readonly string[];
+      readonly clear?: ReadonlyArray<string>;
       readonly uploads?: string;
     }
   | { readonly kind: "binary"; readonly key: string }
@@ -52,13 +52,13 @@ export interface Op<Id extends string = string, In = unknown, Ret = unknown> {
   readonly id: Id;
   readonly method: HttpMethod;
   readonly path: string;
-  readonly pathParams: readonly string[];
+  readonly pathParams: ReadonlyArray<string>;
   readonly query: Readonly<Record<string, QueryStyle>>;
   readonly filters: Readonly<Record<string, FilterSpec>>;
   readonly customFieldFilters: boolean;
   readonly body: RequestBody;
   readonly response: ResponseShape;
-  readonly includes: readonly string[];
+  readonly includes: ReadonlyArray<string>;
   readonly since: RedmineVersion;
   readonly until: RedmineVersion | null;
   readonly safety: Safety;

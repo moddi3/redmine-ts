@@ -195,7 +195,7 @@ describe("no-delete reads rm.request as Redmine routes it", () => {
 describe("no-delete reads a membership before an update that names roles", () => {
   const sent = (requests: ReturnType<typeof client>["requests"]) =>
     requests.map(({ method, url }) => `${method} ${url.pathname}`);
-  const update = (role_ids: unknown[]) =>
+  const update = (role_ids: Array<unknown>) =>
     ({
       method: "PUT",
       path: "memberships/16.json",

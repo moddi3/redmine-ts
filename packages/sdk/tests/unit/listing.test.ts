@@ -110,12 +110,12 @@ async function sentQuery(
   op: Op<string, unknown, Listing<unknown>>,
   where: object,
   input: object = {},
-): Promise<Record<string, string[]>> {
+): Promise<Record<string, Array<string>>> {
   const { list, requests } = testEngine(() =>
     json({ issues: [], time_entries: [], total_count: 0, offset: 0, limit: 100 }),
   );
   await list(op, { ...input, where }).page();
-  const query: Record<string, string[]> = {};
+  const query: Record<string, Array<string>> = {};
   for (const [key, value] of requests[0]?.url.searchParams ?? []) {
     (query[key] ??= []).push(value);
   }
@@ -377,7 +377,7 @@ describe("project_id beyond one id or identifier", () => {
 function issueServer(
   total: number,
   cap = 100,
-  ids: readonly number[] = Array.from({ length: total }, (_, i) => i + 1),
+  ids: ReadonlyArray<number> = Array.from({ length: total }, (_, i) => i + 1),
 ): Responder {
   return (request) => {
     const params = request.url.searchParams;
@@ -390,13 +390,13 @@ function issueServer(
   };
 }
 
-const offsets = (requests: readonly { url: URL }[]): (string | null)[] =>
+const offsets = (requests: ReadonlyArray<{ url: URL }>): Array<string | null> =>
   requests.map((r) => r.url.searchParams.get("offset"));
 
 describe("offset paging", () => {
   test("walks every page in order, in pages of 100 by default", async () => {
     const { list, requests } = testEngine(issueServer(250));
-    const seen: unknown[] = [];
+    const seen: Array<unknown> = [];
     for await (const item of list(ops.getIssues)) {
       seen.push(item);
     }
@@ -463,7 +463,7 @@ describe("offset paging", () => {
 
   test("pages() yields whole pages", async () => {
     const { list } = testEngine(issueServer(25));
-    const sizes: number[] = [];
+    const sizes: Array<number> = [];
     for await (const page of list(ops.getIssues, { pageSize: 10 }).pages()) {
       sizes.push(page.items.length);
     }

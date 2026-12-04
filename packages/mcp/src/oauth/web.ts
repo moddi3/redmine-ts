@@ -74,7 +74,7 @@ export interface PublicPaths {
    * clients try: RFC 8414's path-inserted one, then OpenID Connect's path-inserted and path-appended
    * ones.
    */
-  authorizationServerMetadata: readonly string[];
+  authorizationServerMetadata: ReadonlyArray<string>;
   authorize: string;
   callback: string;
   token: string;

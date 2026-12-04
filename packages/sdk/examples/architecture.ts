@@ -1,5 +1,5 @@
 declare const blob: Blob;
-declare function show(messages: readonly string[]): void;
+declare function show(messages: ReadonlyArray<string>): void;
 
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 

@@ -95,8 +95,8 @@ describeServers("time entry filters that read a comma list", (server) => {
   const admin = clientFor(server);
   const cleanup = cleanups();
   let projectId: number;
-  const entries: number[] = [];
-  const parents: number[] = [];
+  const entries: Array<number> = [];
+  const parents: Array<number> = [];
 
   beforeAll(async () => {
     projectId = (await freshProject(admin, cleanup, "idlt")).id;

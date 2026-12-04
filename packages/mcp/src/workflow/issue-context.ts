@@ -262,7 +262,7 @@ export const issueContextTool: ToolSpec = defineTool({
 interface ContextInput {
   readonly issue_id: number;
   readonly journals: number;
-  readonly full: readonly number[];
+  readonly full: ReadonlyArray<number>;
   readonly journals_before?: number | undefined;
   readonly journals_after?: number | undefined;
 }
@@ -304,7 +304,7 @@ async function firstPage(
     childrenOf(rm, issue),
   ]);
   const fields = Object.fromEntries(
-    Object.entries(issue).filter(([key]) => !(INCLUDES as readonly string[]).includes(key)),
+    Object.entries(issue).filter(([key]) => !(INCLUDES as ReadonlyArray<string>).includes(key)),
   );
   const { description } = issue;
   const files = (issue.attachments ?? []).toSorted(newestFirst).map(attachmentEntry);
@@ -349,7 +349,7 @@ async function firstPage(
 
 interface JournalPage {
   readonly available: number;
-  clippable(count: number): number[];
+  clippable(count: number): Array<number>;
   page(count: number, wholeNotes: ReadonlySet<number>): Journals;
 }
 
@@ -465,7 +465,7 @@ function fitJournalPage<H extends object>(
   return fits(cut) ? cut : withDescription;
 }
 
-function before(all: readonly Journal[], id: number | undefined): readonly Journal[] {
+function before(all: ReadonlyArray<Journal>, id: number | undefined): ReadonlyArray<Journal> {
   if (id === undefined) {
     return all;
   }
@@ -473,7 +473,7 @@ function before(all: readonly Journal[], id: number | undefined): readonly Journ
   return at === -1 ? all.filter((journal) => journal.id < id) : all.slice(0, at);
 }
 
-function after(all: readonly Journal[], id: number | undefined): readonly Journal[] {
+function after(all: ReadonlyArray<Journal>, id: number | undefined): ReadonlyArray<Journal> {
   if (id === undefined) {
     return all;
   }
@@ -549,9 +549,9 @@ export async function issueMarkdown(
   return markdown(await firstPage(rm, lookups, issue, input, undefined), files);
 }
 
-function markdown(context: FirstPage, files: readonly Attachment[]): string {
+function markdown(context: FirstPage, files: ReadonlyArray<Attachment>): string {
   const { issue, journals } = context;
-  const facts: [string, string | number | null | undefined][] = [
+  const facts: Array<[string, string | number | null | undefined]> = [
     ["Project", issue.project?.name],
     ["Status", issue.status?.name],
     ["Priority", issue.priority?.name],
@@ -639,11 +639,11 @@ function markdown(context: FirstPage, files: readonly Attachment[]): string {
   return `${lines.join("\n")}\n`;
 }
 
-function section(title: string, body: readonly string[]): string[] {
+function section(title: string, body: ReadonlyArray<string>): Array<string> {
   return body.length === 0 ? [] : ["", `## ${title}`, "", ...body];
 }
 
-function diffBlock(diff: string): string[] {
+function diffBlock(diff: string): Array<string> {
   const fence = "`".repeat(Math.max(2, ...(diff.match(/`+/g) ?? []).map((run) => run.length)) + 1);
   return [`${fence}diff`, ...diff.split("\n"), fence];
 }

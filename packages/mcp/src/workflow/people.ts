@@ -137,7 +137,7 @@ async function findPeople(
   }
   const people = new Map<number, Person>();
   const groups = new Set<number>();
-  const unavailable: string[] = [];
+  const unavailable: Array<string> = [];
   const add = (ref: IdName | undefined, as: FoundAs): void => {
     if (ref === undefined) {
       return;
@@ -209,7 +209,7 @@ async function findPeople(
     );
   const { shown, left } = await lookUpBest(rm, ranked);
 
-  const hidden: number[] = [];
+  const hidden: Array<number> = [];
   const matches = shown.map(({ person, rank, user }): People["matches"][number] => {
     const match = {
       id: person.id,
@@ -262,9 +262,9 @@ interface Candidate {
 
 async function lookUpBest(
   rm: Client,
-  ranked: readonly Candidate[],
-): Promise<{ shown: (Candidate & { user: Exclude<Found, "group"> })[]; left: number }> {
-  const shown: (Candidate & { user: Exclude<Found, "group"> })[] = [];
+  ranked: ReadonlyArray<Candidate>,
+): Promise<{ shown: Array<Candidate & { user: Exclude<Found, "group"> }>; left: number }> {
+  const shown: Array<Candidate & { user: Exclude<Found, "group"> }> = [];
   const userAbovePartial = (): boolean => shown.some(({ rank }) => rank < RANK.partial);
   let next = 0;
   let calls = 0;
@@ -273,7 +273,7 @@ async function lookUpBest(
     if (partial && userAbovePartial()) {
       break;
     }
-    const wave: Candidate[] = [];
+    const wave: Array<Candidate> = [];
     let cost = calls;
     for (const candidate of ranked.slice(next, next + MAX_MATCHES - shown.length)) {
       cost += mayBeGroup(candidate.person) ? 2 : 1;
@@ -352,7 +352,7 @@ const FOLDS: Readonly<Record<string, string>> = {
   þ: "th",
 };
 
-export function nameWords(text: string): string[] {
+export function nameWords(text: string): Array<string> {
   return (
     text
       // NFKD turns ´ into a space and an accent, so it becomes an apostrophe first.
@@ -367,7 +367,10 @@ export function nameWords(text: string): string[] {
   );
 }
 
-export function nameMatch(query: readonly string[], name: readonly string[]): Rank | undefined {
+export function nameMatch(
+  query: ReadonlyArray<string>,
+  name: ReadonlyArray<string>,
+): Rank | undefined {
   if (query.length === 0 || name.length === 0) {
     return undefined;
   }
@@ -394,14 +397,14 @@ export function nameMatch(query: readonly string[], name: readonly string[]): Ra
 }
 
 function eachTakesADifferent(
-  from: readonly string[],
-  to: readonly string[],
+  from: ReadonlyArray<string>,
+  to: ReadonlyArray<string>,
   fits: (a: string, b: string) => boolean,
 ): boolean {
   if (from.length > to.length) {
     return false;
   }
-  const holder: (number | undefined)[] = [];
+  const holder: Array<number | undefined> = [];
   const take = (i: number, tried: Set<number>): boolean => {
     for (let j = 0; j < to.length; j++) {
       if (tried.has(j) || !fits(from[i]!, to[j]!)) {

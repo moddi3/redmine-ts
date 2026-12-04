@@ -43,7 +43,7 @@ function server(record: () => Response = () => json({ issue }, 201)): Responder 
     request.url.pathname.endsWith("/uploads.json") ? uploaded(`${++tokens}.t`) : record();
 }
 
-const paths = (requests: readonly Recorded[]): string[] =>
+const paths = (requests: ReadonlyArray<Recorded>): Array<string> =>
   requests.map((r) => `${r.method} ${r.url.pathname.replace("/redmine/", "")}${r.url.search}`);
 
 describe("inline uploads", () => {
@@ -146,7 +146,7 @@ describe("inline uploads", () => {
   });
 
   test("onEvent sees each request under its own operation, in order", async () => {
-    const events: SdkEvent[] = [];
+    const events: Array<SdkEvent> = [];
     const { rm } = client(server(), { onEvent: (event: SdkEvent) => void events.push(event) });
     await rm.issues.create({
       project_id: 1,
@@ -536,7 +536,7 @@ describe("streams, which are read once", () => {
   ])(
     "a stream that attachments.upload refused with $refusal uploads inline, and is refused once sent",
     async ({ refusal, config, options }) => {
-      const bodies: unknown[] = [];
+      const bodies: Array<unknown> = [];
       const fetch = async (url: string, init: RequestInit): Promise<Response> => {
         bodies.push(init.body);
         return url.includes("/uploads.json") ? uploaded("1.t") : json({ issue }, 201);

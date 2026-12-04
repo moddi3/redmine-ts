@@ -11,8 +11,8 @@ const KEY = "QvKwZjXpYmRbHgTfLdCsWuGoPaEhJkNq";
 const auth = { apiKey: KEY };
 const HIDDEN = "[hidden by @redmine-ts/mcp]";
 
-function keyParts(text: string): string[] {
-  const parts: string[] = [];
+function keyParts(text: string): Array<string> {
+  const parts: Array<string> = [];
   for (let start = 0; start + 4 <= KEY.length; start++) {
     const part = KEY.slice(start, start + 4);
     if (text.includes(part)) {
@@ -28,7 +28,7 @@ const keyAt = (at: number, length: number, fill = "z") =>
 const across = (cut: number) =>
   Array.from({ length: KEY.length - 1 }, (_, n) => cut - KEY.length + 1 + n);
 
-function journal(id: number, notes: string, details: unknown[] = []) {
+function journal(id: number, notes: string, details: Array<unknown> = []) {
   return {
     id,
     user: { id: 1, name: "Redmine Admin" },

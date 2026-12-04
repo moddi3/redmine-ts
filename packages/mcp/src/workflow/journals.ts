@@ -51,7 +51,7 @@ export const RELATION_PHRASES: Readonly<Record<string, string>> = {
   copied_from: "copied from",
 };
 
-function referencedIds(journals: readonly Journal[]): Map<Kind, Set<string>> {
+function referencedIds(journals: ReadonlyArray<Journal>): Map<Kind, Set<string>> {
   const ids = new Map<Kind, Set<string>>();
   for (const { details } of journals) {
     for (const { property, name, old_value, new_value } of details) {
@@ -71,7 +71,7 @@ function referencedIds(journals: readonly Journal[]): Map<Kind, Set<string>> {
   return ids;
 }
 
-export function noteNumber(journals: readonly Journal[], journal: Journal): number {
+export function noteNumber(journals: ReadonlyArray<Journal>, journal: Journal): number {
   return journals.indexOf(journal) + 1;
 }
 
@@ -81,7 +81,7 @@ export function changesOf(
   customFields: ReadonlyMap<string, string>,
   files: ReadonlySet<string>,
   rest: Rest,
-): Change[] {
+): Array<Change> {
   return journal.details.map((detail) => change(detail, names, customFields, files, rest));
 }
 
@@ -159,9 +159,9 @@ export async function resolveNames(
   rm: Client,
   lookups: Lookups,
   issue: Issue,
-  journals: readonly Journal[],
+  journals: ReadonlyArray<Journal>,
 ): Promise<Names> {
-  const seeds: Record<Kind, readonly Named[]> = {
+  const seeds: Record<Kind, ReadonlyArray<Named>> = {
     status: [issue.status, ...(issue.allowed_statuses ?? [])],
     tracker: [issue.tracker],
     priority: [issue.priority],
@@ -179,7 +179,7 @@ export async function resolveNames(
   await Promise.all(
     [...referencedIds(journals)].map(async ([kind, ids]) => {
       const known = new Map<string, string>();
-      const add = (refs: readonly Named[]): void => {
+      const add = (refs: ReadonlyArray<Named>): void => {
         for (const ref of refs) {
           if (ref?.id !== undefined && ref.name !== undefined) {
             known.set(String(ref.id), ref.name);
@@ -202,8 +202,8 @@ async function lookup(
   lookups: Lookups,
   issue: Issue,
   kind: Kind,
-  missing: readonly string[],
-): Promise<readonly Named[]> {
+  missing: ReadonlyArray<string>,
+): Promise<ReadonlyArray<Named>> {
   const project_id = issue.project?.id;
   switch (kind) {
     case "status":

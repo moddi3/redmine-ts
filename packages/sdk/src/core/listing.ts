@@ -3,7 +3,7 @@ import type { Op, FilterSpec } from "./op.ts";
 import { nonNegativeInteger, positiveInteger } from "./config.ts";
 import { invalidInput, isRecord, own, unsendable } from "./util.ts";
 
-type Many<V> = V | readonly V[];
+type Many<V> = V | ReadonlyArray<V>;
 
 export type CondNot<V> = { not: Many<V> };
 export type CondRange<V> = { gte: V } | { lte: V } | { between: readonly [V, V] };
@@ -92,7 +92,7 @@ export function longForm(
   op: Op,
   where: Readonly<Record<string, Compiled>>,
   query: Readonly<Record<string, string>>,
-): [string, string][] | undefined {
+): Array<[string, string]> | undefined {
   const project = where.project_id?.wire;
   if (project === undefined || isOneProject(project)) {
     return undefined;
@@ -102,7 +102,7 @@ export function longForm(
   if (own(op.filters, "status_id") && filters.status_id === undefined) {
     filters.status_id = { code: "o", wire: "o" };
   }
-  const entries: [string, string][] = [];
+  const entries: Array<[string, string]> = [];
   for (const [key, value] of Object.entries(query)) {
     if (own(op.filters, key)) {
       filters[key] = { code: null, wire: value };
@@ -159,7 +159,7 @@ export function checkScope(
   }
 }
 
-function checkProjects(op: Op, values: readonly string[]): void {
+function checkProjects(op: Op, values: ReadonlyArray<string>): void {
   const stray = values.find((v) => !/^\d+$/.test(v) && !PROJECT_WORDS.has(v));
   if (stray !== undefined) {
     throw invalidInput(
@@ -173,7 +173,7 @@ function longCondition(
   op: Op,
   key: string,
   { code, wire }: Compiled,
-): { operator: string; values: string[] } {
+): { operator: string; values: Array<string> } {
   const spec = own(op.filters, key);
   if (spec !== undefined) {
     return addShortFilter(spec.ops, wire);
@@ -189,9 +189,9 @@ function longCondition(
 
 /** A port of Redmine's `Query#add_short_filter`, which reads one short-form value. */
 function addShortFilter(
-  ops: readonly string[],
+  ops: ReadonlyArray<string>,
   wire: string,
-): { operator: string; values: string[] } {
+): { operator: string; values: Array<string> } {
   const operator = [...ops]
     .sort()
     .reverse()
@@ -204,7 +204,7 @@ function addShortFilter(
 }
 
 /** Ruby's `split("|")`, which drops trailing empty values. */
-function split(text: string): string[] {
+function split(text: string): Array<string> {
   const values = text.split("|");
   while (values.at(-1) === "") {
     values.pop();
@@ -268,7 +268,7 @@ function compileWord(
   at: string,
   negated: boolean,
 ): Compiled | undefined {
-  const values: readonly unknown[] = Array.isArray(value) ? value : [value];
+  const values: ReadonlyArray<unknown> = Array.isArray(value) ? value : [value];
   const named = values.filter(
     (v): v is string => typeof v === "string" && own(words, v) !== undefined,
   );
@@ -309,7 +309,7 @@ function joinValues(
   at: string,
   separator: "|" | NonNullable<FilterSpec["join"]> = "|",
 ): string {
-  const values: readonly unknown[] = Array.isArray(value) ? value : [value];
+  const values: ReadonlyArray<unknown> = Array.isArray(value) ? value : [value];
   if (values.length === 0) {
     throw invalidInput(`${at}: an empty list matches nothing useful`);
   }
@@ -321,7 +321,7 @@ function describeType(value: unknown): string {
 }
 
 export interface Page<T> {
-  readonly items: readonly T[];
+  readonly items: ReadonlyArray<T>;
   /** Undefined for unpaged lists (statuses, trackers). */
   readonly total_count: number | undefined;
   readonly offset: number;
@@ -337,7 +337,7 @@ export interface Listing<T> extends AsyncIterable<T> {
   page(at?: { offset?: number; limit?: number }): Promise<Page<T>>;
   pages(): AsyncIterable<Page<T>>;
   /** Materializes every item. `max` caps the count and throws protocol/page_cap instead of truncating. */
-  all(options?: { max?: number }): Promise<T[]>;
+  all(options?: { max?: number }): Promise<Array<T>>;
   /** total_count from a single limit=1 request. */
   count(): Promise<number>;
 }
@@ -504,7 +504,7 @@ export function createListing<T>(
     },
     async all(options) {
       const max = options?.max ?? Infinity;
-      const out: T[] = [];
+      const out: Array<T> = [];
       for await (const item of items()) {
         if (out.length >= max) {
           throw capped(`more than max=${max} items; raise \`max\` or iterate instead`);
@@ -527,7 +527,7 @@ function idOf(item: unknown): unknown {
   return isRecord(item) ? item.id : undefined;
 }
 
-function idsOf(items: readonly unknown[]): string | undefined {
+function idsOf(items: ReadonlyArray<unknown>): string | undefined {
   const ids = items.map(idOf);
   return ids.every((id) => id !== undefined) ? JSON.stringify(ids) : undefined;
 }

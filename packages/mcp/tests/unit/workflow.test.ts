@@ -108,7 +108,7 @@ const user =
       },
     });
 
-async function names(access: Access, filesDir?: string): Promise<string[]> {
+async function names(access: Access, filesDir?: string): Promise<Array<string>> {
   const { client } = await serve({}, { access }, filesDir === undefined ? {} : { filesDir });
   return (await client.listTools()).tools.map((tool) => tool.name);
 }
@@ -543,7 +543,7 @@ describe("reference_data", () => {
     expect(data.custom_fields).toHaveLength(2);
     expect(data).not.toHaveProperty("custom_fields_omitted");
     expect(data.project.members).toHaveLength(30);
-    const kept: { id: number }[] = data.project.versions;
+    const kept: Array<{ id: number }> = data.project.versions;
     expect(kept.length).toBeGreaterThan(300);
     expect(kept.map(({ id }) => id)).toEqual(
       Array.from({ length: kept.length }, (_, at) => 1_000 - kept.length + 1 + at),
@@ -580,7 +580,7 @@ describe("reference_data", () => {
     expect(data.project.members).toBeNull();
     expect(data.project.members_total).toBe(500);
     expect(data.custom_fields).toHaveLength(2);
-    const kept: { id: number }[] = data.project.versions;
+    const kept: Array<{ id: number }> = data.project.versions;
     expect(kept.length).toBeGreaterThan(500);
     expect(kept.at(-1)!.id).toBe(1_000);
     expect(data.project.versions_omitted).toBe(1_000 - kept.length);
@@ -591,7 +591,7 @@ describe("reference_data", () => {
     [0, "a tie gives the members back first"],
     [1, "members 1 byte larger come back second"],
     [50, "larger members come back second"],
-  ] as [number, string][])(
+  ] as Array<[number, string]>)(
     "cuts members and categories %i bytes apart: %s, the same way every time",
     async (extra: number) => {
       const members = Array.from({ length: 10 }, (_, at) => ({
@@ -716,7 +716,7 @@ describe("reference_data", () => {
     );
     const result = await callOk(client, "reference_data", { project_id: "big" });
     const data = result.structuredContent as { project: Record<string, any> };
-    const kept: { id: number }[] = data.project.versions;
+    const kept: Array<{ id: number }> = data.project.versions;
     expect(kept.length).toBeGreaterThan(1);
     expect(data.project.versions_not_open).toBe(50);
     expect(data.project.versions_omitted).toBe(301 - kept.length);
@@ -749,7 +749,7 @@ describe("reference_data", () => {
     );
     const result = await callOk(client, "reference_data", { project_id: "big" });
     const data = result.structuredContent as { project: Record<string, any> };
-    const kept: { id: number; name: string }[] = data.project.issue_categories;
+    const kept: Array<{ id: number; name: string }> = data.project.issue_categories;
     expect(kept.length).toBeGreaterThan(1);
     expect(kept.map(({ id }) => id)).toEqual(
       Array.from({ length: kept.length }, (_, at) => at + 1),
@@ -786,7 +786,7 @@ describe("reference_data", () => {
     );
     const data = (await callOk(client, "reference_data", { project_id: "big" }))
       .structuredContent as { project: Record<string, any> };
-    const kept: { id: number }[] = data.project.issue_custom_fields;
+    const kept: Array<{ id: number }> = data.project.issue_custom_fields;
     expect(kept.length).toBeGreaterThan(1);
     expect(kept.map(({ id }) => id)).toEqual(
       Array.from({ length: kept.length }, (_, at) => at + 1),
@@ -890,7 +890,7 @@ describe("reference_data", () => {
     expect(data.custom_fields).toHaveLength(20);
     expect(data).not.toHaveProperty("custom_fields_omitted");
     expect(data.project.members).toHaveLength(30);
-    const kept: { id: number }[] = data.project.versions;
+    const kept: Array<{ id: number }> = data.project.versions;
     expect(kept.map(({ id }) => id)).toEqual(
       Array.from({ length: kept.length }, (_, at) => 600 - kept.length + 1 + at),
     );
@@ -1040,9 +1040,9 @@ function largeProject({
 }: {
   members?: number;
   total?: number;
-  versions?: readonly VersionFixture[];
-  categories?: number | readonly string[];
-  issueCustomFields?: readonly { id: number; name: string }[];
+  versions?: ReadonlyArray<VersionFixture>;
+  categories?: number | ReadonlyArray<string>;
+  issueCustomFields?: ReadonlyArray<{ id: number; name: string }>;
 }): Record<string, Route> {
   const categoryNames =
     typeof categories === "number"

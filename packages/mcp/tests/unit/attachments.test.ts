@@ -68,7 +68,7 @@ const ROUTES: Record<string, Route> = {
   ),
 };
 
-const uploads = (seen: readonly Seen[]) =>
+const uploads = (seen: ReadonlyArray<Seen>) =>
   seen.filter((request) => request.url.pathname === "/uploads.json");
 
 describe("attachments_upload", () => {
@@ -324,12 +324,12 @@ describe("attachments_download", () => {
     const { client } = await serve(ROUTES);
     const result = await callOk(client, "attachments_download", { attachment_id: 31 });
     expect(result.structuredContent).toMatchObject({ content: "image", attachment: { id: 31 } });
-    const blocks = result.content as {
+    const blocks = result.content as Array<{
       type: string;
       text?: string;
       data?: string;
       mimeType?: string;
-    }[];
+    }>;
     expect(blocks.at(-1)).toEqual({
       type: "image",
       data: Buffer.from(PNG).toString("base64"),
@@ -355,7 +355,7 @@ describe("attachments_download", () => {
       thumbnail: true,
       size: 200,
     });
-    expect((result.content as { type: string }[]).at(-1)).toMatchObject({
+    expect((result.content as Array<{ type: string }>).at(-1)).toMatchObject({
       type: "image",
       mimeType: "image/png",
     });

@@ -95,7 +95,7 @@ const ROUTES: Record<string, Route> = {
     }),
 };
 
-type Page = { items: Record<string, unknown>[] };
+type Page = { items: Array<Record<string, unknown>> };
 
 async function items(args: Record<string, unknown> = {}) {
   const { client, seen } = await serve(ROUTES);
@@ -127,7 +127,7 @@ describe("issues_list items", () => {
       (candidate) => candidate.name === "issues_list",
     );
     const { items } = tool!.outputSchema!.properties as {
-      items: { items: { required: string[] } };
+      items: { items: { required: Array<string> } };
     };
     expect(items.items.required.toSorted()).toEqual(
       SHORT.filter((key) => key !== "assigned_to").toSorted(),
@@ -327,7 +327,7 @@ describe("hours", () => {
       issue: { estimated_hours: 2.16, total_estimated_hours: 2.16, spent_hours: 1.33 },
     });
     const { contents } = await client.readResource({ uri: "redmine://issues/1" });
-    const [content] = contents as { text: string }[];
+    const [content] = contents as Array<{ text: string }>;
     expect(content!.text).toContain("- Estimated hours: 2.16\n- Spent hours: 1.33\n");
   });
 

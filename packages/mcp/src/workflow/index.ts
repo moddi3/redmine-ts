@@ -7,10 +7,10 @@ import { rawRequestTool } from "./raw-request.ts";
 import { referenceDataTool } from "./reference-data.ts";
 import { transitionTool } from "./transition.ts";
 
-const toolsSharingSchemas = new Map<string, readonly ToolSpec[]>();
+const toolsSharingSchemas = new Map<string, ReadonlyArray<ToolSpec>>();
 const KINDS_SHARING_SCHEMAS = 8;
 
-export function workflowTools(access: Access, dir: string | undefined): readonly ToolSpec[] {
+export function workflowTools(access: Access, dir: string | undefined): ReadonlyArray<ToolSpec> {
   const key = `${access} ${dir}`;
   let tools = toolsSharingSchemas.get(key);
   if (tools === undefined) {

@@ -17,7 +17,7 @@ describeServers("pagination", (server) => {
   const admin = clientFor(server, "admin", { onEvent: seen.onEvent });
   const cleanup = cleanups();
   let projectId: number;
-  let created: number[];
+  let created: Array<number>;
 
   beforeAll(async () => {
     const project = await freshProject(admin, cleanup, "page");
@@ -33,7 +33,7 @@ describeServers("pagination", (server) => {
     admin.issues.list({ where: { project_id: projectId }, ...extra });
 
   it("iterating with pageSize 3 yields all seven issues exactly once, in id order", async () => {
-    const yielded: number[] = [];
+    const yielded: Array<number> = [];
     for await (const issue of issues({ pageSize: 3, sort: "id" })) {
       yielded.push(issue.id);
     }
@@ -118,7 +118,7 @@ describeServers("pagination past the server's 100-row page cap", (server) => {
   const admin = clientFor(server, "admin", { onEvent: seen.onEvent, maxConcurrent: 1 });
   const cleanup = cleanups();
   let projectId: number;
-  let created: number[];
+  let created: Array<number>;
 
   beforeAll(async () => {
     projectId = (await freshProject(admin, cleanup, "cap")).id;
@@ -129,8 +129,8 @@ describeServers("pagination past the server's 100-row page cap", (server) => {
   });
 
   it("a pageSize of 150 is clamped by the server to 100 and every issue still arrives once, in order", async () => {
-    const sizes: number[] = [];
-    const yielded: number[] = [];
+    const sizes: Array<number> = [];
+    const yielded: Array<number> = [];
     for await (const page of admin.issues
       .list({ where: { project_id: projectId }, pageSize: 150, sort: "id" })
       .pages()) {
@@ -179,7 +179,7 @@ describeServers("pagination on non-issue lists", (server) => {
       sort: "id",
     });
 
-    const sizes: number[] = [];
+    const sizes: Array<number> = [];
     for await (const page of projects.pages()) {
       sizes.push(page.items.length);
     }

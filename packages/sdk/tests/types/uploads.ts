@@ -57,7 +57,7 @@ export async function retryWithErrorUploads(input: CreateIssueInput) {
     if (!(error instanceof RedmineError) || error.uploads === undefined) {
       throw error;
     }
-    equal<typeof error.uploads, UploadEntry[]>(true);
+    equal<typeof error.uploads, Array<UploadEntry>>(true);
     await rm.issues.create({ ...input, uploads: error.uploads });
   }
 }
@@ -65,7 +65,7 @@ export async function retryWithErrorUploads(input: CreateIssueInput) {
 export function inputStaysMutable(input: CreateIssueInput) {
   input.uploads?.push(ref);
   input.uploads?.push({ file: bytes, filename: "late.log" });
-  const entries: UploadEntry[] = [ref];
+  const entries: Array<UploadEntry> = [ref];
   entries.push({ file: bytes, filename: "x" });
   return entries;
 }

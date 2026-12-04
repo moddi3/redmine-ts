@@ -65,7 +65,7 @@ export interface RawRequest<M extends HttpMethod = HttpMethod> {
   /** A literal `access` narrows it: only "GET" on a read-only client, no "DELETE" on a no-delete one. */
   method: M;
   path: string;
-  query?: Readonly<Record<string, string | number | boolean | readonly (string | number)[]>>;
+  query?: Readonly<Record<string, string | number | boolean | ReadonlyArray<string | number>>>;
   /** How an array in `query` is written: `k[]=a&k[]=b` (default), `k=a,b`, or `k=a&k=b`. */
   arrayFormat?: ArrayFormat;
   /**
@@ -171,7 +171,7 @@ function extraMethods(engine: Engine, merge: (options?: CallOptions) => CallOpti
 }
 
 interface TransitionOps {
-  get: Op<string, { issue_id: number; include?: readonly string[] }, Promise<unknown>>;
+  get: Op<string, { issue_id: number; include?: ReadonlyArray<string> }, Promise<unknown>>;
   update: Op<string, { issue_id: number; status_id?: number; notes?: string }, Promise<void>>;
 }
 
@@ -200,7 +200,7 @@ export function createIssueTransition(
 function readStatuses(
   issue: unknown,
   op: string,
-): { current: number | undefined; allowed: number[] | undefined } {
+): { current: number | undefined; allowed: Array<number> | undefined } {
   if (!isRecord(issue)) {
     throw new RedmineError(
       { kind: "protocol", reason: "bad_json", hint: "the issue response is not an object" },

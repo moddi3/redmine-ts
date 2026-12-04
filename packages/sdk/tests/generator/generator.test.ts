@@ -36,7 +36,7 @@ const issueBody = (doc: SpecFile["doc"]) =>
   doc.components.requestBodies.update_issue!.content["application/json"]!.schema!.properties!
     .issue!;
 
-const withSpecs = (edit: (byVersion: Record<string, SpecFile["doc"]>) => void): SpecFile[] => {
+const withSpecs = (edit: (byVersion: Record<string, SpecFile["doc"]>) => void): Array<SpecFile> => {
   const copy = structuredClone(specs);
   edit(Object.fromEntries(copy.map((s) => [s.version, s.doc])));
   return copy;
@@ -428,7 +428,7 @@ describe("operation descriptors", () => {
     });
   };
   const param = (op: Operation, name: string) =>
-    (op.parameters as Param[]).find((p) => "name" in p && p.name === name)!;
+    (op.parameters as Array<Param>).find((p) => "name" in p && p.name === name)!;
 
   test("an alias that differs from its target only in custom-field filters fails generation", async () => {
     const withoutCustomFields = (op: Operation) => {
@@ -613,7 +613,7 @@ describe("operation descriptors", () => {
   });
 
   test("a field cleared as empty says null clears it, whatever the spec says of null", async () => {
-    const description = (o: typeof overlay, files: SpecFile[] = specs) =>
+    const description = (o: typeof overlay, files: Array<SpecFile> = specs) =>
       analyzeOperations(mergeSpecs(files, o.resolved), o)
         .ops.find((op) => op.descriptor.id === "updateIssue")!
         .fields.find((f) => f.key === "category_id")!.description;
@@ -944,7 +944,7 @@ describe("requiredness across versions", () => {
   test("required lists that grew between spec revisions stay required", () => {
     expectTypeOf<Pick<Journal, "notes" | "details">>().toEqualTypeOf<{
       notes: string | null;
-      details: Detail[];
+      details: Array<Detail>;
     }>();
     expectTypeOf<Pick<Detail, "old_value">>().toEqualTypeOf<{ old_value: string | null }>();
   });

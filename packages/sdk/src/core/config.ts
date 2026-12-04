@@ -114,7 +114,7 @@ export type AllowedMethods = { full: HttpMethod } & {
 };
 
 export function allows(access: Exclude<Access, "full">, method: HttpMethod): boolean {
-  const methods: readonly HttpMethod[] = ACCESS_METHODS[access];
+  const methods: ReadonlyArray<HttpMethod> = ACCESS_METHODS[access];
   return methods.includes(method);
 }
 

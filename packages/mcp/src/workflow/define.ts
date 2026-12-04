@@ -19,7 +19,7 @@ export interface WorkflowTool<I extends z.ZodObject, O extends z.ZodObject> {
     rm: Client,
     input: z.output<I>,
     context: ToolContext,
-  ) => Promise<{ structured: z.output<O>; extra?: readonly ContentBlock[] }>;
+  ) => Promise<{ structured: z.output<O>; extra?: ReadonlyArray<ContentBlock> }>;
 }
 
 export function defineTool<I extends z.ZodObject, O extends z.ZodObject>(

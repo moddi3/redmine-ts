@@ -13,13 +13,13 @@ import type { Client } from "../tools.ts";
 export const LOOKUP_TTL_MS: number = 5 * 60_000;
 
 export interface Lookups {
-  statuses(): Promise<readonly IssueStatus[]>;
-  trackers(): Promise<readonly Tracker[]>;
-  priorities(): Promise<readonly IssuePriority[]>;
-  activities(): Promise<readonly TimeEntryActivity[]>;
+  statuses(): Promise<ReadonlyArray<IssueStatus>>;
+  trackers(): Promise<ReadonlyArray<Tracker>>;
+  priorities(): Promise<ReadonlyArray<IssuePriority>>;
+  activities(): Promise<ReadonlyArray<TimeEntryActivity>>;
   currentUser(): Promise<User>;
   /** Redmine answers 403 unless the key is an admin's. */
-  customFields(): Promise<readonly CustomField[]>;
+  customFields(): Promise<ReadonlyArray<CustomField>>;
 }
 
 export function createLookups(rm: Client): Lookups {
@@ -53,7 +53,7 @@ export const MAX_MEMBERS = 500;
 export const MEMBER_PAGE_SIZE = 100;
 
 export interface MembersRead {
-  members: Membership[];
+  members: Array<Membership>;
   more: boolean;
   total: number;
 }
@@ -73,7 +73,7 @@ export async function membersUntilFailure(
   rm: Client,
   project_id: number | string,
 ): Promise<MembersRead & { failure?: RedmineError }> {
-  const members: Membership[] = [];
+  const members: Array<Membership> = [];
   try {
     for await (const page of rm.memberships
       .list({ project_id, pageSize: MEMBER_PAGE_SIZE })

@@ -15,7 +15,7 @@ import type { Plan } from "./wire.ts";
 export interface Engine {
   readonly config: ResolvedConfig;
   call<O extends Op>(op: O, input: InputOf<O>, options?: CallOptions): ReturnOf<O>;
-  assertAllowed(...steps: readonly Op[]): void;
+  assertAllowed(...steps: ReadonlyArray<Op>): void;
   checkDeletion(op: Op, plan: Plan, options: CallOptions): Promise<RedmineError | undefined>;
 }
 
@@ -363,7 +363,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     return start();
   }
 
-  function assertAllowed(...steps: readonly Op[]): void {
+  function assertAllowed(...steps: ReadonlyArray<Op>): void {
     for (const step of steps) {
       const refused = refusal(step);
       if (refused) {

@@ -12,11 +12,11 @@ import { connectTo, describeServers } from "./servers.ts";
 // ajv-formats is CommonJS with its plugin on `default`.
 const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
 
-function outputChecker(tools: readonly Tool[]) {
+function outputChecker(tools: ReadonlyArray<Tool>) {
   const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true });
   addFormats(ajv);
   const compiled = new Map<string, ValidateFunction>();
-  return (name: string, value: unknown): string[] => {
+  return (name: string, value: unknown): Array<string> => {
     let validate = compiled.get(name);
     if (!validate) {
       validate = ajv.compile(tools.find((tool) => tool.name === name)!.outputSchema!);
@@ -40,9 +40,9 @@ const ISSUES_LIST_DEFAULT_KEYS = [
 
 describeServers("generated tools", (server) => {
   let client: Client;
-  let tools: Tool[];
-  let violations: (name: string, value: unknown) => string[];
-  const created: number[] = [];
+  let tools: Array<Tool>;
+  let violations: (name: string, value: unknown) => Array<string>;
+  const created: Array<number> = [];
   const sdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });
 
   async function ok(name: string, args: Record<string, unknown>) {
@@ -97,7 +97,7 @@ describeServers("generated tools", (server) => {
       },
     });
     expect(page).toMatchObject({ total_count: 1, offset: 0, limit: 25, next_offset: null });
-    const [summary] = page.items as Record<string, unknown>[];
+    const [summary] = page.items as Array<Record<string, unknown>>;
     expect(summary).toMatchObject({ id: issue_id });
     expect(summary).not.toHaveProperty("description");
 
@@ -178,7 +178,7 @@ describeServers("generated tools", (server) => {
       const page = await ok("issues_list", {
         where: { project_id: server.projectIdentifier, subject: { contains: marker }, status_id },
       });
-      return (page.items as { id: number }[]).map((item) => item.id);
+      return (page.items as Array<{ id: number }>).map((item) => item.id);
     };
     expect(await listed({ not: "closed" })).toEqual([open.id]);
     expect(await listed({ not: "open" })).toEqual([shut.id]);
@@ -210,10 +210,10 @@ describeServers("generated tools", (server) => {
     const where = { project_id: server.projectIdentifier, subject: { contains: marker } };
     const whole = await ok("issues_list", { where, limit: 100 });
     expect(whole).toMatchObject({ total_count: issueCount, next_offset: null });
-    const ids = (whole.items as { id: number }[]).map((item) => item.id);
+    const ids = (whole.items as Array<{ id: number }>).map((item) => item.id);
 
     const small = await connectTo(server, "full", { maxResultBytes: 2_000 });
-    const read: number[] = [];
+    const read: Array<number> = [];
     let offset: number | null = 0;
     while (offset !== null && read.length < issueCount) {
       const result = await small.callTool({
@@ -223,7 +223,7 @@ describeServers("generated tools", (server) => {
       expect(result.isError, texts(result).join("\n")).toBeFalsy();
       expect(violations("issues_list", result.structuredContent)).toEqual([]);
       const page = result.structuredContent as {
-        items: { id: number }[];
+        items: Array<{ id: number }>;
         total_count: number;
         next_offset: number | null;
       };
@@ -278,7 +278,7 @@ describeServers("generated tools", (server) => {
       );
       const where = { issue_id, status_id: "any" };
       const short = await ok("issues_list", { where });
-      const [item] = short.items as Record<string, unknown>[];
+      const [item] = short.items as Array<Record<string, unknown>>;
       expect(short.items).toHaveLength(1);
       expect(Object.keys(item!).toSorted()).toEqual(carried.toSorted());
       expect(item).toMatchObject({
@@ -289,7 +289,7 @@ describeServers("generated tools", (server) => {
 
       const fields = ["due_date", "estimated_hours", "spent_hours"];
       const added = await ok("issues_list", { where, fields });
-      const [more] = added.items as Record<string, unknown>[];
+      const [more] = added.items as Array<Record<string, unknown>>;
       expect(Object.keys(more!).toSorted()).toEqual([...carried, ...fields].toSorted());
       expect(more).toMatchObject({
         due_date: "2026-12-31",

@@ -17,7 +17,7 @@ export function propertyKey(key: string): string {
   return /^[A-Za-z_$][\w$]*$/.test(key) ? key : JSON.stringify(key);
 }
 
-export function jsDoc(text: string | undefined, tags: readonly string[] = []): string {
+export function jsDoc(text: string | undefined, tags: ReadonlyArray<string> = []): string {
   const lines = [...(text?.trim().split("\n") ?? []), ...tags].map((l) =>
     l.trimEnd().replaceAll("*/", "*\\/"),
   );
@@ -27,7 +27,7 @@ export function jsDoc(text: string | undefined, tags: readonly string[] = []): s
   return `/**\n${lines.map((l) => (l ? ` * ${l}` : " *")).join("\n")}\n */\n`;
 }
 
-export function sinceTag(since: string | undefined): string[] {
+export function sinceTag(since: string | undefined): Array<string> {
   return since ? [`@since ${since}`] : [];
 }
 
@@ -56,7 +56,7 @@ function render(s: Schema): Rendered {
     r = { text: "boolean", union: false };
   } else if (s.type === "array") {
     const item = render(s.items ?? {});
-    r = { text: item.union ? `(${item.text})[]` : `${item.text}[]`, union: false };
+    r = { text: `Array<${item.text}>`, union: false };
   } else if (s.properties) {
     r = { text: objectType(s), union: false };
   } else if (typeof s.additionalProperties === "object") {
@@ -81,7 +81,7 @@ export interface Member {
   description: string | undefined;
 }
 
-export function members(s: Schema): Member[] {
+export function members(s: Schema): Array<Member> {
   return Object.entries(s.properties ?? {}).map(([key, p]) => ({
     key,
     type: tsType(p),
@@ -92,7 +92,7 @@ export function members(s: Schema): Member[] {
   }));
 }
 
-export function objectBody(list: readonly Member[]): string {
+export function objectBody(list: ReadonlyArray<Member>): string {
   return `{\n${list.map((m) => `${m.doc}${propertyKey(m.key)}${m.required ? "" : "?"}: ${m.type};\n`).join("")}}`;
 }
 

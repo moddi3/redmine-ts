@@ -90,7 +90,7 @@ describe("options", () => {
   });
 
   test("the default fetch is the current global one, called as a function", async () => {
-    const seen: string[] = [];
+    const seen: Array<string> = [];
     vi.stubGlobal("fetch", function (this: unknown, input: string) {
       if (this !== undefined && this !== globalThis) {
         throw new TypeError("Illegal invocation");

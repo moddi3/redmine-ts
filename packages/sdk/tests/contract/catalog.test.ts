@@ -19,7 +19,7 @@ async function probe<I, R>(
   method: string,
   input: I,
   run: (input: I) => R,
-): Promise<{ value: Awaited<R>; problems: string[] }> {
+): Promise<{ value: Awaited<R>; problems: Array<string> }> {
   const entry: CatalogEntry | undefined = entries.get(method);
   if (!entry) {
     throw new Error(`no catalog entry for ${method}`);
@@ -48,7 +48,7 @@ async function probe<I, R>(
 describeServers("catalog schemas against real responses", (server) => {
   const admin = clientFor(server);
   const cleanup = cleanups();
-  const setupProblems: string[] = [];
+  const setupProblems: Array<string> = [];
   const word = unique("needle").replaceAll("-", "");
 
   async function setup<I, R>(method: string, input: I, run: (input: I) => R) {
@@ -269,7 +269,7 @@ describeServers("catalog schemas against real responses", (server) => {
     expect(setupProblems).toEqual([]);
   });
 
-  const reads: Record<string, () => Promise<{ problems: string[] }>> = {
+  const reads: Record<string, () => Promise<{ problems: Array<string> }>> = {
     "issues.list": () =>
       probe(
         "issues.list",

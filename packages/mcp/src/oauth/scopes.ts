@@ -16,23 +16,23 @@ const MODE: Readonly<Record<Scope, Access>> = {
   "redmine:delete": "full",
 };
 
-export function scopesFor(access: Access): Scope[] {
+export function scopesFor(access: Access): Array<Scope> {
   return SCOPES_LEAST_TO_MOST.filter(
     (scope) => LEAST_TO_MOST_STRICT.indexOf(MODE[scope]) >= LEAST_TO_MOST_STRICT.indexOf(access),
   );
 }
 
-export function scopesNeeded(tier: Tier): [Scope, ...Scope[]] {
+export function scopesNeeded(tier: Tier): [Scope, ...Array<Scope>] {
   const at = SCOPES_LEAST_TO_MOST.findIndex((scope) => allows(MODE[scope], tier));
-  return SCOPES_LEAST_TO_MOST.slice(0, at + 1) as [Scope, ...Scope[]];
+  return SCOPES_LEAST_TO_MOST.slice(0, at + 1) as [Scope, ...Array<Scope>];
 }
 
-export function accessFor(scopes: readonly string[]): Access | undefined {
+export function accessFor(scopes: ReadonlyArray<string>): Access | undefined {
   const top = SCOPES_LEAST_TO_MOST.findLast((scope) => scopes.includes(scope));
   return top === undefined ? undefined : MODE[top];
 }
 
-export function grantedScopes(requested: string | null, access: Access): Scope[] | undefined {
+export function grantedScopes(requested: string | null, access: Access): Array<Scope> | undefined {
   const offered = scopesFor(access);
   const names = scopeNames(requested);
   if (names.length === 0) {
@@ -42,7 +42,7 @@ export function grantedScopes(requested: string | null, access: Access): Scope[]
   return top === -1 ? undefined : offered.slice(0, top + 1);
 }
 
-export function scopeNames(scope: string | null): string[] {
+export function scopeNames(scope: string | null): Array<string> {
   return scope?.split(" ").filter((name) => name !== "") ?? [];
 }
 
@@ -51,7 +51,7 @@ export function scopeNames(scope: string | null): string[] {
  * lib/redmine/preparation.rb. Deletes are the delete_ permissions; a few manage_ permissions also
  * delete, so the access mode, not the Redmine scope, is what refuses a delete.
  */
-const PERMISSIONS: Readonly<Record<Scope, readonly string[]>> = {
+const PERMISSIONS: Readonly<Record<Scope, ReadonlyArray<string>>> = {
   "redmine:read": [
     "view_project",
     "search_project",
@@ -144,7 +144,7 @@ const PERMISSIONS: Readonly<Record<Scope, readonly string[]>> = {
 const SINCE_7_0 = new Set(["use_webhooks"]);
 
 export function redmineScope(
-  scopes: readonly Scope[],
+  scopes: ReadonlyArray<Scope>,
   version: RedmineVersion | undefined,
 ): string {
   const has7 = version !== undefined && VERSIONS.indexOf(version) >= VERSIONS.indexOf("7.0");

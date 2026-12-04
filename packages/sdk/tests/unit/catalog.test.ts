@@ -142,7 +142,7 @@ describe("catalog", () => {
 });
 
 describe("where schemas accept exactly the conditions compileWhere accepts", () => {
-  const samples: unknown[] = [
+  const samples: Array<unknown> = [
     "a",
     7,
     [1, "b"],

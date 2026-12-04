@@ -156,12 +156,12 @@ const ATTACHMENTS = "`deleted_attachment_ids` deletes those attachments";
 const deletesAttachments = ({ deleted_attachment_ids: ids }: Readonly<Record<string, unknown>>) =>
   ids !== undefined && ids !== null && !(Array.isArray(ids) && ids.length === 0);
 
-const DELETING_UPDATES: readonly {
+const DELETING_UPDATES: ReadonlyArray<{
   route: RegExp;
   envelope: string;
   deletes: (fields: Readonly<Record<string, unknown>>, route: string) => boolean | Unless;
   effect: string;
-}[] = [
+}> = [
   {
     route: /^journals\/[^/]+$/,
     envelope: "journal",
@@ -191,7 +191,7 @@ const DELETING_UPDATES: readonly {
  * Redmine drops each named role the key cannot manage, which the API does not show, and keeps each current
  * role the key cannot manage. So a named role the membership has now stays either way, and the membership with it.
  */
-function currentRoleCheck(route: string, roleIds: readonly unknown[]): Unless {
+function currentRoleCheck(route: string, roleIds: ReadonlyArray<unknown>): Unless {
   // Redmine reads ids with Ruby's to_i, which takes "3x" as 3, so only ids that read the same here count.
   const named = roleIds.flatMap((id) =>
     typeof id === "number" ? [id] : typeof id === "string" && /^\d+$/.test(id) ? [Number(id)] : [],
@@ -452,13 +452,13 @@ export function interpret(
   return fail({ kind: "http", status, body: truncate(text) });
 }
 
-function validationMessages(text: string): readonly string[] | undefined {
+function validationMessages(text: string): ReadonlyArray<string> | undefined {
   try {
     const parsed: unknown = JSON.parse(text);
     if (!isRecord(parsed) || !Array.isArray(parsed.errors)) {
       return undefined;
     }
-    const errors: unknown[] = parsed.errors;
+    const errors: Array<unknown> = parsed.errors;
     return errors.every((e) => typeof e === "string") ? errors : undefined;
   } catch {
     return undefined;

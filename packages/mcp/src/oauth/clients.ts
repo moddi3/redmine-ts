@@ -9,7 +9,7 @@ export interface Client {
   id: string;
   name: string | undefined;
   documentHost: string | undefined;
-  redirectUris: readonly string[];
+  redirectUris: ReadonlyArray<string>;
   authentication: ClientAuthentication;
 }
 
@@ -26,8 +26,8 @@ export type Unauthenticated = { refused: string } | { unreachable: string };
 export interface ClientsOptions {
   sealer: Sealer;
   fetch: typeof fetch;
-  allowedHosts: readonly string[] | undefined;
-  audiences: readonly string[];
+  allowedHosts: ReadonlyArray<string> | undefined;
+  audiences: ReadonlyArray<string>;
 }
 
 const DOCUMENT_MAX_BYTES = 5 * 1024;
@@ -82,7 +82,7 @@ const Registration = z.object({
 
 interface Sealed {
   n?: string;
-  r: string[];
+  r: Array<string>;
 }
 
 export type Registered =

@@ -74,7 +74,7 @@ export async function writeAndReadBack(
   rm: Client,
   { access, lookups }: ToolContext,
   issue_id: number,
-  sent: { notes?: string | undefined; uploads?: readonly Upload[] | undefined },
+  sent: { notes?: string | undefined; uploads?: ReadonlyArray<Upload> | undefined },
   write: () => Promise<unknown>,
 ): Promise<Added> {
   const notes = sent.notes?.trim() ? sent.notes : undefined;
@@ -127,7 +127,7 @@ function withoutFailingTheWrite<T>(read: Promise<T>): Promise<T | undefined> {
   return read.catch(() => undefined);
 }
 
-function uploadIds(uploads: readonly Upload[]): number[] {
+function uploadIds(uploads: ReadonlyArray<Upload>): Array<number> {
   const seen = new Map<string, number>();
   return uploads.map(({ token, description }, index) => {
     if (!token) {
@@ -164,8 +164,8 @@ function stripped(text: string): string {
 }
 
 function journalAdded(
-  journals: readonly Journal[],
-  before: readonly Journal[],
+  journals: ReadonlyArray<Journal>,
+  before: ReadonlyArray<Journal>,
   me: number,
   notes: string,
 ): Added {
@@ -178,10 +178,10 @@ function journalAdded(
     : {};
 }
 
-function filesAttached(issue: Issue, uploads: readonly number[]): Added {
+function filesAttached(issue: Issue, uploads: ReadonlyArray<number>): Added {
   const files = new Map((issue.attachments ?? []).map((file) => [file.id, file]));
-  const attachments: AttachmentEntry[] = [];
-  const not_attached: number[] = [];
+  const attachments: Array<AttachmentEntry> = [];
+  const not_attached: Array<number> = [];
   for (const [index, id] of uploads.entries()) {
     const file = files.get(id);
     if (file === undefined) {

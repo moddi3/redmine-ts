@@ -13,7 +13,7 @@ const CODEX_LIMIT = 5_000;
 
 const LISTS = ["issues_list", "time_entries_list", "users_list", "projects_list"];
 
-const FORMS: readonly unknown[] = [
+const FORMS: ReadonlyArray<unknown> = [
   1,
   "a",
   [1, "a"],
@@ -32,7 +32,7 @@ const FORMS: readonly unknown[] = [
 ];
 
 async function listed(access: "full" | "no-delete" | "read-only" = "full") {
-  const sent: Request[] = [];
+  const sent: Array<Request> = [];
   const client = await connect(
     {
       baseUrl: "http://redmine.test",
@@ -48,14 +48,17 @@ async function listed(access: "full" | "no-delete" | "read-only" = "full") {
   return { client, sent, tools: (await client.listTools()).tools };
 }
 
-function where(tools: readonly Tool[], name: string): Schema {
+function where(tools: ReadonlyArray<Tool>, name: string): Schema {
   return tools.find((tool) => tool.name === name)?.inputSchema.properties?.where as Schema;
 }
 
-function table(description: string): { legend: string; rows: Map<string, [string, string[]]> } {
+function table(description: string): {
+  legend: string;
+  rows: Map<string, [string, Array<string>]>;
+} {
   const [legend = "", ...lines] = description.split("\n");
-  const rows = new Map<string, [string, string[]]>();
-  let operators: string[] = [];
+  const rows = new Map<string, [string, Array<string>]>();
+  let operators: Array<string> = [];
   for (const line of lines) {
     const heading = /^Takes (.+):$/.exec(line);
     if (heading) {
@@ -69,7 +72,7 @@ function table(description: string): { legend: string; rows: Map<string, [string
   return { legend, rows };
 }
 
-function accepted(name: string): Map<string, string[]> {
+function accepted(name: string): Map<string, Array<string>> {
   const filters = catalogTools.find((tool) => tool.name === name)!.inputSchema.properties!.where!;
   const patterns = Object.entries(filters.patternProperties ?? {});
   expect(patterns.map(([pattern]) => pattern)).toEqual(patterns.length === 0 ? [] : ["^cf_\\d+$"]);

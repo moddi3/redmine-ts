@@ -11,7 +11,7 @@ export function createAjv(): Ajv2020 {
   return ajv;
 }
 
-export function schemaChecker(): (schema: JsonSchema, value: unknown) => string[] {
+export function schemaChecker(): (schema: JsonSchema, value: unknown) => Array<string> {
   const ajv = createAjv();
   const compiled = new WeakMap<JsonSchema, ValidateFunction>();
   return (schema, value) => {

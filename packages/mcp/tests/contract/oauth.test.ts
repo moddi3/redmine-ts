@@ -34,7 +34,7 @@ const browserUrl = (server: ContractServer) => server.baseUrl.replace("localhost
 
 function browser(publicOrigin: string, serve: Serve, account: Account) {
   const jar = new Map<string, Map<string, string>>();
-  const visited: string[] = [];
+  const visited: Array<string> = [];
   async function send(url: URL, init: RequestInit = {}): Promise<Response> {
     visited.push(`${init.method ?? "GET"} ${url.origin}${url.pathname}`);
     const cookies = jar.get(url.origin) ?? new Map<string, string>();
@@ -349,7 +349,7 @@ describeServers("OAuth through Redmine", (server) => {
       jwks: `https://keyed-${at}.example/jwks.json`,
       key: clientKey("RS256"),
     }));
-    const held: (() => void)[] = [];
+    const held: Array<() => void> = [];
     let holding = false;
     const serve = handler(async (input, init) => {
       const url = new Request(input, init).url;

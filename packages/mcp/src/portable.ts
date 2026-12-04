@@ -51,7 +51,7 @@ function rewrite(node: Node): Node {
     if (ONE.has(key)) {
       out[key] = subschema(value);
     } else if (MANY.has(key)) {
-      out[key] = (value as unknown[]).map(subschema);
+      out[key] = (value as Array<unknown>).map(subschema);
     } else if (NAMED.has(key)) {
       out[key] = Object.fromEntries(
         Object.entries(value as Node).map(([name, sub]) => [name, subschema(sub)]),
@@ -67,10 +67,10 @@ function rewrite(node: Node): Node {
         : [branch],
     );
   }
-  return Array.isArray(out.type) ? split(out, out.type as JsonType[]) : out;
+  return Array.isArray(out.type) ? split(out, out.type as Array<JsonType>) : out;
 }
 
-function split(node: Node, types: readonly JsonType[]): Node {
+function split(node: Node, types: ReadonlyArray<JsonType>): Node {
   const parent: Node = {};
   const branches = types.map((type): Node => ({ type }));
   for (const [key, value] of Object.entries(node)) {

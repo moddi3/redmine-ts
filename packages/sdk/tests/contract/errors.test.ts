@@ -74,7 +74,7 @@ describeServers("errors and the raw escape hatch", (server) => {
     const { data } = error as RedmineError<{
       kind: "validation";
       status: 422;
-      messages: readonly string[];
+      messages: ReadonlyArray<string>;
     }>;
     expect(data.status).toBe(422);
     expect(data.messages.length).toBeGreaterThan(0);
@@ -199,7 +199,7 @@ describeServers("errors and the raw escape hatch", (server) => {
         path: `issues/${issue.id}.json`,
         query: { include: ["journals", "watchers"] },
         arrayFormat: "comma",
-      })) as { issue: { subject: string; journals: unknown[]; watchers: unknown[] } };
+      })) as { issue: { subject: string; journals: Array<unknown>; watchers: Array<unknown> } };
 
       expect(updated).toBeUndefined();
       expect(read.issue.subject).toBe("raw put done");

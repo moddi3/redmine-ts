@@ -48,7 +48,7 @@ export interface ToolContext {
 
 export interface ToolResult {
   readonly structured: Record<string, unknown>;
-  readonly extra?: readonly ContentBlock[];
+  readonly extra?: ReadonlyArray<ContentBlock>;
 }
 
 export interface AdminOnly {
@@ -76,15 +76,15 @@ export interface ToolSpec {
   ) => Promise<ToolResult>;
 }
 
-const TIERS: Readonly<Record<Access, readonly Tier[]>> = {
+const TIERS: Readonly<Record<Access, ReadonlyArray<Tier>>> = {
   full: ["read", "write", "delete"],
   "no-delete": ["read", "write"],
   "read-only": ["read"],
 };
 
-export const LEAST_TO_MOST_STRICT: readonly Access[] = ["full", "no-delete", "read-only"];
+export const LEAST_TO_MOST_STRICT: ReadonlyArray<Access> = ["full", "no-delete", "read-only"];
 
-export function strictest(...modes: readonly Access[]): Access {
+export function strictest(...modes: ReadonlyArray<Access>): Access {
   const at = Math.max(...modes.map((mode) => LEAST_TO_MOST_STRICT.indexOf(mode)));
   return LEAST_TO_MOST_STRICT[at] ?? "read-only";
 }

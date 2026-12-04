@@ -12,7 +12,7 @@ const addFormats = addFormatsModule as unknown as typeof addFormatsModule.defaul
 
 const HIDDEN = "[hidden by @redmine-ts/mcp]";
 
-function apiKeyValues(value: unknown): unknown[] {
+function apiKeyValues(value: unknown): Array<unknown> {
   if (Array.isArray(value)) {
     return value.flatMap(apiKeyValues);
   }
@@ -25,7 +25,7 @@ function apiKeyValues(value: unknown): unknown[] {
   ]);
 }
 
-function apiKeyPaths(value: unknown, at = "$"): string[] {
+function apiKeyPaths(value: unknown, at = "$"): Array<string> {
   if (Array.isArray(value)) {
     return value.flatMap((item, i) => apiKeyPaths(item, `${at}[${i}]`));
   }
@@ -45,11 +45,11 @@ describeServers("API keys", (server) => {
   addFormats(ajv);
   let asAdmin: Client;
   let asUser: Client;
-  let tools: Tool[];
+  let tools: Array<Tool>;
   let adminId: number;
   let userId: number;
 
-  function keysIn(result: Awaited<ReturnType<Client["callTool"]>>): string[] {
+  function keysIn(result: Awaited<ReturnType<Client["callTool"]>>): Array<string> {
     const sent = JSON.stringify(result);
     return [server.adminKey, server.jsmithKey]
       .filter((key) => sent.includes(key))
@@ -163,7 +163,7 @@ describeServers("API keys", (server) => {
         expect(result.isError, texts(result).join("\n")).toBeFalsy();
         const context = result.structuredContent as {
           issue: { description: string };
-          journals: { notes: string }[];
+          journals: Array<{ notes: string }>;
         };
         const cut = [context.issue.description, ...context.journals.map(({ notes }) => notes)];
         expect(

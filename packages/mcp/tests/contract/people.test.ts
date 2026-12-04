@@ -15,26 +15,26 @@ interface Match {
   name: string;
   login: string | null;
   match: string;
-  found_as: string[];
+  found_as: Array<string>;
   locked?: true;
 }
 
 interface People {
-  matches: Match[];
+  matches: Array<Match>;
   more: number;
-  unavailable?: string[];
+  unavailable?: Array<string>;
 }
 
 describeServers("people_find", (server) => {
   const marker = `pf${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const sdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });
   const asJsmith = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.jsmithKey } });
-  const cleanup: (() => Promise<unknown>)[] = [];
+  const cleanup: Array<() => Promise<unknown>> = [];
   const ajv = new Ajv2020({ strict: true, allowUnionTypes: true, allErrors: true });
   addFormats(ajv);
   let jsmith: Client;
   let admin: Client;
-  let tools: Tool[];
+  let tools: Array<Tool>;
   let adminId: number;
   let semyon: User;
   let grace: User;
@@ -116,7 +116,7 @@ describeServers("people_find", (server) => {
   });
 
   afterAll(async () => {
-    const failed: unknown[] = [];
+    const failed: Array<unknown> = [];
     for (const undo of cleanup) {
       await undo().catch((error: unknown) => {
         if (!RedmineError.is(error, "not_found")) {

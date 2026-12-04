@@ -29,9 +29,9 @@ export function fakeRedmine({
   const codes = new Map<string, Grant>();
   const tokens = new Map<string, Grant>();
   const refreshTokens = new Map<string, Grant>();
-  const authorizeRequests: URLSearchParams[] = [];
-  const tokenRequests: URLSearchParams[] = [];
-  const apiCalls: { path: string; authorization: string | null; key: string | null }[] = [];
+  const authorizeRequests: Array<URLSearchParams> = [];
+  const tokenRequests: Array<URLSearchParams> = [];
+  const apiCalls: Array<{ path: string; authorization: string | null; key: string | null }> = [];
   const agents = new Set<string | null>();
   const keys = new Map([
     ["jsmith-api-key", "jsmith"],

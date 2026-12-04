@@ -50,10 +50,10 @@ function redmine({
   put = () => new Response(null, { status: 204 }),
 }: {
   attach?: (upload: Upload) => boolean;
-  journals?: { id: number; user: typeof ME; notes: string }[];
+  journals?: Array<{ id: number; user: typeof ME; notes: string }>;
   afterPut?: Record<string, Route>;
   put?: (request: Seen) => Response;
-} = {}): { routes: Record<string, Route>; files: File[] } {
+} = {}): { routes: Record<string, Route>; files: Array<File> } {
   const files = [OLDER];
   let written = false;
   const routes: Record<string, Route> = {
@@ -91,7 +91,7 @@ function redmine({
       if (response.status !== 204) {
         return response;
       }
-      const { issue } = request.body as { issue: { notes?: string; uploads?: Upload[] } };
+      const { issue } = request.body as { issue: { notes?: string; uploads?: Array<Upload> } };
       if (issue.notes?.trim()) {
         journals.push({ id: 50 + journals.length, user: ME, notes: issue.notes });
       }

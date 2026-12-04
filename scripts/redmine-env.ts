@@ -122,9 +122,9 @@ puts '${seedMarker}' + JSON.generate(
 )
 `;
 
-const serverKeys = Object.keys(servers) as ServerKey[];
+const serverKeys = Object.keys(servers) as Array<ServerKey>;
 
-async function compose(...args: string[]) {
+async function compose(...args: Array<string>) {
   return run("docker", ["compose", "-f", composeFile, ...args], { maxBuffer: 64 * 1024 * 1024 });
 }
 

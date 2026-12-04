@@ -96,7 +96,7 @@ describeServers("issue filters", (server) => {
       method: "GET",
       path: "issues.json",
       query: { project_id: projectId, status_id: `o|${closedId}`, sort: "id" },
-    })) as { issues: { id: number }[] };
+    })) as { issues: Array<{ id: number }> };
     expect(ids(sent.issues)).toEqual([a, b, d]);
 
     const error = await admin.issues
@@ -115,7 +115,7 @@ describeServers("issue filters", (server) => {
       method: "GET",
       path: "issues.json",
       query: { category_id: category.id, issue_id: `${a},${b}`, sort: "id" },
-    })) as { issues: { id: number }[] };
+    })) as { issues: Array<{ id: number }> };
     expect(ids(sent.issues)).toEqual([a, b]);
 
     const error = await admin.issues
@@ -127,7 +127,7 @@ describeServers("issue filters", (server) => {
 
   it("a saved query takes no filter but one project, since Redmine runs the query's own filters", async () => {
     const queries = (await admin.request({ method: "GET", path: "queries.json" })) as {
-      queries: { id: number; name: string }[];
+      queries: Array<{ id: number; name: string }>;
     };
     const reported = queries.queries.find((q) => q.name === "Reported issues");
     if (!reported) {
@@ -145,7 +145,7 @@ describeServers("issue filters", (server) => {
       method: "GET",
       path: "issues.json",
       query: { query_id: reported.id, project_id: projectId, status_id: "c", sort: "id" },
-    })) as { issues: { id: number }[] };
+    })) as { issues: Array<{ id: number }> };
     expect(ids(sent.issues)).toEqual([a, b, d]);
 
     const error = await listed({ status_id: "closed" }).catch((e: unknown) => e);

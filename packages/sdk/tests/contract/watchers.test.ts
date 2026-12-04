@@ -42,7 +42,7 @@ describeServers("watchers", (server) => {
     return { project: project.id, users, issues: issues.map((i) => i.id) };
   }
 
-  const watchers = async (issue_id: number, users: readonly number[]) =>
+  const watchers = async (issue_id: number, users: ReadonlyArray<number>) =>
     sorted(
       (await admin.issues.get({ issue_id, include: ["watchers"] })).watchers
         .map((w) => w.id)

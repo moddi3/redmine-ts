@@ -32,8 +32,8 @@ const fenceLine = /^[ \t>]*(`{3,}|~{3,})\s*([^\s`]*)/;
 const fencedBlocks = /^[ \t>]*(`{3,}|~{3,})[\s\S]*?^[ \t>]*\1/gm;
 let linkCount = 0;
 
-function markdownFiles(): string[] {
-  const listed = (...args: string[]) =>
+function markdownFiles(): Array<string> {
+  const listed = (...args: Array<string>) =>
     execFileSync("git", ["ls-files", ...args, "*.md"], { cwd: root, encoding: "utf8" })
       .split("\n")
       .filter(Boolean);
@@ -79,8 +79,8 @@ function anchors(path: string): Set<string> {
   return found;
 }
 
-function checkLinks(file: string, text: string): string[] {
-  const problems: string[] = [];
+function checkLinks(file: string, text: string): Array<string> {
+  const problems: Array<string> = [];
   const path = join(root, file);
   const packageReadme = /^packages\/[^/]+\/README\.md$/.test(file);
   const prose = withoutCode(text);
@@ -127,8 +127,8 @@ function checkLinks(file: string, text: string): string[] {
   return problems;
 }
 
-function checkFences(file: string, text: string): string[] {
-  const problems: string[] = [];
+function checkFences(file: string, text: string): Array<string> {
+  const problems: Array<string> = [];
   let open: string | undefined;
   let closeTs = false;
   // Changesets writes each CHANGELOG entry once, quoting code as it was at that release.

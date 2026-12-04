@@ -22,7 +22,11 @@ const UPLOAD_LIST_DOC = [
 
 function uploadList(field: Member): Member {
   const text = [field.description?.trim(), UPLOAD_LIST_DOC].filter(Boolean).join("\n\n");
-  return { ...field, type: "UploadEntry[]", doc: jsDoc(text, sinceTag(field.schema["x-since"])) };
+  return {
+    ...field,
+    type: "Array<UploadEntry>",
+    doc: jsDoc(text, sinceTag(field.schema["x-since"])),
+  };
 }
 
 /**
@@ -43,7 +47,7 @@ const QUERY_ID_IGNORED =
 function queryIdNote(
   projectFilter: boolean,
   pathProject: boolean,
-  ignored: readonly string[],
+  ignored: ReadonlyArray<string>,
 ): string {
   const clauses = [
     projectFilter ? "`where` may hold only a `project_id` of one project" : "`where` must be empty",
@@ -58,7 +62,7 @@ function queryIdNote(
 
 type Cap = "not" | "range" | "text" | "contains" | "presence";
 
-const CAPS: Partial<Record<Cap, readonly string[]>> = {
+const CAPS: Partial<Record<Cap, ReadonlyArray<string>>> = {
   not: ["!"],
   range: [">=", "<=", "><"],
   text: ["~", "!~", "^", "$"],
@@ -66,7 +70,7 @@ const CAPS: Partial<Record<Cap, readonly string[]>> = {
 };
 
 /** On an id filter `~` takes the id, not text. */
-const ID_CAPS: Partial<Record<Cap, readonly string[]>> = {
+const ID_CAPS: Partial<Record<Cap, ReadonlyArray<string>>> = {
   ...CAPS,
   text: ["!~", "^", "$"],
   contains: ["~"],
@@ -75,7 +79,7 @@ const ID_CAPS: Partial<Record<Cap, readonly string[]>> = {
 export interface Filter {
   name: string;
   spec: FilterSpec;
-  caps: Cap[];
+  caps: Array<Cap>;
   doc: string;
   prose: FilterProse;
 }
@@ -92,13 +96,13 @@ export interface Descriptor {
   id: string;
   method: HttpMethod;
   path: string;
-  pathParams: string[];
+  pathParams: Array<string>;
   query: Record<string, QueryStyle>;
   filters: Record<string, FilterSpec>;
   customFieldFilters: boolean;
   body: RequestBody;
   response: ResponseShape;
-  includes: string[];
+  includes: Array<string>;
   since: string;
   until: string | null;
   safety: Safety;
@@ -117,13 +121,13 @@ interface OpDetails {
   descriptor: Descriptor;
   tag: string;
   namespace: string;
-  fields: Member[];
-  where: Filter[];
+  fields: Array<Member>;
+  where: Array<Filter>;
   list: boolean;
   sort: Member | null;
   item: string | null;
   itemSpec: Schema | null;
-  narrows: string[];
+  narrows: Array<string>;
   maybeEmpty: boolean;
   summary: string | undefined;
   description: string | undefined;
@@ -131,8 +135,8 @@ interface OpDetails {
 }
 
 export interface Operations {
-  ops: OpModel[];
-  includeMisses: string[];
+  ops: Array<OpModel>;
+  includeMisses: Array<string>;
 }
 
 export function analyzeOperations(merged: Merged, overlay: Overlay): Operations {
@@ -143,7 +147,7 @@ export function analyzeOperations(merged: Merged, overlay: Overlay): Operations 
       `overlay.inlineUploads: ${overlay.inlineUploads} is not an array of objects with a string token`,
     );
   }
-  const includeMisses: string[] = [];
+  const includeMisses: Array<string> = [];
   const syntaxUsed = new Set<string>();
   const plainUsed = new Set<string>();
   const ops = merged.ops.map((m) => analyze(m, doc, overlay, includeMisses, syntaxUsed, plainUsed));
@@ -203,7 +207,7 @@ function analyze(
   m: MergedOp,
   doc: OpenApi,
   overlay: Overlay,
-  includeMisses: string[],
+  includeMisses: Array<string>,
   syntaxUsed: Set<string>,
   plainUsed: Set<string>,
 ): OpModel {
@@ -223,8 +227,8 @@ function analyze(
     return replaced.text;
   };
   const resolve = (s: Schema): Schema => deref<Schema>(doc, s);
-  const params = op.parameters as Param[];
-  const fields: Member[] = [];
+  const params = op.parameters as Array<Param>;
+  const fields: Array<Member> = [];
   const field = (p: Param, key: string, type: string, schema: Schema = p.schema) =>
     fields.push({
       key,
@@ -246,9 +250,9 @@ function analyze(
   }
 
   const query: Record<string, QueryStyle> = {};
-  const where: Filter[] = [];
+  const where: Array<Filter> = [];
   let customFieldFilters = false;
-  let includes: string[] = [];
+  let includes: Array<string> = [];
   for (const p of params.filter((q) => q.in === "query" && !TRANSPORT_QUERY.has(q.name))) {
     const description = filterDescription(id, p, overlay, resolve, syntaxUsed);
     const operators = /^Operators: (.*)$/m.exec(description)?.[1];
@@ -290,7 +294,7 @@ function analyze(
         pathParams.some((q) => q.name === "project_id"),
       );
       const table = prose.kind === "id" ? ID_CAPS : CAPS;
-      const caps = (Object.keys(table) as Cap[]).filter((c) =>
+      const caps = (Object.keys(table) as Array<Cap>).filter((c) =>
         table[c]!.some((code) => codes.includes(code)),
       );
       where.push({
@@ -308,14 +312,14 @@ function analyze(
         fail(`include no longer starts "${CSV_INCLUDE}"; re-read what it says of the format`);
       }
       const listed = { ...p, description: `List of ${csv.slice(CSV_INCLUDE.length)}` };
-      field(listed, "include", "readonly I[]", {
+      field(listed, "include", "ReadonlyArray<I>", {
         type: "array",
         items: { type: "string", enum: includes },
       });
     } else if (p.name.endsWith("[]")) {
       const key = p.name.slice(0, -2);
       query[key] = "brackets";
-      field(p, key, `readonly ${tsType(p.schema.items ?? {})}[]`);
+      field(p, key, `ReadonlyArray<${tsType(p.schema.items ?? {})}>`);
     } else {
       query[p.name] = "scalar";
       field(p, p.name, tsType(p.schema));
@@ -477,10 +481,10 @@ function analyze(
 }
 
 function envelopeCandidates(
-  top: [string, Schema][],
-  required: readonly string[],
+  top: Array<[string, Schema]>,
+  required: ReadonlyArray<string>,
   resolve: (s: Schema) => Schema,
-): (readonly [string, Schema])[] {
+): Array<readonly [string, Schema]> {
   const isObject = (s: Schema) => s.type === "object" && s.properties !== undefined;
   const inline = top.filter(([, s]) => isObject(s));
   if (inline.length > 0) {
@@ -504,7 +508,7 @@ function clearedByNull(field: Member): Member {
 
 function uploadListKey(
   body: Schema,
-  fields: readonly Member[],
+  fields: ReadonlyArray<Member>,
   doc: OpenApi,
   component: string,
   fail: (msg: string) => never,
@@ -647,7 +651,7 @@ function observable(op: OpModel) {
   };
 }
 
-function checkOverlay(ops: OpModel[], doc: OpenApi, overlay: Overlay): void {
+function checkOverlay(ops: Array<OpModel>, doc: OpenApi, overlay: Overlay): void {
   const byId = new Map(ops.map((o) => [o.descriptor.id, o]));
   const need = (where: string, id: string): OpModel => {
     const op = byId.get(id);

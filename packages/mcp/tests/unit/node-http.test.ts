@@ -8,7 +8,7 @@ let close: (() => Promise<void>) | undefined;
 afterEach(() => close?.());
 
 async function listen(handler: (request: Request) => Promise<Response>) {
-  const errors: Error[] = [];
+  const errors: Array<Error> = [];
   const server = createServer(toNodeListener(handler, (error) => errors.push(error)));
   server.listen(0, "127.0.0.1");
   await once(server, "listening");

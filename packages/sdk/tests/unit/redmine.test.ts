@@ -61,7 +61,7 @@ describe("namespaces", () => {
       json({ issues: [issue], total_count: 1, offset: 0, limit: 100 }),
     );
     const listing = rm.issues.list({ where: { status_id: "open" } });
-    const seen: unknown[] = [];
+    const seen: Array<unknown> = [];
     for await (const item of listing) {
       seen.push(item);
     }
@@ -91,12 +91,12 @@ describe("namespaces", () => {
 
 describe("access", () => {
   type Access = "full" | "no-delete" | "read-only";
-  const allowed: Record<Access, string[]> = {
+  const allowed: Record<Access, Array<string>> = {
     full: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     "no-delete": ["GET", "POST", "PUT", "PATCH"],
     "read-only": ["GET"],
   };
-  const tiers = Object.keys(allowed) as Access[];
+  const tiers = Object.keys(allowed) as Array<Access>;
   const calls: Record<string, (rm: ReturnType<typeof client>["rm"]) => Promise<unknown>> = {
     GET: (rm) => rm.issues.get({ issue_id: 1 }),
     POST: (rm) => rm.users.create({ login: "x" }),
@@ -349,7 +349,7 @@ describe("rm.request", () => {
 
   test("onResponse gets the status of each response of this call, retries included", async () => {
     const { rm } = client(sequence(empty(503), json({ id: 7 }, 201)));
-    const statuses: number[] = [];
+    const statuses: Array<number> = [];
     const result = await rm.request(
       { method: "GET", path: "x.json" },
       { onResponse: ({ status }: { status: number }) => statuses.push(status) },
@@ -485,7 +485,7 @@ describe("rm.request bodies", () => {
 describe("rm.request array query formats", () => {
   const wire = async (
     arrayFormat: "brackets" | "comma" | "repeat" | undefined,
-    query: Record<string, string | number | boolean | readonly (string | number)[]>,
+    query: Record<string, string | number | boolean | ReadonlyArray<string | number>>,
   ): Promise<string> => {
     const { rm, requests } = client(() => json({}));
     await rm.request({
@@ -535,7 +535,7 @@ describe("rm.request array query formats", () => {
 });
 
 describe("issues.transition", () => {
-  const issueWith = (status: number, allowed: number[]): Response =>
+  const issueWith = (status: number, allowed: Array<number>): Response =>
     json({
       issue: { id: 42, status: { id: status }, allowed_statuses: allowed.map((id) => ({ id })) },
     });
@@ -684,7 +684,7 @@ describe("attachments", () => {
   test("download streams the body", async () => {
     const { rm } = client(() => new Response(bytes));
     const file = await rm.attachments.download({ id: 1, filename: "a.bin" });
-    const chunks: number[] = [];
+    const chunks: Array<number> = [];
     for await (const chunk of file.body) {
       chunks.push(...chunk);
     }

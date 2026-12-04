@@ -10,7 +10,12 @@ interface Journal {
   private_notes: boolean;
   created_on: string;
   updated_on: string;
-  details: { property: string; name: string; old_value: string | null; new_value: string | null }[];
+  details: Array<{
+    property: string;
+    name: string;
+    old_value: string | null;
+    new_value: string | null;
+  }>;
 }
 
 const ME = { id: 1, name: "Redmine Admin" };
@@ -32,7 +37,7 @@ const TOOLS = {
 } as const;
 
 function redmine(
-  journals: Journal[],
+  journals: Array<Journal>,
   {
     onPut = (body, add) => {
       if (body.notes?.trim()) {
@@ -94,7 +99,7 @@ function redmine(
 
 const BEFORE = () => [journal(40, OTHER, "Login fails for me too."), journal(41, ME, "Checking.")];
 
-const puts = (seen: readonly Seen[]) => seen.filter((request) => request.method === "PUT");
+const puts = (seen: ReadonlyArray<Seen>) => seen.filter((request) => request.method === "PUT");
 
 describe("the journal a write with notes added", () => {
   it("is returned by issues_update, numbered among the journals the key sees, for two extra reads", async () => {

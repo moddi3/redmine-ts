@@ -19,11 +19,11 @@ export type Responder = (request: Recorded, call: number) => Response | Promise<
 
 export interface Fake {
   readonly fetch: typeof fetch;
-  readonly requests: Recorded[];
+  readonly requests: Array<Recorded>;
 }
 
 export function fakeFetch(respond: Responder): Fake {
-  const requests: Recorded[] = [];
+  const requests: Array<Recorded> = [];
   const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const request = new Request(input, init);
     const bytes = new Uint8Array(await request.clone().arrayBuffer());
@@ -82,7 +82,7 @@ export function keyOf(role: "admin" | "member", respond: Responder): Responder {
       : respond(request, ++forwarded);
 }
 
-export const exceptGuard = (requests: readonly Recorded[]): Recorded[] =>
+export const exceptGuard = (requests: ReadonlyArray<Recorded>): Array<Recorded> =>
   requests.filter((request) => !isGuardCheck(request));
 
 export const BASE_URL = "https://tracker.example.com/redmine";

@@ -29,7 +29,7 @@ function issue(id: number, subject: string) {
   };
 }
 
-function issues(list: readonly ReturnType<typeof issue>[]): Record<string, Route> {
+function issues(list: ReadonlyArray<ReturnType<typeof issue>>): Record<string, Route> {
   return {
     "GET /issues.json": ({ url }) => {
       const offset = Number(url.searchParams.get("offset") ?? 0);
@@ -45,7 +45,7 @@ function issues(list: readonly ReturnType<typeof issue>[]): Record<string, Route
 }
 
 interface Page {
-  items: { id: number; subject: string }[];
+  items: Array<{ id: number; subject: string }>;
   total_count: number;
   offset: number;
   limit: number;
@@ -60,7 +60,7 @@ describe("a list page under the result budget", () => {
   it("stops before the item that would pass the budget, with next_offset at it, and pages on to the last", async () => {
     const { client } = await serve(issues(TWENTY), {}, { maxResultBytes: 2_000 });
     await checkOutputSchemaOnce(client, "issues_list", { limit: 20 });
-    const pages: Page[] = [];
+    const pages: Array<Page> = [];
     let offset: number | null = 0;
     while (offset !== null && pages.length < TWENTY.length) {
       const result = await client.callTool({
@@ -251,7 +251,7 @@ describe("issues_get with journals under the result budget", () => {
   };
 
   interface Record {
-    journals: { id: number }[];
+    journals: Array<{ id: number }>;
     journals_omitted: number;
     journals_before: number | null;
   }

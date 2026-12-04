@@ -12,7 +12,7 @@ import { connect } from "../connect.ts";
 // ajv-formats is CommonJS with its plugin on `default`.
 const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
 
-const PROBES: readonly unknown[] = [
+const PROBES: ReadonlyArray<unknown> = [
   null,
   true,
   0,
@@ -32,7 +32,7 @@ const PROBES: readonly unknown[] = [
   { id: 1, extra: true },
 ];
 
-const CASES: readonly { name: string; schema: Schema; expected: Schema }[] = [
+const CASES: ReadonlyArray<{ name: string; schema: Schema; expected: Schema }> = [
   {
     name: "a nullable string keeps its annotations on the anyOf and its constraints on the string",
     schema: {
@@ -146,7 +146,7 @@ function* schemas(schema: unknown, path: string): Generator<[string, Record<stri
     }
   }
   for (const key of ["anyOf", "allOf", "oneOf", "prefixItems"]) {
-    for (const [i, sub] of ((node[key] ?? []) as unknown[]).entries()) {
+    for (const [i, sub] of ((node[key] ?? []) as Array<unknown>).entries()) {
       yield* schemas(sub, `${path}.${key}[${i}]`);
     }
   }
