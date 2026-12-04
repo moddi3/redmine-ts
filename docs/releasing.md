@@ -112,7 +112,7 @@ This way needs no token in GitHub. It is one of the two ways to publish the firs
 
    - Use `pnpm login`, not `npm login`. pnpm 12 keeps its own login and uses it instead of `~/.npmrc`. On macOS, that login is in `~/Library/Preferences/pnpm/config.yaml`. An expired pnpm login ends in the same bare `404 Not Found` as a refused exchange, even while `npm whoami` works.
    - `vp run release` builds every package and runs `changeset publish`. It publishes the versions that npm does not have, skips the others, and creates git tags only for the versions it publishes. npm asks for two-factor authentication in the browser.
-   - npm reviews each new version before it is available. The package page shows the version as **Validating** for about a minute, and `npm view` does not list it until then.
+   - npm reviews each new version before it is available. The package page shows the version as **Validating** for about a minute, and `pnpm view` does not list it until then.
 
 3. Create a GitHub release for each new tag, with that version's section of the package's `CHANGELOG.md` as the notes. Run `gh release create <tag> --verify-tag --title <tag> --notes-file <section.md>`.
 4. For a package's first version, add the trusted publisher as described above.
@@ -136,7 +136,7 @@ Use this when a Version Packages pull request holds the first version of a new p
    ```
 
 3. Add its trusted publisher as described above.
-4. Rerun the whole Release run. The new run asks npm again and plans only the versions still missing. It publishes them, and the job tags and releases them.
+4. Rerun the whole Release run. `gh run rerun` runs the same run again as a second attempt. That attempt asks npm again and plans only the versions still missing. It publishes them, and the job tags and releases them.
 
    ```sh
    gh run rerun "$(gh run list --workflow release.yml --commit "$sha" --limit 1 --json databaseId --jq '.[0].databaseId')"
@@ -145,7 +145,7 @@ Use this when a Version Packages pull request holds the first version of a new p
 5. Tag the new package and create its GitHub release, because no Release run published it:
 
    ```sh
-   git tag @redmine-ts/<name>@<version> "$sha"
+   git tag -a @redmine-ts/<name>@<version> -m @redmine-ts/<name>@<version> "$sha"
    git push origin @redmine-ts/<name>@<version>
    gh release create @redmine-ts/<name>@<version> --verify-tag --title @redmine-ts/<name>@<version> --notes-file <section.md>
    ```

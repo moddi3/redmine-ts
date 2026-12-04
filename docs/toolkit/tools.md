@@ -53,7 +53,7 @@ Each entry of `tools` holds the fields of an MCP tool definition and a `tier`:
 | `_meta`        | `anthropic/maxResultSizeChars` on the tools that the [result budget](../mcp/tools.md#result-size) cuts, when the budget is above 49,000 bytes. Absent otherwise.                            |
 | `tier`         | `read`, `write`, or `delete`. The [access mode](../mcp/tools.md#access-modes) lists the tiers it allows: all three in `full`, `read` and `write` in `no-delete`, and `read` in `read-only`. |
 
-The schemas are read-only. Results of `createRedmineTools` may share a schema, such as that of `attachments_upload`, which comes from a bounded cache per files directory. Copy a schema before you change it.
+The schemas are read-only. Every result of `createRedmineTools` shares the schemas of the generated tools. Results with the same access mode and files directory share the schemas of the workflow tools, which come from a cache of 8 entries. Copy a schema before you change it.
 
 A definition leaves out the Redmine versions that a tool supports and whether it needs an admin key, because `tools` already applies `version` and `admin`. When `admin` is unknown, the description of a tool that needs an admin key says "Needs an admin key".
 

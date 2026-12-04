@@ -24,7 +24,7 @@ try {
 }
 ```
 
-`RedmineError.is(error)` without a kind tells whether `error` is a `RedmineError` at all. Both forms recognise an error from another copy of `@redmine-ts/sdk`, such as one that another package installs for itself. `instanceof RedmineError` does not, so use `RedmineError.is` when the error may come from another package. An error from release 0.10.0 or earlier is recognised only by its own copy. When your `fetch` throws a `RedmineError`, from this copy or another one, the client rejects with that error unchanged.
+`RedmineError.is(error)` without a kind tells whether `error` is a `RedmineError` at all. Both forms recognise an error from another copy of `@redmine-ts/sdk`, such as one that another package installs for itself. `instanceof RedmineError` does not, so use `RedmineError.is` when the error may come from another package. An error from release 0.10.0 or earlier is recognised only by its own copy. When your `fetch` throws a `RedmineError`, from this copy or another one, the client does not wrap it as a `network` error.
 
 ## Resolve a stale edit
 
