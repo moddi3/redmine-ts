@@ -12,10 +12,14 @@ export function clip(text: string, cap: number, rest: Rest, budget?: ResultBudge
   if (rest === NEVER_CLIP || text.length <= cap) {
     return text;
   }
-  const end = /[\uD800-\uDBFF]/.test(text.charAt(cap - 1)) ? cap - 1 : cap;
+  const end = snap(text, cap);
   const clipped = `${text.slice(0, end)}${marker(text.length - end, rest)}`;
   const size = (value: string) => (budget === undefined ? value.length : budget.size(value));
   return size(clipped) < size(text) ? clipped : text;
+}
+
+export function snap(text: string, at: number): number {
+  return at > 0 && at < text.length && /[\uD800-\uDBFF]/.test(text.charAt(at - 1)) ? at - 1 : at;
 }
 
 export function marker(omitted: number, rest: string): string {

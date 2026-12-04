@@ -116,4 +116,3 @@ To change an example, change the example file first, then copy the lines into th
 ## Find the design record
 
 - [docs/architecture.md](docs/architecture.md) explains the design and why it is this way.
-- [.audit/](.audit/) holds the record behind the design. `arena/` has the three competing SDK designs and the judge's scores. `decisions.tsv` logs each decision with its evidence. `plan.md` is the first build plan. `probes/` has scripts and their output against real Redmine servers. `research/` has the briefs behind later decisions, such as OAuth and evals.
