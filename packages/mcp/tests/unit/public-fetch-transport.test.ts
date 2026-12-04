@@ -1,7 +1,5 @@
 import { EventEmitter } from "node:events";
-import type * as dns from "node:dns";
 import type { LookupAddress } from "node:dns";
-import type * as https from "node:https";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { publicFetch } from "../../src/node.ts";
@@ -15,7 +13,7 @@ const network = vi.hoisted(() => ({
 }));
 
 vi.mock("node:dns", async (importOriginal) => ({
-  ...(await importOriginal<typeof dns>()),
+  ...(await importOriginal<object>()),
   lookup: (
     _hostname: string,
     _options: unknown,
@@ -24,7 +22,7 @@ vi.mock("node:dns", async (importOriginal) => ({
 }));
 
 vi.mock("node:https", async (importOriginal) => ({
-  ...(await importOriginal<typeof https>()),
+  ...(await importOriginal<object>()),
   request: (
     url: URL,
     options: {

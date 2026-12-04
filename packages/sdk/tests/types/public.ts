@@ -1,4 +1,3 @@
-import * as sdk from "../../src/index.ts";
 import type {
   CreateIssueInput,
   GetIssueInclude,
@@ -15,11 +14,16 @@ export const create: CreateIssueInput = { project_id: "web", subject: "Crash on 
 export const update: UpdateIssueInput = { issue_id: 42, notes: "ack" };
 export declare const issue: Issue;
 
-// @ts-expect-error operation descriptors stay internal
-export const registry = sdk.ops;
-// @ts-expect-error operation descriptors stay internal
-export const descriptor = sdk.getIssue;
-// @ts-expect-error the namespace table stays internal
-export const slots = sdk.SLOTS;
-// @ts-expect-error hidden operations have no public input type
-export type Hidden = sdk.GetIssuesByProjectInput;
+type Lacks<T, K extends PropertyKey> = K extends keyof T ? false : true;
+const lacks = <T, K extends PropertyKey>(proof: Lacks<T, K>) => proof;
+
+export async function internals() {
+  const sdk = await import("../../src/index.ts");
+  // operation descriptors stay internal
+  lacks<typeof sdk, "ops">(true);
+  lacks<typeof sdk, "getIssue">(true);
+  // the namespace table stays internal
+  lacks<typeof sdk, "SLOTS">(true);
+  // hidden operations have no public input type
+  lacks<typeof sdk, "GetIssuesByProjectInput">(true);
+}

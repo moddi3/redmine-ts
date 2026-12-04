@@ -17,7 +17,7 @@ import {
 } from "./fixtures/fake-fetch.ts";
 import type { Responder } from "./fixtures/fake-fetch.ts";
 import { parsed } from "../schema-checker.ts";
-import * as ops from "./fixtures/registry.ts";
+import { ops } from "./fixtures/registry.ts";
 import { normalizeResponse } from "../../src/core/quirks.ts";
 
 const issue = { id: 42, subject: "Printer on fire" };

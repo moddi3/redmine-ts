@@ -4,7 +4,7 @@ import type { Listing, Page } from "../../src/core/listing.ts";
 import type { Op } from "../../src/core/op.ts";
 import { failure, idOf, json, testEngine } from "./fixtures/fake-fetch.ts";
 import type { OpInput, Responder } from "./fixtures/fake-fetch.ts";
-import * as ops from "./fixtures/registry.ts";
+import { ops } from "./fixtures/registry.ts";
 
 describe("compileWhere", () => {
   test.each([

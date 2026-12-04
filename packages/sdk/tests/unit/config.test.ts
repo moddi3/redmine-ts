@@ -5,7 +5,7 @@ import { RedmineError } from "../../src/core/errors.ts";
 import type { RedmineConfig } from "../../src/index.ts";
 import { asInput } from "../input.ts";
 import { json } from "./fixtures/fake-fetch.ts";
-import * as ops from "./fixtures/registry.ts";
+import { ops } from "./fixtures/registry.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 

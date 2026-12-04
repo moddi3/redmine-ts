@@ -23,7 +23,6 @@ export default defineConfig({
       {
         files: ["packages/*/tests/**"],
         rules: {
-          "import-x/no-namespace": "off",
           "typescript/no-unsafe-call": "off",
           "typescript/no-unsafe-return": "off",
           "typescript/no-unsafe-assignment": "off",
