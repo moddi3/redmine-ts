@@ -1,6 +1,7 @@
 import { RedmineError } from "@redmine-ts/sdk";
 import type { Access, IssueStatusSummary, RedmineErrorData } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
+import type { CatalogEntry } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import type { Client, ToolSpec } from "../tools.ts";
@@ -8,7 +9,15 @@ import { AddedJournal, RETURNS_JOURNAL, writeAndReadBack } from "./added-journal
 import { bestEffort, defineTool, ToolError } from "./define.ts";
 import type { Lookups } from "./lookups.ts";
 
-const transitionIssue = catalog.find((candidate) => candidate.id === "transitionIssue")!;
+const transitionIssue = transitionEntry();
+
+function transitionEntry(): CatalogEntry {
+  const entry = catalog.find((candidate) => candidate.id === "transitionIssue");
+  if (entry === undefined) {
+    throw new Error("The SDK catalog has no transitionIssue");
+  }
+  return entry;
+}
 
 type Named = { id: number; name: string | null };
 

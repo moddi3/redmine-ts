@@ -21,7 +21,7 @@ export type BodyRead =
   | { readonly kind: "refused"; readonly refusal: BodyRefusal; readonly limit: number };
 
 export interface BodyBudget {
-  read(request: Request): Promise<BodyRead>;
+  read(headers: Headers, stream: ReadableStream<Uint8Array>): Promise<BodyRead>;
 }
 
 export interface BodyBudgetOptions {
@@ -97,12 +97,12 @@ export function createBodyBudget({
   });
 
   return {
-    async read(request) {
-      const declared = Number(request.headers.get("content-length"));
+    async read(headers, stream) {
+      const declared = Number(headers.get("content-length"));
       if (declared > largest) {
         return refused("length");
       }
-      const reader = request.body!.getReader();
+      const reader = stream.getReader();
       const lingering = (refusal: BodyRefusal): BodyRead => {
         linger(reader);
         return refused(refusal);

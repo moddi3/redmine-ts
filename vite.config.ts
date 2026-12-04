@@ -16,7 +16,6 @@ export default defineConfig({
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",
       "typescript/no-unsafe-type-assertion": "off",
-      "typescript/no-non-null-assertion": "off",
       "quality/no-unsafe-dictionary-type": "off",
       "quality/no-conditional-empty-object-spread": "off",
       "quality/no-known-value-widening": "off",
@@ -34,6 +33,7 @@ export default defineConfig({
           "typescript/no-unsafe-assignment": "off",
           "quality/no-chained-type-assertions": "off",
           "unicorn/consistent-function-scoping": "off",
+          "typescript/no-non-null-assertion": "off",
           "quality/no-array-filter-map": "off",
         },
       },
@@ -50,6 +50,7 @@ export default defineConfig({
         files: ["scripts/**", "packages/sdk/generator/**", "packages/*/examples/**"],
         rules: {
           "quality/no-array-filter-map": "off",
+          "typescript/no-non-null-assertion": "off",
         },
       },
       {

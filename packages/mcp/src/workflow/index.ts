@@ -24,8 +24,11 @@ export function workflowTools(access: Access, dir: string | undefined): Readonly
       ...(dir === undefined ? [] : [saveTool]),
       rawRequestTool(access),
     ];
-    if (toolsSharingSchemas.size >= KINDS_SHARING_SCHEMAS) {
-      toolsSharingSchemas.delete(toolsSharingSchemas.keys().next().value!);
+    for (const oldest of toolsSharingSchemas.keys()) {
+      if (toolsSharingSchemas.size < KINDS_SHARING_SCHEMAS) {
+        break;
+      }
+      toolsSharingSchemas.delete(oldest);
     }
     toolsSharingSchemas.set(key, tools);
   }

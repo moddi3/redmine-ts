@@ -42,7 +42,7 @@ export function lineDiff(from: string, to: string, rest: Rest): string {
   let diff = "";
   let shown = 0;
   rows: for (const [first, last] of hunks(lines)) {
-    const header = `${diff === "" ? "" : "\n"}@@ line ${lines[first]!.lineInNew} @@`;
+    const header = `${diff === "" ? "" : "\n"}@@ line ${nth(lines, first).lineInNew} @@`;
     if (diff.length + header.length + 4 > CHANGE_CAP) {
       break;
     }
@@ -51,8 +51,8 @@ export function lineDiff(from: string, to: string, rest: Rest): string {
     let changes = new Map<number, Changes>();
     let removed = new Map<string, string>();
     for (let n = first; n <= last; n++) {
-      const { sign, text } = lines[n]!;
-      if (sign !== " " && (n === first || lines[n - 1]!.sign === " ")) {
+      const { sign, text } = nth(lines, n);
+      if (sign !== " " && (n === first || nth(lines, n - 1).sign === " ")) {
         changes = blockChanges(lines, n, CHANGE_CAP - diff.length);
         removed = new Map();
       }
@@ -85,7 +85,7 @@ function numbered(a: ReadonlyArray<string>, b: ReadonlyArray<string>): Array<Lin
   let y = 0;
   for (const [sign, count] of script(a.length, b.length, (i, j) => a[i] === b[j])) {
     for (let n = 0; n < count; n++) {
-      lines.push({ sign, text: sign === "+" ? b[y]! : a[x]!, lineInNew: y + 1 });
+      lines.push({ sign, text: sign === "+" ? nth(b, y) : nth(a, x), lineInNew: y + 1 });
       if (sign !== "+") {
         x++;
       }
@@ -182,7 +182,7 @@ function backtrack(trace: ReadonlyArray<Diagonals>, endX: number, endY: number):
   let x = endX;
   let y = endY;
   for (let d = trace.length - 1; d >= 0; d--) {
-    const reached = trace[d]!;
+    const reached = nth(trace, d);
     const k = x - y;
     const down = k === -d || (k !== d && reached.get(k - 1) < reached.get(k + 1));
     const before = down ? k + 1 : k - 1;
@@ -214,7 +214,7 @@ class Diagonals {
   }
 
   get(k: number): number {
-    return this.x[k + this.radius]!;
+    return nth(this.x, k + this.radius);
   }
 
   set(k: number, x: number): void {
@@ -224,6 +224,14 @@ class Diagonals {
   around(d: number): Diagonals {
     return new Diagonals(d + 1, this.x.slice(this.radius - d - 1, this.radius + d + 2));
   }
+}
+
+function nth<T>(items: ArrayLike<T>, n: number): T {
+  const item = items[n];
+  if (item === undefined) {
+    throw new RangeError(`No item at ${n}`);
+  }
+  return item;
 }
 
 function hunks(lines: ReadonlyArray<Line>): Array<[number, number]> {
@@ -248,7 +256,7 @@ function whole(lines: ReadonlyArray<Line>): string {
   return hunks(lines)
     .map(([first, last]) =>
       [
-        `@@ line ${lines[first]!.lineInNew} @@`,
+        `@@ line ${nth(lines, first).lineInNew} @@`,
         ...lines.slice(first, last + 1).map(({ sign, text }) => `${sign} ${text}`),
       ].join("\n"),
     )
@@ -261,13 +269,13 @@ function blockChanges(
   room: number,
 ): Map<number, Changes> {
   let end = start;
-  while (end < lines.length && lines[end]!.sign !== " ") {
+  while (end < lines.length && nth(lines, end).sign !== " ") {
     end++;
   }
   const showable = room / LEAD;
   const long: Array<number> = [];
   for (let n = start; n < end && long.length < showable; n++) {
-    if (lines[n]!.text.length > LINE_CAP) {
+    if (nth(lines, n).text.length > LINE_CAP) {
       long.push(n);
     }
   }
@@ -275,14 +283,15 @@ function blockChanges(
   for (const n of long) {
     const best: Array<Pair> = [];
     for (let k = start; k < end; k++) {
-      if (lines[k]!.sign === lines[n]!.sign) {
+      if (nth(lines, k).sign === nth(lines, n).sign) {
         continue;
       }
-      const [removed, added] = lines[n]!.sign === "-" ? [n, k] : [k, n];
-      const [a, b] = [lines[removed]!.text, lines[added]!.text];
+      const [removed, added] = nth(lines, n).sign === "-" ? [n, k] : [k, n];
+      const [a, b] = [nth(lines, removed).text, nth(lines, added).text];
       const [head, tail] = ends(a.length, b.length, chars(a, b));
       const pair: Pair = [head + tail, removed, added];
-      if (best.length === long.length && byShared(pair, best.at(-1)!) >= 0) {
+      const worst = best.length === long.length ? best.at(-1) : undefined;
+      if (worst !== undefined && byShared(pair, worst) >= 0) {
         continue;
       }
       const at = best.findIndex((other) => byShared(pair, other) < 0);
@@ -293,13 +302,15 @@ function blockChanges(
   }
   pairs.sort(byShared);
   const changes = new Map<number, Changes>();
+  const note = (n: number, kind: keyof Changes, spans: ReadonlyArray<Span>) => {
+    const known = changes.get(n) ?? { partner: [], others: [] };
+    known[kind].push(...spans);
+    changes.set(n, known);
+  };
   const differ = (removed: number, added: number, kind: keyof Changes) => {
-    const spans = differences(lines[removed]!.text, lines[added]!.text);
-    [removed, added].forEach((n, side) => {
-      const known = changes.get(n) ?? { partner: [], others: [] };
-      known[kind].push(...spans[side]!);
-      changes.set(n, known);
-    });
+    const [inRemoved, inAdded] = differences(nth(lines, removed).text, nth(lines, added).text);
+    note(removed, kind, inRemoved);
+    note(added, kind, inAdded);
   };
   for (const [, removed, added] of pairs) {
     if (!changes.has(removed) && !changes.has(added)) {
@@ -307,10 +318,10 @@ function blockChanges(
     }
   }
   const shown = (n: number) =>
-    excerpt(lines[n]!.text, visible(lines[n]!.text, LINE_CAP, changes.get(n)));
-  for (const removed of long.filter((n) => lines[n]!.sign === "-")) {
-    for (const added of long.filter((n) => lines[n]!.sign === "+")) {
-      if (lines[removed]!.text !== lines[added]!.text && shown(removed) === shown(added)) {
+    excerpt(nth(lines, n).text, visible(nth(lines, n).text, LINE_CAP, changes.get(n)));
+  for (const removed of long.filter((n) => nth(lines, n).sign === "-")) {
+    for (const added of long.filter((n) => nth(lines, n).sign === "+")) {
+      if (nth(lines, removed).text !== nth(lines, added).text && shown(removed) === shown(added)) {
         differ(removed, added, "others");
       }
     }
@@ -330,22 +341,26 @@ function differences(a: string, b: string): [Array<Span>, Array<Span>] {
   let x = 0;
   let y = 0;
   let previous: Sign = " ";
+  let inOld: Span = [0, 0];
+  let inNext: Span = [0, 0];
   for (const [sign, count] of script(a.length, b.length, chars(a, b))) {
     if (sign === " ") {
       x += count;
       y += count;
     } else {
       if (previous === " ") {
-        old.push([x, x]);
-        next.push([y, y]);
+        inOld = [x, x];
+        inNext = [y, y];
+        old.push(inOld);
+        next.push(inNext);
       }
       if (sign === "-") {
         x += count;
       } else {
         y += count;
       }
-      old.at(-1)![1] = x;
-      next.at(-1)![1] = y;
+      inOld[1] = x;
+      inNext[1] = y;
     }
     previous = sign;
   }

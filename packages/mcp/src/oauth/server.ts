@@ -463,7 +463,11 @@ export function createAuthorizationServer(
         return errorPage(400, `This server refuses the client: ${client}.`);
       }
       const next: ConsentPayload = { ...consent, id: randomToken(), attempts };
-      const sealed = await sealer.seal("consent", next, consent.exp! - nowSeconds());
+      const sealed = await sealer.seal(
+        "consent",
+        next,
+        consent.exp === undefined ? undefined : consent.exp - nowSeconds(),
+      );
       return showConsent(client, next, sealed, { status, keyError });
     };
     if (apiKey === "") {
@@ -949,7 +953,7 @@ export function createAuthorizationServer(
       issuer,
       async verify(value) {
         const payload = await sealer.open<AccessPayload>("access", value);
-        if (payload === undefined) {
+        if (payload?.exp === undefined) {
           return undefined;
         }
         if (sharedStore !== undefined && (await sharedStore.has(`family:${payload.family}`))) {
@@ -960,7 +964,7 @@ export function createAuthorizationServer(
           admin: payload.admin,
           scopes: payload.scopes,
           resource: payload.audience,
-          expiresAt: payload.exp!,
+          expiresAt: payload.exp,
           clientId: payload.client,
         };
       },

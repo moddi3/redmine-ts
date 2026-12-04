@@ -72,7 +72,7 @@ function rewrite(node: Node): Node {
 
 function split(node: Node, types: ReadonlyArray<JsonType>): Node {
   const parent: Node = {};
-  const branches = types.map((type): Node => ({ type }));
+  const branches = types.map((type): [JsonType, Node] => [type, { type }]);
   for (const [key, value] of Object.entries(node)) {
     if (key === "type") {
       continue;
@@ -82,18 +82,16 @@ function split(node: Node, types: ReadonlyArray<JsonType>): Node {
       continue;
     }
     const only = ONLY_FOR[key];
-    branches.forEach((branch, i) => {
-      const type = types[i]!;
+    for (const [type, branch] of branches) {
       if (only === undefined || only === type || (only === "number" && type === "integer")) {
         branch[key] = value;
       }
-    });
+    }
   }
-  parent.anyOf = branches.flatMap((branch) => {
+  parent.anyOf = branches.flatMap(([type, branch]) => {
     if (!Array.isArray(branch.enum)) {
       return [branch];
     }
-    const type = branch.type as JsonType;
     const values = branch.enum.filter((value: unknown) => is(value, type));
     if (values.length === 0) {
       return [];

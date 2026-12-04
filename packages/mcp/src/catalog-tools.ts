@@ -249,7 +249,11 @@ function toolFor(entry: CatalogEntry): ToolSpec {
   const call = (rm: Client, input: Record<string, unknown>): unknown => {
     // oxlint-disable-next-line quality/no-chained-type-assertions
     const namespaces = rm as unknown as Record<string, Record<string, Method>>;
-    return namespaces[entry.namespace]![entry.verb]!(input);
+    const method = namespaces[entry.namespace]?.[entry.verb];
+    if (method === undefined) {
+      throw new TypeError(`The client has no ${entry.namespace}.${entry.verb}`);
+    }
+    return method(input);
   };
   const adminOnly = ADMIN_ONLY[entry.id];
   const common = {

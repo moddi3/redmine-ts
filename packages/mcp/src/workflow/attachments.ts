@@ -106,19 +106,21 @@ export function uploadTool(dir: string | undefined): ToolSpec {
 type Sources = { content_text?: string; content_base64?: string; path?: string };
 
 async function content(input: Sources, files: LocalFiles | undefined): Promise<Uint8Array> {
-  const given = (["content_text", "content_base64", "path"] as const).filter(
-    (key) => input[key] !== undefined,
-  );
-  if (given.length !== 1) {
+  const given = (["content_text", "content_base64", "path"] as const).flatMap((key) => {
+    const value = input[key];
+    return value === undefined ? [] : [{ key, value }];
+  });
+  const [source] = given;
+  if (source === undefined || given.length > 1) {
     throw invalidInput(
-      `give exactly one of content_text, content_base64${files === undefined ? "" : " or path"}, got ${given.length === 0 ? "none" : given.join(" and ")}`,
+      `give exactly one of content_text, content_base64${files === undefined ? "" : " or path"}, got ${given.length === 0 ? "none" : given.map(({ key }) => key).join(" and ")}`,
     );
   }
   let bytes: Uint8Array;
-  if (input.content_text !== undefined) {
-    bytes = new TextEncoder().encode(input.content_text);
-  } else if (input.content_base64 !== undefined) {
-    const base64 = input.content_base64.replaceAll(/\s+/g, "");
+  if (source.key === "content_text") {
+    bytes = new TextEncoder().encode(source.value);
+  } else if (source.key === "content_base64") {
+    const base64 = source.value.replaceAll(/\s+/g, "");
     if (base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) {
       throw invalidInput("content_base64 is not valid base64");
     }
@@ -128,12 +130,19 @@ async function content(input: Sources, files: LocalFiles | undefined): Promise<U
       bytes[index] = binary.charCodeAt(index);
     }
   } else {
-    const file = await files!.open(input.path!);
+    const file = await filesDir(files).open(source.value);
     tooLarge(file.size);
     bytes = await file.bytes();
   }
   tooLarge(bytes.byteLength);
   return bytes;
+}
+
+function filesDir(files: LocalFiles | undefined): LocalFiles {
+  if (files === undefined) {
+    throw invalidInput("the server has no files directory");
+  }
+  return files;
 }
 
 function tooLarge(size: number): void {
@@ -216,9 +225,9 @@ export function downloadTool(files: boolean): ToolSpec {
           },
         };
       }
-      const mimeType = thumbnail
-        ? (mediaType(download.content_type ?? null) ?? "image/png")
-        : imageType(attachment)!;
+      const mimeType =
+        (thumbnail ? mediaType(download.content_type ?? null) : imageType(attachment)) ??
+        "image/png";
       return {
         structured: {
           attachment: metadata,
@@ -253,7 +262,7 @@ export const saveTool: ToolSpec = defineTool({
   run: async (rm, { attachment_id }, { files }) => {
     const attachment = await rm.attachments.get({ attachment_id });
     const download = await rm.attachments.download(attachment);
-    const { path, bytes } = await files!.save(
+    const { path, bytes } = await filesDir(files).save(
       attachment.filename,
       `attachment-${attachment_id}`,
       download.body,

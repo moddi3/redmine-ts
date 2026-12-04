@@ -268,7 +268,7 @@ export function createRedmineMcpHandler(
     if (request.method !== "POST" || request.body === null || !json) {
       return mcp.fetch(request, { authInfo });
     }
-    const body = await bodies.read(request);
+    const body = await bodies.read(request.headers, request.body);
     if (body.kind === "json") {
       return mcp.fetch(request, {
         authInfo: await withAdmin(authInfo, body.value),

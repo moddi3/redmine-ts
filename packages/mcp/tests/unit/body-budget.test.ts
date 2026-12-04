@@ -574,7 +574,7 @@ describe("the buffer a body is charged for", () => {
       duplex: "half",
     });
     return {
-      read: budget.read(request),
+      read: budget.read(request.headers, request.body!),
       send: async (...sizes: Array<number>) => {
         for (const size of sizes) {
           body.enqueue(new Uint8Array(size));

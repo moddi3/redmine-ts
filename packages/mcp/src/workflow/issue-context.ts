@@ -387,35 +387,33 @@ async function journalPage(
     if (count === 0) {
       return [];
     }
-    let start = range.length - count;
-    while (start > 0 && whole.has(range[start - 1]!.id)) {
-      start -= 1;
-    }
-    return range.slice(start);
+    const older = range.slice(0, range.length - count);
+    return range.slice(older.findLastIndex((journal) => !whole.has(journal.id)) + 1);
   };
   return {
     available: newest.length,
-    clippable: (count) =>
-      pageOf(count)
-        .filter((journal) => {
-          const { entry, notes } = entries.get(journal)!;
-          return notes !== entry.notes;
-        })
-        .map((journal) => journal.id)
-        .toReversed(),
+    clippable: (count) => {
+      const page = pageOf(count);
+      return [...entries]
+        .flatMap(([journal, { entry, notes }]) =>
+          page.includes(journal) && notes !== entry.notes ? [journal.id] : [],
+        )
+        .toReversed();
+    },
     page: (count, wholeNotes) => {
       const page = pageOf(count);
+      const [first] = page;
       const omitted = range.length - page.length;
       return {
-        journals: candidates
-          .filter((journal) => page.includes(journal) || whole.has(journal.id))
-          .map((journal) => {
-            const { entry, notes } = entries.get(journal)!;
-            return wholeNotes.has(journal.id) ? entry : { ...entry, notes };
-          }),
+        journals: [...entries].flatMap(([journal, { entry, notes }]) => {
+          if (!page.includes(journal) && !whole.has(journal.id)) {
+            return [];
+          }
+          return [wholeNotes.has(journal.id) ? entry : { ...entry, notes }];
+        }),
         journals_total: all.length,
         journals_omitted: omitted,
-        journals_before: page.length > 0 && omitted > 0 ? page[0]!.id : null,
+        journals_before: first !== undefined && omitted > 0 ? first.id : null,
       };
     },
   };

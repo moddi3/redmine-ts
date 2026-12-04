@@ -60,14 +60,14 @@ function publicLookup(hostname: string, options: LookupOptions, callback: Lookup
     if (error) {
       return callback(error, []);
     }
-    if (addresses.length === 0 || !addresses.every(({ address }) => isPublic(address))) {
+    const [first] = addresses;
+    if (first === undefined || !addresses.every(({ address }) => isPublic(address))) {
       return callback(new Error(`${hostname} does not resolve to public addresses only`), []);
     }
     if (options.all) {
       return callback(null, addresses);
     }
-    const [first] = addresses;
-    callback(null, first!.address, first!.family);
+    callback(null, first.address, first.family);
   });
 }
 
@@ -100,8 +100,14 @@ export const publicFetch: typeof fetch = (input, init) => {
         try {
           const status = incoming.statusCode ?? 0;
           const headers = new Headers();
-          for (let at = 0; at < incoming.rawHeaders.length; at += 2) {
-            headers.append(incoming.rawHeaders[at]!, incoming.rawHeaders[at + 1]!);
+          let name: string | undefined;
+          for (const part of incoming.rawHeaders) {
+            if (name === undefined) {
+              name = part;
+            } else {
+              headers.append(name, part);
+              name = undefined;
+            }
           }
           const empty = NULL_BODY.has(status);
           const body = empty ? null : (Readable.toWeb(incoming) as ReadableStream);

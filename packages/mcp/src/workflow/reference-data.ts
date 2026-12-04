@@ -261,7 +261,9 @@ async function projectData(
     trackers: pairs(project.trackers),
     issue_categories: pairs(project.issue_categories),
     versions: listed?.map(({ id, name, status }) => ({ id, name, status })) ?? null,
-    ...(versions && !allVersions && { versions_not_open: versions.length - listed!.length }),
+    ...(versions &&
+      listed &&
+      !allVersions && { versions_not_open: versions.length - listed.length }),
     ...memberFields(members),
     issue_custom_fields: pairs(project.issue_custom_fields),
     enabled_modules: (project.enabled_modules ?? []).map(({ name }) => name),
@@ -350,7 +352,10 @@ function projectList(
       return entries?.length ? build(data, entries, 0) : data;
     },
     refill: (data, whole, budget) => {
-      const entries = whole.project![key]!;
+      const entries = whole.project?.[key];
+      if (!entries) {
+        return data;
+      }
       const all = restore(data, { [key]: entries }, [omitted]);
       if (fits(all, budget)) {
         return all;
@@ -373,16 +378,21 @@ const BY_TIE_PRIORITY: ReadonlyArray<CuttableList> = [
   {
     withoutEntries: (data) =>
       data.project?.members?.length ? inProject(data, () => ({ members: [] })) : data,
-    smallest: (data) =>
-      data.project?.members?.length
-        ? inProject(data, ({ members }) => ({
+    smallest: (data) => {
+      const members = data.project?.members;
+      return members?.length
+        ? inProject(data, () => ({
             members: null,
-            members_total: members!.length,
+            members_total: members.length,
             members_note: `Over the result budget. ${MEMBER_CALLS}.`,
           }))
-        : data,
+        : data;
+    },
     refill: (data, whole, budget) => {
-      const all = restore(data, { members: whole.project!.members }, [
+      if (!whole.project) {
+        return data;
+      }
+      const all = restore(data, { members: whole.project.members }, [
         "members_total",
         "members_note",
       ]);
@@ -397,7 +407,10 @@ const BY_TIE_PRIORITY: ReadonlyArray<CuttableList> = [
     smallest: (data) =>
       data.custom_fields?.length ? withFields(data, [], data.custom_fields.length) : data,
     refill: (data, whole, budget) => {
-      const all = whole.custom_fields!;
+      const all = whole.custom_fields;
+      if (!all) {
+        return data;
+      }
       const { custom_fields_omitted: _, ...restored } = { ...data, custom_fields: all };
       if (fits(restored, budget)) {
         return restored;

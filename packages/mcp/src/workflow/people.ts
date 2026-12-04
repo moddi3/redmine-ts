@@ -170,9 +170,7 @@ async function findPeople(
     }
   };
 
-  if (issue_id === undefined) {
-    await readMembers(project_id!);
-  } else {
+  if (issue_id !== undefined) {
     const issue = await rm.issues.get({ issue_id, include: ["watchers", "journals"] });
     add(issue.author, "author");
     add(issue.assigned_to, "assignee");
@@ -188,6 +186,8 @@ async function findPeople(
     if (issue.project !== undefined) {
       await readMembers(issue.project.id);
     }
+  } else if (project_id !== undefined) {
+    await readMembers(project_id);
   }
   for (const id of groups) {
     people.delete(id);
@@ -269,7 +269,7 @@ async function lookUpBest(
   let next = 0;
   let calls = 0;
   while (shown.length < MAX_MATCHES && next < ranked.length) {
-    const partial = ranked[next]!.rank === RANK.partial;
+    const partial = ranked[next]?.rank === RANK.partial;
     if (partial && userAbovePartial()) {
       break;
     }
@@ -286,13 +286,17 @@ async function lookUpBest(
       break;
     }
     next += wave.length;
-    const found = await Promise.all(wave.map(({ person }) => lookUp(rm, person, () => calls++)));
-    wave.forEach((candidate, at) => {
-      const user = found[at]!;
+    const found = await Promise.all(
+      wave.map(async (candidate) => ({
+        candidate,
+        user: await lookUp(rm, candidate.person, () => calls++),
+      })),
+    );
+    for (const { candidate, user } of found) {
       if (user !== "group") {
         shown.push({ ...candidate, user });
       }
-    });
+    }
   }
   const left = ranked
     .slice(next)
@@ -360,7 +364,7 @@ export function nameWords(text: string): Array<string> {
       .normalize("NFKD")
       .replaceAll(/\p{M}/gu, "")
       .toLowerCase()
-      .replaceAll(/[łøßıđðħæœþ]/gu, (letter) => FOLDS[letter]!)
+      .replaceAll(/[łøßıđðħæœþ]/gu, (letter) => FOLDS[letter] ?? letter)
       .replaceAll(/['‘’ʼ`]/gu, "")
       .split(/[^\p{L}\p{N}]+/u)
       .filter((word) => word !== "")
@@ -416,20 +420,20 @@ function eachTakesADifferent(
   if (from.length > to.length) {
     return false;
   }
-  const holder: Array<number | undefined> = [];
-  const take = (i: number, tried: Set<number>): boolean => {
-    for (let j = 0; j < to.length; j++) {
-      if (tried.has(j) || !fits(from[i]!, to[j]!)) {
+  const holder: Array<string | undefined> = [];
+  const take = (word: string, tried: Set<number>): boolean => {
+    for (const [j, target] of to.entries()) {
+      if (tried.has(j) || !fits(word, target)) {
         continue;
       }
       tried.add(j);
       const held = holder[j];
       if (held === undefined || take(held, tried)) {
-        holder[j] = i;
+        holder[j] = word;
         return true;
       }
     }
     return false;
   };
-  return from.every((_, i) => take(i, new Set()));
+  return from.every((word) => take(word, new Set()));
 }

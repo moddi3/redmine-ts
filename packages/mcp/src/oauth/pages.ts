@@ -9,17 +9,15 @@ class Html {
 type Value = string | Html | ReadonlyArray<Html>;
 
 function html(strings: TemplateStringsArray, ...values: Array<Value>): Html {
-  let text = strings[0]!;
-  values.forEach((value, at) => {
-    const piece =
-      typeof value === "string"
-        ? escape(value)
-        : value instanceof Html
-          ? value.text
-          : value.map((part) => part.text).join("");
-    text += piece + strings[at + 1]!;
-  });
-  return new Html(text);
+  return new Html(String.raw({ raw: strings }, ...values.map(piece)));
+}
+
+function piece(value: Value): string {
+  return typeof value === "string"
+    ? escape(value)
+    : value instanceof Html
+      ? value.text
+      : value.map((part) => part.text).join("");
 }
 
 function escape(text: string): string {

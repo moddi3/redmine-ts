@@ -112,9 +112,9 @@ export async function writeAndReadBack(
     journals ? withoutFailingTheWrite(lookups.currentUser()) : undefined,
   ]);
   return {
-    ...(issue === undefined || me === undefined || before === undefined
+    ...(issue === undefined || me === undefined || before === undefined || notes === undefined
       ? {}
-      : journalAdded(issue.journals ?? [], before, me.id, notes!)),
+      : journalAdded(issue.journals ?? [], before, me.id, notes)),
     ...(uploads.length === 0
       ? {}
       : issue === undefined
@@ -170,11 +170,11 @@ function journalAdded(
   notes: string,
 ): Added {
   const newest = Math.max(0, ...before.map((journal) => journal.id));
-  const added = journals.filter(
+  const [added, ...more] = journals.filter(
     (journal) => journal.id > newest && journal.user?.id === me && journal.notes === notes,
   );
-  return added.length === 1
-    ? { journal: { id: added[0]!.id, note: noteNumber(journals, added[0]!) } }
+  return added !== undefined && more.length === 0
+    ? { journal: { id: added.id, note: noteNumber(journals, added) } }
     : {};
 }
 

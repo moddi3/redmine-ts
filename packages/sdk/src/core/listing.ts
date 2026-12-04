@@ -269,10 +269,11 @@ function compileWord(
   negated: boolean,
 ): Compiled | undefined {
   const values: ReadonlyArray<unknown> = Array.isArray(value) ? value : [value];
-  const named = values.filter(
-    (v): v is string => typeof v === "string" && own(words, v) !== undefined,
-  );
-  if (named.length === 0) {
+  const [named] = values.flatMap((word) => {
+    const code = typeof word === "string" ? own(words, word) : undefined;
+    return code === undefined ? [] : [{ word, code }];
+  });
+  if (named === undefined) {
     return undefined;
   }
   if (values.length > 1) {
@@ -281,8 +282,7 @@ function compileWord(
       `${at}: ${listed.join(", ")} are operators and stand alone, not in a list with other values`,
     );
   }
-  const [word] = named;
-  const code = own(words, word!)!;
+  const { word, code } = named;
   if (!negated) {
     return { code, wire: code };
   }

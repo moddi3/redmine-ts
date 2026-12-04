@@ -450,8 +450,11 @@ function outcomeWithin<T, F>(outcome: Promise<T>, ms: number, late: () => F): Pr
 
 function remember<V>(map: Map<string, V>, key: string, value: V, size: number): void {
   map.delete(key);
-  if (map.size >= size) {
-    map.delete(map.keys().next().value!);
+  for (const oldest of map.keys()) {
+    if (map.size < size) {
+      break;
+    }
+    map.delete(oldest);
   }
   map.set(key, value);
 }

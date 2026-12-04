@@ -50,7 +50,10 @@ export async function verifyAssertion(
     return { refused: failure(error) };
   }
   const at = nowSeconds();
-  const exp = payload.exp!;
+  const { exp } = payload;
+  if (exp === undefined) {
+    return { refused: "the client_assertion has no exp" };
+  }
   if (exp > at + MAX_LIFETIME + CLOCK_TOLERANCE) {
     return { refused: "the client_assertion's exp is more than an hour away" };
   }

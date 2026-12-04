@@ -104,11 +104,12 @@ export function fitJournals(
   return fitCount(budget, journals.length, (count) => {
     const kept = journals.slice(journals.length - count) as Array<{ id: number }>;
     const omitted = journals.length - kept.length;
+    const [first] = kept;
     return {
       ...record,
       journals: kept,
       journals_omitted: omitted,
-      journals_before: omitted > 0 ? kept[0]!.id : null,
+      journals_before: omitted > 0 && first !== undefined ? first.id : null,
     };
   });
 }
