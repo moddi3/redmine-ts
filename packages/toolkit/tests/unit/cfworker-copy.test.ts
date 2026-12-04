@@ -4,13 +4,38 @@ import { compile } from "../../src/validator/cfworker.ts";
 import { workflowTools } from "../../src/workflow/index.ts";
 import { sampleArgs } from "../sample-args.ts";
 
-function ownKeys(value: unknown, seen = new Map<object, string>()): Map<object, string> {
-  if (typeof value === "object" && value !== null && !seen.has(value)) {
-    seen.set(value, Reflect.ownKeys(value).map(String).join());
-    for (const inner of Object.values(value)) {
-      ownKeys(inner, seen);
+type Snapshot = Map<object, string>;
+
+/** Each object's own keys, each with its primitive value or an id for the object it holds. */
+function snapshot(root: unknown, ids = new Map<unknown, number>()): Snapshot {
+  const seen: Snapshot = new Map();
+  const id = (value: unknown): number => {
+    const known = ids.get(value);
+    if (known !== undefined) {
+      return known;
     }
-  }
+    ids.set(value, ids.size);
+    return ids.size - 1;
+  };
+  const visit = (value: unknown): void => {
+    if (typeof value !== "object" || value === null || seen.has(value)) {
+      return;
+    }
+    const entries = Reflect.ownKeys(value).map((key) => {
+      const field: unknown = Object.getOwnPropertyDescriptor(value, key)?.value;
+      return [
+        String(key),
+        typeof field === "object" && field !== null
+          ? `#${id(field)}`
+          : `${typeof field}:${String(field)}`,
+      ];
+    });
+    seen.set(value, JSON.stringify(entries));
+    for (const key of Reflect.ownKeys(value)) {
+      visit(Object.getOwnPropertyDescriptor(value, key)?.value);
+    }
+  };
+  visit(root);
   return seen;
 }
 
@@ -21,13 +46,16 @@ test("compiling and running every tool's schemas with @cfworker/json-schema chan
     tool.outputSchema,
     ...(tool.listedInputSchema === undefined ? [] : [tool.listedInputSchema]),
   ]);
-  const before = ownKeys(schemas);
+  const ids = new Map<unknown, number>();
+  const before = snapshot(schemas, ids);
   for (const tool of specs) {
     compile(tool.inputSchema)(sampleArgs(tool.inputSchema));
     compile(tool.inputSchema)({ unknown: [1, "two", null] });
     compile(tool.outputSchema)({});
   }
-  const changed = [...ownKeys(schemas)].filter(([object, keys]) => before.get(object) !== keys);
-  expect(changed.map(([, keys]) => keys)).toEqual([]);
+  const changed = [...snapshot(schemas, ids)].filter(
+    ([object, entries]) => before.get(object) !== entries,
+  );
+  expect(changed.map(([, entries]) => entries)).toEqual([]);
   expect(before.size).toBeGreaterThan(1000);
 });
