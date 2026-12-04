@@ -16,7 +16,7 @@ import { localFiles } from "../../src/node.ts";
 import { UNTRUSTED } from "../../src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
-import type { Route, Seen } from "./harness.ts";
+import type { Routes, Seen } from "./harness.ts";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
@@ -33,7 +33,7 @@ function attachment(id: number, filename: string, content_type: string | null, f
   };
 }
 
-const FILES: Record<number, { meta: ReturnType<typeof attachment>; bytes: Uint8Array }> = {
+const FILES = {
   30: {
     meta: attachment(30, "build.log", "application/octet-stream", 11),
     bytes: new TextEncoder().encode("build ok\n🙂"),
@@ -49,9 +49,9 @@ const FILES: Record<number, { meta: ReturnType<typeof attachment>; bytes: Uint8A
     meta: attachment(35, "../../escape.txt", "text/plain", 4),
     bytes: new TextEncoder().encode("evil"),
   },
-};
+} satisfies Record<number, { meta: ReturnType<typeof attachment>; bytes: Uint8Array }>;
 
-const ROUTES: Record<string, Route> = {
+const ROUTES: Routes = {
   "POST /uploads.json": () => json({ upload: { id: 1, token: "1.abc" } }, 201),
   ...Object.fromEntries(
     Object.entries(FILES).flatMap(([id, { meta, bytes }]) => [
@@ -419,7 +419,7 @@ describe("attachments_save", () => {
     expect(real).toEqual(["build (1).log", "build (2).log", "build.log"]);
     expect(readFileSync(join(dir, "build.log"), "utf8")).toBe("mine");
     expect(first.structuredContent).toMatchObject({
-      bytes: FILES[30]!.bytes.length,
+      bytes: FILES[30].bytes.length,
       attachment: { id: 30 },
     });
     const path = (first.structuredContent as { path: string }).path;

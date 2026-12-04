@@ -124,7 +124,7 @@ describe("no-delete refuses updates that delete", () => {
 
 describe("no-delete reads rm.request as Redmine routes it", () => {
   type Raw = RawRequest<"GET" | "POST" | "PUT" | "PATCH">;
-  const refused: Record<string, Raw> = {
+  const refused = {
     "blank notes": { method: "PUT", path: "journals/1.json", body: { journal: { notes: "" } } },
     "PATCH and .xml": {
       method: "PATCH",
@@ -151,8 +151,8 @@ describe("no-delete reads rm.request as Redmine routes it", () => {
       path: "issues/1.json",
       query: { "issue[deleted_attachment_ids]": [5] },
     },
-  };
-  const sent: Record<string, Raw> = {
+  } satisfies Record<string, Raw>;
+  const sent = {
     notes: { method: "PUT", path: "journals/1.json", body: { journal: { notes: "Fixed" } } },
     "another field": { method: "PUT", path: "issues/1.json", body: { issue: { subject: "s" } } },
     "another route": {
@@ -165,27 +165,27 @@ describe("no-delete reads rm.request as Redmine routes it", () => {
       path: "issues/1.json",
       body: { issue: { deleted_attachment_ids: [5] } },
     },
-  };
+  } satisfies Record<string, Raw>;
 
-  test.each(Object.keys(refused))("refuses %s", async (name) => {
+  test.each(Object.entries(refused))("refuses %s", async (_name, raw) => {
     const { rm, requests } = client("no-delete");
-    const error = await failure(rm.request(refused[name]!));
+    const error = await failure(rm.request(raw));
 
     expect(error.op).toBe("request");
     expect(error.data).toMatchObject({ kind: "access_denied", deletes: expect.any(String) });
     expect(requests).toHaveLength(0);
   });
 
-  test.each(Object.keys(sent))("sends %s", async (name) => {
+  test.each(Object.entries(sent))("sends %s", async (_name, raw) => {
     const { rm, requests } = client("no-delete");
-    await rm.request(sent[name]!);
+    await rm.request(raw);
 
     expect(requests).toHaveLength(1);
   });
 
   test("routes are read relative to a base URL at the root too", async () => {
     const { rm, requests } = client("no-delete", "https://tracker.example.com");
-    const error = await failure(rm.request(refused["blank notes"]!));
+    const error = await failure(rm.request(refused["blank notes"]));
 
     expect(error.data).toMatchObject({ kind: "access_denied", deletes: expect.any(String) });
     expect(requests).toHaveLength(0);

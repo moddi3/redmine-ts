@@ -7,10 +7,18 @@ import {
   sign,
 } from "node:crypto";
 import type { KeyObject } from "node:crypto";
+import type { OAuthClientProvider } from "@modelcontextprotocol/client";
 
 export const REDMINE_INTERNAL = "http://redmine.internal:3000/";
 export const REDMINE_PUBLIC = "https://redmine.example.com/";
 export const REDMINE_APP = { clientId: "redmine-app-id", clientSecret: "redmine-app-secret" };
+
+export interface ClientStore {
+  tokens?: Parameters<OAuthClientProvider["saveTokens"]>[0];
+  client?: Parameters<NonNullable<OAuthClientProvider["saveClientInformation"]>>[0];
+  verifier?: string;
+  url?: URL;
+}
 
 interface Grant {
   user: string;

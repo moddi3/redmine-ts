@@ -5,7 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { TEXT_CAP } from "../../src/workflow/clip.ts";
 import { lastJson } from "../connect.ts";
 import { callError, callOk, json, serve } from "./harness.ts";
-import type { Route } from "./harness.ts";
+import type { Routes } from "./harness.ts";
 
 const KEY = "QvKwZjXpYmRbHgTfLdCsWuGoPaEhJkNq";
 const auth = { apiKey: KEY };
@@ -58,7 +58,7 @@ function issue(fields: Record<string, unknown> = {}) {
   };
 }
 
-function routes(fields: Record<string, unknown>): Record<string, Route> {
+function routes(fields: Record<string, unknown>): Routes {
   return {
     "GET /issues/7.json": () => json({ issue: issue(fields) }),
     "GET /issues.json": () => json({ issues: [], total_count: 0, offset: 0, limit: 100 }),
@@ -235,7 +235,7 @@ describe("the server's own key across a cut", () => {
 const file = new TextEncoder().encode(
   JSON.stringify({ api_key: KEY, note: `key ${KEY}` }, null, 2),
 );
-const attachmentRoutes: Record<string, Route> = {
+const attachmentRoutes: Routes = {
   "GET /attachments/30.json": () =>
     json({
       attachment: {

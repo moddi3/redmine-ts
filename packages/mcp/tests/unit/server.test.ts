@@ -99,7 +99,12 @@ const redmine: Route = ({ method, url, body }) => {
   return json({}, 404);
 };
 
-function fakeRedmine(): { fetch: typeof fetch; seen: Array<Seen> } {
+interface FakeRedmine {
+  fetch: typeof fetch;
+  seen: Array<Seen>;
+}
+
+function fakeRedmine(): FakeRedmine {
   const seen: Array<Seen> = [];
   return {
     seen,

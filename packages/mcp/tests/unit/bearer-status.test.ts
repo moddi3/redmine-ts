@@ -23,18 +23,18 @@ const signedIn = (credential: BearerGrant["credential"], scopes: Array<string>):
   expiresAt: now() + 600,
   clientId: "client",
 });
-const grants: Record<string, BearerGrant> = {
-  alice: signedIn({ bearer: "redmine-token-of-alice" }, ["redmine:write"]),
-  reader: signedIn({ bearer: "redmine-token-of-reader" }, ["redmine:read"]),
-  revoked: signedIn({ bearer: "dead" }, ALL),
-  resetkey: signedIn({ apiKey: "reset-key" }, ALL),
-  "write-applied": signedIn({ bearer: "write-applied" }, ALL),
-  "write-failed": signedIn({ bearer: "write-failed" }, ALL),
-  "write-unanswered": signedIn({ bearer: "write-unanswered" }, ALL),
-};
+const grants = new Map<string, BearerGrant>([
+  ["alice", signedIn({ bearer: "redmine-token-of-alice" }, ["redmine:write"])],
+  ["reader", signedIn({ bearer: "redmine-token-of-reader" }, ["redmine:read"])],
+  ["revoked", signedIn({ bearer: "dead" }, ALL)],
+  ["resetkey", signedIn({ apiKey: "reset-key" }, ALL)],
+  ["write-applied", signedIn({ bearer: "write-applied" }, ALL)],
+  ["write-failed", signedIn({ bearer: "write-failed" }, ALL)],
+  ["write-unanswered", signedIn({ bearer: "write-unanswered" }, ALL)],
+]);
 const verifier: BearerVerifier = {
   issuer: "https://auth.example.com",
-  verify: async (token) => grants[token],
+  verify: async (token) => grants.get(token),
 };
 const revokedChallenge = `Bearer error="invalid_token", error_description="Redmine no longer accepts this sign-in. Sign in again.", scope="redmine:read redmine:write redmine:delete", resource_metadata="${publicUrl}/.well-known/oauth-protected-resource"`;
 const scopeChallenge = (scopes: string, needed: string) =>

@@ -21,7 +21,7 @@ import {
   REDMINE_PUBLIC,
   signJwt,
 } from "./oauth-fakes.ts";
-import type { ClientKey, FakeRedmine, SigningAlg } from "./oauth-fakes.ts";
+import type { ClientKey, ClientStore, FakeRedmine, SigningAlg } from "./oauth-fakes.ts";
 import { createSealer } from "../../src/oauth/seal.ts";
 import { KEY_CHECK_TIMEOUT_MS } from "../../src/redmine-key.ts";
 
@@ -275,7 +275,7 @@ describe("built-in authorization server", () => {
   it("signs in through Redmine with an official MCP client that registers itself", async () => {
     const setupped = setup();
     const { handle, redmine } = setupped;
-    const store: { tokens?: unknown; client?: unknown; verifier?: string; url?: URL } = {};
+    const store: ClientStore = {};
     const provider: OAuthClientProvider = {
       redirectUrl: "http://127.0.0.1:43210/callback",
       clientMetadata: {
@@ -285,9 +285,9 @@ describe("built-in authorization server", () => {
         response_types: ["code"],
         token_endpoint_auth_method: "none",
       },
-      clientInformation: () => store.client as never,
+      clientInformation: () => store.client,
       saveClientInformation: (client) => void (store.client = client),
-      tokens: () => store.tokens as never,
+      tokens: () => store.tokens,
       saveTokens: (tokens) => void (store.tokens = tokens),
       redirectToAuthorization: (url) => void (store.url = url),
       saveCodeVerifier: (verifier) => void (store.verifier = verifier),
@@ -2760,19 +2760,18 @@ describe("the grant store", () => {
       expect(mcp.status).toBe(503);
       expect(await mcp.json()).toMatchObject({ error: "temporarily_unavailable" });
 
-      for (const params of [
-        {
-          grant_type: "refresh_token",
-          refresh_token: issued.refresh_token,
-          client_id: CLAUDE,
-        } as Record<string, string>,
-        {
-          grant_type: "authorization_code",
-          code: landed.searchParams.get("code")!,
-          client_id: CLAUDE,
-          code_verifier: verifier,
-        },
-      ]) {
+      const refreshParams = {
+        grant_type: "refresh_token",
+        refresh_token: issued.refresh_token,
+        client_id: CLAUDE,
+      };
+      const codeParams = {
+        grant_type: "authorization_code",
+        code: landed.searchParams.get("code")!,
+        client_id: CLAUDE,
+        code_verifier: verifier,
+      };
+      for (const params of [refreshParams, codeParams]) {
         const answer = await form(down.handle, TOKEN, params);
         expect(answer.status).toBe(503);
         expect(await answer.json()).toMatchObject({ error: "temporarily_unavailable" });
@@ -2837,8 +2836,12 @@ describe("the grant store", () => {
   it("makes an API-key code single-use across instances that share it, and only then", async () => {
     const shared = secret();
     const store = memoryGrantStore();
-    const keyOptions = { secret: shared, redmineApp: undefined, apiKeyLogin: true } as never;
-    const first = setup({}, { ...(keyOptions as object), store });
+    const first = setup({}, {
+      secret: shared,
+      redmineApp: undefined,
+      apiKeyLogin: true,
+      store,
+    } as never);
     const { verifier, challenge } = pkce();
     const person = browser(first.handle, ORIGIN, first.redmine);
     const consentPage = await person.send(

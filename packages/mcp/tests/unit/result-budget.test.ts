@@ -3,7 +3,7 @@ import { createRedmineMcpServer } from "../../src/index.ts";
 import { UNTRUSTED } from "../../src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
 import { callOk, checkOutputSchemaOnce, json, serve } from "./harness.ts";
-import type { Route } from "./harness.ts";
+import type { Routes } from "./harness.ts";
 
 const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
 
@@ -29,7 +29,7 @@ function issue(id: number, subject: string) {
   };
 }
 
-function issues(list: ReadonlyArray<ReturnType<typeof issue>>): Record<string, Route> {
+function issues(list: ReadonlyArray<ReturnType<typeof issue>>): Routes {
   return {
     "GET /issues.json": ({ url }) => {
       const offset = Number(url.searchParams.get("offset") ?? 0);

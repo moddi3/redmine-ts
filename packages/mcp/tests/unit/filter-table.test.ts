@@ -52,10 +52,12 @@ function where(tools: ReadonlyArray<Tool>, name: string): Schema {
   return tools.find((tool) => tool.name === name)?.inputSchema.properties?.where as Schema;
 }
 
-function table(description: string): {
+interface Table {
   legend: string;
   rows: Map<string, [string, Array<string>]>;
-} {
+}
+
+function table(description: string): Table {
   const [legend = "", ...lines] = description.split("\n");
   const rows = new Map<string, [string, Array<string>]>();
   let operators: Array<string> = [];

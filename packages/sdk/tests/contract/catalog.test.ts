@@ -5,6 +5,23 @@ import type { Listing } from "../../src/index.ts";
 import { schemaChecker } from "../schema-checker.ts";
 import { clientFor, cleanups, describeServers, isoDay, unique } from "./helpers.ts";
 
+interface Seeded {
+  projectId: number;
+  issueId: number;
+  relationId: number;
+  attachmentId: number;
+  attachmentName: string;
+  timeEntryId: number;
+  versionId: number;
+  categoryId: number;
+  newsId: number;
+  membershipId: number;
+  groupId: number;
+  roleId: number;
+  userId: number;
+  wikiTitle: string;
+}
+
 const check = schemaChecker();
 const entries = new Map(catalog.map((e) => [`${e.namespace}.${e.verb}`, e]));
 
@@ -58,22 +75,7 @@ describeServers("catalog schemas against real responses", (server) => {
     return value;
   }
 
-  const s = {} as {
-    projectId: number;
-    issueId: number;
-    relationId: number;
-    attachmentId: number;
-    attachmentName: string;
-    timeEntryId: number;
-    versionId: number;
-    categoryId: number;
-    newsId: number;
-    membershipId: number;
-    groupId: number;
-    roleId: number;
-    userId: number;
-    wikiTitle: string;
-  };
+  const s = {} as Seeded;
 
   beforeAll(async () => {
     const identifier = unique("cat");
@@ -270,7 +272,7 @@ describeServers("catalog schemas against real responses", (server) => {
     expect(setupProblems).toEqual([]);
   });
 
-  const reads: Record<string, () => Promise<{ problems: Array<string> }>> = {
+  const reads = {
     "issues.list": () =>
       probe(
         "issues.list",
@@ -442,7 +444,7 @@ describeServers("catalog schemas against real responses", (server) => {
     "files.list": () =>
       probe("files.list", { project_id: s.projectId }, (i) => admin.files.list(i)),
     "myAccount.get": () => probe("myAccount.get", {}, (i) => admin.myAccount.get(i)),
-  };
+  } satisfies Record<string, () => Promise<{ problems: Array<string> }>>;
 
   it("probes every read method in the catalog", () => {
     const readMethods = catalog
@@ -451,8 +453,8 @@ describeServers("catalog schemas against real responses", (server) => {
     expect(Object.keys(reads).sort()).toEqual(readMethods.sort());
   });
 
-  it.each(Object.keys(reads))("%s", async (method) => {
-    const { problems } = await reads[method]!();
+  it.each(Object.entries(reads))("%s", async (_method, read) => {
+    const { problems } = await read();
     expect(problems).toEqual([]);
   });
 });

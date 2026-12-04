@@ -9,7 +9,7 @@ import { DEFAULT_RESULT_BYTES, MIN_RESULT_BYTES } from "../../src/result-budget.
 import { UNTRUSTED } from "../../src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
-import type { Route } from "./harness.ts";
+import type { Route, Routes } from "./harness.ts";
 
 const ROOM_FOR_EVERYTHING = 400_000;
 
@@ -31,7 +31,7 @@ const STATUSES = [
   { id: 5, name: "Closed", is_closed: true, description: null },
 ];
 
-const GLOBAL: Record<string, Route> = {
+const GLOBAL: Routes = {
   "GET /issue_statuses.json": () => json({ issue_statuses: STATUSES }),
   "GET /trackers.json": () =>
     json({
@@ -1043,7 +1043,7 @@ function largeProject({
   versions?: ReadonlyArray<VersionFixture>;
   categories?: number | ReadonlyArray<string>;
   issueCustomFields?: ReadonlyArray<{ id: number; name: string }>;
-}): Record<string, Route> {
+}): Routes {
   const categoryNames =
     typeof categories === "number"
       ? Array.from({ length: categories }, (_, at) => `Category ${at + 1}`)
@@ -1105,7 +1105,7 @@ describe("issues_transition", () => {
       { id: 3, name: "Resolved", is_closed: false },
     ],
   };
-  const routes: Record<string, Route> = {
+  const routes: Routes = {
     ...GLOBAL,
     "GET /issues/7.json": () => json({ issue }),
     "PUT /issues/7.json": () => new Response(null, { status: 204 }),
@@ -1182,7 +1182,7 @@ describe("issues_transition", () => {
 });
 
 describe("raw_request", () => {
-  const routes: Record<string, Route> = {
+  const routes: Routes = {
     "GET /agile_boards.json": ({ url }) =>
       json({ boards: [{ id: 1, subject: "Sprint", limit: url.searchParams.get("limit") }] }),
     "POST /issues/7/notes.json": () => new Response(null, { status: 204 }),

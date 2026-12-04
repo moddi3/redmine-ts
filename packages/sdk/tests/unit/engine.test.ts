@@ -864,10 +864,12 @@ describe("authentication", () => {
     expect(requests.map((r) => r.headers.get("authorization"))).toEqual(["Bearer t1", "Bearer t2"]);
   });
 
-  function expiringBearer(): {
+  interface ExpiringBearer {
     auth: { bearer: { token(): string; refresh(): Promise<string> } };
     refreshes: () => number;
-  } {
+  }
+
+  function expiringBearer(): ExpiringBearer {
     let token = "old";
     let refreshes = 0;
     return {

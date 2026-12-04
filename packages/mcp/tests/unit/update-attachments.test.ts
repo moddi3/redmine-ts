@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { lastJson } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
-import type { Route, Seen } from "./harness.ts";
+import type { Routes, Seen } from "./harness.ts";
 
 interface File {
   id: number;
@@ -41,7 +41,15 @@ const listed = ({ id, filename, filesize, content_type, description }: File) => 
 
 const OLDER = file(30, "older.log");
 
-const UPLOADED: Record<number, string> = { 144: "p.txt", 145: "q.txt" };
+const UPLOADED = new Map([
+  [144, "p.txt"],
+  [145, "q.txt"],
+]);
+
+interface Redmine {
+  routes: Routes;
+  files: Array<File>;
+}
 
 function redmine({
   attach = () => true,
@@ -51,12 +59,12 @@ function redmine({
 }: {
   attach?: (upload: Upload) => boolean;
   journals?: Array<{ id: number; user: typeof ME; notes: string }>;
-  afterPut?: Record<string, Route>;
+  afterPut?: Routes;
   put?: (request: Seen) => Response;
-} = {}): { routes: Record<string, Route>; files: Array<File> } {
+} = {}): Redmine {
   const files = [OLDER];
   let written = false;
-  const routes: Record<string, Route> = {
+  const routes: Routes = {
     "GET /users/current.json": () =>
       json({ user: { ...ME, login: "admin", firstname: "Redmine", lastname: "Admin" } }),
     "GET /issue_statuses.json": () =>
@@ -97,7 +105,7 @@ function redmine({
       }
       for (const upload of issue.uploads ?? []) {
         const id = Number(upload.token!.split(".")[0]);
-        const filename = upload.filename?.trim() ? upload.filename : UPLOADED[id]!;
+        const filename = upload.filename?.trim() ? upload.filename : UPLOADED.get(id)!;
         if (attach(upload)) {
           files.push(file(id, filename, upload.description));
         }

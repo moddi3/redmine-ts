@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { UNTRUSTED } from "../../src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
-import type { Route } from "./harness.ts";
+import type { Routes } from "./harness.ts";
 
 const SHORT = ["id", "project", "tracker", "status", "assigned_to", "subject", "updated_on"];
 
@@ -55,7 +55,7 @@ const ENTRY = {
   updated_on: "2026-10-02T10:00:00Z",
 };
 
-const ROUTES: Record<string, Route> = {
+const ROUTES: Routes = {
   "GET /issues.json": ({ url }) => {
     const relations =
       url.searchParams.get("include") === "relations" ? { relations: RELATIONS } : {};

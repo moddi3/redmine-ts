@@ -575,39 +575,51 @@ describe("createRedmineMcpHandler", () => {
 describe("createRedmineMcpHandler with a verifier", () => {
   const publicUrl = "https://redmine.example.com/redmine/mcp";
   const now = () => Math.floor(Date.now() / 1000);
-  const grants: Record<string, BearerGrant> = {
-    alice: {
-      credential: { bearer: "redmine-token-of-alice" },
-      scopes: ["redmine:write"],
-      resource: publicUrl,
-      expiresAt: now() + 600,
-      clientId: "client",
-    },
-    expired: {
-      credential: { bearer: "x" },
-      scopes: ["redmine:read"],
-      resource: publicUrl,
-      expiresAt: now() - 1,
-      clientId: "client",
-    },
-    foreign: {
-      credential: { bearer: "x" },
-      scopes: ["redmine:read"],
-      resource: "https://other.example.com/mcp",
-      expiresAt: now() + 600,
-      clientId: "client",
-    },
-    unscoped: {
-      credential: { bearer: "x" },
-      scopes: ["profile"],
-      resource: publicUrl,
-      expiresAt: now() + 600,
-      clientId: "client",
-    },
-  };
+  const grants = new Map<string, BearerGrant>([
+    [
+      "alice",
+      {
+        credential: { bearer: "redmine-token-of-alice" },
+        scopes: ["redmine:write"],
+        resource: publicUrl,
+        expiresAt: now() + 600,
+        clientId: "client",
+      },
+    ],
+    [
+      "expired",
+      {
+        credential: { bearer: "x" },
+        scopes: ["redmine:read"],
+        resource: publicUrl,
+        expiresAt: now() - 1,
+        clientId: "client",
+      },
+    ],
+    [
+      "foreign",
+      {
+        credential: { bearer: "x" },
+        scopes: ["redmine:read"],
+        resource: "https://other.example.com/mcp",
+        expiresAt: now() + 600,
+        clientId: "client",
+      },
+    ],
+    [
+      "unscoped",
+      {
+        credential: { bearer: "x" },
+        scopes: ["profile"],
+        resource: publicUrl,
+        expiresAt: now() + 600,
+        clientId: "client",
+      },
+    ],
+  ]);
   const verifier: BearerVerifier = {
     issuer: "https://auth.example.com",
-    verify: async (token) => grants[token],
+    verify: async (token) => grants.get(token),
   };
 
   function bearerRedmine() {

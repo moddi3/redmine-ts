@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { lastJson } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
-import type { Route, Seen } from "./harness.ts";
+import type { Routes, Seen } from "./harness.ts";
 
 interface Journal {
   id: number;
@@ -52,15 +52,15 @@ function redmine(
       add: (user: Journal["user"], notes: string, private_notes?: boolean) => void,
     ) => void;
     visible?: (journal: Journal) => boolean;
-    afterPut?: Record<string, Route>;
+    afterPut?: Routes;
   } = {},
-): Record<string, Route> {
+): Routes {
   let next = 50;
   let written = false;
   const add = (user: Journal["user"], notes: string, private_notes = false) => {
     journals.push(journal(next++, user, notes, private_notes));
   };
-  const routes: Record<string, Route> = {
+  const routes: Routes = {
     "GET /users/current.json": () =>
       json({ user: { ...ME, login: "admin", firstname: "Redmine", lastname: "Admin" } }),
     "GET /issue_statuses.json": () =>

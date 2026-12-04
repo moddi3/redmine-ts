@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { MAX_CALLS, MAX_MATCHES, nameMatch, nameWords } from "../../src/workflow/people.ts";
 import { lastJson, texts } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
-import type { Route } from "./harness.ts";
+import type { Route, Routes } from "./harness.ts";
 
 const match = (query: string, name: string): number | undefined =>
   nameMatch(nameWords(query), nameWords(name));
@@ -135,9 +135,7 @@ const memberships =
     });
   };
 
-function users(
-  people: ReadonlyArray<Ref & { login: string; status?: number }>,
-): Record<string, Route> {
+function users(people: ReadonlyArray<Ref & { login: string; status?: number }>): Routes {
   return Object.fromEntries(
     people.map(({ id, name, login, status }) => {
       const [firstname = "", lastname = ""] = name.split(" ");
@@ -157,7 +155,7 @@ function users(
   );
 }
 
-function groups(list: ReadonlyArray<Ref>): Record<string, Route> {
+function groups(list: ReadonlyArray<Ref>): Routes {
   return Object.fromEntries(
     list.map((group) => [`GET /groups/${group.id}.json`, () => json({ group })]),
   );
@@ -582,7 +580,7 @@ describe("people_find", () => {
         tries.set(key, (tries.get(key) ?? 0) + 1);
         return tries.get(key)! <= 2 ? json({}, 503) : route(request);
       };
-    const routes: Record<string, Route> = {
+    const routes: Routes = {
       "GET /issues/7.json": answers503Twice(issueWith({ author: jane, watchers })),
       "GET /projects/1/memberships.json": answers503Twice(memberships(many)),
     };

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { UNTRUSTED } from "../../src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
 import { callError, callOk, checkOutputSchemaOnce, json, sent, serve } from "./harness.ts";
-import type { Route } from "./harness.ts";
+import type { Route, Routes } from "./harness.ts";
 
 const LONG = "x".repeat(5000);
 
@@ -27,7 +27,7 @@ const attr = (name: string, old_value: string | null, new_value: string | null) 
 
 async function overBudget(
   args: Record<string, unknown>,
-  routes: Readonly<Record<string, Route>> = ROUTES,
+  routes: Readonly<Routes> = ROUTES,
 ): Promise<number> {
   const { client } = await serve(routes);
   const whole = (await callOk(client, "issue_context", args)).structuredContent;
@@ -111,7 +111,7 @@ const ISSUE = {
   ],
 };
 
-const ROUTES: Record<string, Route> = {
+const ROUTES: Routes = {
   "GET /issues/7.json": () => json({ issue: ISSUE }),
   "GET /issues.json": ({ url }) =>
     url.searchParams.get("parent_id") === "7"
@@ -430,7 +430,7 @@ it("numbers a journal that full adds before the newest by its place in the whole
 });
 
 describe("journals that Redmine sends newest first, for a key whose user reads comments that way", () => {
-  const NEWEST_FIRST: Record<string, Route> = {
+  const NEWEST_FIRST: Routes = {
     ...ROUTES,
     "GET /issues/7.json": () => json({ issue: { ...ISSUE, journals: JOURNALS.toReversed() } }),
   };
@@ -498,7 +498,7 @@ describe("journals that Redmine sends newest first, for a key whose user reads c
 });
 
 describe("journals that Redmine writes on the parent when a subtask is added and removed", () => {
-  const SUBTASK: Record<string, Route> = {
+  const SUBTASK: Routes = {
     ...ROUTES,
     "GET /issues/7.json": () =>
       json({
@@ -1732,7 +1732,7 @@ describe("attachments on the first page", () => {
       json({ issue: { ...ISSUE, description: "Short", attachments, ...fields } }),
   });
   const filesOf = async (
-    routes: Readonly<Record<string, Route>>,
+    routes: Readonly<Routes>,
     args: Record<string, unknown> = {},
     maxResultBytes?: number,
   ) => {

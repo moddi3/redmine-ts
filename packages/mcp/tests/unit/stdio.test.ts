@@ -24,7 +24,7 @@ const redmine = createServer((request, response) => {
     response.end("{}");
   }
 });
-let env: Record<string, string>;
+let env: Parameters<typeof parseCli>[1];
 
 beforeAll(async () => {
   await new Promise<void>((done) => {

@@ -31,7 +31,6 @@ export default defineConfig({
           "unicorn/consistent-function-scoping": "off",
           "typescript/no-unsafe-type-assertion": "off",
           "quality/no-unsafe-dictionary-type": "off",
-          "quality/no-known-value-widening": "off",
           "typescript/no-non-null-assertion": "off",
         },
       },

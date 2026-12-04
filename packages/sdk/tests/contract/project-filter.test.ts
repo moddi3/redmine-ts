@@ -10,6 +10,11 @@ import {
   unique,
 } from "./helpers.ts";
 
+interface ChildProject {
+  id: number;
+  open: number;
+}
+
 describeServers("project_id filters other than one id", (server) => {
   const admin = clientFor(server);
   const severity = `cf_${server.customFields.Severity}`;
@@ -19,7 +24,7 @@ describeServers("project_id filters other than one id", (server) => {
   let a: { id: number; identifier: string; open: number; closed: number; entry: number };
   let b: typeof a;
   let c: typeof a;
-  let child: { id: number; open: number };
+  let child: ChildProject;
 
   beforeAll(async () => {
     member = unique("pfuser");

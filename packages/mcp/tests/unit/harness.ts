@@ -19,11 +19,13 @@ export interface Seen {
 
 export type Route = (request: Seen) => Response;
 
+export type Routes = Record<string, Route>;
+
 export const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 export async function serve(
-  routes: Readonly<Record<string, Route>>,
+  routes: Readonly<Routes>,
   config: Partial<RedmineConfig> = {},
   settings?: ServerSettings,
 ): Promise<{ client: Client; seen: Array<Seen> }> {

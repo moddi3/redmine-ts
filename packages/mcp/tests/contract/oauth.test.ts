@@ -14,7 +14,7 @@ import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { createRedmineMcpHandler, memoryGrantStore } from "../../src/index.ts";
 import { publicFetch } from "../../src/node.ts";
 import { clientKey, pkce, signJwt } from "../unit/oauth-fakes.ts";
-import type { ClientKey } from "../unit/oauth-fakes.ts";
+import type { ClientKey, ClientStore } from "../unit/oauth-fakes.ts";
 import { describeServers, expectAdminToolsHidden } from "./servers.ts";
 import type { ContractServer } from "./servers.ts";
 
@@ -166,12 +166,7 @@ async function signInAndUse(
       ? serve(request)
       : fetch(request);
   };
-  const store: {
-    tokens?: { access_token: string; refresh_token?: string };
-    client?: { client_id: string };
-    verifier?: string;
-    url?: URL;
-  } = {};
+  const store: ClientStore = {};
   const provider: OAuthClientProvider = {
     redirectUrl: CLIENT_REDIRECT,
     clientMetadata: {
@@ -182,8 +177,8 @@ async function signInAndUse(
       token_endpoint_auth_method: "none",
     },
     clientInformation: () => store.client,
-    saveClientInformation: (client) => void (store.client = client as never),
-    tokens: () => store.tokens as never,
+    saveClientInformation: (client) => void (store.client = client),
+    tokens: () => store.tokens,
     saveTokens: (tokens) => void (store.tokens = tokens),
     redirectToAuthorization: (url) => void (store.url = url),
     saveCodeVerifier: (verifier) => void (store.verifier = verifier),
