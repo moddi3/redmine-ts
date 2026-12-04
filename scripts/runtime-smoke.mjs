@@ -2,13 +2,12 @@
 // `node scripts/redmine-env.ts up` first.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { parseSync } from "vite-plus";
 import { createRedmineMcpHandler } from "../packages/mcp/dist/index.mjs";
 import { createRedmine, RedmineError } from "../packages/sdk/dist/index.mjs";
 import { createRedmineTools } from "../packages/toolkit/dist/index.mjs";
 
 const runtime = globalThis.Bun ? `bun ${globalThis.Bun.version}` : `node ${process.versions.node}`;
-const env = JSON.parse(readFileSync(new URL("../.redmine/env.json", import.meta.url), "utf8"));
-
 function expect(condition, message) {
   if (!condition) {
     throw new Error(message);
@@ -223,52 +222,84 @@ function validatorConditions() {
   return failed.length === 0;
 }
 
+const PUBLIC_FUNCTIONS = ["createRedmineMcpHandler", "createRedmineMcpServer", "memoryGrantStore"];
+
+function typeNames(node) {
+  if (Array.isArray(node)) {
+    return node.flatMap(typeNames);
+  }
+  if (typeof node !== "object" || node === null) {
+    return [];
+  }
+  const own =
+    node.type === "TSTypeReference" && node.typeName.type === "Identifier"
+      ? [node.typeName.name]
+      : [];
+  return [...own, ...Object.values(node).flatMap(typeNames)];
+}
+
 // Each type that a function of @redmine-ts/mcp names is one it exports, and none comes from the toolkit.
 function builtTypes() {
-  const types = readFileSync(new URL("../packages/mcp/dist/index.d.mts", import.meta.url), "utf8");
-  const imported = new Map(
-    [...types.matchAll(/^import (?:type )?\{([^}]*)\} from "([^"]+)";$/gm)].flatMap(
-      ([, names, from]) =>
-        names.split(",").map((name) => [
-          name
-            .trim()
-            .split(/\s+as\s+/)
-            .at(-1),
-          from,
-        ]),
-    ),
-  );
-  const exported = new Set(
-    [...types.matchAll(/^export (?:type )?\{([^}]*)\};$/gm)].flatMap(([, names]) =>
-      names.split(",").map((name) =>
-        name
-          .trim()
-          .split(/\s+as\s+/)
-          .at(-1),
-      ),
-    ),
-  );
-  const failed = [...types.matchAll(/^export declare function (\w+)(.*);$/gm)].flatMap(
-    ([, name, signature]) =>
-      [...new Set(signature.match(/\b[A-Z]\w*/g) ?? [])].flatMap((type) => {
-        const from = imported.get(type);
-        if (from === "@redmine-ts/toolkit") {
-          return [`${name} names ${type} from ${from}`];
-        }
-        return from === undefined && !globalThis[type] && !exported.has(type)
-          ? [`${name} names ${type}, which the entry does not export`]
-          : [];
-      }),
-  );
+  const path = new URL("../packages/mcp/dist/index.d.mts", import.meta.url);
+  const { program } = parseSync("index.d.mts", readFileSync(path, "utf8"));
+  const imported = new Map();
+  const functions = new Map();
+  const types = new Set();
+  const exported = new Set();
+  for (const node of program.body) {
+    if (node.type === "ImportDeclaration") {
+      for (const specifier of node.specifiers) {
+        imported.set(specifier.local.name, node.source.value);
+      }
+    }
+    if (node.type === "ExportNamedDeclaration") {
+      for (const specifier of node.specifiers) {
+        exported.add(specifier.local.name);
+      }
+    }
+    const declaration = node.type === "ExportNamedDeclaration" ? node.declaration : node;
+    const name = declaration?.id?.name;
+    if (name === undefined) {
+      continue;
+    }
+    if (declaration !== node) {
+      exported.add(name);
+    }
+    if (declaration.type === "TSDeclareFunction") {
+      functions.set(name, [...(functions.get(name) ?? []), declaration]);
+    } else if (declaration.type.startsWith("TS")) {
+      types.add(name);
+    }
+  }
+  const inspected = [...functions.keys()]
+    .filter((name) => exported.has(name))
+    .sort((a, b) => a.localeCompare(b));
+  const failed =
+    inspected.join() === PUBLIC_FUNCTIONS.join()
+      ? []
+      : [`the exported functions are ${inspected.join(", ")}, not ${PUBLIC_FUNCTIONS.join(", ")}`];
+  for (const name of inspected) {
+    const named = new Set(
+      functions.get(name).flatMap(({ params, returnType }) => typeNames([params, returnType])),
+    );
+    for (const type of named) {
+      if (imported.get(type) === "@redmine-ts/toolkit") {
+        failed.push(`${name} names ${type} from @redmine-ts/toolkit`);
+      } else if (types.has(type) && !exported.has(type)) {
+        failed.push(`${name} names ${type}, which the entry does not export`);
+      }
+    }
+  }
   console.log(
     failed.length === 0
-      ? `PASS built types ${runtime}: ${exported.size} exported types`
+      ? `PASS built types ${runtime}: ${inspected.join(", ")}`
       : `FAIL built types ${runtime}: ${failed.join("; ")}`,
   );
   return failed.length === 0;
 }
 
-let ok = validatorConditions() && builtTypes();
+let ok = [validatorConditions(), builtTypes()].every(Boolean);
+const env = JSON.parse(readFileSync(new URL("../.redmine/env.json", import.meta.url), "utf8"));
 for (const [name, server] of Object.entries(env)) {
   ok = (await smoke(name, server)) && ok;
 }
