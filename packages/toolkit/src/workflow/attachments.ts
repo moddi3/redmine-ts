@@ -3,7 +3,8 @@ import { catalog } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
 import { BY_METHOD, toolName } from "../catalog-tools.ts";
 import type { Annotations, LocalFiles, ToolSpec } from "../tools.ts";
-import { defineTool, invalidInput } from "./define.ts";
+import { defineTool } from "./define.ts";
+import { invalidInput } from "./invalid-input.ts";
 
 /** Redmine's default attachment size limit. */
 export const MAX_UPLOAD_BYTES: number = 5 * 1024 * 1024;

@@ -35,7 +35,8 @@ import type {
 import { UNTRUSTED, USER_TEXT_FIELDS, withWarning } from "./user-text.ts";
 import { UnknownToolError } from "./unknown-tool.ts";
 import type { Validate } from "./validator/validate.ts";
-import { invalidInput, ToolError } from "./workflow/define.ts";
+import { ToolError } from "./workflow/define.ts";
+import { invalidInput } from "./workflow/invalid-input.ts";
 import { workflowTools } from "./workflow/index.ts";
 import { issueMarkdown } from "./workflow/issue-context.ts";
 import { createLookups } from "./workflow/lookups.ts";

@@ -14,7 +14,8 @@ import {
   RETURNS_JOURNAL,
   writeAndReadBack,
 } from "./workflow/added-journal.ts";
-import { invalidInput, jsonSchema } from "./workflow/define.ts";
+import { jsonSchema } from "./workflow/define.ts";
+import { invalidInput } from "./workflow/invalid-input.ts";
 import type { JsonObject } from "./json.ts";
 
 const DRAFT = "https://json-schema.org/draft/2020-12/schema";

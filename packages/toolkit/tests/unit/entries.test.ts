@@ -40,6 +40,13 @@ describe.each(ENTRIES)("the entry %s", (_name, built) => {
   });
 });
 
+test("the entry ./node reaches no zod", () => {
+  const seen = new Map<string, string>();
+  imports(source(pkg.exports["./node"]), seen);
+  expect([...seen.keys()].filter((specifier) => specifier === "zod")).toEqual([]);
+  expect(seen.size).toBeGreaterThan(0);
+});
+
 test("no file of the package, in src or tests, imports from @modelcontextprotocol/*", () => {
   const files = ["src", "tests"].flatMap((dir) =>
     readdirSync(resolve(root, dir), { recursive: true, encoding: "utf8" })

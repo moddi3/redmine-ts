@@ -3,7 +3,8 @@ import type { IdName, User } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import type { Client, ToolSpec } from "../tools.ts";
-import { defineTool, invalidInput } from "./define.ts";
+import { defineTool } from "./define.ts";
+import { invalidInput } from "./invalid-input.ts";
 import { MAX_MEMBERS, MEMBER_PAGE_SIZE, membersUntilFailure } from "./lookups.ts";
 
 export const MAX_MATCHES = 10;

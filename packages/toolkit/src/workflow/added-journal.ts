@@ -3,7 +3,8 @@ import { z } from "zod";
 import { allows } from "../tools.ts";
 import type { Client, ToolContext } from "../tools.ts";
 import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
-import { bestEffort, invalidInput } from "./define.ts";
+import { bestEffort } from "./define.ts";
+import { invalidInput } from "./invalid-input.ts";
 import { noteNumber } from "./journals.ts";
 import type { Journal } from "./journals.ts";
 

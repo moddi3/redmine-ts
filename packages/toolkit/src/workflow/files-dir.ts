@@ -2,8 +2,8 @@ import { constants, realpathSync } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import { lstat, open, readlink, realpath, rm, stat } from "node:fs/promises";
 import { isAbsolute, join, parse, relative, resolve, sep } from "node:path";
-import { RedmineError } from "@redmine-ts/sdk";
 import type { LocalFiles } from "../tools.ts";
+import { invalidInput } from "./invalid-input.ts";
 
 /** Throws when `dir` does not exist. */
 export function localFiles(dir: string): LocalFiles {
@@ -142,8 +142,4 @@ function safeName(filename: string): string | undefined {
   // oxlint-disable-next-line no-control-regex
   const clean = last.replaceAll(/[\u0000-\u001f\u007f]/g, "_").trim();
   return clean === "" || clean === "." || clean === ".." ? undefined : clean;
-}
-
-function invalidInput(detail: string): RedmineError {
-  return new RedmineError({ kind: "invalid_input", detail });
 }

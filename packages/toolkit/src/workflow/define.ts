@@ -72,10 +72,6 @@ export class ToolError extends Error {
   }
 }
 
-export function invalidInput(detail: string): RedmineError {
-  return new RedmineError({ kind: "invalid_input", detail });
-}
-
 export async function bestEffort<T>(load: () => Promise<T>, fallback: T): Promise<T> {
   try {
     return await load();
