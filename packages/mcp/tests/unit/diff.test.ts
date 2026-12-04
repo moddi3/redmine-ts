@@ -246,6 +246,28 @@ function read(
 
 const MIN_CUT = 2;
 
+function* cutCountsAtMatches(
+  ends: ReadonlyMap<number, ReadonlySet<number>>,
+  text: string,
+  match: string,
+): Generator<[number, ReadonlySet<number>]> {
+  const starts = [...ends.keys()].sort((a, b) => a - b);
+  const countsAfterOneCut = new Set<number>();
+  let passed = 0;
+  for (
+    let found = text.indexOf(match, starts[0]! + MIN_CUT);
+    found >= 0;
+    found = text.indexOf(match, found + 1)
+  ) {
+    for (; passed < starts.length && starts[passed]! + MIN_CUT <= found; passed++) {
+      for (const count of ends.get(starts[passed]!)!) {
+        countsAfterOneCut.add(count + 1);
+      }
+    }
+    yield [found, countsAfterOneCut];
+  }
+}
+
 function possibleCutCounts(shown: string, text: string): Set<number> {
   const pieces = shown.split("…");
   const reach = (ends: Map<number, Set<number>>, end: number, count: number) =>
@@ -269,21 +291,8 @@ function possibleCutCounts(shown: string, text: string): Set<number> {
     }
     if (ends.size > 0 && !(piece === "" && last)) {
       const pieceOrNextEllipsis = piece === "" ? "…" : piece;
-      // A cut reaches every match at least MIN_CUT past its start, so one pass over the matches serves every end.
-      const starts = [...ends.keys()].sort((a, b) => a - b);
-      const before = new Set<number>();
-      let passed = 0;
-      for (
-        let found = text.indexOf(pieceOrNextEllipsis, starts[0]! + MIN_CUT);
-        found >= 0;
-        found = text.indexOf(pieceOrNextEllipsis, found + 1)
-      ) {
-        for (; passed < starts.length && starts[passed]! + MIN_CUT <= found; passed++) {
-          for (const count of ends.get(starts[passed]!)!) {
-            before.add(count + 1);
-          }
-        }
-        for (const count of before) {
+      for (const [found, counts] of cutCountsAtMatches(ends, text, pieceOrNextEllipsis)) {
+        for (const count of counts) {
           reach(next, found + piece.length, count);
         }
       }
