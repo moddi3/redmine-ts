@@ -25,7 +25,7 @@ import { checkCredential } from "./redmine-key.ts";
 import type { KeyVerdict } from "./redmine-key.ts";
 import { checkResultBytes, DEFAULT_RESULT_BYTES } from "./result-budget.ts";
 import { createRedmineMcpServer } from "./server.ts";
-import type { Observation } from "./server.ts";
+import type { Observation } from "./tool-layer.ts";
 import { allows, isApiPath, strictest } from "./tools.ts";
 import { withUserAgent } from "./user-agent.ts";
 import { MAX_UPLOAD_BYTES } from "./workflow/attachments.ts";

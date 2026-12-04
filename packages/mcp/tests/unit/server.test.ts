@@ -6,10 +6,12 @@ import { z } from "zod";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { ADMIN_ONLY, catalogTools, describeTool, toolName } from "../../src/catalog-tools.ts";
-import { INSTRUCTIONS_KEPT_BY_EVERY_CLIENT } from "../../src/server.ts";
+import { createRedmineTools } from "../../src/redmine-tools.ts";
+import { INSTRUCTIONS_KEPT_BY_EVERY_CLIENT } from "../../src/tool-layer.ts";
 import { connect, lastJson, texts } from "../connect.ts";
 import type { Json, JsonObject } from "../connect.ts";
 import { outputOf } from "./harness.ts";
+import { sampleArgs } from "../sample-args.ts";
 import { toolCount } from "../tool-counts.ts";
 
 // ajv-formats is CommonJS with its plugin on `default`.
@@ -722,4 +724,28 @@ describe("tools/call", () => {
     );
     expect(seen).toEqual([]);
   });
+});
+
+describe("createRedmineTools", () => {
+  it.each(["full", "no-delete", "read-only"] as const)(
+    "gives the %s server's tools, instructions and results",
+    async (access) => {
+      const config: RedmineConfig = {
+        baseUrl: "http://redmine.test",
+        auth: { apiKey: "test-key" },
+        access,
+        fetch: async () => json({ errors: ["Not found"] }, 404),
+      };
+      const client = await connect(config);
+      const host = createRedmineTools(config);
+      expect((await client.listTools()).tools).toEqual(host.tools.map(({ tier, ...tool }) => tool));
+      expect(client.getInstructions()).toBe(host.instructions);
+      for (const tool of host.tools) {
+        const args = sampleArgs(tool.inputSchema);
+        expect(await client.callTool({ name: tool.name, arguments: args }), tool.name).toEqual(
+          await host.call(tool.name, args),
+        );
+      }
+    },
+  );
 });
