@@ -90,8 +90,11 @@ export function uploadTool(dir: string | undefined): ToolSpec {
     reusedAsInput: true,
     ...BY_METHOD.POST,
     run: async (rm, input, { files }) => {
-      const { filename, content_type, description } = input;
-      const bytes = await content(input as Sources, files);
+      const { filename, content_type, description, path, ...text } = input;
+      const bytes = await content(
+        { ...text, path: typeof path === "string" ? path : undefined },
+        files,
+      );
       const ref = await rm.attachments.upload({
         file: bytes,
         filename,
@@ -103,35 +106,50 @@ export function uploadTool(dir: string | undefined): ToolSpec {
   });
 }
 
-type Sources = { content_text?: string; content_base64?: string; path?: string };
+interface Sources {
+  content_text?: string | undefined;
+  content_base64?: string | undefined;
+  path?: string | undefined;
+}
 
 async function content(input: Sources, files: LocalFiles | undefined): Promise<Uint8Array> {
-  const given = (["content_text", "content_base64", "path"] as const).filter(
-    (key) => input[key] !== undefined,
-  );
-  if (given.length !== 1) {
+  const given = (["content_text", "content_base64", "path"] as const).flatMap((key) => {
+    const value = input[key];
+    return value === undefined ? [] : [{ key, value }];
+  });
+  const [source] = given;
+  if (source === undefined || given.length > 1) {
     throw invalidInput(
-      `give exactly one of content_text, content_base64${files === undefined ? "" : " or path"}, got ${given.length === 0 ? "none" : given.join(" and ")}`,
+      `give exactly one of content_text, content_base64${files === undefined ? "" : " or path"}, got ${given.length === 0 ? "none" : given.map(({ key }) => key).join(" and ")}`,
     );
   }
   let bytes: Uint8Array;
-  if (input.content_text !== undefined) {
-    bytes = new TextEncoder().encode(input.content_text);
-  } else if (input.content_base64 !== undefined) {
-    const base64 = input.content_base64.replace(/\s+/g, "");
+  if (source.key === "content_text") {
+    bytes = new TextEncoder().encode(source.value);
+  } else if (source.key === "content_base64") {
+    const base64 = source.value.replaceAll(/\s+/g, "");
     if (base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) {
       throw invalidInput("content_base64 is not valid base64");
     }
     const binary = atob(base64);
     bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+    for (let index = 0; index < binary.length; index++) {
+      bytes[index] = binary.charCodeAt(index);
+    }
   } else {
-    const file = await files!.open(input.path!);
+    const file = await filesDir(files).open(source.value);
     tooLarge(file.size);
     bytes = await file.bytes();
   }
   tooLarge(bytes.byteLength);
   return bytes;
+}
+
+function filesDir(files: LocalFiles | undefined): LocalFiles {
+  if (files === undefined) {
+    throw invalidInput("the server has no files directory");
+  }
+  return files;
 }
 
 function tooLarge(size: number): void {
@@ -192,7 +210,9 @@ export function downloadTool(files: boolean): ToolSpec {
         none(
           `${attachment.filename} is ${humanSize(size)}, over the ${humanSize(cap)} limit for inline ${kind === "image" ? "images. thumbnail: true returns a smaller version." : "text."}`,
         );
-      if (!thumbnail && attachment.filesize > cap) return tooLarge(attachment.filesize);
+      if (!thumbnail && attachment.filesize > cap) {
+        return tooLarge(attachment.filesize);
+      }
       const download = thumbnail
         ? await rm.attachments.thumbnail({
             id: attachment_id,
@@ -200,7 +220,9 @@ export function downloadTool(files: boolean): ToolSpec {
           })
         : await rm.attachments.download(attachment);
       const bytes = await download.bytes();
-      if (bytes.byteLength > cap) return tooLarge(bytes.byteLength);
+      if (bytes.byteLength > cap) {
+        return tooLarge(bytes.byteLength);
+      }
       if (kind === "text") {
         return {
           structured: {
@@ -210,9 +232,9 @@ export function downloadTool(files: boolean): ToolSpec {
           },
         };
       }
-      const mimeType = thumbnail
-        ? (mediaType(download.content_type ?? null) ?? "image/png")
-        : imageType(attachment)!;
+      const mimeType =
+        (thumbnail ? mediaType(download.content_type ?? null) : imageType(attachment)) ??
+        "image/png";
       return {
         structured: {
           attachment: metadata,
@@ -247,7 +269,7 @@ export const saveTool: ToolSpec = defineTool({
   run: async (rm, { attachment_id }, { files }) => {
     const attachment = await rm.attachments.get({ attachment_id });
     const download = await rm.attachments.download(attachment);
-    const { path, bytes } = await files!.save(
+    const { path, bytes } = await filesDir(files).save(
       attachment.filename,
       `attachment-${attachment_id}`,
       download.body,
@@ -269,15 +291,21 @@ function metadataOf(attachment: Attachment): z.output<typeof Metadata> {
 }
 
 function kindOf(attachment: Attachment): "image" | "text" | "other" {
-  if (imageType(attachment) !== undefined) return "image";
+  if (imageType(attachment) !== undefined) {
+    return "image";
+  }
   const type = mediaType(attachment.content_type);
-  if (type !== undefined && TEXT_TYPES.test(type)) return "text";
+  if (type !== undefined && TEXT_TYPES.test(type)) {
+    return "text";
+  }
   return TEXT_EXTENSIONS.has(extension(attachment.filename)) ? "text" : "other";
 }
 
 function imageType(attachment: Attachment): string | undefined {
   const type = mediaType(attachment.content_type);
-  if (type !== undefined) return [...IMAGE_TYPES.values()].find((known) => known === type);
+  if (type !== undefined) {
+    return [...IMAGE_TYPES.values()].find((known) => known === type);
+  }
   return IMAGE_TYPES.get(extension(attachment.filename));
 }
 
@@ -294,8 +322,8 @@ function extension(filename: string): string {
 /** btoa takes one character per byte; chunks keep the spread under the argument limit. */
 function base64Of(bytes: Uint8Array): string {
   let binary = "";
-  for (let at = 0; at < bytes.length; at += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  for (let at = 0; at < bytes.length; at += 0x80_00) {
+    binary += String.fromCharCode(...bytes.subarray(at, at + 0x80_00));
   }
   return btoa(binary);
 }

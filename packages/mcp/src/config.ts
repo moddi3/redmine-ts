@@ -13,7 +13,7 @@ import type { RedmineOAuthOptions } from "./oauth/server.ts";
 import { memoryGrantStore } from "./oauth/store.ts";
 import { publicFetch } from "./public-fetch.ts";
 import { DEFAULT_RESULT_BYTES, MAX_RESULT_BYTES, MIN_RESULT_BYTES } from "./result-budget.ts";
-import { ACCESS_ORDER, strictest } from "./tools.ts";
+import { LEAST_TO_MOST_STRICT, strictest } from "./tools.ts";
 
 export type CliCommand =
   | {
@@ -28,7 +28,7 @@ export type CliCommand =
       host: string;
       port: number;
       options: RedmineMcpHandlerOptions;
-      warnings: readonly string[];
+      warnings: ReadonlyArray<string>;
     }
   | { kind: "help" }
   | { kind: "error"; message: string };
@@ -103,7 +103,7 @@ Flags:
 
 When several access settings are given, the strictest wins.`;
 
-const blankToUndefined = (value: unknown): unknown =>
+const blankToUndefined = <T>(value: T): T | undefined =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
 
 const Env = z.object({
@@ -121,11 +121,15 @@ const Env = z.object({
       .string()
       .optional()
       .transform((raw, ctx) => {
-        if (raw === undefined) return undefined;
+        if (raw === undefined) {
+          return undefined;
+        }
         try {
           return parseRedmineVersion(raw);
         } catch (error) {
-          if (!RedmineError.is(error, "invalid_input")) throw error;
+          if (!RedmineError.is(error, "invalid_input")) {
+            throw error;
+          }
           ctx.addIssue({ code: "custom", message: error.data.detail });
           return z.NEVER;
         }
@@ -133,7 +137,9 @@ const Env = z.object({
   ),
   REDMINE_MCP_ACCESS: z.preprocess(
     blankToUndefined,
-    z.enum(ACCESS_ORDER, { error: `must be one of ${ACCESS_ORDER.join(", ")}` }).optional(),
+    z
+      .enum(LEAST_TO_MOST_STRICT, { error: `must be one of ${LEAST_TO_MOST_STRICT.join(", ")}` })
+      .optional(),
   ),
   REDMINE_MCP_FILES_DIR: z.preprocess(
     blankToUndefined,
@@ -164,7 +170,7 @@ const Env = z.object({
 const PORT = "must be a port from 0 to 65535, where 0 picks a free one";
 
 /** URL parsing keeps a `*` in a hostname, so a wildcard passes as one and then matches only itself. */
-const noWildcards = (entries: string[]) => entries.every((entry) => !entry.includes("*"));
+const noWildcards = (entries: Array<string>) => entries.every((entry) => !entry.includes("*"));
 const WILDCARDS = "does not support wildcards: repeat the flag for each hostname";
 
 const NOT_READ_OVER_HTTP = {
@@ -208,7 +214,7 @@ const HttpSettings = Env.omit({ REDMINE_API_KEY: true, REDMINE_MCP_FILES_DIR: tr
       .string()
       .regex(/^\d{1,5}$/, { error: PORT })
       .transform(Number)
-      .refine((port) => port <= 65535, { error: PORT })
+      .refine((port) => port <= 65_535, { error: PORT })
       .default(DEFAULT_PORT),
     "--host": z.string().trim().min(1, { error: "is empty" }).default("127.0.0.1"),
     "--allow-origin": z
@@ -241,11 +247,15 @@ const HttpSettings = Env.omit({ REDMINE_API_KEY: true, REDMINE_MCP_FILES_DIR: tr
     const oauth = settings.REDMINE_MCP_AUTH_SECRET !== undefined;
     if (settings.REDMINE_MCP_PUBLIC_URL !== undefined) {
       const problem = publicUrlProblem(settings.REDMINE_MCP_PUBLIC_URL, oauth);
-      if (problem !== undefined) issue("REDMINE_MCP_PUBLIC_URL", problem);
+      if (problem !== undefined) {
+        issue("REDMINE_MCP_PUBLIC_URL", problem);
+      }
     }
     if (!oauth) {
       for (const name of OAUTH_ONLY) {
-        if (settings[name] !== undefined) issue(name, "needs REDMINE_MCP_AUTH_SECRET");
+        if (settings[name] !== undefined) {
+          issue(name, "needs REDMINE_MCP_AUTH_SECRET");
+        }
       }
       return;
     }
@@ -288,10 +298,10 @@ interface Flags {
   http?: boolean;
   port?: string;
   host?: string;
-  "allow-origin"?: string[];
-  "allow-host"?: string[];
+  "allow-origin"?: Array<string>;
+  "allow-host"?: Array<string>;
   "api-key-login"?: boolean;
-  "allow-client"?: string[];
+  "allow-client"?: Array<string>;
   help?: boolean;
 }
 
@@ -304,7 +314,7 @@ function isDirectory(path: string): boolean {
 }
 
 export function parseCli(
-  argv: readonly string[],
+  argv: ReadonlyArray<string>,
   env: Readonly<Record<string, string | undefined>>,
 ): CliCommand {
   let flags: Flags;
@@ -330,8 +340,12 @@ export function parseCli(
   } catch (error) {
     return { kind: "error", message: error instanceof Error ? error.message : String(error) };
   }
-  if (flags.help) return { kind: "help" };
-  if (flags.http) return httpCommand(flags, env);
+  if (flags.help) {
+    return { kind: "help" };
+  }
+  if (flags.http) {
+    return httpCommand(flags, env);
+  }
   const stray = HTTP_FLAGS.filter((flag) => flags[flag] !== undefined);
   if (stray.length > 0) {
     return {
@@ -341,7 +355,9 @@ export function parseCli(
   }
 
   const parsed = Env.safeParse(env);
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) {
+    return invalid(parsed.error);
+  }
   const {
     REDMINE_URL,
     REDMINE_API_KEY,
@@ -383,7 +399,9 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
     "--api-key-login": flags["api-key-login"],
     "--allow-client": flags["allow-client"],
   });
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) {
+    return invalid(parsed.error);
+  }
   const settings = parsed.data;
   const { REDMINE_URL, REDMINE_VERSION, REDMINE_MCP_ACCESS, REDMINE_MCP_PUBLIC_URL } = settings;
   const { REDMINE_MCP_MAX_RESULT_BYTES } = settings;
@@ -393,9 +411,15 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
     host === "localhost" || host === "::1" || (isIPv4(host) && host.startsWith("127."));
   const hostnames = [...localhostAllowedHostnames(), isIPv6(host) ? `[${host}]` : host];
   const publicHost = REDMINE_MCP_PUBLIC_URL && new URL(REDMINE_MCP_PUBLIC_URL).hostname;
-  if (publicHost && !hostnames.includes(publicHost)) hostnames.push(publicHost);
-  for (const name of proxyHosts) if (!hostnames.includes(name)) hostnames.push(name);
-  const knowsEveryHost = loopback || proxyHosts.length > 0;
+  if (publicHost && !hostnames.includes(publicHost)) {
+    hostnames.push(publicHost);
+  }
+  for (const name of proxyHosts) {
+    if (!hostnames.includes(name)) {
+      hostnames.push(name);
+    }
+  }
+  const guardDnsRebinding = loopback || proxyHosts.length > 0;
   const oauth = oauthOptions(settings);
   return {
     kind: "http",
@@ -406,7 +430,7 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
       ...(REDMINE_VERSION === undefined ? {} : { version: REDMINE_VERSION }),
       access: requestedAccess(REDMINE_MCP_ACCESS, flags),
       allowedOrigins,
-      ...(knowsEveryHost ? { allowedHosts: hostnames } : {}),
+      ...(guardDnsRebinding ? { allowedHosts: hostnames } : {}),
       ...(REDMINE_MCP_PUBLIC_URL === undefined ? {} : { publicUrl: REDMINE_MCP_PUBLIC_URL }),
       ...(oauth === undefined ? {} : { oauth }),
       ...(REDMINE_MCP_MAX_RESULT_BYTES === undefined
@@ -421,7 +445,9 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
 
 function oauthOptions(settings: z.infer<typeof HttpSettings>): RedmineOAuthOptions | undefined {
   const secret = settings.REDMINE_MCP_AUTH_SECRET;
-  if (secret === undefined) return undefined;
+  if (secret === undefined) {
+    return undefined;
+  }
   const shared = {
     secret,
     ...(settings.REDMINE_MCP_AUTH_PREVIOUS_SECRET === undefined
@@ -436,15 +462,10 @@ function oauthOptions(settings: z.infer<typeof HttpSettings>): RedmineOAuthOptio
     fetchClientMetadata: publicFetch,
     store: memoryGrantStore(),
   };
-  return settings["--api-key-login"]
-    ? { ...shared, apiKeyLogin: true }
-    : {
-        ...shared,
-        redmineApp: {
-          clientId: settings.REDMINE_OAUTH_CLIENT_ID!,
-          clientSecret: settings.REDMINE_OAUTH_CLIENT_SECRET!,
-        },
-      };
+  const { REDMINE_OAUTH_CLIENT_ID: clientId, REDMINE_OAUTH_CLIENT_SECRET: clientSecret } = settings;
+  return clientId !== undefined && clientSecret !== undefined
+    ? { ...shared, redmineApp: { clientId, clientSecret } }
+    : { ...shared, apiKeyLogin: true };
 }
 
 function requestedAccess(fromEnv: Access | undefined, flags: Flags): Access {

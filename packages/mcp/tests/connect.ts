@@ -28,13 +28,57 @@ export async function connect(
   return client;
 }
 
-export function lastJson(result: { content?: unknown }): unknown {
-  const blocks = (result.content ?? []) as { type: string; text?: string }[];
-  const last = blocks.at(-1);
-  if (last?.type !== "text" || last.text === undefined) throw new Error("no text block");
-  return JSON.parse(last.text);
+export type Json = string | number | boolean | null | Array<Json> | JsonObject;
+
+export interface JsonObject {
+  [key: string]: Json | undefined;
 }
 
-export function texts(result: { content?: unknown }): string[] {
-  return ((result.content ?? []) as { type: string; text?: string }[]).map((b) => b.text ?? "");
+export type ToolArgs = NonNullable<Parameters<Client["callTool"]>[0]["arguments"]>;
+
+type Content = Awaited<ReturnType<Client["callTool"]>>["content"];
+type ResourceContents = Awaited<ReturnType<Client["readResource"]>>["contents"];
+
+function isJson(value: unknown): value is Json {
+  if (Array.isArray(value)) {
+    return value.every(isJson);
+  }
+  if (typeof value === "object" && value !== null) {
+    return Object.values(value).every(isJson);
+  }
+  return value === null || ["boolean", "number", "string"].includes(typeof value);
+}
+
+export function lastJson(result: { content?: Content }): Json {
+  const last = (result.content ?? []).at(-1);
+  if (last?.type !== "text") {
+    throw new Error("no text block");
+  }
+  const parsed: unknown = JSON.parse(last.text);
+  if (!isJson(parsed)) {
+    throw new Error(`not JSON: ${last.text}`);
+  }
+  return parsed;
+}
+
+export function texts(result: { content?: Content }): Array<string> {
+  return (result.content ?? []).map((b) => (b.type === "text" ? b.text : ""));
+}
+
+export function jsonObject(value: Json | undefined): JsonObject {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`${JSON.stringify(value)} is not a JSON object`);
+  }
+  return value;
+}
+
+export function textContents(
+  contents: ResourceContents,
+): Array<Extract<ResourceContents[number], { text: string }>> {
+  return contents.map((content) => {
+    if (!("text" in content)) {
+      throw new Error(`${content.uri} is not text`);
+    }
+    return content;
+  });
 }

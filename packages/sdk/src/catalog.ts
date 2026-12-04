@@ -10,7 +10,7 @@ const attachmentId: JsonSchema = { type: "integer", description: "The attachment
 
 function object(
   properties: Readonly<Record<string, JsonSchema>>,
-  required: readonly string[],
+  required: ReadonlyArray<string>,
   closed: boolean,
 ): JsonSchema {
   return {
@@ -34,7 +34,7 @@ const uploadTargets =
     ? takingUploads.join("")
     : `${takingUploads.slice(0, -1).join(", ")} or ${takingUploads.at(-1)}`;
 
-const extras: readonly CatalogEntry[] = [
+const extras: ReadonlyArray<CatalogEntry> = [
   {
     id: "transitionIssue",
     namespace: "issues",
@@ -151,4 +151,4 @@ const extras: readonly CatalogEntry[] = [
 ];
 
 /** One entry per method on the client: the generated namespace methods, then the hand-written extras. */
-export const catalog: readonly CatalogEntry[] = [...CATALOG, ...extras];
+export const catalog: ReadonlyArray<CatalogEntry> = [...CATALOG, ...extras];

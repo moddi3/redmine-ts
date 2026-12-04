@@ -25,16 +25,16 @@ function client<A extends Access>(access: A, baseUrl = BASE_URL) {
 
 type Rm = ReturnType<typeof client<"no-delete">>["rm"];
 
-const deleting: Record<string, (rm: Rm) => Promise<unknown>> = {
-  "journals.update with empty notes": (rm) => rm.journals.update({ journal_id: 1, notes: "" }),
-  "journals.update with whitespace notes": (rm) =>
+const deleting = {
+  "journals.update with empty notes": (rm: Rm) => rm.journals.update({ journal_id: 1, notes: "" }),
+  "journals.update with whitespace notes": (rm: Rm) =>
     rm.journals.update({ journal_id: 1, notes: " \n" }),
-  "journals.update with null notes": (rm) => rm.journals.update({ journal_id: 1, notes: null }),
-  "memberships.update with empty role_ids": (rm) =>
+  "journals.update with null notes": (rm: Rm) => rm.journals.update({ journal_id: 1, notes: null }),
+  "memberships.update with empty role_ids": (rm: Rm) =>
     rm.memberships.update({ membership_id: 1, role_ids: [] }),
-  "issues.update with deleted_attachment_ids": (rm) =>
+  "issues.update with deleted_attachment_ids": (rm: Rm) =>
     rm.issues.update({ issue_id: 1, deleted_attachment_ids: [5] }),
-  "wiki.update with deleted_attachment_ids": (rm) =>
+  "wiki.update with deleted_attachment_ids": (rm: Rm) =>
     rm.wiki.update({
       project_id: "ops",
       wiki_page_title: "Runbook",
@@ -43,17 +43,17 @@ const deleting: Record<string, (rm: Rm) => Promise<unknown>> = {
     }),
 };
 
-const keeping: Record<string, (rm: Rm) => Promise<unknown>> = {
-  "journals.update with notes": (rm) => rm.journals.update({ journal_id: 1, notes: "Fixed" }),
-  "journals.update without notes": (rm) =>
+const keeping = {
+  "journals.update with notes": (rm: Rm) => rm.journals.update({ journal_id: 1, notes: "Fixed" }),
+  "journals.update without notes": (rm: Rm) =>
     rm.journals.update({ journal_id: 1, private_notes: true }),
-  "issues.update without deleted_attachment_ids": (rm) =>
+  "issues.update without deleted_attachment_ids": (rm: Rm) =>
     rm.issues.update({ issue_id: 1, notes: "n" }),
-  "issues.update with empty deleted_attachment_ids": (rm) =>
+  "issues.update with empty deleted_attachment_ids": (rm: Rm) =>
     rm.issues.update({ issue_id: 1, deleted_attachment_ids: [] }),
-  "wiki.update without deleted_attachment_ids": (rm) =>
+  "wiki.update without deleted_attachment_ids": (rm: Rm) =>
     rm.wiki.update({ project_id: "ops", wiki_page_title: "Runbook", text: "t" }),
-  "wiki.update with empty deleted_attachment_ids": (rm) =>
+  "wiki.update with empty deleted_attachment_ids": (rm: Rm) =>
     rm.wiki.update({
       project_id: "ops",
       wiki_page_title: "Runbook",
@@ -63,9 +63,9 @@ const keeping: Record<string, (rm: Rm) => Promise<unknown>> = {
 };
 
 describe("no-delete refuses updates that delete", () => {
-  test.each(Object.keys(deleting))("%s", async (name) => {
+  test.each(Object.entries(deleting))("%s", async (_name, call) => {
     const { rm, requests } = client("no-delete");
-    const error = await failure(deleting[name]!(rm));
+    const error = await failure(call(rm));
 
     expect(error.data).toMatchObject({
       kind: "access_denied",
@@ -77,16 +77,16 @@ describe("no-delete refuses updates that delete", () => {
     expect(requests).toHaveLength(0);
   });
 
-  test.each(Object.keys(keeping))("%s is sent", async (name) => {
+  test.each(Object.entries(keeping))("%s is sent", async (_name, call) => {
     const { rm, requests } = client("no-delete");
-    await keeping[name]!(rm);
+    await call(rm);
 
     expect(requests.map((request) => request.method)).toEqual(["PUT"]);
   });
 
-  test.each(Object.keys(deleting))("full access sends %s", async (name) => {
+  test.each(Object.entries(deleting))("full access sends %s", async (_name, call) => {
     const { rm, requests } = client("full");
-    await deleting[name]!(rm as Rm);
+    await call(rm);
 
     expect(requests.map((request) => request.method)).toEqual(["PUT"]);
   });
@@ -124,7 +124,7 @@ describe("no-delete refuses updates that delete", () => {
 
 describe("no-delete reads rm.request as Redmine routes it", () => {
   type Raw = RawRequest<"GET" | "POST" | "PUT" | "PATCH">;
-  const refused: Record<string, Raw> = {
+  const refused = {
     "blank notes": { method: "PUT", path: "journals/1.json", body: { journal: { notes: "" } } },
     "PATCH and .xml": {
       method: "PATCH",
@@ -151,8 +151,8 @@ describe("no-delete reads rm.request as Redmine routes it", () => {
       path: "issues/1.json",
       query: { "issue[deleted_attachment_ids]": [5] },
     },
-  };
-  const sent: Record<string, Raw> = {
+  } satisfies Record<string, Raw>;
+  const sent = {
     notes: { method: "PUT", path: "journals/1.json", body: { journal: { notes: "Fixed" } } },
     "another field": { method: "PUT", path: "issues/1.json", body: { issue: { subject: "s" } } },
     "another route": {
@@ -165,27 +165,27 @@ describe("no-delete reads rm.request as Redmine routes it", () => {
       path: "issues/1.json",
       body: { issue: { deleted_attachment_ids: [5] } },
     },
-  };
+  } satisfies Record<string, Raw>;
 
-  test.each(Object.keys(refused))("refuses %s", async (name) => {
+  test.each(Object.entries(refused))("refuses %s", async (_name, raw) => {
     const { rm, requests } = client("no-delete");
-    const error = await failure(rm.request(refused[name]!));
+    const error = await failure(rm.request(raw));
 
     expect(error.op).toBe("request");
     expect(error.data).toMatchObject({ kind: "access_denied", deletes: expect.any(String) });
     expect(requests).toHaveLength(0);
   });
 
-  test.each(Object.keys(sent))("sends %s", async (name) => {
+  test.each(Object.entries(sent))("sends %s", async (_name, raw) => {
     const { rm, requests } = client("no-delete");
-    await rm.request(sent[name]!);
+    await rm.request(raw);
 
     expect(requests).toHaveLength(1);
   });
 
   test("routes are read relative to a base URL at the root too", async () => {
     const { rm, requests } = client("no-delete", "https://tracker.example.com");
-    const error = await failure(rm.request(refused["blank notes"]!));
+    const error = await failure(rm.request(refused["blank notes"]));
 
     expect(error.data).toMatchObject({ kind: "access_denied", deletes: expect.any(String) });
     expect(requests).toHaveLength(0);
@@ -195,7 +195,7 @@ describe("no-delete reads rm.request as Redmine routes it", () => {
 describe("no-delete reads a membership before an update that names roles", () => {
   const sent = (requests: ReturnType<typeof client>["requests"]) =>
     requests.map(({ method, url }) => `${method} ${url.pathname}`);
-  const update = (role_ids: unknown[]) =>
+  const update = (role_ids: Array<unknown>) =>
     ({
       method: "PUT",
       path: "memberships/16.json",
@@ -204,7 +204,7 @@ describe("no-delete reads a membership before an update that names roles", () =>
 
   test("refuses role_ids that keep no current role, and sends only the read", async () => {
     const { rm, requests } = client("no-delete");
-    const error = await failure(rm.memberships.update({ membership_id: 16, role_ids: [999999] }));
+    const error = await failure(rm.memberships.update({ membership_id: 16, role_ids: [999_999] }));
 
     expect(error.data).toMatchObject({
       kind: "access_denied",
@@ -243,7 +243,7 @@ describe("no-delete reads a membership before an update that names roles", () =>
   test("reads the membership as JSON when rm.request names it as XML", async () => {
     const { rm, requests } = client("no-delete");
     const error = await failure(
-      rm.request({ ...update([999999]), method: "PATCH", path: "memberships/16.xml" }),
+      rm.request({ ...update([999_999]), method: "PATCH", path: "memberships/16.xml" }),
     );
 
     expect(error.data).toMatchObject({ kind: "access_denied", deletes: expect.any(String) });
@@ -267,7 +267,7 @@ describe("no-delete reads a membership before an update that names roles", () =>
 
   test("full access sends without the read", async () => {
     const { rm, requests } = client("full");
-    await rm.memberships.update({ membership_id: 16, role_ids: [999999] });
+    await rm.memberships.update({ membership_id: 16, role_ids: [999_999] });
 
     expect(sent(requests)).toEqual(["PUT /redmine/memberships/16.json"]);
   });

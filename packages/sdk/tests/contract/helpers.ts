@@ -1,3 +1,4 @@
+import type { JSONSchemaType } from "ajv/dist/2020.js";
 import { afterAll, describe, it } from "vite-plus/test";
 import { createRedmine, RedmineError } from "../../src/index.ts";
 import type { CallOptions, RedmineConfig, SdkEvent } from "../../src/index.ts";
@@ -45,20 +46,24 @@ export function unique(prefix: string): string {
 }
 
 export function cleanups() {
-  const stack: Array<() => Promise<unknown>> = [];
+  const stack: Array<() => Promise<void>> = [];
   afterAll(async () => {
-    const failures: unknown[] = [];
+    const failures: Array<unknown> = [];
     for (const undo of stack.reverse()) {
       try {
         await undo();
       } catch (error) {
-        if (!RedmineError.is(error, "not_found")) failures.push(error);
+        if (!RedmineError.is(error, "not_found")) {
+          failures.push(error);
+        }
       }
     }
-    if (failures.length > 0) throw new AggregateError(failures, "contract cleanup failed");
+    if (failures.length > 0) {
+      throw new AggregateError(failures, "contract cleanup failed");
+    }
   });
   return {
-    add(undo: () => Promise<unknown>): void {
+    add(undo: () => Promise<void>): void {
       stack.push(undo);
     },
   };
@@ -76,7 +81,7 @@ export async function freshProject(
 }
 
 export function recorder() {
-  const events: SdkEvent[] = [];
+  const events: Array<SdkEvent> = [];
   return {
     events,
     onEvent: (event: SdkEvent) => void events.push(event),
@@ -90,9 +95,21 @@ export function isoDay(offsetDays = 0): string {
   return new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
 }
 
-export const sorted = (values: readonly number[]): number[] => [...values].sort((a, b) => a - b);
+export const sorted = (values: ReadonlyArray<number>): Array<number> =>
+  [...values].sort((a, b) => a - b);
 
-export function ids(items: readonly { id: number }[]): number[] {
+export const ISSUE_IDS: JSONSchemaType<{ issues: Array<{ id: number }> }> = {
+  type: "object",
+  properties: {
+    issues: {
+      type: "array",
+      items: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] },
+    },
+  },
+  required: ["issues"],
+};
+
+export function ids(items: ReadonlyArray<{ id: number }>): Array<number> {
   return items.map((i) => i.id);
 }
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { lastJson } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
-import type { Route, Seen } from "./harness.ts";
+import type { Routes, Seen } from "./harness.ts";
+import { z } from "zod";
 
 interface File {
   id: number;
@@ -13,11 +14,20 @@ interface File {
   created_on: string;
 }
 
-interface Upload {
-  token?: string;
-  filename?: string;
-  description?: string;
-}
+const UploadSchema = z.looseObject({
+  token: z.string().optional(),
+  filename: z.string().optional(),
+  description: z.string().optional(),
+});
+
+type Upload = z.infer<typeof UploadSchema>;
+
+const PutBody = z.looseObject({
+  issue: z.looseObject({
+    notes: z.string().optional(),
+    uploads: z.array(UploadSchema).optional(),
+  }),
+});
 
 const ME = { id: 1, name: "Redmine Admin" };
 
@@ -41,7 +51,15 @@ const listed = ({ id, filename, filesize, content_type, description }: File) => 
 
 const OLDER = file(30, "older.log");
 
-const UPLOADED: Record<number, string> = { 144: "p.txt", 145: "q.txt" };
+const UPLOADED = new Map([
+  [144, "p.txt"],
+  [145, "q.txt"],
+]);
+
+interface Redmine {
+  routes: Routes;
+  files: Array<File>;
+}
 
 function redmine({
   attach = () => true,
@@ -50,13 +68,13 @@ function redmine({
   put = () => new Response(null, { status: 204 }),
 }: {
   attach?: (upload: Upload) => boolean;
-  journals?: { id: number; user: typeof ME; notes: string }[];
-  afterPut?: Record<string, Route>;
+  journals?: Array<{ id: number; user: typeof ME; notes: string }>;
+  afterPut?: Routes;
   put?: (request: Seen) => Response;
-} = {}): { routes: Record<string, Route>; files: File[] } {
+} = {}): Redmine {
   const files = [OLDER];
   let written = false;
-  const routes: Record<string, Route> = {
+  const routes: Routes = {
     "GET /users/current.json": () =>
       json({ user: { ...ME, login: "admin", firstname: "Redmine", lastname: "Admin" } }),
     "GET /issue_statuses.json": () =>
@@ -88,15 +106,19 @@ function redmine({
     },
     "PUT /issues/7.json": (request) => {
       const response = put(request);
-      if (response.status !== 204) return response;
-      const { issue } = request.body as { issue: { notes?: string; uploads?: Upload[] } };
+      if (response.status !== 204) {
+        return response;
+      }
+      const { issue } = PutBody.parse(request.body);
       if (issue.notes?.trim()) {
         journals.push({ id: 50 + journals.length, user: ME, notes: issue.notes });
       }
       for (const upload of issue.uploads ?? []) {
         const id = Number(upload.token!.split(".")[0]);
-        const filename = upload.filename?.trim() ? upload.filename : UPLOADED[id]!;
-        if (attach(upload)) files.push(file(id, filename, upload.description));
+        const filename = upload.filename?.trim() ? upload.filename : UPLOADED.get(id)!;
+        if (attach(upload)) {
+          files.push(file(id, filename, upload.description));
+        }
       }
       written = true;
       return response;

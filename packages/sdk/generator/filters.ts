@@ -2,7 +2,15 @@ import { CUSTOM_FIELD } from "../src/core/listing.ts";
 import type { FilterSpec } from "../src/core/op.ts";
 import type { Overlay } from "./overlay.ts";
 
-export const OPERATORS: readonly { name: string; code: string; value: string; form: string }[] = [
+/** What an operator's value may be, each a schema the catalog defines once. */
+export type OperandKind = "many" | "scalar" | "pair" | "text" | "yes";
+
+export const OPERATORS: ReadonlyArray<{
+  name: string;
+  code: string;
+  value: OperandKind;
+  form: string;
+}> = [
   { name: "not", code: "!", value: "many", form: "{not: value or array}" },
   { name: "gte", code: ">=", value: "scalar", form: "{gte: value}" },
   { name: "lte", code: "<=", value: "scalar", form: "{lte: value}" },
@@ -106,7 +114,7 @@ function prose(
 }
 
 export function whereLegend(
-  where: readonly { name: string; spec: FilterSpec; prose: FilterProse }[],
+  where: ReadonlyArray<{ name: string; spec: FilterSpec; prose: FilterProse }>,
   customFields: boolean,
 ): string {
   const filters = customFields
@@ -114,12 +122,12 @@ export function whereLegend(
     : where;
   const used = new Set(filters.flatMap((f) => operatorsOf(f.spec)));
   const times = where.filter((f) => TIMESTAMPS.has(f.name));
-  const unsaid = times.filter((f) => !f.prose.description.includes("timestamp")).map((f) => f.name);
+  const unsaid = times.flatMap((f) => (f.prose.description.includes("timestamp") ? [] : [f.name]));
   return [
     "Filters keyed by Redmine filter name. A value or an array means equals any of them.",
-    `An object with one operator picks another comparison: ${OPERATORS.filter((o) => used.has(o))
-      .map((o) => o.form)
-      .join(", ")}.`,
+    `An object with one operator picks another comparison: ${OPERATORS.flatMap((o) =>
+      used.has(o) ? [o.form] : [],
+    ).join(", ")}.`,
     `Every filter also takes ${RAW}.`,
     ...(filters.some((f) => f.prose.kind === "date") ? ["Dates are YYYY-MM-DD."] : []),
     ...(times.length > 0
@@ -134,16 +142,26 @@ export function whereLegend(
 
 function kindOf(
   name: string,
-  codes: readonly string[],
+  codes: ReadonlyArray<string>,
   listed: boolean,
   special: boolean,
 ): Kind | undefined {
   const id = /(^|_)id$/.test(name);
-  if (listed) return undefined;
-  if (special) return "id";
-  if (codes.includes("t")) return "date";
-  if (codes.includes(">=")) return id ? "id" : "number";
-  if (codes.includes("~") && !id) return "text";
+  if (listed) {
+    return undefined;
+  }
+  if (special) {
+    return "id";
+  }
+  if (codes.includes("t")) {
+    return "date";
+  }
+  if (codes.includes(">=")) {
+    return id ? "id" : "number";
+  }
+  if (codes.includes("~") && !id) {
+    return "text";
+  }
   return id ? "id" : undefined;
 }
 

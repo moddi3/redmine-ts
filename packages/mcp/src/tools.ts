@@ -4,6 +4,7 @@ import type { Access, Redmine, RedmineVersion } from "@redmine-ts/sdk";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import type { ResultBudget } from "./result-budget.ts";
 import type { Lookups } from "./workflow/lookups.ts";
+import type { JsonObject } from "./json.ts";
 
 export type Client = Redmine<RedmineVersion>;
 
@@ -47,8 +48,12 @@ export interface ToolContext {
 }
 
 export interface ToolResult {
-  readonly structured: Record<string, unknown>;
-  readonly extra?: readonly ContentBlock[];
+  readonly structured: JsonObject;
+  readonly extra?: ReadonlyArray<ContentBlock>;
+}
+
+export interface AdminOnly {
+  readonly withoutAdminKey?: string;
 }
 
 export interface ToolSpec {
@@ -62,27 +67,23 @@ export interface ToolSpec {
   readonly tier: Tier;
   readonly since: RedmineVersion;
   readonly until: RedmineVersion | null;
-  readonly adminOnly?: string;
+  readonly adminOnly?: AdminOnly;
   readonly budgeted?: boolean;
   readonly reusedAsInput?: boolean;
-  readonly run: (
-    rm: Client,
-    input: Record<string, unknown>,
-    context: ToolContext,
-  ) => Promise<ToolResult>;
+  readonly run: (rm: Client, input: JsonObject, context: ToolContext) => Promise<ToolResult>;
 }
 
-const TIERS: Readonly<Record<Access, readonly Tier[]>> = {
+const TIERS: Readonly<Record<Access, ReadonlyArray<Tier>>> = {
   full: ["read", "write", "delete"],
   "no-delete": ["read", "write"],
   "read-only": ["read"],
 };
 
-export const ACCESS_ORDER: readonly Access[] = ["full", "no-delete", "read-only"];
+export const LEAST_TO_MOST_STRICT: ReadonlyArray<Access> = ["full", "no-delete", "read-only"];
 
-export function strictest(...modes: readonly Access[]): Access {
-  const at = Math.max(...modes.map((mode) => ACCESS_ORDER.indexOf(mode)));
-  return ACCESS_ORDER[at] ?? "read-only";
+export function strictest(...modes: ReadonlyArray<Access>): Access {
+  const at = Math.max(...modes.map((mode) => LEAST_TO_MOST_STRICT.indexOf(mode)));
+  return LEAST_TO_MOST_STRICT[at] ?? "read-only";
 }
 
 export function allows(access: Access, tier: Tier): boolean {
@@ -103,8 +104,12 @@ export function isListed(
   access: Access,
   version: RedmineVersion | undefined,
 ): boolean {
-  if (!allows(access, tool.tier)) return false;
-  if (version === undefined) return true;
+  if (!allows(access, tool.tier)) {
+    return false;
+  }
+  if (version === undefined) {
+    return true;
+  }
   const at = VERSIONS.indexOf(version);
   return (
     at >= VERSIONS.indexOf(tool.since) &&

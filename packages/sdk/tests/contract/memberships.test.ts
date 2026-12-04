@@ -9,7 +9,9 @@ describeServers("memberships", (server) => {
   let developer: number;
   beforeAll(async () => {
     const role = (await admin.roles.list().all()).find((r) => r.name === "Developer");
-    if (!role) throw new Error("the seeded server has no Developer role");
+    if (!role) {
+      throw new Error("the seeded server has no Developer role");
+    }
     developer = role.id;
   });
 
@@ -54,12 +56,12 @@ describeServers("memberships", (server) => {
 
     const error = await admin.memberships
       .update({ membership_id: created.id, role_ids: [] })
-      .catch((e: unknown) => e);
+      .catch((validationError: unknown) => validationError);
 
     expect(RedmineError.is(error, "validation")).toBe(true);
     const gone = await admin.memberships
       .get({ membership_id: created.id })
-      .catch((e: unknown) => e);
+      .catch((notFoundError: unknown) => notFoundError);
     expect(RedmineError.is(gone, "not_found")).toBe(true);
   });
 });

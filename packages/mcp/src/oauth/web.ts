@@ -21,8 +21,12 @@ export function methodNotAllowed(methods: string): Response {
 }
 
 export function publicDocument(request: Request, body: unknown): Response {
-  if (request.method === "OPTIONS") return openPreflight(request, "GET, HEAD");
-  if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD");
+  if (request.method === "OPTIONS") {
+    return openPreflight(request, "GET, HEAD");
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return methodNotAllowed("GET, HEAD");
+  }
   const response = Response.json(body, { headers: { "Access-Control-Allow-Origin": "*" } });
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
@@ -35,14 +39,18 @@ export async function readText(
     await message.body?.cancel();
     return undefined;
   }
-  if (message.body === null) return "";
-  const reader = message.body.getReader();
+  if (message.body === null) {
+    return "";
+  }
+  const reader: ReadableStreamDefaultReader<Uint8Array> = message.body.getReader();
   const decoder = new TextDecoder();
   let received = 0;
   let text = "";
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) return text + decoder.decode();
+    if (done) {
+      return text + decoder.decode();
+    }
     received += value.byteLength;
     if (received > maxBytes) {
       await reader.cancel();
@@ -57,16 +65,16 @@ export function comparablePath(path: string): string {
 }
 
 export interface PublicPaths {
-  identifier: string;
+  resource: string;
   origin: string;
   endpoint: string;
-  resourceMetadata: readonly string[];
+  resourceMetadata: { atRoot: string; inMount: string };
   /**
    * The authorization server metadata of an issuer with a path, at every URL the 2026-07-28 spec has
    * clients try: RFC 8414's path-inserted one, then OpenID Connect's path-inserted and path-appended
    * ones.
    */
-  authorizationServerMetadata: readonly string[];
+  authorizationServerMetadata: ReadonlyArray<string>;
   authorize: string;
   callback: string;
   token: string;
@@ -77,13 +85,13 @@ export function publicPaths(publicUrl: URL): PublicPaths {
   const path = comparablePath(publicUrl.pathname);
   const base = path === "/" ? "" : path;
   return {
-    identifier: publicUrl.origin + base,
+    resource: publicUrl.origin + base,
     origin: publicUrl.origin,
     endpoint: base || "/",
-    resourceMetadata: [
-      new URL(getOAuthProtectedResourceMetadataUrl(publicUrl)).pathname,
-      `${base}/.well-known/oauth-protected-resource`,
-    ],
+    resourceMetadata: {
+      atRoot: new URL(getOAuthProtectedResourceMetadataUrl(publicUrl)).pathname,
+      inMount: `${base}/.well-known/oauth-protected-resource`,
+    },
     authorizationServerMetadata: [
       `/.well-known/oauth-authorization-server${base}`,
       `/.well-known/openid-configuration${base}`,

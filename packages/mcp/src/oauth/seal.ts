@@ -8,7 +8,7 @@ export type Purpose =
   | "refresh";
 
 export interface Sealer {
-  seal(purpose: Purpose, payload: object, ttlSeconds?: number): Promise<string>;
+  seal<T extends object>(purpose: Purpose, payload: T, ttlSeconds?: number): Promise<string>;
   open<T extends object>(
     purpose: Purpose,
     sealed: string,
@@ -23,38 +23,62 @@ export const MIN_SECRET_LENGTH = 32;
 
 export const SECRET_RULE: string = `must be at least ${MIN_SECRET_LENGTH} random characters, such as the output of openssl rand -base64 32, not a phrase or a pattern`;
 
+const MIN_SECRET_DISTINCT_CHARACTERS = 12;
+
 export function isStrongSecret(secret: string): boolean {
-  return secret.length >= MIN_SECRET_LENGTH && new Set(secret).size >= 12;
+  return (
+    secret.length >= MIN_SECRET_LENGTH && new Set(secret).size >= MIN_SECRET_DISTINCT_CHARACTERS
+  );
 }
 
-export function createSealer(secrets: readonly string[], issuer: string): Sealer {
+export interface SealerSecrets {
+  current: string;
+  previous?: string | undefined;
+}
+
+interface PurposeKeys {
+  sealing: CryptoKey;
+  opening: ReadonlyArray<CryptoKey>;
+}
+
+export function createSealer({ current, previous }: SealerSecrets, issuer: string): Sealer {
   const aad = encoder.encode(issuer);
-  const keys = new Map<Purpose, Promise<CryptoKey[]>>();
-  const keysFor = (purpose: Purpose): Promise<CryptoKey[]> => {
+  const keys = new Map<Purpose, Promise<PurposeKeys>>();
+  const derive = async (purpose: Purpose): Promise<PurposeKeys> => {
+    const [sealing, older] = await Promise.all([
+      deriveKey(current, purpose),
+      previous === undefined ? undefined : deriveKey(previous, purpose),
+    ]);
+    return { sealing, opening: older === undefined ? [sealing] : [sealing, older] };
+  };
+  const keysFor = (purpose: Purpose): Promise<PurposeKeys> => {
     let derived = keys.get(purpose);
     if (derived === undefined) {
-      derived = Promise.all(secrets.map((secret) => deriveKey(secret, purpose)));
+      derived = derive(purpose);
       keys.set(purpose, derived);
     }
     return derived;
   };
   return {
     async seal(purpose, payload, ttlSeconds) {
-      const [key] = await keysFor(purpose);
+      const { sealing } = await keysFor(purpose);
       const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-      const body = ttlSeconds === undefined ? payload : { ...payload, exp: now() + ttlSeconds };
+      const body =
+        ttlSeconds === undefined ? payload : { ...payload, exp: nowSeconds() + ttlSeconds };
       const sealed = await crypto.subtle.encrypt(
         { name: "AES-GCM", iv, additionalData: aad },
-        key!,
+        sealing,
         encoder.encode(JSON.stringify(body)),
       );
       return base64url(concat(iv, new Uint8Array(sealed)));
     },
     async open<T extends object>(purpose: Purpose, sealed: string) {
       const bytes = fromBase64url(sealed);
-      if (bytes === undefined || bytes.length < IV_BYTES + TAG_BYTES) return undefined;
+      if (bytes === undefined || bytes.length < IV_BYTES + TAG_BYTES) {
+        return undefined;
+      }
       const iv = bytes.subarray(0, IV_BYTES);
-      for (const key of await keysFor(purpose)) {
+      for (const key of (await keysFor(purpose)).opening) {
         let plain: ArrayBuffer;
         try {
           plain = await crypto.subtle.decrypt(
@@ -65,8 +89,9 @@ export function createSealer(secrets: readonly string[], issuer: string): Sealer
         } catch {
           continue;
         }
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
         const payload = JSON.parse(new TextDecoder().decode(plain)) as T & { exp?: number };
-        return payload.exp === undefined || payload.exp > now() ? payload : undefined;
+        return payload.exp === undefined || payload.exp > nowSeconds() ? payload : undefined;
       }
       return undefined;
     },
@@ -91,7 +116,7 @@ async function deriveKey(secret: string, purpose: Purpose): Promise<CryptoKey> {
   );
 }
 
-export function now(): number {
+export function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
 }
 
@@ -112,12 +137,16 @@ function concat(a: Uint8Array, b: Uint8Array): Uint8Array<ArrayBuffer> {
 
 function base64url(bytes: Uint8Array): string {
   let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
 function fromBase64url(text: string): Uint8Array<ArrayBuffer> | undefined {
-  if (!/^[\w-]*$/.test(text)) return undefined;
+  if (!/^[\w-]*$/.test(text)) {
+    return undefined;
+  }
   try {
     const binary = atob(text.replaceAll("-", "+").replaceAll("_", "/"));
     return Uint8Array.from(binary, (char) => char.charCodeAt(0));

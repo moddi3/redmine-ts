@@ -1,6 +1,7 @@
 import { RedmineError } from "@redmine-ts/sdk";
 import type { Access, IssueStatusSummary, RedmineErrorData } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
+import type { CatalogEntry } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import type { Client, ToolSpec } from "../tools.ts";
@@ -8,23 +9,31 @@ import { AddedJournal, RETURNS_JOURNAL, writeAndReadBack } from "./added-journal
 import { bestEffort, defineTool, ToolError } from "./define.ts";
 import type { Lookups } from "./lookups.ts";
 
-const entry = catalog.find((candidate) => candidate.id === "transitionIssue")!;
+const transitionIssue = transitionEntry();
+
+function transitionEntry(): CatalogEntry {
+  const entry = catalog.find((candidate) => candidate.id === "transitionIssue");
+  if (entry === undefined) {
+    throw new Error("The SDK catalog has no transitionIssue");
+  }
+  return entry;
+}
 
 type Named = { id: number; name: string | null };
 
 export function transitionTool(access: Access): ToolSpec {
   return defineTool({
     name: "issues_transition",
-    title: entry.title,
+    title: transitionIssue.title,
     description: [
-      `${entry.title}, checked against Redmine's workflow before anything is written.`,
+      `${transitionIssue.title}, checked against Redmine's workflow before anything is written.`,
       "status takes a status id or a status name, matched case-insensitively against the statuses the issue can move to (issue_context lists them as allowed_statuses).",
       "A status the workflow does not allow, or a name that matches none, is refused with the allowed statuses by id and name, and nothing changes.",
       "Sends no update when the issue already has the status and there are no notes.",
       "Prefer it to issues_update with status_id.",
       "Returns {ok, status: {id, name}}.",
       RETURNS_JOURNAL,
-      entry.docsUrl ? `Docs: ${entry.docsUrl}` : "",
+      transitionIssue.docsUrl ? `Docs: ${transitionIssue.docsUrl}` : "",
     ]
       .filter((part) => part !== "")
       .join(" "),
@@ -81,15 +90,17 @@ async function statusNamed(
 ): Promise<IssueStatusSummary> {
   if (access === "read-only") {
     throw new RedmineError(
-      { kind: "access_denied", access, method: entry.method },
-      { op: entry.id },
+      { kind: "access_denied", access, method: transitionIssue.method },
+      { op: transitionIssue.id },
     );
   }
   const issue = await rm.issues.get({ issue_id, include: ["allowed_statuses"] });
   const allowed = issue.allowed_statuses ?? [];
   const key = wanted.trim().toLowerCase();
   const match = allowed.find((candidate) => candidate.name.toLowerCase() === key);
-  if (match !== undefined) return match;
+  if (match !== undefined) {
+    return match;
+  }
   const named = allowed.map(({ id, name }) => ({ id, name }));
   throw new ToolError(
     `No status issue ${issue_id} can move to is named "${wanted}". ${allowedText(named)} Nothing was changed.`,
@@ -116,8 +127,10 @@ async function notAllowed(
   );
 }
 
-function allowedText(allowed: readonly Named[]): string {
-  if (allowed.length === 0) return "The workflow allows this user no status change on it.";
+function allowedText(allowed: ReadonlyArray<Named>): string {
+  if (allowed.length === 0) {
+    return "The workflow allows this user no status change on it.";
+  }
   const each = allowed.map(({ id, name }) => (name === null ? `${id}` : `${id} "${name}"`));
   return `Allowed, by id and name: ${each.join(", ")}.`;
 }

@@ -5,10 +5,15 @@ import type { Client } from "@modelcontextprotocol/client";
 import type { Access } from "@redmine-ts/sdk";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { workflowTools } from "../../src/workflow/index.ts";
+import { DEFAULT_RESULT_BYTES, MIN_RESULT_BYTES } from "../../src/result-budget.ts";
 import { UNTRUSTED } from "../../src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
+import type { ToolArgs } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
-import type { Route } from "./harness.ts";
+import type { Route, Routes } from "./harness.ts";
+import type { ScopedReferenceData } from "../reference-data.ts";
+
+const ROOM_FOR_EVERYTHING = 400_000;
 
 const WORKFLOW = [
   "issue_context",
@@ -28,7 +33,7 @@ const STATUSES = [
   { id: 5, name: "Closed", is_closed: true, description: null },
 ];
 
-const GLOBAL: Record<string, Route> = {
+const GLOBAL: Routes = {
   "GET /issue_statuses.json": () => json({ issue_statuses: STATUSES }),
   "GET /trackers.json": () =>
     json({
@@ -105,7 +110,7 @@ const user =
       },
     });
 
-async function names(access: Access, filesDir?: string): Promise<string[]> {
+async function names(access: Access, filesDir?: string): Promise<Array<string>> {
   const { client } = await serve({}, { access }, filesDir === undefined ? {} : { filesDir });
   return (await client.listTools()).tools.map((tool) => tool.name);
 }
@@ -233,7 +238,9 @@ describe("workflow tools in tools/list", () => {
 
   it("keeps the 8 newest kinds of tool set, so many files directories do not pile up", () => {
     const first = workflowTools("no-delete", "/first");
-    for (let at = 0; at < 7; at++) workflowTools("no-delete", `/other-${at}`);
+    for (let at = 0; at < 7; at++) {
+      workflowTools("no-delete", `/other-${at}`);
+    }
     expect(workflowTools("no-delete", "/first")).toBe(first);
     workflowTools("no-delete", "/other-7");
     expect(workflowTools("no-delete", "/first")).not.toBe(first);
@@ -338,8 +345,10 @@ describe("reference_data", () => {
         }),
       "GET /projects/1/memberships.json": () => json({}, 403),
     });
-    const result = await callOk(client, "reference_data", { project_id: "web" });
-    expect((result.structuredContent as { project: unknown }).project).toEqual({
+    const result = await callOk<{ project: unknown }>(client, "reference_data", {
+      project_id: "web",
+    });
+    expect(result.structuredContent.project).toEqual({
       id: 1,
       identifier: "web",
       name: "Web",
@@ -385,13 +394,13 @@ describe("reference_data", () => {
           limit: 100,
         }),
     });
-    const result = await callOk(client, "reference_data", { project_id: 1 });
-    expect((result.structuredContent as { project: { members: unknown } }).project.members).toEqual(
-      [
-        { type: "user", id: 5, name: "Jane Doe", roles: ["Manager", "Developer"] },
-        { type: "group", id: 20, name: "QA", roles: ["Reporter"] },
-      ],
-    );
+    const result = await callOk<{ project: { members: unknown } }>(client, "reference_data", {
+      project_id: 1,
+    });
+    expect(result.structuredContent.project.members).toEqual([
+      { type: "user", id: 5, name: "Jane Doe", roles: ["Manager", "Developer"] },
+      { type: "group", id: 20, name: "QA", roles: ["Reporter"] },
+    ]);
   });
 
   it("caches the global lists for five minutes", async () => {
@@ -436,7 +445,7 @@ describe("reference_data", () => {
     expect(open.versions_not_open).toBe(3);
     expect(open).not.toHaveProperty("versions_omitted");
     const all = await project(client, { all_versions: true });
-    expect(all.versions.map((version: { status: string }) => version.status)).toEqual([
+    expect(all.versions!.map((version: { status: string }) => version.status)).toEqual([
       "open",
       "closed",
       "locked",
@@ -487,13 +496,16 @@ describe("reference_data", () => {
     expect(scoped).not.toHaveProperty("versions_omitted");
   });
 
-  it.each([32_000, 1_000])(
+  it.each([DEFAULT_RESULT_BYTES, 1000])(
     "returns no members of a project with more than it reads, at a budget of %i bytes",
     async (maxResultBytes) => {
       const { client } = await serve(
         { ...GLOBAL, "GET /users/current.json": user(false), ...largeProject({ members: 640 }) },
         {},
-        { maxResultBytes: maxResultBytes === 32_000 ? 400_000 : maxResultBytes },
+        {
+          maxResultBytes:
+            maxResultBytes === DEFAULT_RESULT_BYTES ? ROOM_FOR_EVERYTHING : maxResultBytes,
+        },
       );
       const scoped = await project(client, {});
       expect(scoped.members).toBeNull();
@@ -512,9 +524,11 @@ describe("reference_data", () => {
         versions: [{ id: 1, status: "open", name: "v".repeat(40_000) }],
       }),
     });
-    const result = await callOk(client, "reference_data", { project_id: "big" });
-    const data = result.structuredContent as Record<string, any>;
-    expect(data.custom_fields.map(({ id }: { id: number }) => id)).toEqual([3, 4]);
+    const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+      project_id: "big",
+    });
+    const data = result.structuredContent;
+    expect(data.custom_fields!.map(({ id }: { id: number }) => id)).toEqual([3, 4]);
     expect(data).not.toHaveProperty("custom_fields_omitted");
     expect(data.project.versions).toEqual([]);
     expect(data.project.versions_omitted).toBe(1);
@@ -527,20 +541,22 @@ describe("reference_data", () => {
     const { client } = await serve({
       ...GLOBAL,
       "GET /users/current.json": user(true),
-      ...largeProject({ members: 30, versions: Array(1_000).fill("open") }),
+      ...largeProject({ members: 30, versions: Array(1000).fill("open") }),
     });
-    const result = await callOk(client, "reference_data", { project_id: "big" });
-    const data = result.structuredContent as Record<string, any>;
-    expect(size(data)).toBeLessThanOrEqual(32_000);
+    const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+      project_id: "big",
+    });
+    const data = result.structuredContent;
+    expect(size(data)).toBeLessThanOrEqual(DEFAULT_RESULT_BYTES);
     expect(data.custom_fields).toHaveLength(2);
     expect(data).not.toHaveProperty("custom_fields_omitted");
     expect(data.project.members).toHaveLength(30);
-    const kept: { id: number }[] = data.project.versions;
+    const kept: Array<{ id: number }> = data.project.versions!;
     expect(kept.length).toBeGreaterThan(300);
     expect(kept.map(({ id }) => id)).toEqual(
-      Array.from({ length: kept.length }, (_, at) => 1_000 - kept.length + 1 + at),
+      Array.from({ length: kept.length }, (_, at) => 1000 - kept.length + 1 + at),
     );
-    expect(data.project.versions_omitted).toBe(1_000 - kept.length);
+    expect(data.project.versions_omitted).toBe(1000 - kept.length);
   });
 
   it("replaces the members with their count when they are the largest list", async () => {
@@ -549,33 +565,37 @@ describe("reference_data", () => {
       "GET /users/current.json": user(true),
       ...largeProject({ members: 500, versions: Array(700).fill("open") }),
     });
-    const result = await callOk(client, "reference_data", { project_id: "big" });
-    const data = result.structuredContent as Record<string, any>;
-    expect(size(data)).toBeLessThanOrEqual(32_000);
+    const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+      project_id: "big",
+    });
+    const data = result.structuredContent;
+    expect(size(data)).toBeLessThanOrEqual(DEFAULT_RESULT_BYTES);
     expect(data.project.members).toBeNull();
     expect(data.project.members_total).toBe(500);
     expect(data.custom_fields).toHaveLength(2);
     expect(data).not.toHaveProperty("custom_fields_omitted");
-    expect(data.project.versions.length).toBeGreaterThan(500);
-    expect(data.project.versions_omitted).toBe(700 - data.project.versions.length);
+    expect(data.project.versions!.length).toBeGreaterThan(500);
+    expect(data.project.versions_omitted).toBe(700 - data.project.versions!.length);
   });
 
   it("gives the versions back what fits once the smaller members give way", async () => {
     const { client } = await serve({
       ...GLOBAL,
       "GET /users/current.json": user(true),
-      ...largeProject({ members: 500, versions: Array(1_000).fill("open") }),
+      ...largeProject({ members: 500, versions: Array(1000).fill("open") }),
     });
-    const result = await callOk(client, "reference_data", { project_id: "big" });
-    const data = result.structuredContent as Record<string, any>;
-    expect(size(data)).toBeLessThanOrEqual(32_000);
+    const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+      project_id: "big",
+    });
+    const data = result.structuredContent;
+    expect(size(data)).toBeLessThanOrEqual(DEFAULT_RESULT_BYTES);
     expect(data.project.members).toBeNull();
     expect(data.project.members_total).toBe(500);
     expect(data.custom_fields).toHaveLength(2);
-    const kept: { id: number }[] = data.project.versions;
+    const kept: Array<{ id: number }> = data.project.versions!;
     expect(kept.length).toBeGreaterThan(500);
-    expect(kept.at(-1)!.id).toBe(1_000);
-    expect(data.project.versions_omitted).toBe(1_000 - kept.length);
+    expect(kept.at(-1)!.id).toBe(1000);
+    expect(data.project.versions_omitted).toBe(1000 - kept.length);
   });
 
   it.each([
@@ -583,7 +603,7 @@ describe("reference_data", () => {
     [0, "a tie gives the members back first"],
     [1, "members 1 byte larger come back second"],
     [50, "larger members come back second"],
-  ] as [number, string][])(
+  ] as Array<[number, string]>)(
     "cuts members and categories %i bytes apart: %s, the same way every time",
     async (extra: number) => {
       const members = Array.from({ length: 10 }, (_, at) => ({
@@ -598,15 +618,17 @@ describe("reference_data", () => {
         "GET /users/current.json": user(false),
         ...largeProject({ members: 10, categories: ["c".repeat(pad - extra)] }),
       };
-      const { client: whole } = await serve(routes, {}, { maxResultBytes: 400_000 });
+      const { client: whole } = await serve(routes, {}, { maxResultBytes: ROOM_FOR_EVERYTHING });
       const full = size(
         (await callOk(whole, "reference_data", { project_id: "big" })).structuredContent,
       );
       const { client } = await serve(routes, {}, { maxResultBytes: full - 100 });
-      const first = await callOk(client, "reference_data", { project_id: "big" });
+      const first = await callOk<ScopedReferenceData>(client, "reference_data", {
+        project_id: "big",
+      });
       const second = await callOk(client, "reference_data", { project_id: "big" });
       expect(second.structuredContent).toEqual(first.structuredContent);
-      const scoped = (first.structuredContent as { project: Record<string, any> }).project;
+      const scoped = first.structuredContent.project;
       if (extra <= 0) {
         expect(scoped.members).toEqual(members);
         expect(scoped.issue_categories).toEqual([]);
@@ -626,24 +648,24 @@ describe("reference_data", () => {
       "GET /custom_fields.json": () =>
         json({
           custom_fields: [
-            field(1, 3_000),
+            field(1, 3000),
             ...Array.from({ length: 10 }, (_, at) => field(at + 2, 3)),
           ],
         }),
       "GET /users/current.json": user(true),
     });
-    const data = (await callOk(client, "reference_data", {})).structuredContent as Record<
-      string,
-      any
-    >;
-    expect(size(data)).toBeLessThanOrEqual(32_000);
-    expect(data.custom_fields.map(({ id }: { id: number }) => id)).toEqual([
+    const data = (await callOk<ScopedReferenceData>(client, "reference_data", {}))
+      .structuredContent;
+    expect(size(data)).toBeLessThanOrEqual(DEFAULT_RESULT_BYTES);
+    expect(data.custom_fields!.map(({ id }: { id: number }) => id)).toEqual([
       2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
     ]);
     expect(data.custom_fields_omitted).toBe(1);
   });
 
-  it.each([1_000, 1_100])(
+  const SMALLEST_RESULT_BYTES = 1032;
+  const ROOM_FOR_SMALLEST_RESULT_ONLY = 1100;
+  it.each([MIN_RESULT_BYTES, ROOM_FOR_SMALLEST_RESULT_ONLY])(
     "keeps a short list as it is when leaving it out would make the result larger, at a budget of %i bytes",
     async (maxResultBytes) => {
       const { client } = await serve(
@@ -653,14 +675,16 @@ describe("reference_data", () => {
           ...largeProject({
             members: 1,
             categories: 1,
-            versions: [{ id: 1, status: "open", name: "v".repeat(2_000) }],
+            versions: [{ id: 1, status: "open", name: "v".repeat(2000) }],
           }),
         },
         {},
-        { maxResultBytes: maxResultBytes },
+        { maxResultBytes },
       );
-      const result = await callOk(client, "reference_data", { project_id: "big" });
-      const scoped = (result.structuredContent as { project: Record<string, any> }).project;
+      const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+        project_id: "big",
+      });
+      const scoped = result.structuredContent.project;
       expect(scoped.versions).toEqual([]);
       expect(scoped.members).toEqual([
         { type: "user", id: 100, name: "Member Number 100", roles: ["Developer"] },
@@ -670,8 +694,9 @@ describe("reference_data", () => {
       expect(scoped).not.toHaveProperty("issue_categories_omitted");
       expect(scoped.issue_custom_fields).toEqual([{ id: 3, name: "Severity" }]);
       expect(scoped).not.toHaveProperty("issue_custom_fields_omitted");
-      if (maxResultBytes > 1_032)
+      if (maxResultBytes > SMALLEST_RESULT_BYTES) {
         expect(size(result.structuredContent)).toBeLessThanOrEqual(maxResultBytes);
+      }
     },
   );
 
@@ -680,10 +705,10 @@ describe("reference_data", () => {
       {
         ...GLOBAL,
         "GET /users/current.json": user(false),
-        ...largeProject({ versions: [{ id: 1, status: "open", name: "v".repeat(2_000) }] }),
+        ...largeProject({ versions: [{ id: 1, status: "open", name: "v".repeat(2000) }] }),
       },
       {},
-      { maxResultBytes: 1_000 },
+      { maxResultBytes: 1000 },
     );
     const scoped = await project(client, {});
     expect(scoped.members).toEqual([]);
@@ -697,15 +722,17 @@ describe("reference_data", () => {
       ...Array.from({ length: 50 }, (_, at) => ({ id: at + 1, status: "closed" })),
       ...Array.from({ length: 301 }, (_, at) => ({ id: at + 51, status: "open" })),
     ];
-    const budget = 8_000;
+    const budget = 8000;
     const { client } = await serve(
       { ...GLOBAL, "GET /users/current.json": user(false), ...largeProject({ versions }) },
       {},
       { maxResultBytes: budget },
     );
-    const result = await callOk(client, "reference_data", { project_id: "big" });
-    const data = result.structuredContent as { project: Record<string, any> };
-    const kept: { id: number }[] = data.project.versions;
+    const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+      project_id: "big",
+    });
+    const data = result.structuredContent;
+    const kept: Array<{ id: number }> = data.project.versions!;
     expect(kept.length).toBeGreaterThan(1);
     expect(data.project.versions_not_open).toBe(50);
     expect(data.project.versions_omitted).toBe(301 - kept.length);
@@ -719,14 +746,14 @@ describe("reference_data", () => {
       project: {
         ...data.project,
         versions: [{ id: next, name: `Release ${next}`, status: "open" }, ...kept],
-        versions_omitted: data.project.versions_omitted - 1,
+        versions_omitted: data.project.versions_omitted! - 1,
       },
     };
     expect(size(oneMore)).toBeGreaterThan(budget);
   });
 
   it("keeps the first categories that fit, in Redmine's order", async () => {
-    const budget = 4_000;
+    const budget = 4000;
     const { client } = await serve(
       {
         ...GLOBAL,
@@ -736,9 +763,11 @@ describe("reference_data", () => {
       {},
       { maxResultBytes: budget },
     );
-    const result = await callOk(client, "reference_data", { project_id: "big" });
-    const data = result.structuredContent as { project: Record<string, any> };
-    const kept: { id: number; name: string }[] = data.project.issue_categories;
+    const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+      project_id: "big",
+    });
+    const data = result.structuredContent;
+    const kept: Array<{ id: number; name: string }> = data.project.issue_categories;
     expect(kept.length).toBeGreaterThan(1);
     expect(kept.map(({ id }) => id)).toEqual(
       Array.from({ length: kept.length }, (_, at) => at + 1),
@@ -751,14 +780,14 @@ describe("reference_data", () => {
       project: {
         ...data.project,
         issue_categories: [...kept, { id: next, name: `Category ${next}` }],
-        issue_categories_omitted: data.project.issue_categories_omitted - 1,
+        issue_categories_omitted: data.project.issue_categories_omitted! - 1,
       },
     };
     expect(size(oneMore)).toBeGreaterThan(budget);
   });
 
   it("keeps the first issue custom fields that fit, in Redmine's order", async () => {
-    const budget = 4_000;
+    const budget = 4000;
     const { client } = await serve(
       {
         ...GLOBAL,
@@ -773,9 +802,12 @@ describe("reference_data", () => {
       {},
       { maxResultBytes: budget },
     );
-    const data = (await callOk(client, "reference_data", { project_id: "big" }))
-      .structuredContent as { project: Record<string, any> };
-    const kept: { id: number }[] = data.project.issue_custom_fields;
+    const data = (
+      await callOk<ScopedReferenceData>(client, "reference_data", {
+        project_id: "big",
+      })
+    ).structuredContent;
+    const kept: Array<{ id: number }> = data.project.issue_custom_fields;
     expect(kept.length).toBeGreaterThan(1);
     expect(kept.map(({ id }) => id)).toEqual(
       Array.from({ length: kept.length }, (_, at) => at + 1),
@@ -788,7 +820,7 @@ describe("reference_data", () => {
       project: {
         ...data.project,
         issue_custom_fields: [...kept, { id: next, name: `Issue field ${next}` }],
-        issue_custom_fields_omitted: data.project.issue_custom_fields_omitted - 1,
+        issue_custom_fields_omitted: data.project.issue_custom_fields_omitted! - 1,
       },
     };
     expect(size(oneMore)).toBeGreaterThan(budget);
@@ -800,9 +832,9 @@ describe("reference_data", () => {
       "GET /users/current.json": user(false),
       ...largeProject({ categories: 40, versions: Array(300).fill("open") }),
     };
-    const { client: whole } = await serve(routes, {}, { maxResultBytes: 400_000 });
-    const full = (await callOk(whole, "reference_data", { project_id: "big" }))
-      .structuredContent as { project: Record<string, any> };
+    const { client: whole } = await serve(routes, {}, { maxResultBytes: ROOM_FOR_EVERYTHING });
+    const full = (await callOk<ScopedReferenceData>(whole, "reference_data", { project_id: "big" }))
+      .structuredContent;
     const least = {
       ...full,
       project: { ...full.project, versions: [], issue_categories: [] },
@@ -812,8 +844,8 @@ describe("reference_data", () => {
     const scoped = await project(client, {});
     expect(scoped.issue_categories).toHaveLength(40);
     expect(scoped).not.toHaveProperty("issue_categories_omitted");
-    expect(scoped.versions.length).toBeLessThan(300);
-    expect(scoped.versions_omitted).toBe(300 - scoped.versions.length);
+    expect(scoped.versions!.length).toBeLessThan(300);
+    expect(scoped.versions_omitted).toBe(300 - scoped.versions!.length);
   });
 
   it("returns the members whole when they fit once a custom field is left out", async () => {
@@ -823,13 +855,14 @@ describe("reference_data", () => {
       "GET /users/current.json": user(true),
       ...largeProject({ members: 14 }),
     };
-    const { client: whole } = await serve(routes, {}, { maxResultBytes: 400_000 });
-    const full = (await callOk(whole, "reference_data", { project_id: "big" }))
-      .structuredContent as Record<string, any>;
+    const { client: whole } = await serve(routes, {}, { maxResultBytes: ROOM_FOR_EVERYTHING });
+    const full = (await callOk<ScopedReferenceData>(whole, "reference_data", { project_id: "big" }))
+      .structuredContent;
     const expected = { ...full, custom_fields: [], custom_fields_omitted: 1 };
     const { client } = await serve(routes, {}, { maxResultBytes: size(expected) });
-    const data = (await callOk(client, "reference_data", { project_id: "big" }))
-      .structuredContent as Record<string, any>;
+    const data = (
+      await callOk<ScopedReferenceData>(client, "reference_data", { project_id: "big" })
+    ).structuredContent;
     expect(data.project.members).toHaveLength(14);
     expect(data).toEqual(expected);
   });
@@ -846,20 +879,23 @@ describe("reference_data", () => {
         ],
       }),
     };
-    const { client: whole } = await serve(routes, {}, { maxResultBytes: 400_000 });
-    const full = (await callOk(whole, "reference_data", { project_id: "big" }))
-      .structuredContent as { project: Record<string, any> };
+    const { client: whole } = await serve(routes, {}, { maxResultBytes: ROOM_FOR_EVERYTHING });
+    const full = (await callOk<ScopedReferenceData>(whole, "reference_data", { project_id: "big" }))
+      .structuredContent;
     const expected = {
       ...full,
       project: {
         ...full.project,
-        versions: full.project.versions.slice(-1),
+        versions: full.project.versions!.slice(-1),
         versions_omitted: 1,
       },
     };
     const { client } = await serve(routes, {}, { maxResultBytes: size(expected) });
-    const data = (await callOk(client, "reference_data", { project_id: "big" }))
-      .structuredContent as { project: Record<string, any> };
+    const data = (
+      await callOk<ScopedReferenceData>(client, "reference_data", {
+        project_id: "big",
+      })
+    ).structuredContent;
     expect(data.project.members).toHaveLength(14);
     expect(data.project.versions).toEqual([{ id: 2, name: "R2", status: "open" }]);
     expect(data).toEqual(expected);
@@ -873,13 +909,14 @@ describe("reference_data", () => {
       "GET /users/current.json": user(true),
       ...largeProject({ members: 30, versions: Array(600).fill("open") }),
     });
-    const data = (await callOk(client, "reference_data", { project_id: "big" }))
-      .structuredContent as Record<string, any>;
-    expect(size(data)).toBeLessThanOrEqual(32_000);
+    const data = (
+      await callOk<ScopedReferenceData>(client, "reference_data", { project_id: "big" })
+    ).structuredContent;
+    expect(size(data)).toBeLessThanOrEqual(DEFAULT_RESULT_BYTES);
     expect(data.custom_fields).toHaveLength(20);
     expect(data).not.toHaveProperty("custom_fields_omitted");
     expect(data.project.members).toHaveLength(30);
-    const kept: { id: number }[] = data.project.versions;
+    const kept: Array<{ id: number }> = data.project.versions!;
     expect(kept.map(({ id }) => id)).toEqual(
       Array.from({ length: kept.length }, (_, at) => 600 - kept.length + 1 + at),
     );
@@ -890,17 +927,18 @@ describe("reference_data", () => {
       project: {
         ...data.project,
         versions: [{ id: next, name: `Release ${next}`, status: "open" }, ...kept],
-        versions_omitted: data.project.versions_omitted - 1,
+        versions_omitted: data.project.versions_omitted! - 1,
       },
     };
-    expect(size(oneMore)).toBeGreaterThan(32_000);
+    expect(size(oneMore)).toBeGreaterThan(DEFAULT_RESULT_BYTES);
   });
 
+  const ROOM_FOR_SOME_VERSIONS = 8000;
   it.each([
-    [32_000, true, true, [2, 300, 60, 1]],
-    [8_000, true, true, [2, "cut", 60, 1]],
-    [1_000, true, true, [0, 0, 0, 1]],
-    [1_000, false, false, [0, 0, 0, 1]],
+    [DEFAULT_RESULT_BYTES, true, true, [2, 300, 60, 1]],
+    [ROOM_FOR_SOME_VERSIONS, true, true, [2, "cut", 60, 1]],
+    [MIN_RESULT_BYTES, true, true, [0, 0, 0, 1]],
+    [MIN_RESULT_BYTES, false, false, [0, 0, 0, 1]],
   ] as const)(
     "keeps a project with 500 members and 300 open versions within a budget of %i bytes, admin key %s",
     async (maxResultBytes, admin, fits, lengths) => {
@@ -913,15 +951,19 @@ describe("reference_data", () => {
         {},
         { maxResultBytes },
       );
-      const result = await callOk(client, "reference_data", { project_id: "big" });
-      const data = result.structuredContent as Record<string, any>;
-      if (fits) expect(size(data)).toBeLessThanOrEqual(maxResultBytes);
+      const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+        project_id: "big",
+      });
+      const data = result.structuredContent;
+      if (fits) {
+        expect(size(data)).toBeLessThanOrEqual(maxResultBytes);
+      }
       const { project } = data;
       expect(project.members).toBeNull();
       expect(project.members_total).toBe(500);
       const lists = [
         [data.custom_fields ?? [], data.custom_fields_omitted ?? 0, admin ? 2 : 0],
-        [project.versions, project.versions_omitted ?? 0, 300],
+        [project.versions!, project.versions_omitted ?? 0, 300],
         [project.issue_categories, project.issue_categories_omitted ?? 0, 60],
         [project.issue_custom_fields, project.issue_custom_fields_omitted ?? 0, 1],
       ] as const;
@@ -931,15 +973,17 @@ describe("reference_data", () => {
         if (length === "cut") {
           expect(list.length).toBeGreaterThan(0);
           expect(omitted).toBeGreaterThan(0);
-        } else expect(list.length).toBe(length);
+        } else {
+          expect(list.length).toBe(length);
+        }
       });
     },
   );
 
   it.each([
-    [400_000, ["members"]],
+    [ROOM_FOR_EVERYTHING, ["members"]],
     [
-      1_000,
+      1000,
       ["custom_fields_omitted", "issue_categories_omitted", "versions_omitted", "members_total"],
     ],
   ] as const)(
@@ -954,9 +998,12 @@ describe("reference_data", () => {
         {},
         { maxResultBytes },
       );
-      const data = (await callOk(client, "reference_data", { project_id: "big" }))
-        .structuredContent as Record<string, any>;
-      for (const key of present) expect(key in data || key in data.project).toBe(true);
+      const data = (
+        await callOk<ScopedReferenceData>(client, "reference_data", { project_id: "big" })
+      ).structuredContent;
+      for (const key of present) {
+        expect(key in data || key in data.project).toBe(true);
+      }
       const top = [
         "statuses",
         "trackers",
@@ -1006,9 +1053,12 @@ function size(value: unknown): number {
   return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
-async function project(client: Client, args: Record<string, unknown>) {
-  const result = await callOk(client, "reference_data", { project_id: "big", ...args });
-  return (result.structuredContent as { project: Record<string, any> }).project;
+async function project(client: Client, args: ToolArgs) {
+  const result = await callOk<ScopedReferenceData>(client, "reference_data", {
+    project_id: "big",
+    ...args,
+  });
+  return result.structuredContent.project;
 }
 
 type VersionFixture = string | { id: number; status: string; name?: string };
@@ -1022,10 +1072,10 @@ function largeProject({
 }: {
   members?: number;
   total?: number;
-  versions?: readonly VersionFixture[];
-  categories?: number | readonly string[];
-  issueCustomFields?: readonly { id: number; name: string }[];
-}): Record<string, Route> {
+  versions?: ReadonlyArray<VersionFixture>;
+  categories?: number | ReadonlyArray<string>;
+  issueCustomFields?: ReadonlyArray<{ id: number; name: string }>;
+}): Routes {
   const categoryNames =
     typeof categories === "number"
       ? Array.from({ length: categories }, (_, at) => `Category ${at + 1}`)
@@ -1087,7 +1137,7 @@ describe("issues_transition", () => {
       { id: 3, name: "Resolved", is_closed: false },
     ],
   };
-  const routes: Record<string, Route> = {
+  const routes: Routes = {
     ...GLOBAL,
     "GET /issues/7.json": () => json({ issue }),
     "PUT /issues/7.json": () => new Response(null, { status: 204 }),
@@ -1164,7 +1214,7 @@ describe("issues_transition", () => {
 });
 
 describe("raw_request", () => {
-  const routes: Record<string, Route> = {
+  const routes: Routes = {
     "GET /agile_boards.json": ({ url }) =>
       json({ boards: [{ id: 1, subject: "Sprint", limit: url.searchParams.get("limit") }] }),
     "POST /issues/7/notes.json": () => new Response(null, { status: 204 }),

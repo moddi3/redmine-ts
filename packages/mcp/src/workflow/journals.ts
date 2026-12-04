@@ -19,53 +19,59 @@ export type Kind = "status" | "tracker" | "priority" | "user" | "category" | "ve
 
 export type Names = ReadonlyMap<Kind, ReadonlyMap<string, string>>;
 
-const ATTRIBUTES: Readonly<Record<string, { label: string; kind?: Kind }>> = {
-  project_id: { label: "Project", kind: "project" },
-  tracker_id: { label: "Tracker", kind: "tracker" },
-  status_id: { label: "Status", kind: "status" },
-  priority_id: { label: "Priority", kind: "priority" },
-  assigned_to_id: { label: "Assignee", kind: "user" },
-  author_id: { label: "Author", kind: "user" },
-  category_id: { label: "Category", kind: "category" },
-  fixed_version_id: { label: "Target version", kind: "version" },
-  parent_id: { label: "Parent task" },
-  child_id: { label: "Subtask" },
-  subject: { label: "Subject" },
-  description: { label: "Description" },
-  start_date: { label: "Start date" },
-  due_date: { label: "Due date" },
-  done_ratio: { label: "% Done" },
-  estimated_hours: { label: "Estimated time" },
-  is_private: { label: "Private" },
-};
+const ATTRIBUTES = new Map<string, { label: string; kind?: Kind }>([
+  ["project_id", { label: "Project", kind: "project" }],
+  ["tracker_id", { label: "Tracker", kind: "tracker" }],
+  ["status_id", { label: "Status", kind: "status" }],
+  ["priority_id", { label: "Priority", kind: "priority" }],
+  ["assigned_to_id", { label: "Assignee", kind: "user" }],
+  ["author_id", { label: "Author", kind: "user" }],
+  ["category_id", { label: "Category", kind: "category" }],
+  ["fixed_version_id", { label: "Target version", kind: "version" }],
+  ["parent_id", { label: "Parent task" }],
+  ["child_id", { label: "Subtask" }],
+  ["subject", { label: "Subject" }],
+  ["description", { label: "Description" }],
+  ["start_date", { label: "Start date" }],
+  ["due_date", { label: "Due date" }],
+  ["done_ratio", { label: "% Done" }],
+  ["estimated_hours", { label: "Estimated time" }],
+  ["is_private", { label: "Private" }],
+]);
 
-export const RELATION_PHRASES: Readonly<Record<string, string>> = {
-  relates: "related to",
-  duplicates: "duplicates",
-  duplicated: "duplicated by",
-  blocks: "blocks",
-  blocked: "blocked by",
-  precedes: "precedes",
-  follows: "follows",
-  copied_to: "copied to",
-  copied_from: "copied from",
-};
+export const RELATION_PHRASES: ReadonlyMap<string, string> = new Map([
+  ["relates", "related to"],
+  ["duplicates", "duplicates"],
+  ["duplicated", "duplicated by"],
+  ["blocks", "blocks"],
+  ["blocked", "blocked by"],
+  ["precedes", "precedes"],
+  ["follows", "follows"],
+  ["copied_to", "copied to"],
+  ["copied_from", "copied from"],
+]);
 
-function referencedIds(journals: readonly Journal[]): Map<Kind, Set<string>> {
+function referencedIds(journals: ReadonlyArray<Journal>): Map<Kind, Set<string>> {
   const ids = new Map<Kind, Set<string>>();
   for (const { details } of journals) {
     for (const { property, name, old_value, new_value } of details) {
-      const kind = property === "attr" ? ATTRIBUTES[name]?.kind : undefined;
-      if (kind === undefined) continue;
+      const kind = property === "attr" ? ATTRIBUTES.get(name)?.kind : undefined;
+      if (kind === undefined) {
+        continue;
+      }
       const set = ids.get(kind) ?? new Set();
-      for (const value of [old_value, new_value]) if (value) set.add(value);
+      for (const value of [old_value, new_value]) {
+        if (value) {
+          set.add(value);
+        }
+      }
       ids.set(kind, set);
     }
   }
   return ids;
 }
 
-export function noteNumber(journals: readonly Journal[], journal: Journal): number {
+export function noteNumber(journals: ReadonlyArray<Journal>, journal: Journal): number {
   return journals.indexOf(journal) + 1;
 }
 
@@ -75,7 +81,7 @@ export function changesOf(
   customFields: ReadonlyMap<string, string>,
   files: ReadonlySet<string>,
   rest: Rest,
-): Change[] {
+): Array<Change> {
   return journal.details.map((detail) => change(detail, names, customFields, files, rest));
 }
 
@@ -88,7 +94,9 @@ function change(
 ): Change {
   const field = fieldLabel(detail, customFields);
   const { old_value: from, new_value: to } = detail;
-  if (showsAsDiff(detail)) return { field, diff: lineDiff(from ?? "", to ?? "", rest) };
+  if (showsAsDiff(detail)) {
+    return { field, diff: lineDiff(from ?? "", to ?? "", rest) };
+  }
   const render = renderer(detail, names);
   const show = (value: string | null): string | null =>
     value === null || value === "" ? value : render(value);
@@ -100,7 +108,9 @@ function change(
 
 function showsAsDiff({ property, name, old_value, new_value }: Detail): boolean {
   const values = [old_value ?? "", new_value ?? ""];
-  if (property === "cf") return values.some(spansLines);
+  if (property === "cf") {
+    return values.some(spansLines);
+  }
   if (property === "attr" && name === "description") {
     return values.some((value) => spansLines(value) || value.length > FROM_TO_CAP);
   }
@@ -114,7 +124,7 @@ function spansLines(value: string): boolean {
 function fieldLabel({ property, name }: Detail, customFields: ReadonlyMap<string, string>): string {
   switch (property) {
     case "attr":
-      return ATTRIBUTES[name]?.label ?? name;
+      return ATTRIBUTES.get(name)?.label ?? name;
     case "cf":
       return customFields.get(name) ?? `Custom field ${name}`;
     case "attachment":
@@ -128,11 +138,17 @@ function fieldLabel({ property, name }: Detail, customFields: ReadonlyMap<string
 
 function renderer({ property, name }: Detail, names: Names): (value: string) => string {
   // The value is the other issue, and `name` is the type as it reads from this one.
-  if (property === "relation") return (id) => `${RELATION_PHRASES[name] ?? name} #${id}`;
+  if (property === "relation") {
+    return (id) => `${RELATION_PHRASES.get(name) ?? name} #${id}`;
+  }
   // A cf value is the stored value as is, an attachment's is its filename.
-  if (property !== "attr") return (value) => value;
-  if (name === "parent_id" || name === "child_id") return (id) => `#${id}`;
-  const kind = ATTRIBUTES[name]?.kind;
+  if (property !== "attr") {
+    return (value) => value;
+  }
+  if (name === "parent_id" || name === "child_id") {
+    return (id) => `#${id}`;
+  }
+  const kind = ATTRIBUTES.get(name)?.kind;
   const known = kind === undefined ? undefined : names.get(kind);
   return (value) => known?.get(value) ?? value;
 }
@@ -143,9 +159,9 @@ export async function resolveNames(
   rm: Client,
   lookups: Lookups,
   issue: Issue,
-  journals: readonly Journal[],
+  journals: ReadonlyArray<Journal>,
 ): Promise<Names> {
-  const seeds: Record<Kind, readonly Named[]> = {
+  const seeds: Record<Kind, ReadonlyArray<Named>> = {
     status: [issue.status, ...(issue.allowed_statuses ?? [])],
     tracker: [issue.tracker],
     priority: [issue.priority],
@@ -163,9 +179,11 @@ export async function resolveNames(
   await Promise.all(
     [...referencedIds(journals)].map(async ([kind, ids]) => {
       const known = new Map<string, string>();
-      const add = (refs: readonly Named[]): void => {
+      const add = (refs: ReadonlyArray<Named>): void => {
         for (const ref of refs) {
-          if (ref?.id !== undefined && ref.name !== undefined) known.set(String(ref.id), ref.name);
+          if (ref?.id !== undefined && ref.name !== undefined) {
+            known.set(String(ref.id), ref.name);
+          }
         }
       };
       add(seeds[kind]);
@@ -184,8 +202,8 @@ async function lookup(
   lookups: Lookups,
   issue: Issue,
   kind: Kind,
-  missing: readonly string[],
-): Promise<readonly Named[]> {
+  missing: ReadonlyArray<string>,
+): Promise<ReadonlyArray<Named>> {
   const project_id = issue.project?.id;
   switch (kind) {
     case "status":
@@ -200,8 +218,12 @@ async function lookup(
           bestEffort(() => rm.projects.get({ project_id: Number(id) }), undefined),
         ),
       );
+    default:
+      break;
   }
-  if (project_id === undefined) return [];
+  if (project_id === undefined) {
+    return [];
+  }
   switch (kind) {
     case "user": {
       const { members } = await projectMembers(rm, project_id);

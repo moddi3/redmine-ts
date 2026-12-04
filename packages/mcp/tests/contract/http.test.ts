@@ -9,6 +9,9 @@ import { lastJson, texts } from "../connect.ts";
 import { toolCount } from "../tool-counts.ts";
 import { describeServers, expectAdminToolsHidden } from "./servers.ts";
 import type { ContractServer } from "./servers.ts";
+import { z } from "zod";
+
+const Created = z.object({ id: z.number() });
 
 const cli = fileURLToPath(new URL("../../dist/cli.mjs", import.meta.url));
 
@@ -18,18 +21,22 @@ interface Running {
   stderr: () => string;
 }
 
-async function start(server: ContractServer, ...flags: string[]): Promise<Running> {
-  if (!existsSync(cli)) throw new Error(`${cli} is missing: run \`vp run build\` first`);
+async function start(server: ContractServer, ...flags: Array<string>): Promise<Running> {
+  if (!existsSync(cli)) {
+    throw new Error(`${cli} is missing: run \`vp run build\` first`);
+  }
   const child = spawn(process.execPath, [cli, "--http", "--port", "0", ...flags], {
     env: { PATH: process.env.PATH, REDMINE_URL: server.baseUrl, REDMINE_VERSION: server.version },
     stdio: ["ignore", "ignore", "pipe"],
   });
   let stderr = "";
   const url = await new Promise<URL>((resolve, reject) => {
-    child.stderr!.on("data", (chunk: Buffer) => {
+    child.stderr.on("data", (chunk: Buffer) => {
       stderr += chunk;
       const printed = /serving MCP at (\S+)/.exec(stderr)?.[1];
-      if (printed) resolve(new URL(printed));
+      if (printed) {
+        resolve(new URL(printed));
+      }
     });
     child.once("exit", (code) => reject(new Error(`exited with ${code}: ${stderr}`)));
   });
@@ -52,7 +59,7 @@ async function connect(url: URL, key: string, era: "legacy" | "modern"): Promise
 describeServers("Streamable HTTP", (server) => {
   let full: Running;
   let readOnly: Running;
-  const created: number[] = [];
+  const created: Array<number> = [];
 
   beforeAll(async () => {
     [full, readOnly] = await Promise.all([start(server), start(server, "--read-only")]);
@@ -90,7 +97,7 @@ describeServers("Streamable HTTP", (server) => {
     async (era) => {
       const [asAdmin, asUser] = await Promise.all([
         connect(full.url, server.adminKey, era),
-        connect(full.url, server.userKey, era),
+        connect(full.url, server.jsmithKey, era),
       ]);
       await expectAdminToolsHidden(server, asAdmin, asUser);
       const hidden = await asUser.callTool({ name: "users_list", arguments: {} });
@@ -111,7 +118,7 @@ describeServers("Streamable HTTP", (server) => {
       arguments: { project_id: server.projectIdentifier, subject },
     });
     expect(issue.isError, texts(issue).join("\n")).toBeFalsy();
-    const issue_id = (issue.structuredContent as { id: number }).id;
+    const issue_id = Created.parse(issue.structuredContent).id;
     created.push(issue_id);
     const read = await client.callTool({ name: "issues_get", arguments: { issue_id } });
     expect(read.structuredContent).toMatchObject({ id: issue_id, subject });
@@ -129,9 +136,9 @@ describeServers("Streamable HTTP", (server) => {
   });
 
   it("answers 401 with id null to a wrong key whose body is over 64 KiB", async () => {
-    const running = await start(server);
+    const unreadBodyServer = await start(server);
     try {
-      const response = await fetch(running.url, {
+      const response = await fetch(unreadBodyServer.url, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -151,13 +158,13 @@ describeServers("Streamable HTTP", (server) => {
         error: { message: expect.stringContaining("does not accept the API key") },
       });
     } finally {
-      running.child.kill();
-      await once(running.child, "exit");
+      unreadBodyServer.child.kill();
+      await once(unreadBodyServer.child, "exit");
     }
   });
 
   it("attaches a 5 MiB file uploaded over HTTP with a user's key", async () => {
-    const client = await connect(full.url, server.userKey, "modern");
+    const client = await connect(full.url, server.jsmithKey, "modern");
     const file = Buffer.alloc(5 * 1024 * 1024, "redmine");
     const upload = await client.callTool({
       name: "attachments_upload",
@@ -173,7 +180,7 @@ describeServers("Streamable HTTP", (server) => {
       },
     });
     expect(issue.isError, texts(issue).join("\n")).toBeFalsy();
-    const issue_id = (issue.structuredContent as { id: number }).id;
+    const issue_id = Created.parse(issue.structuredContent).id;
     created.push(issue_id);
     const read = await client.callTool({
       name: "issues_get",

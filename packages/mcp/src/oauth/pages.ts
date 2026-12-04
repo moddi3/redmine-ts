@@ -6,24 +6,22 @@ class Html {
   constructor(readonly text: string) {}
 }
 
-type Value = string | Html | readonly Html[];
+type Value = string | Html | ReadonlyArray<Html>;
 
-function html(strings: TemplateStringsArray, ...values: Value[]): Html {
-  let text = strings[0]!;
-  values.forEach((value, at) => {
-    const piece =
-      typeof value === "string"
-        ? escape(value)
-        : value instanceof Html
-          ? value.text
-          : value.map((part) => part.text).join("");
-    text += piece + strings[at + 1]!;
-  });
-  return new Html(text);
+function html(strings: TemplateStringsArray, ...values: Array<Value>): Html {
+  return new Html(String.raw({ raw: strings }, ...values.map(piece)));
+}
+
+function piece(value: Value): string {
+  return typeof value === "string"
+    ? escape(value)
+    : value instanceof Html
+      ? value.text
+      : value.map((part) => part.text).join("");
 }
 
 function escape(text: string): string {
-  return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+  return text.replaceAll(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 }
 
 const SCOPE_TEXT: Readonly<Record<Scope, string>> = {
@@ -46,11 +44,11 @@ button[value=allow]{background:#1f5fbf;border-color:#1f5fbf;color:#fff}`;
 export interface ConsentView {
   client: Client;
   redirectUri: string;
-  scopes: readonly Scope[];
+  scopes: ReadonlyArray<Scope>;
   redmineHost: string;
   action: string;
   consent: string;
-  formTargets: readonly string[];
+  formTargets: ReadonlyArray<string>;
   apiKey?: {
     serverHost: string;
     accountUrl: string;
@@ -136,7 +134,7 @@ export function errorPage(
 function page(
   title: string,
   body: Html,
-  formTargets: readonly string[],
+  formTargets: ReadonlyArray<string>,
   init: { status?: number; headers?: Record<string, string> | undefined },
 ): Response {
   const nonce = randomToken();
@@ -155,7 +153,9 @@ function page(
       </body>
     </html>`;
   const headers = new Headers(pageHeaders(nonce, formTargets));
-  for (const [header, value] of new Headers(init.headers)) headers.append(header, value);
+  for (const [header, value] of new Headers(init.headers)) {
+    headers.append(header, value);
+  }
   return new Response(document.text, { status: init.status ?? 200, headers });
 }
 
@@ -163,7 +163,7 @@ function page(
  * Chrome checks form-action on every redirect that follows a submitted form, so the policy lists
  * where the decision may lead.
  */
-function pageHeaders(nonce: string, formTargets: readonly string[]): Record<string, string> {
+function pageHeaders(nonce: string, formTargets: ReadonlyArray<string>) {
   return {
     "Content-Type": "text/html; charset=utf-8",
     "Content-Security-Policy": [

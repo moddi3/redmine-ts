@@ -1,10 +1,15 @@
 import { VERSIONS } from "../generated/versions.ts";
-import type { RetryPolicy } from "./config.ts";
-import { RedmineError, type RedmineErrorData } from "./errors.ts";
-import { checkScope, type Compiled, compileWhere, longForm, type Page } from "./listing.ts";
-import type { AnyOp, QueryStyle } from "./op.ts";
+import type { BaseUrl, RetryPolicy } from "./config.ts";
+import { RedmineError } from "./errors.ts";
+import type { RedmineErrorData } from "./errors.ts";
+import { checkScope, compileWhere, longForm } from "./listing.ts";
+import { parseJson } from "./json.ts";
+import type { JsonValue } from "./json.ts";
+import type { Compiled, Page } from "./listing.ts";
+import type { Op, QueryStyle } from "./op.ts";
 import { normalizeResponse } from "./quirks.ts";
 import { invalidInput, isRecord, unsendable } from "./util.ts";
+import type { RawRecord } from "./raw.ts";
 
 export interface Plan {
   readonly method: string;
@@ -16,9 +21,9 @@ export interface Plan {
 }
 
 export function planRequest(
-  base: URL,
-  op: AnyOp,
-  input: Readonly<Record<string, unknown>>,
+  base: BaseUrl,
+  op: Op,
+  input: Readonly<RawRecord>,
   extra: { as?: string; query?: Readonly<Record<string, string>> },
 ): Plan {
   const url = new URL(fillPath(op, input), base);
@@ -27,27 +32,34 @@ export function planRequest(
   }
 
   const params = url.searchParams;
-  for (const [key, style] of Object.entries(op.query))
+  for (const [key, style] of Object.entries(op.query)) {
     appendQuery(params, op, key, style, input[key]);
+  }
   let filters: Record<string, Compiled> = {};
-  if (input.where !== undefined && !Object.hasOwn(op.query, "where")) {
-    if (!isRecord(input.where)) throw invalidInput("`where` must be an object", op.id);
-    filters = compileWhere(op, input.where);
+  const where = filtersIn(op, input);
+  if (where !== undefined) {
+    filters = compileWhere(op, where);
   }
   checkScope(op, filters, params.has("query_id"));
   const query = extra.query ?? {};
   const long = longForm(op, filters, query);
   if (long === undefined) {
-    for (const [key, { wire }] of Object.entries(filters)) params.set(key, wire);
-    for (const [key, value] of Object.entries(query)) params.set(key, value);
+    for (const [key, { wire }] of Object.entries(filters)) {
+      params.set(key, wire);
+    }
+    for (const [key, value] of Object.entries(query)) {
+      params.set(key, value);
+    }
   } else {
-    for (const [key, value] of long) params.append(key, value);
+    for (const [key, value] of long) {
+      params.append(key, value);
+    }
   }
 
-  const headers: Record<string, string> = {
+  const headers = {
     Accept: op.response.kind === "binary" ? "*/*" : "application/json",
+    ...(extra.as === undefined ? {} : { "X-Redmine-Switch-User": extra.as }),
   };
-  if (extra.as !== undefined) headers["X-Redmine-Switch-User"] = extra.as;
 
   const owned = new Set([...op.pathParams, ...Object.keys(op.query), "where"]);
   const { body } = op;
@@ -72,11 +84,10 @@ export function planRequest(
         op.id,
       );
     }
-    headers["Content-Type"] = "application/octet-stream";
     return {
       method: op.method,
       url,
-      headers,
+      headers: { ...headers, "Content-Type": "application/octet-stream" },
       body: source,
       replayable: !(source instanceof ReadableStream),
       lockVersion: false,
@@ -86,40 +97,56 @@ export function planRequest(
     owned.add(body.key);
     rejectLeftovers(op, input, owned);
     const value = input[body.key];
-    headers["Content-Type"] = "application/json";
     return {
       method: op.method,
       url,
-      headers,
+      headers: { ...headers, "Content-Type": "application/json" },
       body: jsonText(op, value),
       replayable: true,
       lockVersion: carriesLockVersion(value),
     };
   }
 
-  const fields: Record<string, unknown> = {};
-  const siblings: Record<string, unknown> = {};
+  const fields: RawRecord = {};
+  const siblings: RawRecord = {};
   for (const [key, value] of Object.entries(input)) {
-    if (owned.has(key)) continue;
+    if (owned.has(key)) {
+      continue;
+    }
     const sent = value === null && body.clear?.includes(key) ? "" : value;
     (body.siblings.includes(key) ? siblings : fields)[key] = sent;
   }
   const payload =
     body.envelope === null ? { ...fields, ...siblings } : { [body.envelope]: fields, ...siblings };
-  headers["Content-Type"] = "application/json";
   return {
     method: op.method,
     url,
-    headers,
+    headers: { ...headers, "Content-Type": "application/json" },
     body: jsonText(op, payload),
     replayable: true,
     lockVersion: carriesLockVersion(payload),
   };
 }
 
+function filtersIn(op: Op, input: Readonly<RawRecord>): Readonly<RawRecord> | undefined {
+  const { where } = input;
+  if (Object.hasOwn(op.query, "where") || where === undefined) {
+    return undefined;
+  }
+  if (!isRecord(where)) {
+    throw invalidInput("`where` must be an object", op.id);
+  }
+  return where;
+}
+
+function hasLockVersion(value: unknown): boolean {
+  return isRecord(value) && value.lock_version !== undefined;
+}
+
 function carriesLockVersion(payload: unknown): boolean {
-  const has = (value: unknown): boolean => isRecord(value) && value.lock_version !== undefined;
-  return has(payload) || (isRecord(payload) && Object.values(payload).some(has));
+  return (
+    hasLockVersion(payload) || (isRecord(payload) && Object.values(payload).some(hasLockVersion))
+  );
 }
 
 export interface Deletion {
@@ -128,21 +155,21 @@ export interface Deletion {
 }
 
 interface Unless {
-  readonly read: AnyOp;
+  readonly read: Op;
   readonly keeps: (record: unknown) => boolean;
 }
 
 const ATTACHMENTS = "`deleted_attachment_ids` deletes those attachments";
 
-const deletesAttachments = ({ deleted_attachment_ids: ids }: Readonly<Record<string, unknown>>) =>
+const deletesAttachments = ({ deleted_attachment_ids: ids }: Readonly<RawRecord>) =>
   ids !== undefined && ids !== null && !(Array.isArray(ids) && ids.length === 0);
 
-const DELETING_UPDATES: readonly {
+const DELETING_UPDATES: ReadonlyArray<{
   route: RegExp;
   envelope: string;
-  deletes: (fields: Readonly<Record<string, unknown>>, route: string) => boolean | Unless;
+  deletes: (fields: Readonly<RawRecord>, route: string) => boolean | Unless;
   effect: string;
-}[] = [
+}> = [
   {
     route: /^journals\/[^/]+$/,
     envelope: "journal",
@@ -172,10 +199,16 @@ const DELETING_UPDATES: readonly {
  * Redmine drops each named role the key cannot manage, which the API does not show, and keeps each current
  * role the key cannot manage. So a named role the membership has now stays either way, and the membership with it.
  */
-function currentRoleCheck(route: string, roleIds: readonly unknown[]): Unless {
+function currentRoleCheck(route: string, roleIds: ReadonlyArray<unknown>): Unless {
   // Redmine reads ids with Ruby's to_i, which takes "3x" as 3, so only ids that read the same here count.
-  const named = roleIds.flatMap((id) =>
-    typeof id === "number" ? [id] : typeof id === "string" && /^\d+$/.test(id) ? [Number(id)] : [],
+  const named = new Set(
+    roleIds.flatMap((id) =>
+      typeof id === "number"
+        ? [id]
+        : typeof id === "string" && /^\d+$/.test(id)
+          ? [Number(id)]
+          : [],
+    ),
   );
   return {
     read: {
@@ -198,20 +231,24 @@ function currentRoleCheck(route: string, roleIds: readonly unknown[]): Unless {
       isRecord(membership) &&
       Array.isArray(membership.roles) &&
       membership.roles.some(
-        (role) => isRecord(role) && typeof role.id === "number" && named.includes(role.id),
+        (role) => isRecord(role) && typeof role.id === "number" && named.has(role.id),
       ),
   };
 }
 
-export function deletedBy(base: URL, plan: Plan): Deletion | undefined {
-  if (plan.method !== "PUT" && plan.method !== "PATCH") return undefined;
+export function deletedBy(base: BaseUrl, plan: Plan): Deletion | undefined {
+  if (plan.method !== "PUT" && plan.method !== "PATCH") {
+    return undefined;
+  }
   // Rails squeezes repeated slashes and drops a trailing one before routing.
   const route = plan.url.pathname
     .slice(base.pathname.length)
-    .replace(/\/+/g, "/")
-    .replace(/^\/|\/$/g, "");
+    .replaceAll(/\/+/g, "/")
+    .replaceAll(/^\/|\/$/g, "");
   const rule = DELETING_UPDATES.find((candidate) => candidate.route.test(route));
-  if (rule === undefined) return undefined;
+  if (rule === undefined) {
+    return undefined;
+  }
   const { effect } = rule;
   // Rails merges query parameters over the body's, so an envelope field there replaces the body's envelope.
   if ([...plan.url.searchParams.keys()].some((key) => key.startsWith(`${rule.envelope}[`))) {
@@ -220,12 +257,14 @@ export function deletedBy(base: URL, plan: Plan): Deletion | undefined {
   const body: unknown = typeof plan.body === "string" ? JSON.parse(plan.body) : undefined;
   const fields = isRecord(body) ? body[rule.envelope] : undefined;
   const deletes = isRecord(fields) && rule.deletes(fields, route);
-  if (deletes === false) return undefined;
+  if (deletes === false) {
+    return undefined;
+  }
   return deletes === true ? { effect } : { effect, unless: deletes };
 }
 
 /** JSON.stringify would silently drop a function or a symbol, and write an undefined array item as null. */
-function jsonText(op: AnyOp, value: unknown): string {
+function jsonText(op: Op, value: unknown): string {
   let text: string | undefined;
   try {
     text = JSON.stringify(value, function (this: unknown, _key, v: unknown) {
@@ -237,18 +276,22 @@ function jsonText(op: AnyOp, value: unknown): string {
         throw new TypeError(`a ${kind} cannot be sent as JSON`);
       }
       const refused = unsendable(v instanceof Number ? v.valueOf() : v);
-      if (refused !== undefined) throw new TypeError(refused);
+      if (refused !== undefined) {
+        throw new TypeError(refused);
+      }
       return v;
     });
-  } catch (cause) {
-    const reason = cause instanceof Error ? cause.message : "it cannot be serialized";
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "it cannot be serialized";
     throw invalidInput(`request body is not JSON: ${reason}`, op.id);
   }
-  if (text === undefined) throw invalidInput("request body must be a JSON value", op.id);
+  if (text === undefined) {
+    throw invalidInput("request body must be a JSON value", op.id);
+  }
   return text;
 }
 
-function fillPath(op: AnyOp, input: Readonly<Record<string, unknown>>): string {
+function fillPath(op: Op, input: Readonly<RawRecord>): string {
   let path = op.path;
   for (const key of op.pathParams) {
     const value = input[key];
@@ -256,7 +299,9 @@ function fillPath(op: AnyOp, input: Readonly<Record<string, unknown>>): string {
       throw invalidInput(`path parameter \`${key}\` is required (string or number)`, op.id);
     }
     const refused = unsendable(value);
-    if (refused !== undefined) throw invalidInput(`path parameter \`${key}\`: ${refused}`, op.id);
+    if (refused !== undefined) {
+      throw invalidInput(`path parameter \`${key}\`: ${refused}`, op.id);
+    }
     const text = String(value);
     if (text === "" || text === "." || text === "..") {
       throw invalidInput(`path parameter \`${key}\` is not a valid path segment`, op.id);
@@ -268,20 +313,28 @@ function fillPath(op: AnyOp, input: Readonly<Record<string, unknown>>): string {
 
 function appendQuery(
   params: URLSearchParams,
-  op: AnyOp,
+  op: Op,
   key: string,
   style: QueryStyle,
   value: unknown,
 ): void {
-  if (value === undefined || value === null) return;
+  if (value === undefined || value === null) {
+    return;
+  }
   const values = (Array.isArray(value) ? value : [value]).map((v) => queryText(op, key, v));
-  if (Array.isArray(value) && values.length === 0) return;
+  if (Array.isArray(value) && values.length === 0) {
+    return;
+  }
   switch (style) {
     case "brackets":
-      for (const v of values) params.append(`${key}[]`, v);
+      for (const v of values) {
+        params.append(`${key}[]`, v);
+      }
       break;
     case "repeat":
-      for (const v of values) params.append(key, v);
+      for (const v of values) {
+        params.append(key, v);
+      }
       break;
     case "scalar":
     case "csv":
@@ -294,20 +347,18 @@ function appendQuery(
   }
 }
 
-function queryText(op: AnyOp, key: string, value: unknown): string {
+function queryText(op: Op, key: string, value: unknown): string {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     const refused = unsendable(value);
-    if (refused !== undefined) throw invalidInput(`query parameter \`${key}\`: ${refused}`, op.id);
+    if (refused !== undefined) {
+      throw invalidInput(`query parameter \`${key}\`: ${refused}`, op.id);
+    }
     return String(value);
   }
   throw invalidInput(`query parameter \`${key}\` takes strings, numbers or booleans`, op.id);
 }
 
-function rejectLeftovers(
-  op: AnyOp,
-  input: Readonly<Record<string, unknown>>,
-  owned: ReadonlySet<string>,
-): void {
+function rejectLeftovers(op: Op, input: Readonly<RawRecord>, owned: ReadonlySet<string>): void {
   const leftover = Object.keys(input).filter((k) => !owned.has(k) && input[k] !== undefined);
   if (leftover.length > 0) {
     throw invalidInput(
@@ -318,8 +369,9 @@ function rejectLeftovers(
 }
 
 function toBodyInit(value: unknown): RequestInit["body"] {
-  if (value instanceof Blob || value instanceof ArrayBuffer || value instanceof ReadableStream)
+  if (value instanceof Blob || value instanceof ArrayBuffer || value instanceof ReadableStream) {
     return value;
+  }
   if (value instanceof Uint8Array) {
     return value.buffer instanceof ArrayBuffer
       ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
@@ -328,12 +380,14 @@ function toBodyInit(value: unknown): RequestInit["body"] {
   return undefined;
 }
 
-export type Outcome = { type: "ok"; value: unknown } | { type: "fail"; error: RedmineError };
+export type Outcome =
+  | { type: "ok"; value: JsonValue | undefined }
+  | { type: "fail"; error: RedmineError };
 
 const BODY_LIMIT = 2048;
 
 export function interpret(
-  op: AnyOp,
+  op: Op,
   response: {
     status: number;
     contentType: string | null;
@@ -354,7 +408,9 @@ export function interpret(
   });
 
   if (status >= 200 && status < 300) {
-    if (text.trim() === "") return { type: "ok", value: undefined };
+    if (text.trim() === "") {
+      return { type: "ok", value: undefined };
+    }
     if (contentType !== null && !/json/i.test(contentType)) {
       return fail({
         kind: "protocol",
@@ -363,7 +419,7 @@ export function interpret(
       });
     }
     try {
-      return { type: "ok", value: JSON.parse(text) };
+      return { type: "ok", value: parseJson(text) };
     } catch {
       return fail({
         kind: "protocol",
@@ -385,7 +441,9 @@ export function interpret(
     case 409:
       return fail({ kind: "conflict", status });
     case 412:
-      if (response.switchUser === undefined) break;
+      if (response.switchUser === undefined) {
+        break;
+      }
       return fail({
         kind: "switch_user_rejected",
         reason: "rejected_by_server",
@@ -394,19 +452,25 @@ export function interpret(
       });
     case 422: {
       const messages = validationMessages(text);
-      if (messages?.length === 0 && response.lockVersion) return fail({ kind: "conflict", status });
-      if (messages !== undefined) return fail({ kind: "validation", status, messages });
+      if (messages?.length === 0 && response.lockVersion) {
+        return fail({ kind: "conflict", status });
+      }
+      if (messages !== undefined) {
+        return fail({ kind: "validation", status, messages });
+      }
       break;
     }
   }
   return fail({ kind: "http", status, body: truncate(text) });
 }
 
-function validationMessages(text: string): readonly string[] | undefined {
+function validationMessages(text: string): ReadonlyArray<string> | undefined {
   try {
     const parsed: unknown = JSON.parse(text);
-    if (!isRecord(parsed) || !Array.isArray(parsed.errors)) return undefined;
-    const errors: unknown[] = parsed.errors;
+    if (!isRecord(parsed) || !Array.isArray(parsed.errors)) {
+      return undefined;
+    }
+    const errors: Array<unknown> = parsed.errors;
     return errors.every((e) => typeof e === "string") ? errors : undefined;
   } catch {
     return undefined;
@@ -414,7 +478,9 @@ function validationMessages(text: string): readonly string[] | undefined {
 }
 
 function truncate(text: string): string {
-  if (text.length <= BODY_LIMIT) return text;
+  if (text.length <= BODY_LIMIT) {
+    return text;
+  }
   const bytes = new TextEncoder().encode(text);
   return bytes.length <= BODY_LIMIT
     ? text
@@ -422,21 +488,25 @@ function truncate(text: string): string {
 }
 
 export function retryDecision(
-  op: AnyOp,
+  op: Op,
   error: RedmineError,
-  attempt: number,
+  retriesMade: number,
   policy: RetryPolicy,
   replayable: boolean,
   retryAfterMs: number | undefined,
 ): { retry: false } | { retry: true; delayMs: number } {
-  if (!replayable || attempt >= policy.attempts || !isRetryable(op, error)) return { retry: false };
-  const jitter = Math.random() * policy.baseMs * 2 ** attempt;
+  if (!replayable || retriesMade >= policy.attempts || !isRetryable(op, error)) {
+    return { retry: false };
+  }
+  const jitter = Math.random() * policy.baseMs * 2 ** retriesMade;
   return { retry: true, delayMs: Math.min(policy.maxMs, retryAfterMs ?? jitter) };
 }
 
-function isRetryable(op: AnyOp, error: RedmineError): boolean {
+function isRetryable(op: Op, error: RedmineError): boolean {
   const { data } = error;
-  if (data.kind === "http" && data.status === 429) return true;
+  if (data.kind === "http" && data.status === 429) {
+    return true;
+  }
   const transient =
     data.kind === "network" ||
     data.kind === "timeout" ||
@@ -444,11 +514,15 @@ function isRetryable(op: AnyOp, error: RedmineError): boolean {
   return transient && op.safety !== "write";
 }
 
-export function decode(op: AnyOp, value: unknown, normalize: boolean): unknown {
+export function decode(
+  op: Op,
+  value: JsonValue | undefined,
+  normalize: boolean,
+): JsonValue | Page<JsonValue> | undefined {
   const { response } = op;
   switch (response.kind) {
     case "item": {
-      const wire = normalize ? normalizeResponse(value) : value;
+      const wire = normalize && value !== undefined ? normalizeResponse(value) : value;
       return response.unwrap !== null && isRecord(wire) ? wire[response.unwrap] : wire;
     }
     case "list":
@@ -463,10 +537,16 @@ export function decode(op: AnyOp, value: unknown, normalize: boolean): unknown {
   }
 }
 
-export function decodePage(op: AnyOp, value: unknown, normalize: boolean): Page<unknown> {
+export function decodePage(
+  op: Op,
+  value: JsonValue | undefined,
+  normalize: boolean,
+): Page<JsonValue> {
   const { response } = op;
-  if (response.kind !== "list") throw invalidInput(`${op.id} is not a list operation`, op.id);
-  const wire = normalize ? normalizeResponse(value) : value;
+  if (response.kind !== "list") {
+    throw invalidInput(`${op.id} is not a list operation`, op.id);
+  }
+  const wire = normalize && value !== undefined ? normalizeResponse(value) : value;
   const items = isRecord(wire) ? wire[response.items] : undefined;
   if (!Array.isArray(items) || !isRecord(wire)) {
     throw new RedmineError(

@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 import { UNTRUSTED } from "../../src/user-text.ts";
-import { lastJson, texts } from "../connect.ts";
+import { lastJson, textContents, texts } from "../connect.ts";
+import type { JsonObject, ToolArgs } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
-import type { Route } from "./harness.ts";
+import type { Routes } from "./harness.ts";
+import { z } from "zod";
+
+const ShortItems = z.object({
+  items: z.object({ items: z.object({ required: z.array(z.string()) }) }),
+});
 
 const SHORT = ["id", "project", "tracker", "status", "assigned_to", "subject", "updated_on"];
 
@@ -55,7 +61,7 @@ const ENTRY = {
   updated_on: "2026-10-02T10:00:00Z",
 };
 
-const ROUTES: Record<string, Route> = {
+const ROUTES: Routes = {
   "GET /issues.json": ({ url }) => {
     const relations =
       url.searchParams.get("include") === "relations" ? { relations: RELATIONS } : {};
@@ -95,12 +101,12 @@ const ROUTES: Record<string, Route> = {
     }),
 };
 
-type Page = { items: Record<string, unknown>[] };
+type Page = { items: Array<JsonObject> };
 
-async function items(args: Record<string, unknown> = {}) {
+async function items(args: ToolArgs = {}) {
   const { client, seen } = await serve(ROUTES);
-  const result = await callOk(client, "issues_list", args);
-  return { items: (result.structuredContent as Page).items, client, seen };
+  const result = await callOk<Page>(client, "issues_list", args);
+  return { items: result.structuredContent.items, client, seen };
 }
 
 describe("issues_list items", () => {
@@ -126,9 +132,7 @@ describe("issues_list items", () => {
     const tool = (await client.listTools()).tools.find(
       (candidate) => candidate.name === "issues_list",
     );
-    const { items } = tool!.outputSchema!.properties as {
-      items: { items: { required: string[] } };
-    };
+    const { items } = ShortItems.parse(tool!.outputSchema!.properties);
     expect(items.items.required.toSorted()).toEqual(
       SHORT.filter((key) => key !== "assigned_to").toSorted(),
     );
@@ -242,8 +246,8 @@ describe("issues_list items", () => {
 describe("other list tools", () => {
   it("keep each field but the long ones, and take no fields", async () => {
     const { client, seen } = await serve(ROUTES);
-    const result = await callOk(client, "time_entries_list", {});
-    const [entry] = (result.structuredContent as Page).items;
+    const result = await callOk<Page>(client, "time_entries_list", {});
+    const [entry] = result.structuredContent.items;
     const { comments: _comments, ...rest } = ENTRY;
     expect(entry).toEqual({ ...rest, hours: 0.33 });
     const { tools } = await client.listTools();
@@ -296,9 +300,9 @@ describe("other list tools", () => {
     const { client } = await serve({
       [route]: () => json({ ...body, total_count: 1, offset: 0, limit: 25 }),
     });
-    const result = await callOk(client, name, args);
-    expect(Object.entries(result.structuredContent!)[0]).toEqual(["warning", UNTRUSTED]);
-    expect((result.structuredContent as Page).items[0]).not.toHaveProperty("description");
+    const result = await callOk<Page>(client, name, args);
+    expect(Object.entries(result.structuredContent)[0]).toEqual(["warning", UNTRUSTED]);
+    expect(result.structuredContent.items[0]).not.toHaveProperty("description");
     expect(texts(result)[0]).toBe(UNTRUSTED);
   });
 });
@@ -327,7 +331,7 @@ describe("hours", () => {
       issue: { estimated_hours: 2.16, total_estimated_hours: 2.16, spent_hours: 1.33 },
     });
     const { contents } = await client.readResource({ uri: "redmine://issues/1" });
-    const [content] = contents as { text: string }[];
+    const [content] = textContents(contents);
     expect(content!.text).toContain("- Estimated hours: 2.16\n- Spent hours: 1.33\n");
   });
 
@@ -341,14 +345,15 @@ describe("hours", () => {
         hours: 0.33,
       });
     }
-    const page = (await callOk(client, "time_entries_list", { detailed: true })).structuredContent;
-    expect((page as Page).items).toEqual([{ ...ENTRY, hours: 0.33 }]);
+    const page = (await callOk<Page>(client, "time_entries_list", { detailed: true }))
+      .structuredContent;
+    expect(page.items).toEqual([{ ...ENTRY, hours: 0.33 }]);
   });
 
   it("are rounded in a version's estimated_hours and spent_hours", async () => {
     const { client } = await serve(ROUTES);
-    const page = (await callOk(client, "versions_list", { project_id: 1 })).structuredContent;
-    expect((page as Page).items[0]).toMatchObject({ estimated_hours: 2.16, spent_hours: 1.33 });
+    const page = (await callOk<Page>(client, "versions_list", { project_id: 1 })).structuredContent;
+    expect(page.items[0]).toMatchObject({ estimated_hours: 2.16, spent_hours: 1.33 });
   });
 
   it("reach raw_request as Redmine sends them", async () => {

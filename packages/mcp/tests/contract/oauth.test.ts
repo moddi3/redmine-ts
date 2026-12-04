@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import type { ToolArgs } from "../connect.ts";
 import { once } from "node:events";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
@@ -14,9 +15,15 @@ import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { createRedmineMcpHandler, memoryGrantStore } from "../../src/index.ts";
 import { publicFetch } from "../../src/node.ts";
 import { clientKey, pkce, signJwt } from "../unit/oauth-fakes.ts";
-import type { ClientKey } from "../unit/oauth-fakes.ts";
+import type { ClientKey, ClientStore } from "../unit/oauth-fakes.ts";
 import { describeServers, expectAdminToolsHidden } from "./servers.ts";
 import type { ContractServer } from "./servers.ts";
+import { portOf } from "../input.ts";
+import { z } from "zod";
+
+const Renewed = z.object({ access_token: z.string(), refresh_token: z.string() });
+
+const Fresh = z.object({ token_type: z.string(), access_token: z.string() });
 
 const REDMINE_APP = {
   clientId: "redmine-mcp-contract",
@@ -34,7 +41,7 @@ const browserUrl = (server: ContractServer) => server.baseUrl.replace("localhost
 
 function browser(publicOrigin: string, serve: Serve, account: Account) {
   const jar = new Map<string, Map<string, string>>();
-  const visited: string[] = [];
+  const visited: Array<string> = [];
   async function send(url: URL, init: RequestInit = {}): Promise<Response> {
     visited.push(`${init.method ?? "GET"} ${url.origin}${url.pathname}`);
     const cookies = jar.get(url.origin) ?? new Map<string, string>();
@@ -66,7 +73,9 @@ function browser(publicOrigin: string, serve: Serve, account: Account) {
       for (let step = 0; step < 12; step++) {
         if (response.status >= 300 && response.status < 400) {
           url = new URL(response.headers.get("location")!, url);
-          if (url.href.startsWith(CLIENT_REDIRECT)) return url;
+          if (url.href.startsWith(CLIENT_REDIRECT)) {
+            return url;
+          }
           response = await send(url);
           continue;
         }
@@ -96,7 +105,9 @@ function browser(publicOrigin: string, serve: Serve, account: Account) {
     async signOut(redmine: string): Promise<void> {
       const page = await (await send(new URL("logout", `${redmine}/`))).text();
       const logout = form(page, (action) => action.endsWith("/logout"));
-      if (logout !== undefined) await submit(new URL(logout.action, redmine), logout.fields);
+      if (logout !== undefined) {
+        await submit(new URL(logout.action, redmine), logout.fields);
+      }
     },
     async revokeAll(redmine: string): Promise<number> {
       const login = form(await (await send(new URL("login", `${redmine}/`))).text(), (action) =>
@@ -130,9 +141,13 @@ function form(
     const fields: Record<string, string> = {};
     for (const [input] of body!.matchAll(/<input[^>]*type="hidden"[^>]*>/g)) {
       const name = /name="([^"]*)"/.exec(input)?.[1];
-      if (name !== undefined) fields[name] = decode(/value="([^"]*)"/.exec(input)?.[1] ?? "");
+      if (name !== undefined) {
+        fields[name] = decode(/value="([^"]*)"/.exec(input)?.[1] ?? "");
+      }
     }
-    if (matches(action, fields)) return { action, fields };
+    if (matches(action, fields)) {
+      return { action, fields };
+    }
   }
   return undefined;
 }
@@ -158,12 +173,7 @@ async function signInAndUse(
       ? serve(request)
       : fetch(request);
   };
-  const store: {
-    tokens?: { access_token: string; refresh_token?: string };
-    client?: { client_id: string };
-    verifier?: string;
-    url?: URL;
-  } = {};
+  const store: ClientStore = {};
   const provider: OAuthClientProvider = {
     redirectUrl: CLIENT_REDIRECT,
     clientMetadata: {
@@ -173,9 +183,9 @@ async function signInAndUse(
       response_types: ["code"],
       token_endpoint_auth_method: "none",
     },
-    clientInformation: () => store.client as never,
-    saveClientInformation: (client) => void (store.client = client as never),
-    tokens: () => store.tokens as never,
+    clientInformation: () => store.client,
+    saveClientInformation: (client) => void (store.client = client),
+    tokens: () => store.tokens,
     saveTokens: (tokens) => void (store.tokens = tokens),
     redirectToAuthorization: (url) => void (store.url = url),
     saveCodeVerifier: (verifier) => void (store.verifier = verifier),
@@ -227,11 +237,8 @@ async function signInAndUse(
       }),
     });
   const first = store.tokens!.refresh_token!;
-  const renewed = (await (await refresh(first)).json()) as {
-    access_token: string;
-    refresh_token: string;
-  };
-  const callTool = (name: string, args: Record<string, unknown> = {}) =>
+  const renewed = Renewed.parse(await (await refresh(first)).json());
+  const callTool = (name: string, args: ToolArgs = {}) =>
     toServer(publicUrl, {
       method: "POST",
       headers: {
@@ -315,7 +322,7 @@ describeServers("OAuth through Redmine", (server) => {
     await expectAdminToolsHidden(
       server,
       await signIn("admin", server.adminKey),
-      await signIn("jsmith", server.userKey),
+      await signIn("jsmith", server.jsmithKey),
     );
   });
 
@@ -341,7 +348,7 @@ describeServers("OAuth through Redmine", (server) => {
       jwks: `https://keyed-${at}.example/jwks.json`,
       key: clientKey("RS256"),
     }));
-    const held: (() => void)[] = [];
+    const held: Array<() => void> = [];
     let holding = false;
     const serve = handler(async (input, init) => {
       const url = new Request(input, init).url;
@@ -355,7 +362,11 @@ describeServers("OAuth through Redmine", (server) => {
           jwks_uri: client.jwks,
         });
       }
-      if (holding) await new Promise<void>((resolve) => held.push(resolve));
+      if (holding) {
+        await new Promise<void>((resolve) => {
+          held.push(resolve);
+        });
+      }
       return Response.json({ keys: [client.key.jwk] });
     });
     const signIn = async (at: number) => {
@@ -369,7 +380,9 @@ describeServers("OAuth through Redmine", (server) => {
         code_challenge_method: "S256",
         resource: publicUrl,
       };
-      for (const [name, value] of Object.entries(params)) start.searchParams.set(name, value);
+      for (const [name, value] of Object.entries(params)) {
+        start.searchParams.set(name, value);
+      }
       const person = browser(new URL(publicUrl).origin, serve, JSMITH);
       const landed = await person.signIn(start);
       await person.signOut(browserUrl(server));
@@ -409,12 +422,14 @@ describeServers("OAuth through Redmine", (server) => {
 
     const issued = await token(0, await signIn(0));
     expect(issued.status).toBe(200);
-    const { refresh_token } = (await issued.json()) as { refresh_token: string };
+    const { refresh_token } = Renewed.pick({ refresh_token: true }).parse(await issued.json());
     vi.useFakeTimers({ toFake: ["Date"] });
     onTestFinished(() => void vi.useRealTimers());
     vi.setSystemTime(Date.now() + 10 * 60_000);
     const codes = [];
-    for (const at of [1, 2, 3, 4]) codes.push(await signIn(at));
+    for (const at of [1, 2, 3, 4]) {
+      codes.push(await signIn(at));
+    }
     holding = true;
     const filling = codes.map((grant, at) => token(at + 1, grant));
     await vi.waitFor(() => expect(held).toHaveLength(4));
@@ -424,7 +439,7 @@ describeServers("OAuth through Redmine", (server) => {
     expect(await busy.json()).toMatchObject({ error: "temporarily_unavailable" });
     const renewed = await token(0, { grant_type: "refresh_token", refresh_token });
     expect(renewed.status, "the kept key set answers").toBe(200);
-    const fresh = (await renewed.json()) as { token_type: string; access_token: string };
+    const fresh = Fresh.parse(await renewed.json());
     expect(fresh.token_type).toBe("Bearer");
     const client = new Client({ name: "contract", version: "0" });
     await client.connect(
@@ -437,7 +452,9 @@ describeServers("OAuth through Redmine", (server) => {
       (await client.listTools()).tools.map(({ name }) => name),
       "the renewed grant still says jsmith is no admin",
     ).not.toContain("users_list");
-    for (const resume of held) resume();
+    for (const resume of held) {
+      resume();
+    }
     expect((await Promise.all(filling)).map(({ status }) => status)).toEqual([200, 200, 200, 200]);
   });
 
@@ -484,9 +501,11 @@ describeServers("OAuth through Redmine", (server) => {
     let stderr = "";
     try {
       await new Promise<void>((resolve, reject) => {
-        child.stderr!.on("data", (chunk: Buffer) => {
+        child.stderr.on("data", (chunk: Buffer) => {
           stderr += chunk;
-          if (stderr.includes("redirect URI is")) resolve();
+          if (stderr.includes("redirect URI is")) {
+            resolve();
+          }
         });
         child.once("exit", (code) => reject(new Error(`exited with ${code}: ${stderr}`)));
       });
@@ -502,8 +521,12 @@ describeServers("OAuth through Redmine", (server) => {
 
 async function freePort(): Promise<number> {
   const probe = createServer();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const { port } = probe.address() as { port: number };
-  await new Promise((resolve) => probe.close(resolve));
+  await new Promise<void>((resolve) => {
+    probe.listen(0, "127.0.0.1", resolve);
+  });
+  const port = portOf(probe);
+  await new Promise((resolve) => {
+    probe.close(resolve);
+  });
   return port;
 }

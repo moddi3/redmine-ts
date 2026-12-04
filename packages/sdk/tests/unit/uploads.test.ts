@@ -1,5 +1,5 @@
-import { describe, expect, test, vi } from "vite-plus/test";
-import type { SdkEvent } from "../../src/core/config.ts";
+import { assert, describe, expect, test, vi } from "vite-plus/test";
+import type { RedmineConfig, SdkEvent } from "../../src/core/config.ts";
 import { RedmineError } from "../../src/core/errors.ts";
 import { createRedmine } from "../../src/redmine.ts";
 import {
@@ -13,6 +13,8 @@ import {
   sleep,
 } from "./fixtures/fake-fetch.ts";
 import type { Recorded, Responder } from "./fixtures/fake-fetch.ts";
+import { asFixtureRedmine } from "./fixtures/registry.ts";
+import type { FixtureRedmine } from "./fixtures/registry.ts";
 
 vi.mock("../../src/generated/ops.ts", async () => ({
   ops: (await import("./fixtures/registry.ts")).ops,
@@ -25,15 +27,17 @@ const issue = { id: 9, subject: "Printer on fire" };
 const uploaded = (token: string): Response => json({ upload: { id: 1, token } }, 201);
 const bytes = new Uint8Array([1, 2, 3, 4]);
 
-function client(respond: Responder, config: Record<string, unknown> = {}) {
+function client(respond: Responder, config: Partial<RedmineConfig> = {}) {
   const fake = fakeFetch(respond);
-  const rm: any = createRedmine({
-    baseUrl: BASE_URL,
-    auth: { apiKey: "secret-key" },
-    fetch: fake.fetch,
-    retry: { attempts: 2, baseMs: 1, maxMs: 5 },
-    ...config,
-  });
+  const rm = asFixtureRedmine(
+    createRedmine({
+      baseUrl: BASE_URL,
+      auth: { apiKey: "secret-key" },
+      fetch: fake.fetch,
+      retry: { attempts: 2, baseMs: 1, maxMs: 5 },
+      ...config,
+    }),
+  );
   return { rm, requests: fake.requests };
 }
 
@@ -43,7 +47,7 @@ function server(record: () => Response = () => json({ issue }, 201)): Responder 
     request.url.pathname.endsWith("/uploads.json") ? uploaded(`${++tokens}.t`) : record();
 }
 
-const paths = (requests: readonly Recorded[]): string[] =>
+const paths = (requests: ReadonlyArray<Recorded>): Array<string> =>
   requests.map((r) => `${r.method} ${r.url.pathname.replace("/redmine/", "")}${r.url.search}`);
 
 describe("inline uploads", () => {
@@ -110,6 +114,7 @@ describe("inline uploads", () => {
   test.each([
     {
       call: "issues.update",
+      send: (rm: FixtureRedmine, input: unknown) => rm.issues.update(input),
       path: { issue_id: 7 },
       fields: { notes: "n" },
       record: "PUT issues/7.json",
@@ -117,6 +122,7 @@ describe("inline uploads", () => {
     },
     {
       call: "news.create",
+      send: (rm: FixtureRedmine, input: unknown) => rm.news.create(input),
       path: { project_id: "web" },
       fields: { title: "t" },
       record: "POST projects/web/news.json",
@@ -124,6 +130,7 @@ describe("inline uploads", () => {
     },
     {
       call: "wiki.update",
+      send: (rm: FixtureRedmine, input: unknown) => rm.wiki.update(input),
       path: { project_id: "web", wiki_page_title: "Home" },
       fields: { text: "x" },
       record: "PUT projects/web/wiki/Home.json",
@@ -131,8 +138,7 @@ describe("inline uploads", () => {
     },
   ])("$call uploads first, then sends the token in $envelope", async (row) => {
     const { rm, requests } = client(server(() => empty()));
-    const [namespace, verb] = row.call.split(".") as [string, string];
-    const result = await rm[namespace][verb]({
+    const result = await row.send(rm, {
       ...row.path,
       ...row.fields,
       uploads: [{ file: bytes, filename: "a.bin" }],
@@ -146,7 +152,7 @@ describe("inline uploads", () => {
   });
 
   test("onEvent sees each request under its own operation, in order", async () => {
-    const events: SdkEvent[] = [];
+    const events: Array<SdkEvent> = [];
     const { rm } = client(server(), { onEvent: (event: SdkEvent) => void events.push(event) });
     await rm.issues.create({
       project_id: 1,
@@ -177,7 +183,9 @@ describe("inline uploads", () => {
           firstAnswered = true;
           return uploaded("1.t");
         }
-        if (call === 2) overlapped = !firstAnswered;
+        if (call === 2) {
+          overlapped = !firstAnswered;
+        }
         return request.url.pathname.endsWith("/uploads.json") ? uploaded("2.t") : json({ issue });
       },
       { maxConcurrent: 4 },
@@ -198,7 +206,9 @@ describe("inline uploads", () => {
     let call = 0;
     const { rm, requests } = client((request) => {
       call++;
-      if (call === 1) return empty(429);
+      if (call === 1) {
+        return empty(429);
+      }
       return request.url.pathname.endsWith("/uploads.json") ? uploaded("2.t") : json({ issue });
     });
     await rm.issues.create({
@@ -235,7 +245,7 @@ describe("inline uploads", () => {
 describe("refusals before any byte", () => {
   const file = { file: bytes, filename: "a.bin" };
 
-  test.each(["read-only"])("a %s client refuses an update with files", async (access) => {
+  test.each(["read-only"] as const)("a %s client refuses an update with files", async (access) => {
     const { rm, requests } = client(server(), { access });
     const error = await failure(rm.issues.update({ issue_id: 1, uploads: [file] }));
 
@@ -377,7 +387,9 @@ describe("a failed call hands back its uploads", () => {
         { signal: controller.signal },
       ),
     );
-    while (requests.length < 2) await sleep(1);
+    while (requests.length < 2) {
+      await sleep(1);
+    }
     controller.abort();
     const error = await pending;
 
@@ -390,7 +402,9 @@ describe("a failed call hands back its uploads", () => {
   test("a token() that fails after the first upload keeps its reference and sends nothing more", async () => {
     let asked = 0;
     const token = (): string => {
-      if (++asked > 1) throw new Error("vault down");
+      if (++asked > 1) {
+        throw new Error("vault down");
+      }
       return "t";
     };
     const { rm, requests } = client(server(), { auth: { bearer: { token } } });
@@ -478,7 +492,9 @@ describe("streams, which are read once", () => {
     let call = 0;
     const { rm, requests } = client((request) => {
       call++;
-      if (call === 2) return empty(503);
+      if (call === 2) {
+        return empty(503);
+      }
       return request.url.pathname.endsWith("/uploads.json")
         ? uploaded(`${call}.t`)
         : json({ issue }, 201);
@@ -521,15 +537,15 @@ describe("streams, which are read once", () => {
   });
 
   test.each([
-    { refusal: "access_denied", config: { access: "read-only" }, options: {} },
+    { refusal: "access_denied", config: { access: "read-only" as const }, options: {} },
     { refusal: "aborted", config: {}, options: { signal: AbortSignal.abort() } },
   ])(
     "a stream that attachments.upload refused with $refusal uploads inline, and is refused once sent",
     async ({ refusal, config, options }) => {
-      const bodies: unknown[] = [];
-      const fetch = async (url: string, init: RequestInit): Promise<Response> => {
-        bodies.push(init.body);
-        return url.includes("/uploads.json") ? uploaded("1.t") : json({ issue }, 201);
+      const bodies: Array<unknown> = [];
+      const fetch = async (url: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        bodies.push(init?.body);
+        return String(url).includes("/uploads.json") ? uploaded("1.t") : json({ issue }, 201);
       };
       const file = stream();
       const refused = await failure(
@@ -582,7 +598,9 @@ describe("streams, which are read once", () => {
     ]);
 
     expect(first.status).toBe("fulfilled");
-    const error = (second as PromiseRejectedResult).reason as RedmineError;
+    assert(second.status === "rejected");
+    const error: unknown = second.reason;
+    assert(error instanceof RedmineError);
     expect(error.data.kind).toBe("invalid_input");
     expect(error.message).toContain("uploads[0].file");
     expect(paths(requests)).toEqual(["POST uploads.json?filename=s.bin", "POST issues.json"]);
