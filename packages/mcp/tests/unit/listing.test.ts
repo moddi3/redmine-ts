@@ -1,100 +1,131 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import type { JSONRPCMessage } from "@modelcontextprotocol/client";
 import type { Access } from "@redmine-ts/sdk";
 import { describe, expect, it } from "vite-plus/test";
 import pkg from "../../package.json" with { type: "json" };
-import { connect } from "../connect.ts";
+import { createRedmineMcpServer } from "../../src/index.ts";
 
 const ACCESS: ReadonlyArray<Access> = ["full", "no-delete", "read-only"];
 
 const UPDATE = process.env.UPDATE_LISTING === "1";
 
+const VERSION = "<package.json version>";
+
 const at = (file: string): URL => new URL(`../listing/${file}`, import.meta.url);
 
-type Tool = Awaited<ReturnType<Awaited<ReturnType<typeof connect>>["listTools"]>>["tools"][number];
+type Json = null | boolean | number | string | Array<Json> | { [key: string]: Json };
+type JsonRecord = { [key: string]: Json };
 
-interface Listing {
-  initialize: unknown;
-  resourceTemplates: unknown;
-  tools: Array<string | Tool>;
+interface Answers {
+  readonly initialize: JsonRecord;
+  readonly "tools/list": JsonRecord;
+  readonly "resources/templates/list": JsonRecord;
 }
 
-async function answers(access: Access): Promise<{ listing: Listing; tools: Array<Tool> }> {
-  const client = await connect({
+function parse(text: string): Json {
+  const value: Json = JSON.parse(text);
+  return value;
+}
+
+const isRecord = (value: Json | undefined): value is JsonRecord =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function record(value: Json | undefined, what: string): JsonRecord {
+  if (!isRecord(value)) {
+    throw new TypeError(`${what} is not an object`);
+  }
+  return value;
+}
+
+function list(value: Json | undefined, what: string): Array<Json> {
+  if (!Array.isArray(value)) {
+    throw new TypeError(`${what} is not an array`);
+  }
+  return value;
+}
+
+async function answers(access: Access): Promise<Answers> {
+  const [clientEnd, serverEnd] = InMemoryTransport.createLinkedPair();
+  const server = createRedmineMcpServer({
     baseUrl: "http://redmine.test",
     auth: { apiKey: "test-key" },
     access,
     fetch: () => Promise.reject(new Error("listing sends no request")),
   });
-  const server = client.getServerVersion();
-  expect(server?.version, "serverInfo.version").toBe(pkg.version);
-  const initialize = {
-    protocolVersion: client.getNegotiatedProtocolVersion(),
-    serverInfo: { ...server, version: "<package.json version>" },
-    capabilities: client.getServerCapabilities(),
-    instructions: client.getInstructions(),
+  await server.connect(serverEnd);
+  const results: Array<Json> = [];
+  const client = new Client({ name: "redmine-mcp-tests", version: "0.0.0" });
+  const connected = client.connect(clientEnd);
+  const receive = clientEnd.onmessage;
+  clientEnd.onmessage = (message: JSONRPCMessage, extra) => {
+    if ("result" in message) {
+      results.push(parse(JSON.stringify(message.result)));
+    }
+    receive?.(message, extra);
   };
-  const { tools } = await client.listTools();
-  const { resourceTemplates } = await client.listResourceTemplates();
+  await connected;
+  await client.listTools();
+  await client.listResourceTemplates();
   await client.close();
+  const [initialize, tools, templates] = results.map((result, index) =>
+    record(result, `result ${index}`),
+  );
+  const serverInfo = record(initialize?.serverInfo, "serverInfo");
+  expect(serverInfo.version, "serverInfo.version").toBe(pkg.version);
   return {
-    listing: {
-      initialize,
-      resourceTemplates,
-      tools: tools.map((tool) => tool.name),
-    },
-    tools,
+    initialize: { ...initialize, serverInfo: { ...serverInfo, version: VERSION } },
+    "tools/list": record(tools, "tools/list"),
+    "resources/templates/list": record(templates, "resources/templates/list"),
   };
 }
 
-function readTools(): Map<string, Tool> {
+const toolsOf = (answer: Answers): Array<JsonRecord> =>
+  list(answer["tools/list"].tools, "tools").map((tool) => record(tool, "tool"));
+
+const nameOf = (tool: JsonRecord): string => String(tool.name);
+
+function readTools(): Map<string, string> {
   const lines = readFileSync(at("tools.jsonl"), "utf8").trimEnd().split("\n");
-  return new Map(
-    lines.map((line) => {
-      const tool: Tool = JSON.parse(line);
-      return [tool.name, tool];
-    }),
-  );
+  return new Map(lines.map((line) => [nameOf(record(JSON.parse(line), "tool")), line]));
 }
 
 describe.runIf(UPDATE)("update the listing", () => {
   it("writes every answer", async () => {
     const full = await answers("full");
-    const shared = new Map(full.tools.map((tool) => [tool.name, JSON.stringify(tool)]));
+    const shared = new Map(toolsOf(full).map((tool) => [nameOf(tool), JSON.stringify(tool)]));
     writeFileSync(at("tools.jsonl"), [...shared.values()].map((line) => `${line}\n`).join(""));
     for (const access of ACCESS) {
-      const { listing, tools } = access === "full" ? full : await answers(access);
-      const own = tools.map((tool) =>
-        shared.get(tool.name) === JSON.stringify(tool) ? tool.name : tool,
+      const answer = access === "full" ? full : await answers(access);
+      const tools = toolsOf(answer).map((tool) =>
+        shared.get(nameOf(tool)) === JSON.stringify(tool) ? nameOf(tool) : tool,
       );
-      writeFileSync(
-        at(`${access}.json`),
-        `${JSON.stringify({ ...listing, tools: own }, null, 2)}\n`,
-      );
+      const file = { ...answer, "tools/list": { ...answer["tools/list"], tools } };
+      writeFileSync(at(`${access}.json`), `${JSON.stringify(file, null, 2)}\n`);
     }
   });
 });
 
 describe.skipIf(UPDATE)("the server's answers", () => {
-  it.each(ACCESS)("stay the same for %s access", async (access) => {
+  it.each(ACCESS)("stay the same for %s access, byte for byte", async (access) => {
     const shared = readTools();
-    const expected: Listing = JSON.parse(readFileSync(at(`${access}.json`), "utf8"));
-    const { listing, tools } = await answers(access);
-    expect(listing.initialize, "initialize").toEqual(expected.initialize);
-    expect(listing.resourceTemplates, "resources/templates/list").toEqual(
-      expected.resourceTemplates,
+    const expected = record(JSON.parse(readFileSync(at(`${access}.json`), "utf8")), access);
+    const listed = record(expected["tools/list"], "tools/list");
+    const tools = list(listed.tools, "tools").map((tool) =>
+      typeof tool === "string" ? parse(shared.get(tool) ?? JSON.stringify(tool)) : tool,
     );
-    const wanted = expected.tools.map((tool) =>
-      typeof tool === "string" ? (shared.get(tool) ?? tool) : tool,
-    );
-    expect(listing.tools, "tool names in tools/list").toEqual(
-      wanted.map((tool) => (typeof tool === "string" ? tool : tool.name)),
-    );
-    for (const [index, tool] of tools.entries()) {
-      expect(tool, `tools/list entry ${tool.name}`).toEqual(wanted[index]);
-    }
-    expect(JSON.stringify(tools), "tools/list, byte for byte").toBe(JSON.stringify(wanted));
-    expect(JSON.stringify(listing.initialize), "initialize, byte for byte").toBe(
+    const answer = await answers(access);
+    expect(JSON.stringify(answer.initialize), "initialize").toBe(
       JSON.stringify(expected.initialize),
+    );
+    expect(JSON.stringify(answer["resources/templates/list"]), "resources/templates/list").toBe(
+      JSON.stringify(expected["resources/templates/list"]),
+    );
+    expect(toolsOf(answer).map(nameOf), "tool names").toEqual(
+      tools.map((tool) => nameOf(record(tool, "tool"))),
+    );
+    expect(JSON.stringify(answer["tools/list"]), "tools/list").toBe(
+      JSON.stringify({ ...listed, tools }),
     );
   });
 });
