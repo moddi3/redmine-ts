@@ -1,4 +1,5 @@
-import { VERSIONS, type Ladder, type RedmineVersion } from "../generated/versions.ts";
+import { VERSIONS } from "../generated/versions.ts";
+import type { Ladder, RedmineVersion } from "../generated/versions.ts";
 import { RedmineError } from "./errors.ts";
 
 export type AtLeast<D extends RedmineVersion, S extends RedmineVersion> = S extends Ladder[D]

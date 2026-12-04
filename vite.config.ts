@@ -22,7 +22,6 @@ export default defineConfig({
       "unicorn/consistent-function-scoping": "off",
       "quality/no-conditional-empty-object-spread": "off",
       "quality/no-known-value-widening": "off",
-      "import/consistent-type-specifier-style": "off",
       "no-console": "off",
       "unicorn/catch-error-name": "off",
       "typescript/no-unnecessary-type-assertion": "off",

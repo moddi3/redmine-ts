@@ -1,15 +1,13 @@
 import { CUSTOM_FIELD } from "../src/core/listing.ts";
-import { uploadKey, type FilterSpec } from "../src/core/op.ts";
-import {
-  CUSTOM_FIELD_PROSE,
-  OPERATORS,
-  operatorsOf,
-  whereLegend,
-  type FilterProse,
-} from "./filters.ts";
+import { uploadKey } from "../src/core/op.ts";
+import type { FilterSpec } from "../src/core/op.ts";
+import { CUSTOM_FIELD_PROSE, OPERATORS, operatorsOf, whereLegend } from "./filters.ts";
+import type { FilterProse } from "./filters.ts";
 import type { Merged } from "./merge.ts";
-import { isVisible, type OpModel } from "./operations.ts";
-import { refName, type Schema } from "./spec.ts";
+import { isVisible } from "./operations.ts";
+import type { OpModel } from "./operations.ts";
+import { refName } from "./spec.ts";
+import type { Schema } from "./spec.ts";
 import { pascal, propertyKey } from "./typescript.ts";
 
 class Ref {

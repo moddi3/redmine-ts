@@ -2,7 +2,8 @@ import type { Uploads } from "../generated/schemas.ts";
 import type { CallOptions } from "./config.ts";
 import type { Engine } from "./engine.ts";
 import { RedmineError } from "./errors.ts";
-import { uploadKey, type Op } from "./op.ts";
+import { uploadKey } from "./op.ts";
+import type { Op } from "./op.ts";
 import { invalidInput, isRecord } from "./util.ts";
 import { planRequest } from "./wire.ts";
 

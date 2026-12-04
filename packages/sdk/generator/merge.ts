@@ -1,15 +1,12 @@
-import {
-  deref,
-  escapePointer,
-  operations,
-  refName,
-  type Content,
-  type OpenApi,
-  type Param,
-  type ResolvedOperation,
-  type Response,
-  type Schema,
-  type SpecFile,
+import { deref, escapePointer, operations, refName } from "./spec.ts";
+import type {
+  Content,
+  OpenApi,
+  Param,
+  ResolvedOperation,
+  Response,
+  Schema,
+  SpecFile,
 } from "./spec.ts";
 
 export interface Drift {

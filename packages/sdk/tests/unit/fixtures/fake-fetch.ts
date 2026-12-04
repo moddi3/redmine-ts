@@ -1,9 +1,11 @@
 import type { Listing } from "../../../src/core/listing.ts";
 import type { Op } from "../../../src/core/op.ts";
 import { getCurrentUser } from "./registry.ts";
-import { createEngine, type Engine } from "../../../src/core/engine.ts";
+import { createEngine } from "../../../src/core/engine.ts";
+import type { Engine } from "../../../src/core/engine.ts";
 import { RedmineError } from "../../../src/core/errors.ts";
-import { resolveConfig, type CallOptions, type RedmineConfig } from "../../../src/core/config.ts";
+import { resolveConfig } from "../../../src/core/config.ts";
+import type { CallOptions, RedmineConfig } from "../../../src/core/config.ts";
 
 export interface Recorded {
   readonly url: URL;

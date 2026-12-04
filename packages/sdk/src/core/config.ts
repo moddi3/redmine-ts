@@ -1,4 +1,5 @@
-import { VERSIONS, type RedmineVersion } from "../generated/versions.ts";
+import { VERSIONS } from "../generated/versions.ts";
+import type { RedmineVersion } from "../generated/versions.ts";
 import type { RedmineError } from "./errors.ts";
 import type { HttpMethod } from "./op.ts";
 import { invalidInput, own } from "./util.ts";

@@ -1,5 +1,6 @@
 import { beforeAll, expect, it } from "vite-plus/test";
-import { type GetIssuesWhere, RedmineError } from "../../src/index.ts";
+import { RedmineError } from "../../src/index.ts";
+import type { GetIssuesWhere } from "../../src/index.ts";
 import {
   cleanups,
   clientFor,

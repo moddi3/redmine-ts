@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { RedmineError, type Issue } from "../../src/index.ts";
+import { RedmineError } from "../../src/index.ts";
+import type { Issue } from "../../src/index.ts";
 import { clientFor, cleanups, describeServers, freshProject, sorted, unique } from "./helpers.ts";
 
 const ALWAYS_SET = ["project", "tracker", "status", "priority", "author"] as const;

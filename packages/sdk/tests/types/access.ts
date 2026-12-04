@@ -1,10 +1,10 @@
-import {
-  createRedmine,
-  type Access,
-  type LatestVersion,
-  type Redmine,
-  type RedmineConfig,
-  type RedmineVersion,
+import { createRedmine } from "../../src/index.ts";
+import type {
+  Access,
+  LatestVersion,
+  Redmine,
+  RedmineConfig,
+  RedmineVersion,
 } from "../../src/index.ts";
 
 type Equal<A, B> =

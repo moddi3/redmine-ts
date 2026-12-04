@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
-import { catalog, type CatalogEntry, type CatalogOutput } from "../../src/catalog.ts";
+import { catalog } from "../../src/catalog.ts";
+import type { CatalogEntry, CatalogOutput } from "../../src/catalog.ts";
 import { compileWhere } from "../../src/core/listing.ts";
 import { ops } from "../../src/generated/ops.ts";
 import { createRedmine } from "../../src/index.ts";

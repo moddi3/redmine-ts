@@ -1,4 +1,5 @@
-import { createRedmine, RedmineError, type Access } from "@redmine-ts/sdk";
+import { createRedmine, RedmineError } from "@redmine-ts/sdk";
+import type { Access } from "@redmine-ts/sdk";
 
 const reader = createRedmine({
   baseUrl: "https://tracker.example.com/redmine",

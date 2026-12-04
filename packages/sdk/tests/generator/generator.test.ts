@@ -5,17 +5,12 @@ import { generate } from "../../generator/generate.ts";
 import { mergeSpecs } from "../../generator/merge.ts";
 import { analyzeOperations } from "../../generator/operations.ts";
 import { overlay } from "../../generator/overlay.ts";
-import {
-  loadSpecs,
-  replaceSentences,
-  type Operation,
-  type Param,
-  type Schema,
-  type SpecFile,
-} from "../../generator/spec.ts";
+import { loadSpecs, replaceSentences } from "../../generator/spec.ts";
+import type { Operation, Param, Schema, SpecFile } from "../../generator/spec.ts";
 import { RedmineError } from "../../src/core/errors.ts";
 import type { Listing } from "../../src/core/listing.ts";
-import { uploadKey, type Op } from "../../src/core/op.ts";
+import { uploadKey } from "../../src/core/op.ts";
+import type { Op } from "../../src/core/op.ts";
 import { CATALOG } from "../../src/generated/catalog.ts";
 import { ops } from "../../src/generated/ops.ts";
 import type {

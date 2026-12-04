@@ -1,4 +1,5 @@
-import { refName, type Schema } from "./spec.ts";
+import { refName } from "./spec.ts";
+import type { Schema } from "./spec.ts";
 
 export function pascal(name: string): string {
   return name

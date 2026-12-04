@@ -1,18 +1,21 @@
-import {
-  uploadKey,
-  type FilterSpec,
-  type HttpMethod,
-  type QueryStyle,
-  type RequestBody,
-  type ResponseShape,
-  type Safety,
-  type Stability,
+import { uploadKey } from "../src/core/op.ts";
+import type {
+  FilterSpec,
+  HttpMethod,
+  QueryStyle,
+  RequestBody,
+  ResponseShape,
+  Safety,
+  Stability,
 } from "../src/core/op.ts";
-import { filterProse, type FilterProse } from "./filters.ts";
+import { filterProse } from "./filters.ts";
+import type { FilterProse } from "./filters.ts";
 import type { Merged, MergedOp } from "./merge.ts";
 import type { Overlay } from "./overlay.ts";
-import { deref, refName, type OpenApi, type Param, type Schema } from "./spec.ts";
-import { camel, jsDoc, members, pascal, sinceTag, tsType, type Member } from "./typescript.ts";
+import { deref, refName } from "./spec.ts";
+import type { OpenApi, Param, Schema } from "./spec.ts";
+import { camel, jsDoc, members, pascal, sinceTag, tsType } from "./typescript.ts";
+import type { Member } from "./typescript.ts";
 
 const UPLOAD_LIST_DOC = [
   "Files to attach, in order. An entry is an UploadRef from `attachments.upload`, or",

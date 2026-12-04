@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { type GetUsersWhere, RedmineError } from "../../src/index.ts";
+import { RedmineError } from "../../src/index.ts";
+import type { GetUsersWhere } from "../../src/index.ts";
 import { clientFor, cleanups, describeServers, ids, unique } from "./helpers.ts";
 
 describeServers("users", (server) => {

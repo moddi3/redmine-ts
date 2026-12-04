@@ -1,36 +1,17 @@
 import { format } from "vite-plus/fmt";
 import { uploadKey } from "../src/core/op.ts";
 import { catalogFile } from "./catalog.ts";
-import { mergeSpecs, type Drift, type Merged } from "./merge.ts";
+import { mergeSpecs } from "./merge.ts";
+import type { Drift, Merged } from "./merge.ts";
 import { CUSTOM_FIELD_PROSE, whereLegend } from "./filters.ts";
-import {
-  analyzeOperations,
-  filterDoc,
-  isVisible,
-  type OpModel,
-  type VisibleOp,
-} from "./operations.ts";
-import { overlay as defaultOverlay, type Overlay } from "./overlay.ts";
-import {
-  deref,
-  isRef,
-  operations,
-  refName,
-  replaceSentences,
-  type Response,
-  type Schema,
-  type SpecFile,
-} from "./spec.ts";
-import {
-  jsDoc,
-  members,
-  objectBody,
-  pascal,
-  propertyKey,
-  sinceTag,
-  tsType,
-  type Member,
-} from "./typescript.ts";
+import { analyzeOperations, filterDoc, isVisible } from "./operations.ts";
+import type { OpModel, VisibleOp } from "./operations.ts";
+import { overlay as defaultOverlay } from "./overlay.ts";
+import type { Overlay } from "./overlay.ts";
+import { deref, isRef, operations, refName, replaceSentences } from "./spec.ts";
+import type { Response, Schema, SpecFile } from "./spec.ts";
+import { jsDoc, members, objectBody, pascal, propertyKey, sinceTag, tsType } from "./typescript.ts";
+import type { Member } from "./typescript.ts";
 
 const HEADER = "// Generated from spec/redmine-openapi/*.yaml by `vp run gen`. Do not edit.\n\n";
 

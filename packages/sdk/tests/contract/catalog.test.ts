@@ -1,5 +1,6 @@
 import { beforeAll, expect, it } from "vite-plus/test";
-import { catalog, type CatalogEntry } from "../../src/catalog.ts";
+import { catalog } from "../../src/catalog.ts";
+import type { CatalogEntry } from "../../src/catalog.ts";
 import type { Listing } from "../../src/index.ts";
 import { schemaChecker } from "../schema-checker.ts";
 import { clientFor, cleanups, describeServers, isoDay, unique } from "./helpers.ts";

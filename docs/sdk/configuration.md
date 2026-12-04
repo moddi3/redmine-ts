@@ -100,7 +100,8 @@ There is one entrypoint for all supported versions, not `@redmine-ts/sdk/6.1` an
 | `"read-only"`      | `GET` only.                    |
 
 ```ts
-import { createRedmine, RedmineError, type Access } from "@redmine-ts/sdk";
+import { createRedmine, RedmineError } from "@redmine-ts/sdk";
+import type { Access } from "@redmine-ts/sdk";
 
 const reader = createRedmine({
   baseUrl: "https://tracker.example.com/redmine",

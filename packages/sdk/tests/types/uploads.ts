@@ -1,12 +1,7 @@
-import {
-  createRedmine,
-  RedmineError,
-  type CreateIssueInput,
-  type InlineUpload,
-  type UploadEntry,
-  type UploadRef,
-} from "../../src/index.ts";
-import { everyPutOrPatchModeAllowsPost, type WritesWithoutPost } from "../../src/redmine.ts";
+import { createRedmine, RedmineError } from "../../src/index.ts";
+import type { CreateIssueInput, InlineUpload, UploadEntry, UploadRef } from "../../src/index.ts";
+import { everyPutOrPatchModeAllowsPost } from "../../src/redmine.ts";
+import type { WritesWithoutPost } from "../../src/redmine.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;

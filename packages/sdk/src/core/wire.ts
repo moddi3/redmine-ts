@@ -1,7 +1,9 @@
 import { VERSIONS } from "../generated/versions.ts";
 import type { BaseUrl, RetryPolicy } from "./config.ts";
-import { RedmineError, type RedmineErrorData } from "./errors.ts";
-import { checkScope, type Compiled, compileWhere, longForm, type Page } from "./listing.ts";
+import { RedmineError } from "./errors.ts";
+import type { RedmineErrorData } from "./errors.ts";
+import { checkScope, compileWhere, longForm } from "./listing.ts";
+import type { Compiled, Page } from "./listing.ts";
 import type { Op, QueryStyle } from "./op.ts";
 import { normalizeResponse } from "./quirks.ts";
 import { invalidInput, isRecord, unsendable } from "./util.ts";

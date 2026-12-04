@@ -1,12 +1,12 @@
-import {
-  createRedmine,
-  type Issue,
-  type IssueSummary,
-  type Listing,
-  type Redmine,
-  type RedmineVersion,
-  type UploadRef,
-  type User,
+import { createRedmine } from "../../src/index.ts";
+import type {
+  Issue,
+  IssueSummary,
+  Listing,
+  Redmine,
+  RedmineVersion,
+  UploadRef,
+  User,
 } from "../../src/index.ts";
 
 type Equal<A, B> =
