@@ -10,6 +10,11 @@ import {
   unique,
 } from "./helpers.ts";
 
+interface ChildProject {
+  id: number;
+  open: number;
+}
+
 describeServers("project_id filters other than one id", (server) => {
   const admin = clientFor(server);
   const severity = `cf_${server.customFields.Severity}`;
@@ -19,7 +24,7 @@ describeServers("project_id filters other than one id", (server) => {
   let a: { id: number; identifier: string; open: number; closed: number; entry: number };
   let b: typeof a;
   let c: typeof a;
-  let child: { id: number; open: number };
+  let child: ChildProject;
 
   beforeAll(async () => {
     member = unique("pfuser");
@@ -32,11 +37,17 @@ describeServers("project_id filters other than one id", (server) => {
     });
     cleanup.add(() => admin.users.delete({ user_id: user.id }));
     const developer = (await admin.roles.list().all()).find((r) => r.name === "Developer");
-    if (!developer) throw new Error("the seeded server has no Developer role");
+    if (!developer) {
+      throw new Error("the seeded server has no Developer role");
+    }
     const closed = (await admin.issueStatuses.list().all()).find((s) => s.is_closed);
-    if (!closed) throw new Error("the seeded server has no closed status");
+    if (!closed) {
+      throw new Error("the seeded server has no closed status");
+    }
     const [activity] = await admin.enumerations.listTimeEntryActivities().all();
-    if (!activity) throw new Error("the seeded server has no time entry activity");
+    if (!activity) {
+      throw new Error("the seeded server has no time entry activity");
+    }
 
     const issue = async (project_id: number) =>
       (await admin.issues.create({ project_id, subject: `${needle} issue` })).id;
@@ -136,7 +147,7 @@ describeServers("project_id filters other than one id", (server) => {
       const error = await admin.issues
         .list({ where: { project_id: [a.id, b.id], [severity]: cond } })
         .all()
-        .catch((e: unknown) => e);
+        .catch((invalidInputError: unknown) => invalidInputError);
 
       expect(RedmineError.is(error, "invalid_input")).toBe(true);
     }
@@ -147,7 +158,7 @@ describeServers("project_id filters other than one id", (server) => {
     await admin.issues.update({ issue_id: a.open, category_id: category.id });
 
     expect(await issues({ project_id: a.id, category_id: category.id })).toEqual([a.open]);
-    const dropped: IssueWhere[] = [
+    const dropped: Array<IssueWhere> = [
       { project_id: [a.id, b.id], category_id: category.id },
       { project_id: { not: c.id }, subproject_id: { none: true } },
     ];
@@ -155,7 +166,7 @@ describeServers("project_id filters other than one id", (server) => {
       const error = await admin.issues
         .list({ where })
         .all()
-        .catch((e: unknown) => e);
+        .catch((invalidInputError: unknown) => invalidInputError);
 
       expect(RedmineError.is(error, "invalid_input")).toBe(true);
     }
@@ -179,7 +190,7 @@ describeServers("project_id filters other than one id", (server) => {
     const error = await admin.issues
       .list({ where: { project_id: [a.identifier, b.identifier] } })
       .all()
-      .catch((e: unknown) => e);
+      .catch((invalidInputError: unknown) => invalidInputError);
 
     expect(RedmineError.is(error, "invalid_input")).toBe(true);
   });

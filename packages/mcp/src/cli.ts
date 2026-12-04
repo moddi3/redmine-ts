@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { parseCli, USAGE } from "./config.ts";
 import { createRedmineMcpHandler } from "./http.ts";
 import { toNodeListener } from "./node-http.ts";
 import { publicPaths } from "./oauth/web.ts";
 import { stdioServer } from "./stdio.ts";
+
+function report(error: Error) {
+  return console.error(`redmine-mcp: ${error.message}`);
+}
 
 const command = parseCli(process.argv.slice(2), process.env);
 switch (command.kind) {
@@ -18,12 +21,12 @@ switch (command.kind) {
     process.exitCode = 2;
     break;
   case "http": {
-    const report = (error: Error) => console.error(`redmine-mcp: ${error.message}`);
-    for (const warning of command.warnings) console.error(`redmine-mcp: ${warning}`);
+    for (const warning of command.warnings) {
+      console.error(`redmine-mcp: ${warning}`);
+    }
     const { publicUrl, oauth } = command.options;
     const paths = publicUrl === undefined ? undefined : publicPaths(new URL(publicUrl));
     const mcp = createRedmineMcpHandler({ ...command.options, onError: report });
-    // With a public URL, the handler routes its own paths and answers 404 for the rest.
     const server = createServer(
       toNodeListener(
         async (request) =>
@@ -38,28 +41,34 @@ switch (command.kind) {
       process.exitCode = 1;
     });
     server.listen(command.port, command.host, () => {
-      const { address, family, port } = server.address() as AddressInfo;
+      const bound = server.address();
+      if (bound === null || typeof bound === "string") {
+        throw new TypeError("The server is not listening on a TCP port");
+      }
+      const { address, family, port } = bound;
       const host = family === "IPv6" ? `[${address}]` : address;
       console.error(
         `redmine-mcp: serving MCP at http://${host}:${port}${paths?.endpoint ?? "/mcp"}`,
       );
       if (paths !== undefined && oauth?.redmineApp !== undefined) {
         console.error(
-          `redmine-mcp: OAuth for ${paths.identifier}; the Redmine application's redirect URI is ${paths.origin}${paths.callback}`,
+          `redmine-mcp: OAuth for ${paths.resource}; the Redmine application's redirect URI is ${paths.origin}${paths.callback}`,
         );
       }
     });
-    // close() lets in-flight requests finish and drops idle connections. A second signal stops at once.
     const signals = ["SIGINT", "SIGTERM"] as const;
-    const stop = () => {
-      for (const signal of signals) process.off(signal, stop);
+    const closeAndRestoreDefaultSignals = () => {
+      for (const signal of signals) {
+        process.off(signal, closeAndRestoreDefaultSignals);
+      }
       server.close();
     };
-    for (const signal of signals) process.on(signal, stop);
+    for (const signal of signals) {
+      process.on(signal, closeAndRestoreDefaultSignals);
+    }
     break;
   }
   case "serve": {
-    const report = (error: Error) => console.error(`redmine-mcp: ${error.message}`);
     serveStdio(stdioServer(command, report), { onerror: report });
   }
 }

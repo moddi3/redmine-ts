@@ -172,13 +172,13 @@ export interface UpdateIssueViaPatchInput {
   /**
    * IDs of existing attachments to remove from this issue.
    */
-  deleted_attachment_ids?: number[];
+  deleted_attachment_ids?: Array<number>;
   /**
    * Files to attach, in order. An entry is an UploadRef from `attachments.upload`, or
    * `{ file, filename, content_type?, description? }`, which the call uploads first, one file at a time.
    * After a failure, `RedmineError.uploads` holds the entries to retry with.
    */
-  uploads?: UploadEntry[];
+  uploads?: Array<UploadEntry>;
 }
 
 export type GetIssuesByProjectInclude = "attachments" | "relations";
@@ -738,7 +738,7 @@ export interface GetIssuesByProjectInput<
    * List of associated data to include for each issue.
    * Values: `attachments` (file attachments), `relations` (issue relations)
    */
-  include?: readonly I[];
+  include?: ReadonlyArray<I>;
   /**
    * ID of a saved query to apply. When specified, the saved query's filter criteria are used.
    * Next to it, `where` must be empty, and the saved query runs inside `project_id`.
@@ -792,7 +792,7 @@ export interface CreateIssueUnderProjectInput {
   /**
    * IDs of users or regular groups to add as watchers. Requires the Add watchers permission.
    */
-  watcher_user_ids?: number[];
+  watcher_user_ids?: Array<number>;
   /**
    * Requires the Set issues public or private permission, or Set own issues public or private when the current user is the author.
    */
@@ -806,7 +806,7 @@ export interface CreateIssueUnderProjectInput {
    * `{ file, filename, content_type?, description? }`, which the call uploads first, one file at a time.
    * After a failure, `RedmineError.uploads` holds the entries to retry with.
    */
-  uploads?: UploadEntry[];
+  uploads?: Array<UploadEntry>;
 }
 
 export interface UpdateProjectViaPatchInput {
@@ -842,17 +842,17 @@ export interface UpdateProjectViaPatchInput {
   /**
    * IDs of trackers available in this project.
    */
-  tracker_ids?: number[];
+  tracker_ids?: Array<number>;
   /**
    * Enabled module names for this project.
    * Requires the Select project modules permission.
    * Values: `issue_tracking`, `time_tracking`, `news`, `documents`, `files`, `wiki`, `repository`, `boards`, `calendar`, `gantt`
    */
-  enabled_module_names?: string[];
+  enabled_module_names?: Array<string>;
   /**
    * IDs of issue custom fields enabled for this project. Custom fields with `is_for_all=true` are always available regardless of this setting.
    */
-  issue_custom_field_ids?: number[];
+  issue_custom_field_ids?: Array<number>;
   custom_fields?: CustomFields;
   custom_field_values?: CustomFieldValues;
 }
@@ -870,7 +870,7 @@ export interface UpdateMembershipViaPatchInput {
   /**
    * Replaces the roles that the current user can manage. Inherited roles are preserved. If the update leaves no roles, the membership is removed and the response is 422.
    */
-  role_ids: number[];
+  role_ids: Array<number>;
 }
 
 export interface CloseProjectViaPostInput {
@@ -910,7 +910,7 @@ export interface UpdateUserViaPatchInput {
   /**
    * Project IDs for which to receive email notifications. Only effective when mail_notification is set to `selected`.
    */
-  notified_project_ids?: number[];
+  notified_project_ids?: Array<number>;
   /**
    * Force the user to change their password at next login.
    */
@@ -928,7 +928,7 @@ export interface UpdateUserViaPatchInput {
   /**
    * IDs of the groups the user should belong to. Requires an administrator. Replaces the user's current group memberships.
    */
-  group_ids?: number[];
+  group_ids?: Array<number>;
   /**
    * Request an account-information email for an active user other than the current user. Account activation can separately trigger a notification. This option is not stored.
    */
@@ -1219,7 +1219,7 @@ export interface UpdateNewsViaPatchInput {
    * `{ file, filename, content_type?, description? }`, which the call uploads first, one file at a time.
    * After a failure, `RedmineError.uploads` holds the entries to retry with.
    */
-  uploads?: UploadEntry[];
+  uploads?: Array<UploadEntry>;
 }
 
 export interface UpdateVersionViaPatchInput {
@@ -1274,13 +1274,13 @@ export interface UpdateWikiPageViaPatchInput {
   /**
    * IDs of existing attachments to remove from this wiki page. Redmine ignores this field if the current user lacks the Delete attachments permission for the wiki.
    */
-  deleted_attachment_ids?: number[];
+  deleted_attachment_ids?: Array<number>;
   /**
    * Files to attach, in order. An entry is an UploadRef from `attachments.upload`, or
    * `{ file, filename, content_type?, description? }`, which the call uploads first, one file at a time.
    * After a failure, `RedmineError.uploads` holds the entries to retry with.
    */
-  uploads?: UploadEntry[];
+  uploads?: Array<UploadEntry>;
 }
 
 export interface UpdateAttachmentViaPutInput {
@@ -1313,7 +1313,7 @@ export interface UpdateIssueCategoryViaPatchInput {
 export interface UpdateGroupViaPatchInput {
   group_id: number;
   name?: string;
-  user_ids?: number[];
+  user_ids?: Array<number>;
   twofa_required?: boolean;
   custom_fields?: CustomFields;
   custom_field_values?: CustomFieldValues;
@@ -4155,7 +4155,7 @@ export const downloadAttachmentById: Op<
   stability: "alpha",
 };
 
-export const ops: {
+type Ops = {
   readonly getIssues: typeof getIssues;
   readonly createIssue: typeof createIssue;
   readonly deleteIssues: typeof deleteIssues;
@@ -4272,7 +4272,9 @@ export const ops: {
   readonly removeWatcherFromResources: typeof removeWatcherFromResources;
   readonly deleteTimeEntries: typeof deleteTimeEntries;
   readonly downloadAttachmentById: typeof downloadAttachmentById;
-} = {
+};
+
+export const ops: Ops = {
   getIssues,
   createIssue,
   deleteIssues,

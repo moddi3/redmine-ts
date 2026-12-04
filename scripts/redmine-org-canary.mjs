@@ -15,7 +15,9 @@ const rm = createRedmine({
 });
 
 function expect(condition, message) {
-  if (!condition) throw new Error(message);
+  if (!condition) {
+    throw new Error(message);
+  }
 }
 
 const issues = await rm.issues.list({ include: ["relations"] }).page({ limit: 3 });
@@ -31,7 +33,9 @@ const ids = [];
 let pages = 0;
 for await (const page of rm.news.list({ pageSize: 2 }).pages()) {
   ids.push(...page.items.map((news) => news.id));
-  if (++pages === 2) break;
+  if (++pages === 2) {
+    break;
+  }
 }
 expect(ids.length === 4 && new Set(ids).size === 4, `news pages gave ids ${ids.join(",")}`);
 console.log(`news.list two pages: ${ids.join(" ")}`);

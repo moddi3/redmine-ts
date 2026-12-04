@@ -99,7 +99,9 @@ describeServers("projects", (server) => {
 
     await expect(admin.projects.delete({ project_id: project.id })).resolves.toBeUndefined();
 
-    const error = await admin.projects.get({ project_id: identifier }).catch((e: unknown) => e);
+    const error = await admin.projects
+      .get({ project_id: identifier })
+      .catch((notFoundError: unknown) => notFoundError);
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });
 });

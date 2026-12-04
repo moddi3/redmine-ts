@@ -35,7 +35,9 @@ const report: CreateIssueInput = {
 try {
   await rm.issues.create(report);
 } catch (error) {
-  if (!RedmineError.is(error, "validation") || error.uploads === undefined) throw error;
+  if (!RedmineError.is(error, "validation") || error.uploads === undefined) {
+    throw error;
+  }
   console.error(error.data.messages.join("\n")); // Severity cannot be blank
   await rm.issues.create({
     ...report,

@@ -8,12 +8,12 @@ import { describe, expect, it } from "vite-plus/test";
 import { portable } from "../../src/portable.ts";
 import type { Schema } from "../../src/tools.ts";
 import { connect } from "../connect.ts";
+import type { JsonObject } from "../connect.ts";
 
 // ajv-formats is CommonJS with its plugin on `default`.
-const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
+const addFormats = addFormatsModule.default;
 
-/** One value of every JSON type, and the strings, arrays and objects the cases below tell apart. */
-const PROBES: readonly unknown[] = [
+const PROBES: ReadonlyArray<unknown> = [
   null,
   true,
   0,
@@ -33,7 +33,7 @@ const PROBES: readonly unknown[] = [
   { id: 1, extra: true },
 ];
 
-const CASES: readonly { name: string; schema: Schema; expected: Schema }[] = [
+const CASES: ReadonlyArray<{ name: string; schema: Schema; expected: Schema }> = [
   {
     name: "a nullable string keeps its annotations on the anyOf and its constraints on the string",
     schema: {
@@ -133,21 +133,22 @@ describe("portable", () => {
   });
 });
 
-/** The keywords that describe a schema; a schema with nothing else accepts any value. */
 const ANNOTATIONS = new Set(["$schema", "title", "description", "default"]);
 
-/** Every schema in `schema`, with its path, the root first. */
-function* schemas(schema: unknown, path: string): Generator<[string, Record<string, unknown>]> {
-  if (typeof schema !== "object" || schema === null) return;
-  const node = schema as Record<string, unknown>;
+function* schemas(schema: unknown, path: string): Generator<[string, JsonObject]> {
+  if (typeof schema !== "object" || schema === null) {
+    return;
+  }
+  const node: JsonObject = Object.fromEntries(Object.entries(schema));
   yield [path, node];
   for (const key of ["properties", "patternProperties", "$defs"]) {
-    for (const [name, sub] of Object.entries((node[key] ?? {}) as Record<string, unknown>)) {
+    for (const [name, sub] of Object.entries(node[key] ?? {})) {
       yield* schemas(sub, `${path}.${key}.${name}`);
     }
   }
   for (const key of ["anyOf", "allOf", "oneOf", "prefixItems"]) {
-    for (const [i, sub] of ((node[key] ?? []) as unknown[]).entries()) {
+    const subs = node[key] ?? [];
+    for (const [i, sub] of (Array.isArray(subs) ? subs : []).entries()) {
       yield* schemas(sub, `${path}.${key}[${i}]`);
     }
   }

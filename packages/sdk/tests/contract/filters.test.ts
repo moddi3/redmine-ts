@@ -1,14 +1,34 @@
+import type { JSONSchemaType } from "ajv/dist/2020.js";
 import { beforeAll, expect, it } from "vite-plus/test";
-import { type GetIssuesWhere, RedmineError } from "../../src/index.ts";
+import { RedmineError } from "../../src/index.ts";
+import type { GetIssuesWhere } from "../../src/index.ts";
+import { asInput } from "../input.ts";
+import { parsed } from "../schema-checker.ts";
 import {
   cleanups,
   clientFor,
   describeServers,
   freshProject,
   ids,
+  ISSUE_IDS,
   isoDay,
   unique,
 } from "./helpers.ts";
+
+const QUERIES: JSONSchemaType<{ queries: Array<{ id: number; name: string }> }> = {
+  type: "object",
+  properties: {
+    queries: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { id: { type: "integer" }, name: { type: "string" } },
+        required: ["id", "name"],
+      },
+    },
+  },
+  required: ["queries"],
+};
 
 describeServers("issue filters", (server) => {
   const admin = clientFor(server);
@@ -29,7 +49,9 @@ describeServers("issue filters", (server) => {
     const jsmith = await clientFor(server, "user").users.current();
     const roles = await admin.roles.list().all();
     const developer = roles.find((r) => r.name === "Developer");
-    if (!developer) throw new Error("the seeded server has no Developer role");
+    if (!developer) {
+      throw new Error("the seeded server has no Developer role");
+    }
     await admin.memberships.create({
       project_id: projectId,
       user_id: jsmith.id,
@@ -38,7 +60,9 @@ describeServers("issue filters", (server) => {
 
     const statuses = await admin.issueStatuses.list().all();
     const closed = statuses.find((s) => s.is_closed);
-    if (!closed) throw new Error("the seeded server has no closed status");
+    if (!closed) {
+      throw new Error("the seeded server has no closed status");
+    }
     closedId = closed.id;
 
     const make = async (
@@ -88,17 +112,20 @@ describeServers("issue filters", (server) => {
   });
 
   it("a status word next to a status id is refused, since Redmine reads o|id as every open issue", async () => {
-    const sent = (await admin.request({
-      method: "GET",
-      path: "issues.json",
-      query: { project_id: projectId, status_id: `o|${closedId}`, sort: "id" },
-    })) as { issues: { id: number }[] };
+    const sent = parsed(
+      ISSUE_IDS,
+      await admin.request({
+        method: "GET",
+        path: "issues.json",
+        query: { project_id: projectId, status_id: `o|${closedId}`, sort: "id" },
+      }),
+    );
     expect(ids(sent.issues)).toEqual([a, b, d]);
 
     const error = await admin.issues
       .list({ where: { project_id: projectId, status_id: ["open", closedId] } })
       .all()
-      .catch((e: unknown) => e);
+      .catch((invalidInputError: unknown) => invalidInputError);
     expect(RedmineError.is(error, "invalid_input")).toBe(true);
   });
 
@@ -107,27 +134,30 @@ describeServers("issue filters", (server) => {
     await admin.issues.update({ issue_id: a, category_id: category.id });
     expect(await found({ category_id: category.id })).toEqual([a]);
 
-    const sent = (await admin.request({
-      method: "GET",
-      path: "issues.json",
-      query: { category_id: category.id, issue_id: `${a},${b}`, sort: "id" },
-    })) as { issues: { id: number }[] };
+    const sent = parsed(
+      ISSUE_IDS,
+      await admin.request({
+        method: "GET",
+        path: "issues.json",
+        query: { category_id: category.id, issue_id: `${a},${b}`, sort: "id" },
+      }),
+    );
     expect(ids(sent.issues)).toEqual([a, b]);
 
     const error = await admin.issues
       .list({ where: { category_id: category.id, issue_id: [a, b] } })
       .all()
-      .catch((e: unknown) => e);
+      .catch((invalidInputError: unknown) => invalidInputError);
     expect(RedmineError.is(error, "invalid_input")).toBe(true);
   });
 
   it("a saved query takes no filter but one project, since Redmine runs the query's own filters", async () => {
-    const queries = (await admin.request({ method: "GET", path: "queries.json" })) as {
-      queries: { id: number; name: string }[];
-    };
+    const queries = parsed(QUERIES, await admin.request({ method: "GET", path: "queries.json" }));
     const reported = queries.queries.find((q) => q.name === "Reported issues");
-    if (!reported) throw new Error("the seeded server has no Reported issues query");
-    const listed = async (where: object) =>
+    if (!reported) {
+      throw new Error("the seeded server has no Reported issues query");
+    }
+    const listed = async (where: GetIssuesWhere) =>
       ids(
         await admin.issues
           .list({ query_id: reported.id, where: { project_id: projectId, ...where }, sort: "id" })
@@ -135,14 +165,19 @@ describeServers("issue filters", (server) => {
       );
     expect(await listed({})).toEqual([a, b, d]);
 
-    const sent = (await admin.request({
-      method: "GET",
-      path: "issues.json",
-      query: { query_id: reported.id, project_id: projectId, status_id: "c", sort: "id" },
-    })) as { issues: { id: number }[] };
+    const sent = parsed(
+      ISSUE_IDS,
+      await admin.request({
+        method: "GET",
+        path: "issues.json",
+        query: { query_id: reported.id, project_id: projectId, status_id: "c", sort: "id" },
+      }),
+    );
     expect(ids(sent.issues)).toEqual([a, b, d]);
 
-    const error = await listed({ status_id: "closed" }).catch((e: unknown) => e);
+    const error = await listed({ status_id: "closed" }).catch(
+      (invalidInputError: unknown) => invalidInputError,
+    );
     expect(RedmineError.is(error, "invalid_input")).toBe(true);
   });
 
@@ -195,7 +230,7 @@ describeServers("issue filters", (server) => {
     expect(await found({ status_id: "any", updated_on: { gte: later } })).toEqual([]);
     for (const time of ["2026-10-31T08:00:00.500Z", "2026-10-31T11:00:00+03:00"]) {
       const error = await found({ status_id: "any", updated_on: { gte: time } }).catch(
-        (e: unknown) => e,
+        (validationError: unknown) => validationError,
       );
       expect(RedmineError.is(error, "validation"), time).toBe(true);
     }
@@ -217,9 +252,9 @@ describeServers("issue filters", (server) => {
 
   it("an unknown filter key is refused before it can silently match every row", async () => {
     const error = await admin.issues
-      .list({ where: { project_id: projectId, nonsense: "x" } as never })
+      .list({ where: asInput<GetIssuesWhere>({ project_id: projectId, nonsense: "x" }) })
       .all()
-      .catch((e: unknown) => e);
+      .catch((invalidInputError: unknown) => invalidInputError);
 
     expect(RedmineError.is(error, "invalid_input")).toBe(true);
   });

@@ -11,8 +11,8 @@ const USERS_LIST =
 describe("tools that need an admin key", () => {
   it("are the catalog's users, groups, custom fields, archive and unarchive operations", () => {
     const ids = new Set(catalog.map((entry) => entry.id));
-    expect(Object.keys(ADMIN_ONLY).filter((id) => !ids.has(id))).toEqual([]);
-    const names = catalog.filter((entry) => entry.id in ADMIN_ONLY).map(toolName);
+    expect([...ADMIN_ONLY.keys()].filter((id) => !ids.has(id))).toEqual([]);
+    const names = catalog.filter((entry) => ADMIN_ONLY.has(entry.id)).map(toolName);
     expect(names.toSorted()).toEqual([
       "custom_fields_list",
       "groups_add_user",

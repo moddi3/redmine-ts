@@ -4,30 +4,25 @@ import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { publicFetch } from "../../src/node.ts";
 
-/**
- * What the fake network answers: the addresses a name resolves to, and the response. The fakes stand
- * in for DNS and the socket only; publicFetch's own lookup check and response handling run as they
- * do against a real server, asynchronously, after the request is sent.
- */
 const network = vi.hoisted(() => ({
-  addresses: [] as LookupAddress[],
+  addresses: [] as Array<LookupAddress>,
   status: 200,
-  rawHeaders: [] as string[],
-  body: [] as string[],
+  rawHeaders: [] as Array<string>,
+  body: [] as Array<string>,
   destroyed: 0,
 }));
 
 vi.mock("node:dns", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("node:dns")>()),
+  ...(await importOriginal<object>()),
   lookup: (
     _hostname: string,
     _options: unknown,
-    callback: (error: Error | null, addresses: LookupAddress[]) => void,
+    callback: (error: Error | null, addresses: Array<LookupAddress>) => void,
   ) => setImmediate(() => callback(null, network.addresses)),
 }));
 
 vi.mock("node:https", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("node:https")>()),
+  ...(await importOriginal<object>()),
   request: (
     url: URL,
     options: {
@@ -42,7 +37,9 @@ vi.mock("node:https", async (importOriginal) => ({
     const sent = Object.assign(new EventEmitter(), {
       end: () =>
         options.lookup(url.hostname, { all: true }, (error) => {
-          if (error !== null) return void sent.emit("error", error);
+          if (error !== null) {
+            return void sent.emit("error", error);
+          }
           setImmediate(() => {
             const incoming = Object.assign(
               Readable.from(network.body.map((part) => Buffer.from(part))),
@@ -60,7 +57,7 @@ vi.mock("node:https", async (importOriginal) => ({
   },
 }));
 
-function answer(status: number, rawHeaders: string[] = [], body: string[] = []): void {
+function answer(status: number, rawHeaders: Array<string> = [], body: Array<string> = []): void {
   Object.assign(network, {
     addresses: [{ address: "93.184.215.14", family: 4 }],
     status,

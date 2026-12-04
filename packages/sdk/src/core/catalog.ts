@@ -1,6 +1,3 @@
-// The shape of `@redmine-ts/sdk/catalog`: one entry per callable operation, as data a tool layer (an MCP
-// server, an agent toolkit) turns into tools without reading the spec. The generated catalog imports these.
-
 import type { RedmineVersion } from "../generated/versions.ts";
 import type { HttpMethod, Safety, Stability } from "./op.ts";
 
@@ -9,22 +6,22 @@ export type JsonType = "string" | "number" | "integer" | "boolean" | "array" | "
 /** The subset of JSON Schema draft 2020-12 the catalog emits. Every schema is self-contained, with no `$ref`. */
 export interface JsonSchema {
   readonly $schema?: string;
-  readonly type?: JsonType | readonly JsonType[];
+  readonly type?: JsonType | ReadonlyArray<JsonType>;
   readonly description?: string;
-  readonly enum?: readonly (string | number | boolean | null)[];
+  readonly enum?: ReadonlyArray<string | number | boolean | null>;
   readonly const?: string | number | boolean | null;
   readonly format?: string;
   readonly minimum?: number;
   readonly maximum?: number;
   readonly properties?: Readonly<Record<string, JsonSchema>>;
   readonly patternProperties?: Readonly<Record<string, JsonSchema>>;
-  readonly required?: readonly string[];
+  readonly required?: ReadonlyArray<string>;
   readonly additionalProperties?: boolean | JsonSchema;
   readonly items?: JsonSchema;
-  readonly prefixItems?: readonly JsonSchema[];
+  readonly prefixItems?: ReadonlyArray<JsonSchema>;
   readonly minItems?: number;
   readonly maxItems?: number;
-  readonly anyOf?: readonly JsonSchema[];
+  readonly anyOf?: ReadonlyArray<JsonSchema>;
 }
 
 /**

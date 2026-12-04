@@ -1,6 +1,3 @@
-// The pages a person sees during sign-in. Every value is escaped, the CSP allows nothing but the one
-// inline stylesheet and form posts to the places the form may lead, and no site may frame the page.
-
 import type { Client } from "./clients.ts";
 import { randomToken } from "./seal.ts";
 import type { Scope } from "./scopes.ts";
@@ -9,24 +6,22 @@ class Html {
   constructor(readonly text: string) {}
 }
 
-type Value = string | Html | readonly Html[];
+type Value = string | Html | ReadonlyArray<Html>;
 
-function html(strings: TemplateStringsArray, ...values: Value[]): Html {
-  let text = strings[0]!;
-  values.forEach((value, at) => {
-    const piece =
-      typeof value === "string"
-        ? escape(value)
-        : value instanceof Html
-          ? value.text
-          : value.map((part) => part.text).join("");
-    text += piece + strings[at + 1]!;
-  });
-  return new Html(text);
+function html(strings: TemplateStringsArray, ...values: Array<Value>): Html {
+  return new Html(String.raw({ raw: strings }, ...values.map(piece)));
+}
+
+function piece(value: Value): string {
+  return typeof value === "string"
+    ? escape(value)
+    : value instanceof Html
+      ? value.text
+      : value.map((part) => part.text).join("");
 }
 
 function escape(text: string): string {
-  return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+  return text.replaceAll(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 }
 
 const SCOPE_TEXT: Readonly<Record<Scope, string>> = {
@@ -49,22 +44,14 @@ button[value=allow]{background:#1f5fbf;border-color:#1f5fbf;color:#fff}`;
 export interface ConsentView {
   client: Client;
   redirectUri: string;
-  scopes: readonly Scope[];
-  /** Redmine's host as people know it. */
+  scopes: ReadonlyArray<Scope>;
   redmineHost: string;
-  /** Where the form posts: the authorize endpoint's path. */
   action: string;
-  /** The sealed request the form carries back. */
   consent: string;
-  /** Origins a submitted form may be redirected to: Redmine, and the client's redirect URI. */
-  formTargets: readonly string[];
-  /** The fallback that asks for the person's API key instead of sending them to Redmine. */
+  formTargets: ReadonlyArray<string>;
   apiKey?: {
-    /** This server's host, which the address bar must show. */
     serverHost: string;
-    /** Where Redmine shows the key. */
     accountUrl: string;
-    /** Why the last key was refused. */
     error?: string;
   };
 }
@@ -114,10 +101,6 @@ export function consentPage(
   return page("Allow access to Redmine", body, view.formTargets, init);
 }
 
-/**
- * A web page that asks for a master key is what phishing looks like, so the page says how to tell it
- * is this one, and where the key goes.
- */
 function keyField(field: NonNullable<ConsentView["apiKey"]>, redmineHost: string): Html {
   return html`${field.error === undefined ? html`` : html`<p class="error">${field.error}</p>`}
     <p class="note">
@@ -151,7 +134,7 @@ export function errorPage(
 function page(
   title: string,
   body: Html,
-  formTargets: readonly string[],
+  formTargets: ReadonlyArray<string>,
   init: { status?: number; headers?: Record<string, string> | undefined },
 ): Response {
   const nonce = randomToken();
@@ -170,7 +153,9 @@ function page(
       </body>
     </html>`;
   const headers = new Headers(pageHeaders(nonce, formTargets));
-  for (const [header, value] of new Headers(init.headers)) headers.append(header, value);
+  for (const [header, value] of new Headers(init.headers)) {
+    headers.append(header, value);
+  }
   return new Response(document.text, { status: init.status ?? 200, headers });
 }
 
@@ -178,7 +163,7 @@ function page(
  * Chrome checks form-action on every redirect that follows a submitted form, so the policy lists
  * where the decision may lead.
  */
-function pageHeaders(nonce: string, formTargets: readonly string[]): Record<string, string> {
+function pageHeaders(nonce: string, formTargets: ReadonlyArray<string>) {
   return {
     "Content-Type": "text/html; charset=utf-8",
     "Content-Security-Policy": [

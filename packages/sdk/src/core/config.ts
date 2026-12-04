@@ -1,7 +1,5 @@
-// Everything a caller configures, validated once at createRedmine. Data is snake_case (the wire is the
-// domain); SDK options are camelCase (they are SDK concepts, not Redmine's).
-
-import { VERSIONS, type RedmineVersion } from "../generated/versions.ts";
+import { VERSIONS } from "../generated/versions.ts";
+import type { RedmineVersion } from "../generated/versions.ts";
 import type { RedmineError } from "./errors.ts";
 import type { HttpMethod } from "./op.ts";
 import { invalidInput, own } from "./util.ts";
@@ -28,20 +26,19 @@ export interface BearerSource {
   refresh?(): string | Promise<string>;
 }
 
-/** What the engine uses. The Auth union never travels past config. */
 export interface Authenticator {
   headers(): Promise<Record<string, string>>;
-  /**
-   * Resolves true when credentials changed and a replay is worthwhile. `sent` are the headers of the
-   * request that got the 401, so a late 401 from before a refresh does not trigger a second refresh.
-   */
   onUnauthorized(sent: Readonly<Record<string, string>>): Promise<boolean>;
 }
 
 export function authenticator(auth: Auth | undefined): Authenticator {
-  if (auth === undefined) return fixedHeaders({});
+  if (auth === undefined) {
+    return fixedHeaders({});
+  }
   if ("apiKey" in auth) {
-    if (!auth.apiKey) throw invalidInput("auth.apiKey is empty");
+    if (!auth.apiKey) {
+      throw invalidInput("auth.apiKey is empty");
+    }
     return fixedHeaders({ "X-Redmine-API-Key": auth.apiKey });
   }
   if ("basic" in auth) {
@@ -53,7 +50,9 @@ export function authenticator(auth: Auth | undefined): Authenticator {
     return fixedHeaders({ Authorization: `Basic ${toBase64(bytes)}` });
   }
   const bearer = auth.bearer;
-  if (typeof bearer === "string") return fixedHeaders({ Authorization: `Bearer ${bearer}` });
+  if (typeof bearer === "string") {
+    return fixedHeaders({ Authorization: `Bearer ${bearer}` });
+  }
   return bearerAuthenticator(bearer);
 }
 
@@ -73,8 +72,12 @@ function bearerAuthenticator(source: BearerSource): Authenticator {
       return { Authorization: `Bearer ${refreshed ?? (await source.token())}` };
     },
     async onUnauthorized(sent) {
-      if (!refresh) return false;
-      if (refreshed !== undefined && sent.Authorization !== `Bearer ${refreshed}`) return true;
+      if (!refresh) {
+        return false;
+      }
+      if (refreshed !== undefined && sent.Authorization !== `Bearer ${refreshed}`) {
+        return true;
+      }
       inflight ??= (async () => {
         try {
           refreshed = await refresh();
@@ -90,7 +93,9 @@ function bearerAuthenticator(source: BearerSource): Authenticator {
 
 function toBase64(bytes: Uint8Array): string {
   let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
   return btoa(binary);
 }
 
@@ -100,20 +105,18 @@ function toBase64(bytes: Uint8Array): string {
  */
 export type Access = "full" | "no-delete" | "read-only";
 
-/** The methods each restricted mode allows. "full" allows every method. */
-export const ACCESS_METHODS: Readonly<Record<Exclude<Access, "full">, readonly HttpMethod[]>> = {
+const ACCESS_METHODS = {
   "read-only": ["GET"],
   "no-delete": ["GET", "POST", "PUT", "PATCH"],
+} as const;
+
+export type AllowedMethods = { full: HttpMethod } & {
+  [A in Exclude<Access, "full">]: (typeof ACCESS_METHODS)[A][number];
 };
 
-/**
- * Type twin of ACCESS_METHODS: the client type keeps the methods that send only these. A lookup, so a wide
- * `Access` allows every method and keeps the full client type.
- */
-export interface AllowedMethods {
-  full: HttpMethod;
-  "no-delete": "GET" | "POST" | "PUT" | "PATCH";
-  "read-only": "GET";
+export function allows(access: Exclude<Access, "full">, method: HttpMethod): boolean {
+  const methods: ReadonlyArray<HttpMethod> = ACCESS_METHODS[access];
+  return methods.includes(method);
 }
 
 export interface RetryPolicy {
@@ -181,10 +184,12 @@ export interface CallOptions {
   onResponse?: (response: { readonly status: number }) => void;
 }
 
-/** Validated config. Everything downstream trusts it. */
+declare const endsWithSlash: unique symbol;
+
+export type BaseUrl = URL & { readonly [endsWithSlash]: true };
+
 export interface ResolvedConfig {
-  /** Always ends with "/", http or https only. */
-  readonly base: URL;
+  readonly base: BaseUrl;
   readonly version: RedmineVersion | undefined;
   readonly access: Access;
   readonly fetch: typeof fetch;
@@ -223,9 +228,10 @@ export function resolveConfig(config: RedmineConfig): ResolvedConfig {
   };
 }
 
-/** Defaults filled in and validated. `false` disables retries. */
 export function resolveRetry(retry: Partial<RetryPolicy> | false): RetryPolicy | null {
-  if (retry === false) return null;
+  if (retry === false) {
+    return null;
+  }
   const { attempts, baseMs, maxMs } = { ...DEFAULT_RETRY, ...retry };
   return {
     attempts: nonNegativeInteger("retry.attempts", attempts),
@@ -234,7 +240,7 @@ export function resolveRetry(retry: Partial<RetryPolicy> | false): RetryPolicy |
   };
 }
 
-function parseBase(raw: string | URL): URL {
+function parseBase(raw: string | URL): BaseUrl {
   let url: URL;
   try {
     url = new URL(raw);
@@ -247,8 +253,11 @@ function parseBase(raw: string | URL): URL {
   if (url.username || url.password) {
     throw invalidInput("baseUrl must not contain credentials, pass them through `auth`");
   }
-  if (!url.pathname.endsWith("/")) url.pathname += "/";
-  return url;
+  if (!url.pathname.endsWith("/")) {
+    url.pathname += "/";
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return url as BaseUrl;
 }
 
 /** setTimeout keeps a delay in a signed 32-bit integer and fires a longer one after 1 ms. */
@@ -265,19 +274,22 @@ export function timerMs(name: string, value: number, op?: string): number {
 }
 
 export function positiveInteger(name: string, value: number, op?: string): number {
-  if (!Number.isInteger(value) || value < 1)
+  if (!Number.isInteger(value) || value < 1) {
     throw invalidInput(`${name} must be a positive integer`, op);
+  }
   return value;
 }
 
 function nonNegative(name: string, value: number): number {
-  if (!Number.isFinite(value) || value < 0)
+  if (!Number.isFinite(value) || value < 0) {
     throw invalidInput(`${name} must be a non-negative number`);
+  }
   return value;
 }
 
 export function nonNegativeInteger(name: string, value: number, op?: string): number {
-  if (!Number.isInteger(value) || value < 0)
+  if (!Number.isInteger(value) || value < 0) {
     throw invalidInput(`${name} must be a non-negative integer`, op);
+  }
   return value;
 }
