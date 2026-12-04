@@ -6,7 +6,7 @@ Use [`createRedmineMcpServer` or the CLI](../mcp/embedding.md) when your client 
 
 ## Register and call the tools
 
-`createRedmineTools(config, options)` takes the Redmine config of [`createRedmine`](../sdk/configuration.md) and the options that [`createRedmineMcpServer`](../mcp/embedding.md#serve-one-user-over-any-transport) lists. `access` and `version` choose the tools, and `admin: false` leaves out the tools that need an admin key. Building the tools sends no request to Redmine. This program marks each tool that writes for a person to approve, and calls one tool:
+`createRedmineTools(config, options)` takes the Redmine config of [`createRedmine`](../sdk/configuration.md) and the options that [`createRedmineMcpServer`](../mcp/embedding.md#serve-one-user-over-any-transport) lists. `access` and `version` choose the tools, and `admin: false` leaves out the tools that need an admin key. The tools keep the client's `normalize` on, whatever the config says, because they rely on the SDK's response fixes. Building the tools sends no request to Redmine. This program marks each tool that writes for a person to approve, and calls one tool:
 
 ```ts
 import { createRedmineTools } from "@redmine-ts/toolkit";
