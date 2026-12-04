@@ -89,7 +89,8 @@ export interface RedmineTools {
   readonly instructions: string;
   /**
    * Refuses `args` of `null`, a string, a number, a boolean or an array as invalid input. Throws an
-   * `UnknownToolError` for a name that is not a tool. Rejects with the signal's reason once it aborts.
+   * `UnknownToolError` for a name that is not a tool. After `signal` aborts, rejects with its reason
+   * once the step in progress settles.
    */
   call(
     name: string,
