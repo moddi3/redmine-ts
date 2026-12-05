@@ -107,6 +107,15 @@ const ACCESS_TTL = 3600;
 const REFRESH_TTL = 30 * 24 * 3600;
 const RACE_WINDOW = 30;
 const MAX_EXPIRY_MARGIN = 60;
+/** The error codes of RFC 6749 section 5.2 that a token endpoint answers. */
+const TOKEN_ERRORS: ReadonlySet<string> = new Set([
+  "invalid_request",
+  "invalid_client",
+  "invalid_grant",
+  "unauthorized_client",
+  "unsupported_grant_type",
+  "invalid_scope",
+]);
 const REDMINE_TIMEOUT_MS = 8000;
 const FORM_MAX_BYTES = 16 * 1024;
 const STATE_MAX_LENGTH = 1024;
@@ -872,7 +881,8 @@ export function createAuthorizationServer(
         signal: AbortSignal.timeout(REDMINE_TIMEOUT_MS),
       });
     } catch (error) {
-      onError?.(new Error(`Redmine's token endpoint did not answer: ${String(error)}`));
+      const name = error instanceof Error ? error.name : typeof error;
+      onError?.(new Error(`Redmine's token endpoint did not answer: the request threw ${name}`));
       return UNREACHABLE;
     }
     const body: unknown = await response.json().catch(() => undefined);
@@ -891,7 +901,7 @@ export function createAuthorizationServer(
     }
     onError?.(
       new Error(
-        `Redmine's token endpoint answered ${response.status}${typeof error === "string" ? ` ${error}` : ""}`,
+        `Redmine's token endpoint answered ${response.status}${typeof error === "string" && TOKEN_ERRORS.has(error) ? ` ${error}` : ""}`,
       ),
     );
     return { status: 502, error: "server_error", description: "Redmine refused the token request" };
