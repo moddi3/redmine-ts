@@ -123,9 +123,10 @@ This way needs no token in GitHub. It is one of the two ways to publish the firs
 Use this when a Version Packages pull request holds the first version of a new package, and the other packages already publish from CI. Every package on npm stays installable at each step.
 
 1. Merge the Version Packages pull request. The `publish` job publishes in dependency order and stops at the new package, which has no trusted publisher yet. The packages before it are on npm, and the packages after it are not. In a test against a local registry, `changeset publish` still created the git tags of the packages it had published. The source of the changesets action shows that the job then pushes those tags and creates their GitHub releases, although the publish failed.
-2. Publish the new package by hand from the commit that merged the pull request:
+2. Publish the new package by hand from the commit that merged the pull request. Stop when `git status --porcelain` prints anything. `git switch` keeps edited files, and `--no-git-checks` lets them into a version that npm never takes again.
 
    ```sh
+   git status --porcelain
    git fetch origin --tags
    sha=$(gh pr view <number> --json mergeCommit --jq .mergeCommit.oid)
    git switch --detach "$sha"
@@ -134,6 +135,8 @@ Use this when a Version Packages pull request holds the first version of a new p
    vp run -r build
    (cd packages/<name> && pnpm publish --access public --no-git-checks)
    ```
+
+   Run `pnpm view @redmine-ts/<name> version` until it prints the new version. npm shows the version as **Validating** for about a minute, so the rerun in step 4 must not start before then.
 
 3. Add its trusted publisher as described above.
 4. Rerun the whole Release run. `gh run rerun` runs the same run again as a second attempt. That attempt asks npm again and plans only the versions still missing. It publishes them, and the job tags and releases them.
@@ -152,7 +155,7 @@ Use this when a Version Packages pull request holds the first version of a new p
 
 Two mistakes break this order:
 
-- A rerun of only the failed jobs reuses the first plan. Against a local registry, that plan stopped on a version already published and never reached the packages after it. Rerun the whole run instead.
+- A rerun of only the failed jobs reuses the first plan. Against a local registry, that rerun tried a version already published again, failed on the registry's refusal, and never reached the packages after it. npm's own refusal was not tested. `changeset publish` treats an answer that contains `cannot publish over the previously published` as already done, so npmjs.com may let such a rerun go on. Rerun the whole run instead.
 - A new package published before its dependencies cannot be installed. `pnpm publish` does not check that the versions a package depends on exist. Against a local registry, it published a package whose dependency version was missing, and `npm install` of that package then failed with `E404` until the dependency followed.
 
 ## What CI and the weekly workflow check
