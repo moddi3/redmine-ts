@@ -186,6 +186,24 @@ export const getWikiPage = op({
   redirect: "manual",
 });
 
+export const getWikiPageByVersion = op({
+  id: "getWikiPageByVersion",
+  method: "GET",
+  path: "projects/{project_id}/wiki/{wiki_page_title}/{version_id}.json",
+  pathParams: ["project_id", "wiki_page_title", "version_id"],
+  response: { kind: "item", unwrap: "wiki_page" },
+  redirect: "manual",
+});
+
+export const getWikiStartPage = op({
+  id: "getWikiStartPage",
+  method: "GET",
+  path: "projects/{project_id}/wiki.json",
+  pathParams: ["project_id"],
+  response: { kind: "item", unwrap: "wiki_page" },
+  redirect: "manual",
+});
+
 export const deleteWikiPage = op({
   id: "deleteWikiPage",
   method: "DELETE",
@@ -283,6 +301,8 @@ export const ops = {
   createNews,
   updateWikiPage,
   getWikiPage,
+  getWikiPageByVersion,
+  getWikiStartPage,
   deleteWikiPage,
   createDocument,
   createUser,

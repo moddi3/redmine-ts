@@ -23,8 +23,9 @@ describe("a wiki title renamed with a redirect", () => {
         ...extra,
       });
 
+      const keep = tool === "wiki_get_version" ? " and the same version_id" : "";
       expect(texts(result)[0]).toBe(
-        `This wiki page moved to "Pagé_neuve" in project "ops". Nothing was sent there. Call ${tool} again with project_id "ops" and wiki_page_title "Pagé_neuve" if that is the page you mean.`,
+        `This wiki page moved to "Pagé_neuve" in project "ops". Nothing was sent there. Call ${tool} again with project_id "ops" and wiki_page_title "Pagé_neuve"${keep} if that is the page you mean.`,
       );
       expect(lastJson(result)).toMatchObject({
         kind: "moved",
@@ -47,23 +48,25 @@ describe("a wiki title renamed with a redirect", () => {
     expect(lastJson(result)).toMatchObject({
       kind: "moved",
       page: { project_id: "web", wiki_page_title: "Pagé_neuve" },
+      message:
+        'The wiki page moved to "Pagé_neuve" in project "web" on getWikiStartPage: call wiki.get with that project and title',
     });
     expect(sent(seen)).toEqual([route]);
   });
 
-  it("a wiki redirect to a page that is not a wiki page names where it points", async () => {
-    const route = "GET /projects/web/wiki/Old.json";
+  it("a wiki delete redirected to a page that is not a wiki page names where it points", async () => {
+    const route = "DELETE /projects/web/wiki/Old.json";
     const location = "http://redmine.test/login";
     const { client } = await serve({
       [route]: () => new Response("", { status: 302, headers: { location } }),
     });
-    const result = await callError(client, "wiki_get", {
+    const result = await callError(client, "wiki_delete", {
       project_id: "web",
       wiki_page_title: "Old",
     });
 
     expect(texts(result)[0]).toBe(
-      `Redmine answered 302 for wiki_get, a redirect to ${location}. wiki_get does not follow redirects, so nothing was sent there.`,
+      `Redmine answered 302 for wiki_delete, a redirect to ${location}. wiki_delete does not follow redirects, so nothing was sent there.`,
     );
   });
 });

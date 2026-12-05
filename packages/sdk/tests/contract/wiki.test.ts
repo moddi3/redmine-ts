@@ -122,7 +122,7 @@ describeServers("wiki pages and URL encoding", (server) => {
     }
   });
 
-  it("an old title after a move to another project's wiki is moved and names the page there, and a delete by it keeps both pages", async () => {
+  it("an old title and a start page after a move to another project's wiki are moved and name the page there, and a delete by it keeps both pages", async () => {
     const login = unique("mover");
     const password = "contract-pass-1";
     const mover = await admin.users.create({
@@ -136,7 +136,12 @@ describeServers("wiki pages and URL encoding", (server) => {
     cleanup.add(() => admin.users.delete({ user_id: mover.id }));
     const from = await freshProject(admin, cleanup, "from");
     const to = await freshProject(admin, cleanup, "to");
-    await admin.wiki.update({ project_id: from.id, wiki_page_title: "Old", text: "moved" });
+    await admin.wiki.update({
+      project_id: from.id,
+      wiki_page_title: "Old",
+      text: "moved",
+      is_start_page: true,
+    });
     await admin.wiki.update({ project_id: from.id, wiki_page_title: "New", text: "stays" });
     await admin.wiki.update({ project_id: to.id, wiki_page_title: "Other", text: "to" });
     const session = await signIn(server.baseUrl, login, password);
@@ -174,6 +179,12 @@ describeServers("wiki pages and URL encoding", (server) => {
         admin.wiki.getVersion({ project_id: from.id, wiki_page_title: "Old", version_id: 1 }),
       ),
     ).toEqual({ kind: "moved", status: 302, location: `${there}/1`, page });
+    expect(await failure(admin.wiki.getStartPage({ project_id: from.id }))).toEqual({
+      kind: "moved",
+      status: 302,
+      location: there,
+      page,
+    });
     expect(
       await failure(admin.wiki.delete({ project_id: from.id, wiki_page_title: "Old" })),
     ).toEqual({ kind: "moved", status: 302, location: there, page });
