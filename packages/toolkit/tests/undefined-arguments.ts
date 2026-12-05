@@ -1,9 +1,10 @@
 import { expect, test } from "vite-plus/test";
 import { createRedmineTools } from "../src/index.ts";
+import type { JsonObject } from "../src/json.ts";
 import { asInput } from "./input.ts";
 
 /** Registers the same `undefined` cases for whichever validator the calling file mocks in. */
-export function leavesOutUndefined(missingIssueId: string): void {
+export function leavesOutUndefined(missingIssueId: string, nestedInclude: string): void {
   const sent: Array<string> = [];
   const tools = createRedmineTools({
     baseUrl: "http://redmine.test",
@@ -63,4 +64,40 @@ export function leavesOutUndefined(missingIssueId: string): void {
     );
     expect(sent).toEqual([]);
   });
+
+  test("refuses arrays nested 20,000 deep as it refuses them one level deep, without a request", async () => {
+    sent.length = 0;
+    const result = await tools.call("issues_get", asInput({ issue_id: 1, include: deepArrays() }));
+    expect(result).toEqual(await tools.call("issues_get", asInput({ issue_id: 1, include: [[]] })));
+    expect(result.content[0]).toEqual({ type: "text", text: nestedInclude });
+    expect(sent).toEqual([]);
+  });
+
+  test("refuses objects nested 20,000 deep as it refuses them one level deep, without a request", async () => {
+    sent.length = 0;
+    const result = await tools.call("issues_list", asInput({ where: deepObjects() }));
+    expect(result).toEqual(await tools.call("issues_list", asInput({ where: { o: {} } })));
+    expect(JSON.stringify(result.content[0])).toContain(
+      String.raw`Invalid input for issues_list: unknown filter \"o\"`,
+    );
+    expect(sent).toEqual([]);
+  });
+}
+
+const DEPTH = 20_000;
+
+function deepArrays(): Array<unknown> {
+  let value: Array<unknown> = [];
+  for (let level = 1; level < DEPTH; level += 1) {
+    value = [value];
+  }
+  return value;
+}
+
+function deepObjects(): JsonObject {
+  let value: JsonObject = {};
+  for (let level = 1; level < DEPTH; level += 1) {
+    value = { o: value };
+  }
+  return value;
 }
