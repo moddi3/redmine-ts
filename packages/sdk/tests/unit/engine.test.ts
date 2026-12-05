@@ -287,17 +287,17 @@ describe("interpreting responses", () => {
   const page = { project_id: "web", wiki_page_title: "Old" };
 
   test.each([
-    ["a title", `${BASE_URL}/projects/web/wiki/New_Page`, "New_Page"],
-    ["a version", `${BASE_URL}/projects/web/wiki/New_Page/3`, "New_Page"],
-    ["a percent-encoded title", `${BASE_URL}/projects/web/wiki/Pag%C3%A9_%C3%BC`, "Pagé_ü"],
-    ["a numeric title", `${BASE_URL}/projects/web/wiki/2026`, "2026"],
-    ["a title in a project named wiki", `${BASE_URL}/projects/wiki/wiki/5`, "5"],
-    ["a title named wiki, at a version", `${BASE_URL}/projects/web/wiki/wiki/5`, "wiki"],
-    ["a relative Location", "/redmine/projects/web/wiki/New_Page", "New_Page"],
-    ["a server at the root", "https://other.example.com/projects/web/wiki/New_Page", "New_Page"],
+    ["a title", `${BASE_URL}/projects/web/wiki/New_Page`, "web", "New_Page"],
+    ["a version", `${BASE_URL}/projects/web/wiki/New_Page/3`, "web", "New_Page"],
+    ["a percent-encoded title", `${BASE_URL}/projects/web/wiki/Pag%C3%A9_%C3%BC`, "web", "Pagé_ü"],
+    ["a numeric title", `${BASE_URL}/projects/web/wiki/2026`, "web", "2026"],
+    ["a title in a project named wiki", `${BASE_URL}/projects/wiki/wiki/5`, "wiki", "5"],
+    ["a title named wiki, at a version", `${BASE_URL}/projects/web/wiki/wiki/5`, "web", "wiki"],
+    ["a relative Location", "/redmine/projects/web/wiki/New_Page", "web", "New_Page"],
+    ["another project's wiki", `${BASE_URL}/projects/ops/wiki/Runbook`, "ops", "Runbook"],
   ])(
-    "a wiki redirect to %s is moved, names the current title, and is not followed",
-    async (_name, location, title) => {
+    "a wiki redirect to %s is moved, names the page it points at, and is not followed",
+    async (_name, location, project, title) => {
       const { call, requests } = testEngine(() => redirect(location));
       const error = await failure(call(ops.getWikiPage, page));
 
@@ -305,24 +305,37 @@ describe("interpreting responses", () => {
         kind: "moved",
         status: 302,
         location: new URL(location, BASE_URL).href,
-        title,
+        page: { project_id: project, wiki_page_title: title },
       });
       expect(error.message).toBe(
-        `The wiki page moved to "${title}" on getWikiPage: call again with that title`,
+        `The wiki page moved to "${title}" in project "${project}" on getWikiPage: call again with that project and title`,
       );
       expect(requests.map((r) => r.redirect)).toEqual(["manual"]);
     },
   );
 
-  test("a wiki redirect to a page that is not a wiki page is moved with its location and no title", async () => {
-    const { call } = testEngine(() => redirect("https://tracker.example.com/login", 301));
+  test("a wiki redirect on a server at the root names the page", async () => {
+    const { call } = testEngine(
+      () => redirect("https://tracker.example.com/projects/ops/wiki/New"),
+      {
+        baseUrl: "https://tracker.example.com",
+      },
+    );
     const error = await failure(call(ops.getWikiPage, page));
 
-    expect(error.data).toEqual({
-      kind: "moved",
-      status: 301,
-      location: "https://tracker.example.com/login",
-    });
+    expect(error.data).toMatchObject({ page: { project_id: "ops", wiki_page_title: "New" } });
+  });
+
+  test.each([
+    ["a page that is not a wiki page", "https://tracker.example.com/redmine/login"],
+    ["another host", "https://other.example.com/redmine/projects/web/wiki/New_Page"],
+    ["a path outside the base", "https://tracker.example.com/projects/web/wiki/New_Page"],
+    ["a wiki path below another path", `${BASE_URL}/x/projects/web/wiki/New_Page`],
+  ])("a wiki redirect to %s is moved with its location and no page", async (_name, location) => {
+    const { call } = testEngine(() => redirect(location, 301));
+    const error = await failure(call(ops.getWikiPage, page));
+
+    expect(error.data).toEqual({ kind: "moved", status: 301, location });
   });
 
   test("any other call leaves redirects to fetch, which follows them", async () => {
@@ -376,15 +389,21 @@ describe("interpreting responses", () => {
     const { call, requests } = testEngine(() => redirect(`${BASE_URL}/projects/web/wiki/New_Page`));
     const error = await failure(call(ops.deleteWikiPage, page));
 
-    expect(error.data).toMatchObject({ kind: "moved", title: "New_Page" });
+    expect(error.data).toMatchObject({
+      kind: "moved",
+      page: { project_id: "web", wiki_page_title: "New_Page" },
+    });
     expect(requests.map((r) => [r.method, r.url.pathname, r.redirect])).toEqual([
       ["DELETE", "/redmine/projects/web/wiki/Old.json", "manual"],
     ]);
   });
 
-  test("a redirect without a Location is a plain http error", async () => {
-    const { call } = testEngine(() => new Response("", { status: 302 }));
-    const error = await failure(call(ops.getIssue, { issue_id: 1 }));
+  test.each([
+    ["no Location", {}],
+    ["an empty Location", { location: "" }],
+  ])("a wiki redirect with %s is a plain http error", async (_name, headers) => {
+    const { call } = testEngine(() => new Response("", { status: 302, headers }));
+    const error = await failure(call(ops.getWikiPage, page));
 
     expect(error.data).toEqual({ kind: "http", status: 302, body: "" });
   });
