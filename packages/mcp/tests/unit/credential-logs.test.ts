@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { inspect } from "node:util";
+import { RedmineError } from "@redmine-ts/sdk";
 import type { Auth } from "@redmine-ts/sdk";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { connect } from "../connect.ts";
@@ -11,6 +12,7 @@ import { stdioServer } from "../../src/stdio.ts";
 
 const MARKER = "SYNTHETIC-KEY-0123456789abcdef0123";
 const HIDDEN = "[hidden by @redmine-ts/mcp]";
+const OTHER_KEY = "SYNTHETIC-OTHER-KEY-0123456789abcdef";
 
 interface Echoed {
   status: number;
@@ -359,6 +361,80 @@ describe("an error that the embedder's fetch throws", () => {
   });
 });
 
+describe("an error that the embedder's fetch throws in the key check", () => {
+  async function keyCheckErrors(leaky: typeof fetch) {
+    const errors: Array<Error> = [];
+    const handle = createRedmineMcpHandler({
+      baseUrl,
+      fetch: leaky,
+      onError: (error) => errors.push(error),
+    });
+    await handle(toolsList({ "x-redmine-api-key": MARKER }));
+    expect(errors).toHaveLength(1);
+    return errors;
+  }
+  const keyOf = (init: RequestInit | undefined) =>
+    new Headers(init?.headers).get("x-redmine-api-key");
+
+  it("gives onError a cause that reads as the DOMException it copies", async () => {
+    const [error] = await keyCheckErrors(async () => {
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    });
+    expect(String(error!.cause)).toBe("TimeoutError: The operation timed out.");
+  });
+
+  it("reaches onError when an own field of the error reaches the error again", async () => {
+    const errors = await keyCheckErrors(async (_, init) => {
+      const error = new Error(`socket for ${keyOf(init)} closed`);
+      throw Object.assign(error, { request: { error, key: keyOf(init) } });
+    });
+    expect(shown(errors)).toContain("[Circular");
+    expect(shown(errors)).not.toContain(MARKER);
+  });
+
+  it("hides the key in the op of a RedmineError", async () => {
+    const [error] = await keyCheckErrors(async (_, init) => {
+      throw new RedmineError({ kind: "network", message: "refused" }, { op: `GET ${keyOf(init)}` });
+    });
+    expect(RedmineError.is(error, "network")).toBe(true);
+    expect(error).toMatchObject({ op: `GET ${HIDDEN}` });
+    expect(error!.message).toBe(`Network error on GET ${HIDDEN}: refused`);
+  });
+
+  it("keeps the message the thrower gave a RedmineError, with the key hidden", async () => {
+    const [error] = await keyCheckErrors(async (_, init) => {
+      const thrown = new RedmineError({ kind: "network", message: "refused" });
+      thrown.message = `proxy for ${keyOf(init)} refused`;
+      throw thrown;
+    });
+    expect(error!.message).toBe(`proxy for ${HIDDEN} refused`);
+  });
+
+  it("hides the key in property names and every api_key value, as tool results do", async () => {
+    const errors = await keyCheckErrors(async (_, init) => {
+      const key = keyOf(init) ?? "";
+      throw Object.assign(new Error("store error"), {
+        [key]: "cached",
+        cause: { [key]: "inner", api_key: "other-key" },
+      });
+    });
+    expect(shown(errors)).not.toContain(MARKER);
+    expect(shown(errors)).not.toContain("other-key");
+    expect(errors[0]!.cause).toMatchObject({
+      [HIDDEN]: "cached",
+      cause: { [HIDDEN]: "inner", api_key: HIDDEN },
+    });
+  });
+
+  it("hides another user's api_key in a response that fails the check", async () => {
+    const errors = await keyCheckErrors(async () =>
+      Response.json({ user: { login: "other", api_key: OTHER_KEY } }, { status: 500 }),
+    );
+    expect(shown(errors)).toContain(HIDDEN);
+    expect(shown(errors)).not.toContain(OTHER_KEY);
+  });
+});
+
 describe("an error that the embedder's verifier throws", () => {
   it("reaches onError with the bearer token it was checking hidden", async () => {
     const errors: Array<Error> = [];
@@ -378,6 +454,79 @@ describe("an error that the embedder's verifier throws", () => {
     expect(errors).toHaveLength(1);
     expect(shown(errors)).toContain(HIDDEN);
     expect(shown(errors)).not.toContain(MARKER);
+  });
+});
+
+describe("an error that the embedder's verifier throws, read as the log reads it", () => {
+  async function verifierFailure(thrown: () => Error) {
+    const lines: Array<string> = [];
+    const handle = createRedmineMcpHandler({
+      baseUrl,
+      publicUrl: "http://localhost/mcp",
+      verifier: {
+        issuer: "https://auth.example.com",
+        verify: async () => {
+          throw thrown();
+        },
+      },
+      onError: (error) => void lines.push(`mcp: ${error}`, inspect(error)),
+    });
+    const response = await handle(toolCall({ authorization: `Bearer ${MARKER}` }));
+    expect(response.status).toBe(503);
+    expect(lines).toHaveLength(2);
+    return lines;
+  }
+
+  it("answers 503 and logs a DOMException by its name", async () => {
+    const [line] = await verifierFailure(
+      () => new DOMException("The operation timed out.", "TimeoutError"),
+    );
+    expect(line).toBe("mcp: TimeoutError: The operation timed out.");
+  });
+
+  it("answers 503 and logs an error that is its own cause", async () => {
+    const lines = await verifierFailure(() => {
+      const error = new Error(`no grant for ${MARKER}`);
+      error.cause = error;
+      return error;
+    });
+    expect(lines[0]).toBe(`mcp: Error: no grant for ${HIDDEN}`);
+    expect(lines.join("\n")).not.toContain(MARKER);
+  });
+});
+
+describe("an error thrown while the server answers a client signed in over OAuth", () => {
+  it("reaches onError with the client's bearer token and the Redmine credential hidden", async () => {
+    const errors: Array<Error> = [];
+    const handle = createRedmineMcpHandler({
+      baseUrl,
+      publicUrl: "http://localhost/mcp",
+      verifier: {
+        issuer: "https://auth.example.com",
+        verify: async () => ({
+          credential: { apiKey: OTHER_KEY },
+          scopes: ["redmine:read"],
+          resource: "http://localhost/mcp",
+          expiresAt: Math.floor(Date.now() / 1000) + 3600,
+          clientId: "client",
+        }),
+      },
+      onError: (error) => errors.push(error),
+    });
+    const request = Object.defineProperty(
+      toolCall({ authorization: `Bearer ${MARKER}` }),
+      "method",
+      {
+        get() {
+          throw new Error(`cannot read the request of ${MARKER} for ${OTHER_KEY}`);
+        },
+      },
+    );
+    const response = await handle(request);
+    expect(response.status).toBe(500);
+    expect(errors.map((error) => error.message)).toEqual([
+      `cannot read the request of ${HIDDEN} for ${HIDDEN}`,
+    ]);
   });
 });
 

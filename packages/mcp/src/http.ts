@@ -509,7 +509,7 @@ function bearerGate(
           await dispatch(withRequestAuth(bearer.authInfo, redmine)),
         );
       } catch (error) {
-        onError?.(forLog(error, redactor(bearer.auth)));
+        onError?.(forLog(error, redactor(bearer.auth, { bearer: bearer.authInfo.token })));
         return new Response(null, { status: 500 });
       }
       const outcome = verdict(seen, access);
