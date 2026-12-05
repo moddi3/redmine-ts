@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { describe, expect, it } from "vite-plus/test";
 import { parseEnvFile } from "../../../../scripts/env-file.ts";
 
@@ -11,18 +12,18 @@ const SERVER = {
   customFields: { Severity: 1, Tags: 2 },
 };
 
-function failure(servers: unknown): string {
-  return failureOf(JSON.stringify(servers));
-}
-
+/** The error's message, after a check that nothing Node prints for it, its cause included, holds the key. */
 function failureOf(text: string): string {
   try {
     parseEnvFile(text);
   } catch (error) {
+    expect(inspect(error)).not.toContain("SYNTHETIC");
     return error instanceof Error ? error.message : String(error);
   }
   throw new Error("parseEnvFile accepted the file");
 }
+
+const failure = (servers: unknown) => failureOf(JSON.stringify(servers));
 
 describe("parseEnvFile", () => {
   it("reads every server by name", () => {
@@ -53,14 +54,10 @@ describe("parseEnvFile", () => {
     ["a file that is a string", KEY, ".redmine/env.json holds a string, not an object of servers"],
     ["a file that is null", null, ".redmine/env.json holds null, not an object of servers"],
   ])("names %s and holds no key", (_, servers, message) => {
-    const thrown = failure(servers);
-    expect(thrown).toBe(message);
-    expect(thrown).not.toContain(KEY);
+    expect(failure(servers)).toBe(message);
   });
 
   it("says a file that is not JSON is not valid JSON and quotes none of it", () => {
-    const thrown = failureOf(`{"7.0":{"adminKey":${KEY}"}}`);
-    expect(thrown).toBe(".redmine/env.json is not valid JSON");
-    expect(thrown).not.toContain("SYNTHETIC");
+    expect(failureOf(`{"7.0":{"adminKey":${KEY}"}}`)).toBe(".redmine/env.json is not valid JSON");
   });
 });
