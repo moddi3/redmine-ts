@@ -178,6 +178,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         text: await response.text(),
         location: response.headers.get("location"),
         url: plan.url,
+        base: config.base,
         requestId: response.headers.get("x-request-id"),
         switchUser: options.as,
         lockVersion: plan.lockVersion,

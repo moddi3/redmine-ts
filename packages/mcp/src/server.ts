@@ -340,10 +340,14 @@ function redmineFailure<D extends RedmineErrorData>(
           : `The "${data.access}" access mode refused ${tool.name}, because ${data.deletes}. Nothing was changed.`;
       case "unsupported_version":
         return `${tool.name} needs Redmine ${data.since}${data.until ? ` to ${data.until}` : " or newer"}, and this server is configured for ${data.declared}. Nothing was sent.`;
-      case "moved":
-        return data.title === undefined
-          ? `Redmine answered ${data.status} for ${tool.name}, a redirect to ${data.location}. ${tool.name} does not follow redirects, so nothing was sent there.`
-          : `This wiki page was renamed, and its current title is "${data.title}". Nothing was sent to that title. Call ${tool.name} again with wiki_page_title "${data.title}" if that is the page you mean.`;
+      case "moved": {
+        if (data.page === undefined) {
+          return `Redmine answered ${data.status} for ${tool.name}, a redirect to ${data.location}. ${tool.name} does not follow redirects, so nothing was sent there.`;
+        }
+        const { project_id, wiki_page_title } = data.page;
+        const call = tool.name === "wiki_get_start_page" ? "wiki_get" : `${tool.name} again`;
+        return `This wiki page moved to "${wiki_page_title}" in project "${project_id}". Nothing was sent there. Call ${call} with project_id "${project_id}" and wiki_page_title "${wiki_page_title}" if that is the page you mean.`;
+      }
       case "conflict":
         return `Someone changed this record since it was read (${data.status}). Read it again, merge, and retry.`;
       case "unauthorized":

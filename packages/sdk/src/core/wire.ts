@@ -394,6 +394,7 @@ export function interpret(
     text: string;
     location: string | null;
     url: URL;
+    base: BaseUrl;
     requestId: string | null;
     switchUser: string | undefined;
     lockVersion: boolean;
@@ -432,16 +433,16 @@ export function interpret(
   }
 
   const location =
-    op.redirect === "manual" && status >= 300 && status < 400 && response.location !== null
+    op.redirect === "manual" && status >= 300 && status < 400 && response.location
       ? URL.parse(response.location, response.url)
       : null;
   if (location !== null) {
-    const title = wikiTitle(location);
+    const page = wikiPage(location, response.base);
     return fail({
       kind: "moved",
       status,
       location: location.href,
-      ...(title === undefined ? {} : { title }),
+      ...(page === undefined ? {} : { page }),
     });
   }
 
@@ -480,15 +481,21 @@ export function interpret(
   return fail({ kind: "http", status, body: truncate(text) });
 }
 
-const WIKI_PAGE_PATH = /^.*\/projects\/[^/]*\/wiki\/([^/]+)(?:\/\d+)?$/;
+const WIKI_PAGE_PATH = /^projects\/([^/]+)\/wiki\/([^/]+)(?:\/\d+)?$/;
 
-function wikiTitle(url: URL): string | undefined {
-  const title = WIKI_PAGE_PATH.exec(url.pathname)?.[1];
-  if (title === undefined) {
+function wikiPage(
+  url: URL,
+  base: BaseUrl,
+): { project_id: string; wiki_page_title: string } | undefined {
+  if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) {
+    return undefined;
+  }
+  const [, project, title] = WIKI_PAGE_PATH.exec(url.pathname.slice(base.pathname.length)) ?? [];
+  if (project === undefined || title === undefined) {
     return undefined;
   }
   try {
-    return decodeURIComponent(title);
+    return { project_id: decodeURIComponent(project), wiki_page_title: decodeURIComponent(title) };
   } catch {
     return undefined;
   }

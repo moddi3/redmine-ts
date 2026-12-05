@@ -32,14 +32,13 @@ try {
   console.error(`Someone saved version ${latest.version} first, merge your change into it`);
 }
 
-const page = { project_id: "web", wiki_page_title: "Runbook" };
 try {
-  await rm.wiki.get(page);
+  await rm.wiki.get({ project_id: "web", wiki_page_title: "Runbook" });
 } catch (error) {
-  if (!RedmineError.is(error, "moved") || error.data.title === undefined) {
+  if (!RedmineError.is(error, "moved") || error.data.page === undefined) {
     throw error;
   }
-  const current = await rm.wiki.get({ ...page, wiki_page_title: error.data.title });
+  const current = await rm.wiki.get(error.data.page);
   console.log(`Runbook is now ${current.title}`);
 }
 

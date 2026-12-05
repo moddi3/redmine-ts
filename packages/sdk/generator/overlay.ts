@@ -317,27 +317,27 @@ export const overlay: Overlay = {
     },
     getWikiPage: {
       replaces: "",
-      text: "For a title renamed with a redirect, Redmine answers 302 to the current title. This call does not follow the redirect: it fails with `moved`, and its `title` holds the current title.",
+      text: "For a title renamed or moved to another wiki with a redirect, Redmine answers 302 to the page's current address. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` to call again with.",
       reason:
-        "The specs give no description and list a 302. overlay.manualRedirects keeps the 302, and its Location names the current title, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
+        "The specs give no description and list a 302. overlay.manualRedirects keeps the 302, and its Location names the current project and title, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
     },
     getWikiPageByVersion: {
       replaces:
         "Returns the requested content version. If the requested title is a redirect, the 302 response has a `Location` header that points to the current title and retains the requested version number.",
-      text: "Returns the requested content version. For a title renamed with a redirect, Redmine answers 302 to the current title. This call does not follow the redirect: it fails with `moved`, and its `title` holds the current title.",
+      text: "Returns the requested content version. For a title renamed or moved to another wiki with a redirect, Redmine answers 302 to the page's current address. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` to call again with.",
       reason:
-        "overlay.manualRedirects keeps the 302, so it reaches the caller as a `moved` error with the title from the Location, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
+        "overlay.manualRedirects keeps the 302, so it reaches the caller as a `moved` error with the project and title from the Location, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
     },
     deleteWikiPage: {
       replaces:
         "When the requested title refers to a redirect, Redmine returns 302 without deleting the page. Send the DELETE request to the current title to delete the page.",
-      text: "For a title renamed with a redirect, Redmine answers 302 and deletes nothing. This call does not follow the redirect: it fails with `moved`, and its `title` holds the current title. The client never repeats the delete there, so delete by the current title if that is the page you mean.",
+      text: "For a title renamed or moved to another wiki with a redirect, Redmine answers 302 and deletes nothing. This call does not follow the redirect: it fails with `moved`, and its `page` holds the page's current `project_id` and `wiki_page_title`. The client never repeats the delete there, so delete by those if that is the page you mean.",
       reason:
-        "overlay.manualRedirects keeps the 302, so it reaches the caller as a `moved` error with the title from the Location, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
+        "overlay.manualRedirects keeps the 302, so it reaches the caller as a `moved` error with the project and title from the Location, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
     },
     getWikiStartPage: {
       replaces: "Returns the configured start page of the project wiki.",
-      text: "Returns the configured start page of the project wiki. When the start page is a title renamed with a redirect, Redmine answers 302. This call does not follow the redirect: it fails with `moved`, and its `title` holds the current title.",
+      text: "Returns the configured start page of the project wiki. When the start page is a title renamed or moved with a redirect, Redmine answers 302. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` that `wiki.get` reads it with.",
       reason:
         "The spec is silent on the 302 that WikiController#show sends when the configured start page is a redirect, on 6.1 and 7.0: measured with the start page set in the database, which project settings also allow.",
     },
