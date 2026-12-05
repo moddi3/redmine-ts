@@ -578,6 +578,26 @@ describe("createRedmineMcpHandler", () => {
   });
 });
 
+describe("cache hints", () => {
+  it("lets a 2026-07-28 client keep tools/list and resources/templates/list for 5 minutes, for its own credential only", async () => {
+    const client = await connect(handler().handle, "alice-key");
+    const tools = await client.listTools();
+    const templates = await client.listResourceTemplates();
+    expect([tools.ttlMs, tools.cacheScope]).toEqual([300_000, "private"]);
+    expect([templates.ttlMs, templates.cacheScope]).toEqual([300_000, "private"]);
+  });
+
+  it("sends no cache hints to a 2025 client, whose revision has none", async () => {
+    const client = await connect(handler().handle, "alice-key", "legacy");
+    const tools = await client.listTools();
+    const templates = await client.listResourceTemplates();
+    expect(tools).not.toHaveProperty("ttlMs");
+    expect(tools).not.toHaveProperty("cacheScope");
+    expect(templates).not.toHaveProperty("ttlMs");
+    expect(templates).not.toHaveProperty("cacheScope");
+  });
+});
+
 describe("createRedmineMcpHandler with a verifier", () => {
   const publicUrl = "https://redmine.example.com/redmine/mcp";
   const now = () => Math.floor(Date.now() / 1000);
