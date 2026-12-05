@@ -1,6 +1,6 @@
 # Architecture
 
-This page explains the design of `@redmine-ts/sdk`, the reasons behind it, and how `@redmine-ts/mcp` builds on it. [Design choices](#design-choices) says how the SDK combines three candidate designs. The type contract lives in `packages/sdk/src/core/*.ts`.
+This page explains the design of `@redmine-ts/sdk`, the reasons behind it, and how `@redmine-ts/mcp` builds on it. [Design choices](#design-choices) lists the SDK's main choices and the alternatives it does not take. The type contract lives in `packages/sdk/src/core/*.ts`.
 
 ## Problem
 
@@ -56,7 +56,7 @@ await rm.groups.removeUsers({ group_id: 3, user_ids: [1, 2] });
 
 ### Version strategy: one superset, optional declared version
 
-There is one entrypoint, one runtime, and one type model. The research proposed per-version subpaths (`/6.1`, `/7.0`). The measurements below decided against them.
+There is one entrypoint, one runtime, and one type model. Per-version subpaths (`/6.1`, `/7.0`) are possible too, but the measurements below show that they cost more than they give.
 
 - From 6.1.3-r1 to 7.0.1-r1, the spec added 1 operation (`removeUsersFromGroup`) and removed none. In 3 schemas, it added 4 properties. Everything else is identical.
 - `wiki_page.summary.project` appeared in 7.0.1, a patch release. A module of types fixed per x.y version would still be wrong for 7.0.0 users. The honest type for a field that a later release adds is optional.
@@ -161,14 +161,12 @@ Some scoped variants have a global sibling that takes the same scope as a filter
 
 ## Design choices
 
-We compared three candidate designs before we wrote the SDK. A and B were open designs. C made the strongest case for a separate subpath per Redmine version.
-
-- **Version strategy.** A and B each reached the superset with an optional declared version on their own. C concluded that a single entrypoint is simpler at today's drift. So the superset with an optional declared version is the consensus shape.
-- **Base.** The public API is A's design: one method convention with a single flat-object input, no public operation descriptors, and no second public dispatcher. We chose it over B's positional ids with `rm.call`. The TypeScript guidance also favours object arguments. The internals are B's: the pure `wire` module, the engine with no generated imports, `Listing` with explicit pagination errors, the error union, `Extras` with the no-shadow check, `Included<T, I>`, and `where` nesting for filters.
-- **Grafts from A.** Single-flight bearer refresh, `Listing.count()`, and the 404 hint for operations newer than the oldest version when the caller declares no version.
-- **Grafts from C.** The version list derives from spec file names, and the requiredness rule separates spec-precision changes from server drift.
-- **Other changes.** `removeUsersFromGroup` sends `user_ids[]` as repeated query params, where A and B sketched a JSON body. `addWatcher` wraps its one `user_id` in a `watcher` envelope. `addUserToGroup` sends `user_id` or `user_ids` at the top level, with no envelope. User bodies carry top-level siblings (`send_information`, `pref`). The synthesis drops A's rule that a DELETE 404 on retry counts as success, because `removeUsersFromGroup` returns 404 legitimately. Streamed downloads have a defined lifecycle.
-- **Rejected.** Per-version subpaths (C), hand-written per-resource facades (C), filter alias tables (C), positional arguments and a public `rm.call` (B), and inline uploads inside create and update (A). An explicit `attachments.upload` keeps the two-step semantics visible, and the SDK could add inline uploads later without breaking anything. The SDK added them later beside `attachments.upload`, as **Uploads** under Core behaviour describes.
+- **Version strategy.** The SDK is one superset with an optional declared version, because a single entrypoint is simpler at today's drift. [Version strategy](#version-strategy-one-superset-optional-declared-version) gives the measurements. The version list derives from spec file names, and the requiredness rule separates spec-precision changes from server drift.
+- **Public API.** Each method takes a single flat-object input. There are no public operation descriptors and no second public dispatcher. Positional ids with a public `rm.call` are possible too, but the TypeScript guidance favours object arguments.
+- **Internals.** The `wire` module is pure, and the engine has no generated imports. `Listing` has explicit pagination errors and `Listing.count()`. Errors form one union. `Extras` has the no-shadow check. The SDK has `Included<T, I>`, and filters nest under `where`. Streamed downloads have a defined lifecycle. A bearer refresh is single-flight. When the caller declares no version, a 404 from an operation newer than the oldest version carries a hint.
+- **Request bodies.** `removeUsersFromGroup` sends `user_ids[]` as repeated query params, as the spec declares them. `addWatcher` wraps its one `user_id` in a `watcher` envelope. `addUserToGroup` sends `user_id` or `user_ids` at the top level, with no envelope. User bodies carry top-level siblings (`send_information`, `pref`).
+- **DELETE retries.** A DELETE that gets 404 on a retry is not a success, because `removeUsersFromGroup` returns 404 legitimately.
+- **Not taken.** Per-version subpaths, as [Version strategy](#version-strategy-one-superset-optional-declared-version) explains. Hand-written per-resource facades. Filter alias tables, because `where` keys are wire param names, as [Pagination and filters](#pagination-and-filters) explains. Positional arguments and a public `rm.call`, as **Public API** explains. Uploads inside create and update came later, beside an explicit `attachments.upload` that keeps the two-step semantics visible, as **Uploads** under Core behaviour describes.
 
 ## Tradeoffs accepted
 
