@@ -308,6 +308,11 @@ const ANSWERS: ReadonlyArray<readonly [string, () => Response]> = [
   ],
 ];
 
+const EXTRA_ARGS = new Map<string, JsonObject>([
+  ["people_find", { issue_id: 1 }],
+  ["attachments_upload", { content_text: "x" }],
+]);
+
 describe("a cancelled call of any listed tool", () => {
   it.each(ANSWERS)(
     "aborts every request it sent from the one the cancel meets on, when Redmine %s",
@@ -316,7 +321,7 @@ describe("a cancelled call of any listed tool", () => {
       const { tools } = await listing.listTools();
       await listing.close();
       const live: Array<string> = [];
-      let met = 0;
+      const silent: Array<string> = [];
       for (const tool of tools) {
         for (let at = 0; ; at++) {
           const cancel = new AbortController();
@@ -333,7 +338,10 @@ describe("a cancelled call of any listed tool", () => {
           });
           await client
             .callTool(
-              { name: tool.name, arguments: sampleArgs(tool.inputSchema) },
+              {
+                name: tool.name,
+                arguments: { ...sampleArgs(tool.inputSchema), ...EXTRA_ARGS.get(tool.name) },
+              },
               { signal: cancel.signal },
             )
             .catch(() => {});
@@ -346,13 +354,15 @@ describe("a cancelled call of any listed tool", () => {
           );
           await client.close();
           if (!reached) {
+            if (at === 0) {
+              silent.push(tool.name);
+            }
             break;
           }
-          met += 1;
         }
       }
+      expect(silent).toEqual([]);
       expect(live).toEqual([]);
-      expect(met).toBeGreaterThan(tools.length);
     },
   );
 });
