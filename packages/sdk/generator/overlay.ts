@@ -337,9 +337,9 @@ export const overlay: Overlay = {
     },
     getWikiStartPage: {
       replaces: "Returns the configured start page of the project wiki.",
-      text: "Returns the configured start page of the project wiki. When the start page is a title renamed or moved with a redirect, Redmine answers 302. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` that `wiki.get` reads it with.",
+      text: "Returns the configured start page of the project wiki. When the start page is a title renamed or moved to another wiki with a redirect, Redmine answers 302. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` that read the page by title.",
       reason:
-        "The spec is silent on the 302 that WikiController#show sends when the configured start page is a redirect, on 6.1 and 7.0: measured with the start page set in the database, which project settings also allow.",
+        "The spec is silent on the 302 that WikiController#show sends when the configured start page is a redirect, on 6.1 and 7.0: measured with the start page set in the database, which project settings also allow, and with a start page moved to another project: tests/contract/wiki.test.ts.",
     },
   },
   stableTags: ["Issues", "Projects", "Users", "Time Entries", "News"],

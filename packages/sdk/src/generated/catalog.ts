@@ -5650,7 +5650,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
     verb: "getStartPage",
     title: "Show wiki start page",
     description:
-      "Returns the configured start page of the project wiki. When the start page is a title renamed or moved with a redirect, Redmine answers 302. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` that `wiki.get` reads it with.",
+      "Returns the configured start page of the project wiki. When the start page is a title renamed or moved to another wiki with a redirect, Redmine answers 302. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` that read the page by title.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-a-wiki-page",
     method: "GET",
     safety: "read",

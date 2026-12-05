@@ -150,7 +150,7 @@ function describe(data: RedmineErrorData, op: string | undefined): string {
     case "moved":
       return data.page === undefined
         ? `Redmine answered ${data.status}${where}, a redirect to ${data.location} that this call does not follow`
-        : `The wiki page moved to "${data.page.wiki_page_title}" in project "${data.page.project_id}"${where}: call again with that project and title`;
+        : `The wiki page moved to "${data.page.wiki_page_title}" in project "${data.page.project_id}"${where}: call ${op === "getWikiStartPage" ? "wiki.get" : "again"} with that project and title`;
     case "http":
       return `Redmine answered ${data.status}${where}`;
     case "protocol":

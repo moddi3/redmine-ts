@@ -434,7 +434,7 @@ export function interpret(
 
   const location =
     op.redirect === "manual" && status >= 300 && status < 400 && response.location
-      ? URL.parse(response.location, response.url)
+      ? parseUrl(response.location, response.url)
       : null;
   if (location !== null) {
     const page = wikiPage(location, response.base);
@@ -482,6 +482,15 @@ export function interpret(
 }
 
 const WIKI_PAGE_PATH = /^projects\/([^/]+)\/wiki\/([^/]+)(?:\/\d+)?$/;
+const TITLEIZE_REMOVES = /[\s,./?;|:]/;
+
+function parseUrl(url: string, base: URL): URL | null {
+  try {
+    return new URL(url, base);
+  } catch {
+    return null;
+  }
+}
 
 function wikiPage(
   url: URL,
@@ -495,7 +504,10 @@ function wikiPage(
     return undefined;
   }
   try {
-    return { project_id: decodeURIComponent(project), wiki_page_title: decodeURIComponent(title) };
+    const wiki_page_title = decodeURIComponent(title);
+    return TITLEIZE_REMOVES.test(wiki_page_title)
+      ? undefined
+      : { project_id: decodeURIComponent(project), wiki_page_title };
   } catch {
     return undefined;
   }
