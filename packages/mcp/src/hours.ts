@@ -14,10 +14,13 @@ const HOURS = new Set([
 export function roundHours(value: JsonObject): JsonObject;
 export function roundHours(value: ReadonlyArray<JsonObject>): Array<JsonObject>;
 export function roundHours(
-  value: JsonObject | ReadonlyArray<JsonObject>,
-): JsonObject | Array<JsonObject> {
+  value: JsonObject | ReadonlyArray<unknown>,
+): JsonObject | ReadonlyArray<unknown> {
+  if (Array.isArray(value)) {
+    return roundItems(value);
+  }
   if (!isJsonObject(value)) {
-    return value.map((item) => roundHours(item));
+    return value;
   }
   return Object.fromEntries(
     Object.entries(value).map(([key, field]) => [
