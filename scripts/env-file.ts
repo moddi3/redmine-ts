@@ -70,12 +70,21 @@ export function asServerEnv(value: unknown, name: string): ServerEnv {
   return value;
 }
 
-/** Parses .redmine/env.json into its servers, keyed by name such as "7.0" or "6.1". */
-export function parseEnvFile(text: string): Map<string, ServerEnv> {
-  const parsed: unknown = JSON.parse(text);
+function serversIn(text: string): Map<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(".redmine/env.json is not valid JSON");
+  }
   const servers = fieldsOf(parsed);
   if (servers === undefined) {
     throw new Error(`.redmine/env.json holds ${kindOf(parsed)}, not an object of servers`);
   }
-  return new Map([...servers].map(([name, server]) => [name, asServerEnv(server, name)]));
+  return servers;
+}
+
+/** Parses .redmine/env.json into its servers, keyed by name such as "7.0" or "6.1". */
+export function parseEnvFile(text: string): Map<string, ServerEnv> {
+  return new Map([...serversIn(text)].map(([name, server]) => [name, asServerEnv(server, name)]));
 }
