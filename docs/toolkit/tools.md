@@ -80,7 +80,7 @@ The package checks inputs with the same JSON Schema validator as the MCP SDK, so
 
 ## Give the tools a files directory
 
-Pass `files` to let `attachments_upload` read a local `path` and to offer `attachments_save`. Build it with `localFiles` from the Node-only `@redmine-ts/toolkit/node` entry: `createRedmineTools(config, { files: localFiles("/srv/redmine-files") })`. `localFiles` resolves the directory's symlinks once and throws if the directory does not exist. The main entry never imports file system code, so tools without `files` cannot touch local files.
+Pass `files` to let `attachments_upload` read a local `path` and to offer `attachments_save`. Build it with `localFiles` from the Node-only `@redmine-ts/toolkit/node` entry: `createRedmineTools(config, { files: localFiles("/srv/redmine-files") })`. `localFiles` resolves the directory's symlinks once and throws if the directory does not exist. The main entry never imports file system code, so tools without `files` cannot touch local files. Let only trusted users write in the directory.
 
 ## Check settings before you build the tools
 
