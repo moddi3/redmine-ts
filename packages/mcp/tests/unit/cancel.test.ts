@@ -8,6 +8,7 @@ import {
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 import type { RedmineConfig } from "@redmine-ts/sdk";
+import type { BearerGrant, BearerVerifier } from "../../src/index.ts";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { parseCli } from "../../src/config.ts";
 import { createRedmineMcpHandler, createRedmineMcpServer } from "../../src/index.ts";
@@ -397,5 +398,103 @@ describe("a call cancelled before its tool runs", () => {
     await delay(20);
     expect(replies).toHaveLength(1);
     expect(observations).toEqual([]);
+  });
+});
+
+const PUBLIC_URL = "https://redmine.example.com/mcp";
+
+function leftBeforeDispatch(credential: "bearer" | "key") {
+  const requests: Array<string> = [];
+  const leave = new AbortController();
+  const grant: BearerGrant = {
+    credential: { bearer: "redmine-token" },
+    scopes: ["redmine:read"],
+    resource: PUBLIC_URL,
+    expiresAt: Math.floor(Date.now() / 1000) + 600,
+    clientId: "client",
+  };
+  const verifier: BearerVerifier = {
+    issuer: "https://auth.example.com",
+    verify: async () => {
+      leave.abort();
+      return grant;
+    },
+  };
+  const handle = createRedmineMcpHandler({
+    baseUrl: "http://redmine.test",
+    publicUrl: PUBLIC_URL,
+    verifier,
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      requests.push(`${request.method} ${new URL(request.url).pathname}`);
+      return json({ issues: [], total_count: 0, offset: 0, limit: 25 });
+    },
+  });
+  if (credential === "key") {
+    leave.abort();
+  }
+  const send = (headers: Record<string, string>, body: unknown) =>
+    handle(
+      new Request(PUBLIC_URL, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          ...(credential === "bearer"
+            ? { authorization: "Bearer signed-in" }
+            : { "X-Redmine-API-Key": KEY }),
+          ...headers,
+        },
+        body: JSON.stringify(body),
+        signal: leave.signal,
+      }),
+    );
+  return { send, requests };
+}
+
+const ISSUES_LIST = { name: "issues_list", arguments: {} };
+
+const CALLS: ReadonlyArray<
+  readonly [string, Record<string, string>, { params: JsonObject } & JsonObject]
+> = [
+  ...["2025-11-25", "2025-06-18"].map(
+    (version) =>
+      [
+        version,
+        { "MCP-Protocol-Version": version },
+        { jsonrpc: "2.0", id: 1, method: "tools/call", params: ISSUES_LIST },
+      ] as const,
+  ),
+  ["no version header", {}, { jsonrpc: "2.0", id: 1, method: "tools/call", params: ISSUES_LIST }],
+  [
+    "2026-07-28",
+    { "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": "issues_list" },
+    {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        ...ISSUES_LIST,
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientInfo": { name: "cancel-test", version: "0.0.0" },
+          "io.modelcontextprotocol/clientCapabilities": {},
+        },
+      },
+    },
+  ],
+];
+
+describe("an HTTP call the client left before the handler dispatched it", () => {
+  it.each(
+    (["bearer", "key"] as const).flatMap((credential) =>
+      CALLS.map((call) => [credential, ...call] as const),
+    ),
+  )("answers 499 and sends Redmine nothing (%s, %s)", async (credential, _, headers, body) => {
+    const { send, requests } = leftBeforeDispatch(credential);
+    const response = await send(headers, body);
+    expect(requests).toEqual([]);
+    expect(response.status).toBe(499);
+    expect(await response.text()).toBe("");
   });
 });
