@@ -12,8 +12,12 @@ const SERVER = {
 };
 
 function failure(servers: unknown): string {
+  return failureOf(JSON.stringify(servers));
+}
+
+function failureOf(text: string): string {
   try {
-    parseEnvFile(JSON.stringify(servers));
+    parseEnvFile(text);
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
@@ -52,5 +56,11 @@ describe("parseEnvFile", () => {
     const thrown = failure(servers);
     expect(thrown).toBe(message);
     expect(thrown).not.toContain(KEY);
+  });
+
+  it("says a file that is not JSON is not valid JSON and quotes none of it", () => {
+    const thrown = failureOf(`{"7.0":{"adminKey":${KEY}"}}`);
+    expect(thrown).toBe(".redmine/env.json is not valid JSON");
+    expect(thrown).not.toContain("SYNTHETIC");
   });
 });
