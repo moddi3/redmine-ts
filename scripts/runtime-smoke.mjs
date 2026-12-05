@@ -209,7 +209,7 @@ const REFUSAL = `import(${JSON.stringify(new URL("../packages/toolkit/dist/index
   }).call("issues_get", {}))
   .then((result) => process.stdout.write(result.content[0].text));`;
 
-// Bun 1.4 ignores --conditions for a package's "imports", so only Node checks the workerd and browser entries.
+// Bun 1.4 honours --conditions in "imports" of an installed package but not of this workspace one, so only Node checks the workerd and browser entries.
 const CONDITIONS = globalThis.Bun
   ? [[undefined, AJV]]
   : [
