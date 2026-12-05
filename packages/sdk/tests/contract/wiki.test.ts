@@ -65,38 +65,122 @@ describeServers("wiki pages and URL encoding", (server) => {
     expect(RedmineError.is(error, "not_found")).toBe(true);
   });
 
-  it("an old title after a rename with a redirect: reads are not_acceptable, delete is a 422 that keeps the page, as the descriptions say", async () => {
+  it("an old title after a rename with a redirect is moved and names the page, and a delete by it keeps the page", async () => {
     const project = await freshProject(admin, cleanup, "wiki");
     const old = unique("Old");
-    const current = unique("Current");
     await admin.wiki.update({ project_id: project.id, wiki_page_title: old, text: "v1" });
     await admin.wiki.update({
       project_id: project.id,
       wiki_page_title: old,
       text: "v2",
-      title: current,
+      title: unique("Nouvelle Pagé"),
       redirect_existing_links: "1",
     });
+    const [current] = await admin.wiki.list({ project_id: project.id }).all();
+    const title = current?.title ?? "";
     const failure = (call: Promise<unknown>) =>
       call.then(
         () => undefined,
         (error: unknown) => (isRedmineError(error) ? error.data : error),
       );
     const at = { project_id: project.id, wiki_page_title: old };
+    const page = new URL(
+      `projects/${project.identifier}/wiki/${encodeURIComponent(title)}`,
+      `${server.baseUrl.replace(/\/$/, "")}/`,
+    ).href;
 
-    expect(await failure(admin.wiki.get(at))).toEqual({ kind: "not_acceptable", status: 406 });
-    expect(await failure(admin.wiki.getVersion({ ...at, version_id: 1 }))).toEqual({
-      kind: "not_acceptable",
-      status: 406,
+    expect(title).toMatch(/^Nouvelle_Pagé-/);
+    expect(await failure(admin.wiki.get(at))).toEqual({
+      kind: "moved",
+      status: 302,
+      location: page,
+      page: { project_id: project.identifier, wiki_page_title: title },
     });
-    expect(await failure(admin.wiki.delete(at))).toEqual({ kind: "http", status: 422, body: "" });
-    expect((await admin.wiki.get({ project_id: project.id, wiki_page_title: current })).text).toBe(
+    expect(await failure(admin.wiki.getVersion({ ...at, version_id: 1 }))).toEqual({
+      kind: "moved",
+      status: 302,
+      location: `${page}/1`,
+      page: { project_id: project.identifier, wiki_page_title: title },
+    });
+    expect(await failure(admin.wiki.delete(at))).toEqual({
+      kind: "moved",
+      status: 302,
+      location: page,
+      page: { project_id: project.identifier, wiki_page_title: title },
+    });
+    expect((await admin.wiki.get({ project_id: project.id, wiki_page_title: title })).text).toBe(
       "v2",
     );
     const described = (id: string) => CATALOG.find((e) => e.id === id)?.description ?? "";
-    expect(described("getWikiPage")).toContain("`not_acceptable` (406)");
-    expect(described("getWikiPageByVersion")).toContain("`not_acceptable` (406)");
-    expect(described("deleteWikiPage")).toContain("status 422");
+    for (const id of [
+      "getWikiPage",
+      "getWikiPageByVersion",
+      "deleteWikiPage",
+      "getWikiStartPage",
+    ]) {
+      expect(described(id)).toContain("fails with `moved`");
+    }
+  });
+
+  it("an old title after a move to another project's wiki is moved and names the page there, and a delete by it keeps both pages", async () => {
+    const login = unique("mover");
+    const password = "contract-pass-1";
+    const mover = await admin.users.create({
+      login,
+      firstname: "Mover",
+      lastname: login,
+      mail: `${login}@example.net`,
+      password,
+      admin: true,
+    });
+    cleanup.add(() => admin.users.delete({ user_id: mover.id }));
+    const from = await freshProject(admin, cleanup, "from");
+    const to = await freshProject(admin, cleanup, "to");
+    await admin.wiki.update({ project_id: from.id, wiki_page_title: "Old", text: "moved" });
+    await admin.wiki.update({ project_id: from.id, wiki_page_title: "New", text: "stays" });
+    await admin.wiki.update({ project_id: to.id, wiki_page_title: "Other", text: "to" });
+    const session = await signIn(server.baseUrl, login, password);
+    const form = await session.page(`projects/${from.identifier}/wiki/Old/rename`);
+    const wikiId = new RegExp(`<option[^>]*value="(\\d+)"[^>]*>[^<]*${to.identifier}<`).exec(
+      form,
+    )?.[1];
+    assert(wikiId !== undefined, `${to.identifier} in the wiki select of the rename form`);
+    await session.submit(form, `projects/${from.identifier}/wiki/Old/rename`, {
+      "wiki_page[title]": "New",
+      "wiki_page[redirect_existing_links]": "1",
+      "wiki_page[wiki_id]": wikiId,
+    });
+    const failure = (call: Promise<unknown>) =>
+      call.then(
+        () => undefined,
+        (error: unknown) => (isRedmineError(error) ? error.data : error),
+      );
+    const there = new URL(
+      `projects/${to.identifier}/wiki/New`,
+      `${server.baseUrl.replace(/\/$/, "")}/`,
+    ).href;
+    const page = { project_id: to.identifier, wiki_page_title: "New" };
+
+    for (const project_id of [from.identifier, from.id]) {
+      expect(await failure(admin.wiki.get({ project_id, wiki_page_title: "Old" }))).toEqual({
+        kind: "moved",
+        status: 302,
+        location: there,
+        page,
+      });
+    }
+    expect(
+      await failure(
+        admin.wiki.getVersion({ project_id: from.id, wiki_page_title: "Old", version_id: 1 }),
+      ),
+    ).toEqual({ kind: "moved", status: 302, location: `${there}/1`, page });
+    expect(
+      await failure(admin.wiki.delete({ project_id: from.id, wiki_page_title: "Old" })),
+    ).toEqual({ kind: "moved", status: 302, location: there, page });
+    expect((await admin.wiki.get(page)).text).toBe("moved");
+    expect((await admin.wiki.get({ project_id: from.id, wiki_page_title: "New" })).text).toBe(
+      "stays",
+    );
   });
 
   it("getStartPage reads the page the wiki starts at, Wiki by default", async () => {
@@ -125,3 +209,34 @@ describeServers("wiki pages and URL encoding", (server) => {
     expect(found.map((i) => [i.id, i.subject])).toEqual([[created.id, subject]]);
   });
 });
+
+/** Redmine moves a wiki page to another project only from its HTML rename form, which accepts no API key. */
+async function signIn(baseUrl: string, username: string, password: string) {
+  const cookies = new Map<string, string>();
+  async function send(path: string, form?: Record<string, string>): Promise<Response> {
+    const response = await fetch(new URL(path, `${baseUrl}/`), {
+      method: form === undefined ? "GET" : "POST",
+      headers: {
+        cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join("; "),
+        ...(form === undefined ? {} : { "content-type": "application/x-www-form-urlencoded" }),
+      },
+      ...(form === undefined ? {} : { body: new URLSearchParams(form) }),
+      redirect: "manual",
+    });
+    for (const line of response.headers.getSetCookie()) {
+      const [pair = ""] = line.split(";");
+      const at = pair.indexOf("=");
+      cookies.set(pair.slice(0, at), pair.slice(at + 1));
+    }
+    return response;
+  }
+  const page = async (path: string): Promise<string> => (await send(path)).text();
+  async function submit(html: string, path: string, form: Record<string, string>): Promise<void> {
+    const token = /<meta name="csrf-token" content="([^"]+)"/.exec(html)?.[1];
+    assert(token !== undefined, `csrf-token before POST ${path}`);
+    const response = await send(path, { ...form, authenticity_token: token });
+    expect(response.status, `POST ${path}`).toBe(302);
+  }
+  await submit(await page("login"), "login", { username, password });
+  return { page, submit };
+}

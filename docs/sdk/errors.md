@@ -47,28 +47,51 @@ try {
 
 An issue carries a `lock_version` that Redmine checks. The API never returns it, so most callers never send one. If you pass it through `rm.request`, a stale value is a `conflict` with `data.status` 422. Any other 422 with no messages stays `validation`.
 
+## Find a moved wiki page
+
+When someone renames a wiki page or moves it to another project's wiki and keeps a redirect, Redmine answers a request for the old title with a 302. `wiki.get`, `wiki.getVersion`, `wiki.delete`, and `wiki.getStartPage` then fail with `moved`. `data.page` holds the `project_id` and `wiki_page_title` of the page that the redirect names. Call again with them:
+
+```ts
+try {
+  await rm.wiki.get({ project_id: "web", wiki_page_title: "Runbook" });
+} catch (error) {
+  if (!RedmineError.is(error, "moved") || error.data.page === undefined) {
+    throw error;
+  }
+  const current = await rm.wiki.get(error.data.page);
+  console.log(`Runbook is now ${current.title}`);
+}
+```
+
+`data.page.project_id` is the project identifier from the redirect, also when the request gave a numeric id. The client sets `data.page` only when the redirect points at a wiki page under `baseUrl`. A redirect to any other address leaves it out, and `data.location` says where it points. A redirect with a missing or empty `Location` fails with `http`.
+
+These four calls do not follow the redirect. Followed, `fetch` would send the `DELETE` again at the new address, with the API key header. So a delete by an old title deletes nothing, and you decide whether to delete by the current title. The client does not retry a read at the current title on its own either, because the caller asked for a title that is no longer the page's. Redmine 6.1 and 7.0 send this 302 for a renamed page, for a page moved to another project, and for a start page that points to a renamed title, with and without a subpath. The contract tests check the first two in CI. The start page was checked by hand on 2026-12-04.
+
+`wiki.update` by an old title gets no redirect. Redmine 6.1 and 7.0 answer 204 and write the text to the renamed page, checked by hand on 2026-12-04. Every call other than the four above leaves redirects to `fetch`, which follows them. [Issue #180](https://github.com/moddi3/redmine-ts/issues/180) tracks how those calls should handle a redirect.
+
 ## Error kinds
 
-| `kind`                   | Cause                                                                                                                                                   |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `validation`             | 422. `data.messages` are in the API user's language. Show them, and do not match on them.                                                               |
-| `conflict`               | A stale edit. 409 for a wiki `version`, or a 422 with no messages when the request carried `lock_version`. Re-read and merge.                           |
-| `unauthorized`           | 401.                                                                                                                                                    |
-| `forbidden`              | 403. A disabled REST API also answers 403.                                                                                                              |
-| `not_found`              | 404. `data.hint` explains a likely cause when the client knows one.                                                                                     |
-| `switch_user_rejected`   | `data.reason` is `"not_admin"`. The key is not an admin's, so the client sent nothing. See [Act as another user](configuration.md#act-as-another-user). |
-| `switch_user_rejected`   | `data.reason` is `"rejected_by_server"`. Redmine answered 412 because the login is unknown or inactive.                                                 |
-| `not_acceptable`         | 406.                                                                                                                                                    |
-| `http`                   | Any other status. `data.body` holds up to 2 KiB of the response.                                                                                        |
-| `protocol`               | The response does not match the operation, such as a body that is not JSON or a page that repeats. `data.hint` names the cause.                         |
-| `network`                | `fetch` threw. `cause` holds the error.                                                                                                                 |
-| `credentials`            | A bearer `token()` threw or rejected. `cause` holds the error. That request was not sent, and the client does not retry it.                             |
-| `timeout`                | An attempt ran longer than `timeoutMs`.                                                                                                                 |
-| `aborted`                | Your `signal` aborted the call.                                                                                                                         |
-| `unsupported_version`    | The declared `version` lacks the operation. The client sent nothing.                                                                                    |
-| `access_denied`          | `data.access` refuses the HTTP method in `data.method`, or an update that deletes what `data.deletes` says. Nothing changed.                            |
-| `invalid_input`          | Bad config, an unknown filter, or conflicting paging options. The client sent nothing.                                                                  |
-| `transition_not_allowed` | `issues.transition` asked for a status the workflow does not allow.                                                                                     |
+| `kind`                   | Cause                                                                                                                                                                                                                                                                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `validation`             | 422. `data.messages` are in the API user's language. Show them, and do not match on them.                                                                                                                                                                                                                                    |
+| `conflict`               | A stale edit. 409 for a wiki `version`, or a 422 with no messages when the request carried `lock_version`. Re-read and merge.                                                                                                                                                                                                |
+| `unauthorized`           | 401.                                                                                                                                                                                                                                                                                                                         |
+| `forbidden`              | 403. A disabled REST API also answers 403.                                                                                                                                                                                                                                                                                   |
+| `not_found`              | 404. `data.hint` explains a likely cause when the client knows one.                                                                                                                                                                                                                                                          |
+| `switch_user_rejected`   | `data.reason` is `"not_admin"`. The key is not an admin's, so the client sent nothing. See [Act as another user](configuration.md#act-as-another-user).                                                                                                                                                                      |
+| `switch_user_rejected`   | `data.reason` is `"rejected_by_server"`. Redmine answered 412 because the login is unknown or inactive.                                                                                                                                                                                                                      |
+| `not_acceptable`         | 406.                                                                                                                                                                                                                                                                                                                         |
+| `moved`                  | A redirect from `wiki.get`, `wiki.getVersion`, `wiki.delete`, or `wiki.getStartPage`, which do not follow it. `data.location` is where it points. For a renamed or moved wiki page, `data.page` names the project and title it has now. Other calls follow redirects. See [Find a moved wiki page](#find-a-moved-wiki-page). |
+| `http`                   | Any other status. `data.body` holds up to 2 KiB of the response.                                                                                                                                                                                                                                                             |
+| `protocol`               | The response does not match the operation, such as a body that is not JSON or a page that repeats. `data.hint` names the cause.                                                                                                                                                                                              |
+| `network`                | `fetch` threw. `cause` holds the error.                                                                                                                                                                                                                                                                                      |
+| `credentials`            | A bearer `token()` threw or rejected. `cause` holds the error. That request was not sent, and the client does not retry it.                                                                                                                                                                                                  |
+| `timeout`                | An attempt ran longer than `timeoutMs`.                                                                                                                                                                                                                                                                                      |
+| `aborted`                | Your `signal` aborted the call.                                                                                                                                                                                                                                                                                              |
+| `unsupported_version`    | The declared `version` lacks the operation. The client sent nothing.                                                                                                                                                                                                                                                         |
+| `access_denied`          | `data.access` refuses the HTTP method in `data.method`, or an update that deletes what `data.deletes` says. Nothing changed.                                                                                                                                                                                                 |
+| `invalid_input`          | Bad config, an unknown filter, or conflicting paging options. The client sent nothing.                                                                                                                                                                                                                                       |
+| `transition_not_allowed` | `issues.transition` asked for a status the workflow does not allow.                                                                                                                                                                                                                                                          |
 
 ## What an error holds
 

@@ -154,6 +154,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         method: plan.method,
         headers: sent,
         signal,
+        ...(op.redirect === undefined ? {} : { redirect: op.redirect }),
         ...(plan.body === undefined ? {} : { body: plan.body }),
         ...(plan.body instanceof ReadableStream ? { duplex: "half" } : {}),
       };
@@ -175,6 +176,9 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         status: response.status,
         contentType: response.headers.get("content-type"),
         text: await response.text(),
+        location: response.headers.get("location"),
+        url: plan.url,
+        base: config.base,
         requestId: response.headers.get("x-request-id"),
         switchUser: options.as,
         lockVersion: plan.lockVersion,

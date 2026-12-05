@@ -111,6 +111,7 @@ export interface Descriptor {
   until: string | null;
   safety: Safety;
   stability: Stability;
+  redirect?: "manual";
 }
 
 export type OpModel = OpDetails & ({ verb: string; hidden: null } | { verb: null; hidden: string });
@@ -465,6 +466,7 @@ function analyze(
         overlay.safety[id] ??
         (method === "GET" ? "read" : method === "DELETE" ? "idempotent" : "write"),
       stability: overlay.stableTags.includes(tag.name) ? "stable" : "alpha",
+      ...(overlay.manualRedirects[id] === undefined ? {} : { redirect: "manual" }),
     },
     tag: tag.name,
     namespace,
@@ -826,6 +828,9 @@ function checkOverlay(ops: Array<OpModel>, doc: OpenApi, overlay: Overlay): void
   }
   for (const id of Object.keys(overlay.safety)) {
     need("safety", id);
+  }
+  for (const id of Object.keys(overlay.manualRedirects)) {
+    need("manualRedirects", id);
   }
   for (const id of Object.keys(overlay.descriptions)) {
     need("descriptions", id);

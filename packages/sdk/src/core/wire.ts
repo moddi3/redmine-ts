@@ -392,6 +392,9 @@ export function interpret(
     status: number;
     contentType: string | null;
     text: string;
+    location: string | null;
+    url: URL;
+    base: BaseUrl;
     requestId: string | null;
     switchUser: string | undefined;
     lockVersion: boolean;
@@ -429,6 +432,20 @@ export function interpret(
     }
   }
 
+  const location =
+    op.redirect === "manual" && status >= 300 && status < 400 && response.location
+      ? URL.parse(response.location, response.url)
+      : null;
+  if (location !== null) {
+    const page = wikiPage(location, response.base);
+    return fail({
+      kind: "moved",
+      status,
+      location: location.href,
+      ...(page === undefined ? {} : { page }),
+    });
+  }
+
   switch (status) {
     case 401:
       return fail({ kind: "unauthorized", status });
@@ -462,6 +479,26 @@ export function interpret(
     }
   }
   return fail({ kind: "http", status, body: truncate(text) });
+}
+
+const WIKI_PAGE_PATH = /^projects\/([^/]+)\/wiki\/([^/]+)(?:\/\d+)?$/;
+
+function wikiPage(
+  url: URL,
+  base: BaseUrl,
+): { project_id: string; wiki_page_title: string } | undefined {
+  if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) {
+    return undefined;
+  }
+  const [, project, title] = WIKI_PAGE_PATH.exec(url.pathname.slice(base.pathname.length)) ?? [];
+  if (project === undefined || title === undefined) {
+    return undefined;
+  }
+  try {
+    return { project_id: decodeURIComponent(project), wiki_page_title: decodeURIComponent(title) };
+  } catch {
+    return undefined;
+  }
 }
 
 function validationMessages(text: string): ReadonlyArray<string> | undefined {
