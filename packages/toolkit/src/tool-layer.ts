@@ -19,6 +19,7 @@ import {
   inlineChars,
   resultBudget,
 } from "./result-budget.ts";
+import { withoutUndefined } from "./json.ts";
 import { isListed } from "./tools.ts";
 import type {
   Annotations,
@@ -170,7 +171,7 @@ export function createRedmineTools(
       if (tool === undefined) {
         throw new UnknownToolError(name);
       }
-      const result = await answer(tool, args, signal);
+      const result = await answer(tool, isRecord(args) ? withoutUndefined(args) : args, signal);
       signal?.throwIfAborted();
       return result;
     },
