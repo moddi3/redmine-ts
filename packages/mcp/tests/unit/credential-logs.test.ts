@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vite-p
 import { connect } from "../connect.ts";
 import { portOf } from "../input.ts";
 import { parseCli } from "../../src/config.ts";
+import { forLog, redactor } from "../../src/api-keys.ts";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerGrant, BearerVerifier } from "../../src/index.ts";
 import { stdioServer } from "../../src/stdio.ts";
@@ -527,6 +528,255 @@ describe("an error thrown while the server answers a client signed in over OAuth
     expect(errors.map((error) => error.message)).toEqual([
       `cannot read the request of ${HIDDEN} for ${HIDDEN}`,
     ]);
+  });
+});
+
+class StoreError extends Error {}
+
+const proxiedStoreError = () =>
+  new Proxy(new StoreError(`store failed for ${MARKER}`), {
+    ownKeys() {
+      throw new Error(`no keys for ${MARKER}`);
+    },
+  });
+
+const ERRORS_TO_COPY = {
+  "a cause chain of 10,000 errors": {
+    make: () => {
+      let error = new Error(`root for ${MARKER}`);
+      for (let level = 0; level < 10_000; level++) {
+        error = new Error(`level ${level} for ${MARKER}`, { cause: error });
+      }
+      return error;
+    },
+    shows: "[left out: errors nested more than 4 deep]",
+  },
+  "a field nested 10,000 objects deep": {
+    make: () => {
+      const levels = 10_000;
+      const nested = JSON.parse(
+        `${'{"nested":'.repeat(levels)}{"key":"${MARKER}"}${"}".repeat(levels)}`,
+      );
+      return Object.assign(new Error("deep"), { nested });
+    },
+    shows: "[left out: fields nested more than 4 deep]",
+  },
+  "an array of 50,000 small objects": {
+    make: () =>
+      Object.assign(new Error("many"), {
+        rows: Array.from({ length: 50_000 }, (_, row) => ({ row, key: MARKER })),
+      }),
+    shows: "[left out: 49950 more entries]",
+  },
+  "a tree of 125,000 small objects, 50 wide": {
+    make: () => {
+      const wide = <T>(item: () => T) => Array.from({ length: 50 }, item);
+      return Object.assign(new Error("wide"), {
+        tree: wide(() => wide(() => wide(() => ({ key: MARKER })))),
+      });
+    },
+    shows: "[left out: more than 1000 values]",
+  },
+  "a Uint8Array of 1 MiB": {
+    make: () => Object.assign(new Error("bytes"), { body: new Uint8Array(1024 * 1024) }),
+    shows: "[Uint8Array of 1048576 bytes]",
+  },
+  "an enumerable getter that throws": {
+    make: () =>
+      Object.defineProperty(new Error("store failed"), "row", {
+        enumerable: true,
+        get() {
+          throw new Error(`no row for ${MARKER}`);
+        },
+      }),
+    shows: "Error: store failed",
+  },
+} satisfies Record<string, { make: () => Error; shows: string }>;
+type ErrorToCopy = keyof typeof ERRORS_TO_COPY;
+const isErrorToCopy = (name: string): name is ErrorToCopy => Object.hasOwn(ERRORS_TO_COPY, name);
+const errorsToCopy = Object.keys(ERRORS_TO_COPY).filter(isErrorToCopy);
+
+describe("forLog", () => {
+  const redact = redactor({ apiKey: MARKER });
+
+  it.each(errorsToCopy)("copies %s quickly, bounded and with the key hidden", (name) => {
+    const { make, shows } = ERRORS_TO_COPY[name];
+    const error = make();
+    const started = performance.now();
+    const copy = forLog(error, redact);
+    const elapsed = performance.now() - started;
+    const text = inspect(copy, { depth: Infinity });
+    expect(text).toContain(shows);
+    expect(text).not.toContain(MARKER);
+    expect(elapsed).toBeLessThan(50);
+  });
+
+  it("returns the class name and hidden message when a Proxy trap throws", () => {
+    const copy = forLog(proxiedStoreError(), redact);
+    expect(String(copy)).toBe(`StoreError: store failed for ${HIDDEN}`);
+    expect(Object.keys(copy)).toEqual([]);
+  });
+
+  it("returns a fixed message when even the class name cannot be read", () => {
+    const error = new Proxy(new Error(`refused ${MARKER}`), {
+      ownKeys() {
+        throw new Error(MARKER);
+      },
+      get() {
+        throw new Error(MARKER);
+      },
+    });
+    expect(String(forLog(error, redact))).toBe(
+      "Error: The server could not copy this error for the log",
+    );
+  });
+
+  it("copies a RedmineError with an own kind field", () => {
+    const error = Object.defineProperty(
+      new RedmineError({ kind: "network", message: `refused ${MARKER}` }),
+      "kind",
+      { value: "network", enumerable: true },
+    );
+    const copy = forLog(error, redact);
+    expect(RedmineError.is(copy, "network")).toBe(true);
+    expect(copy.message).toBe(`Network error: refused ${HIDDEN}`);
+  });
+
+  it("copies a RedmineError whose data reaches itself", () => {
+    const data = { kind: "network" as const, message: `refused ${MARKER}`, self: {} };
+    data.self = data;
+    const copy = forLog(new RedmineError(data), redact);
+    expect(RedmineError.is(copy, "network")).toBe(true);
+    expect(copy).toMatchObject({ data: { message: `refused ${HIDDEN}` } });
+    expect(inspect(copy)).toContain("[Circular");
+  });
+
+  it("returns a small error for a thrown object that has no prototype", () => {
+    expect(forLog(Object.create(null), redact).message).toBe(
+      "The server could not copy this error for the log",
+    );
+  });
+
+  it("gives the copy no enumerable field the original lacks", () => {
+    const copy = forLog(new Error(`refused ${MARKER}`), redact);
+    expect(Object.keys(copy)).toEqual([]);
+    expect(JSON.stringify(copy)).toBe("{}");
+    expect(copy.message).toBe(`refused ${HIDDEN}`);
+  });
+
+  it("hides a bearer token that contains the API key whole", () => {
+    const token = `tok_${MARKER}_suffix`;
+    const copy = forLog(
+      new Error(`refused ${token}`),
+      redactor({ apiKey: MARKER }, { bearer: token }),
+    );
+    expect(copy.message).toBe(`refused ${HIDDEN}`);
+  });
+
+  it("names the type and size of an ArrayBuffer, a Buffer and a DataView", () => {
+    const copy = forLog(
+      Object.assign(new Error("binary"), {
+        buffer: new ArrayBuffer(8),
+        node: Buffer.from(MARKER),
+        view: new DataView(new ArrayBuffer(4)),
+      }),
+      redact,
+    );
+    expect(copy).toMatchObject({
+      buffer: "[ArrayBuffer of 8 bytes]",
+      node: `[Buffer of ${MARKER.length} bytes]`,
+      view: "[DataView of 4 bytes]",
+    });
+  });
+
+  it("keeps the prototype of the copy when a field is named __proto__", () => {
+    const cause = JSON.parse('{"__proto__": {"polluted": true}}');
+    const error = Object.defineProperty(new Error("store failed", { cause }), "__proto__", {
+      value: { polluted: true },
+      enumerable: true,
+    });
+    const copy = forLog(error, redact);
+    expect(Object.getPrototypeOf(copy)).toBe(Error.prototype);
+    expect(Object.getPrototypeOf(copy.cause)).toBe(Object.prototype);
+    expect(Object.hasOwn(copy, "__proto__")).toBe(true);
+  });
+
+  it("keeps the prototype of the copy when a field named __proto__ is null", () => {
+    const error = Object.defineProperty(new Error(`refused ${MARKER}`), "__proto__", {
+      value: null,
+      enumerable: true,
+    });
+    const copy = forLog(error, redact);
+    expect(String(copy)).toBe(`Error: refused ${HIDDEN}`);
+  });
+});
+
+describe("the handler, when copying an error for the log fails", () => {
+  it("answers 503 and gives onError the class name and hidden message, once", async () => {
+    const errors: Array<Error> = [];
+    const handle = createRedmineMcpHandler({
+      baseUrl,
+      publicUrl: "http://localhost/mcp",
+      verifier: {
+        issuer: "https://auth.example.com",
+        verify: async () => {
+          throw proxiedStoreError();
+        },
+      },
+      onError: (error) => errors.push(error),
+    });
+    const response = await handle(toolCall({ authorization: `Bearer ${MARKER}` }));
+    expect(response.status).toBe(503);
+    expect(errors.map(String)).toEqual([`StoreError: store failed for ${HIDDEN}`]);
+  });
+});
+
+describe.each(errorsToCopy)("the handler, when code it was given throws %s", (name) => {
+  const { make } = ERRORS_TO_COPY[name];
+
+  it("answers 503 to a bearer token the verifier fails on, and gives onError the key hidden", async () => {
+    const errors: Array<Error> = [];
+    const handle = createRedmineMcpHandler({
+      baseUrl,
+      publicUrl: "http://localhost/mcp",
+      verifier: {
+        issuer: "https://auth.example.com",
+        verify: async () => {
+          throw make();
+        },
+      },
+      onError: (error) => errors.push(error),
+    });
+    const response = await handle(toolCall({ authorization: `Bearer ${MARKER}` }));
+    expect(response.status).toBe(503);
+    expect(errors).toHaveLength(1);
+    expect(shown(errors)).not.toContain(MARKER);
+  });
+
+  it("answers 503 to a body over 64 KiB whose key check fails, and gives onError the key hidden", async () => {
+    const errors: Array<Error> = [];
+    const handle = createRedmineMcpHandler({
+      baseUrl,
+      fetch: async () => {
+        throw make();
+      },
+      onError: (error) => errors.push(error),
+    });
+    const response = await handle(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: toolsList({ "x-redmine-api-key": MARKER }).headers,
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/list",
+          params: { _meta: { padding: "x".repeat(70 * 1024) } },
+        }),
+      }),
+    );
+    expect(response.status).toBe(503);
+    expect(errors).toHaveLength(1);
+    expect(shown(errors)).not.toContain(MARKER);
   });
 });
 

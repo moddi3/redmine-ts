@@ -24,11 +24,13 @@ export function revealKeys(value: unknown): unknown {
 }
 
 export function redactor(...auths: ReadonlyArray<Auth | undefined>): Redact {
-  const credentials = auths.flatMap((auth) => {
-    const sent =
-      auth && ("apiKey" in auth ? auth.apiKey : "bearer" in auth ? auth.bearer : undefined);
-    return typeof sent === "string" && sent.length >= SHORTEST_CREDENTIAL_TO_HIDE ? [sent] : [];
-  });
+  const credentials = auths
+    .flatMap((auth) => {
+      const sent =
+        auth && ("apiKey" in auth ? auth.apiKey : "bearer" in auth ? auth.bearer : undefined);
+      return typeof sent === "string" && sent.length >= SHORTEST_CREDENTIAL_TO_HIDE ? [sent] : [];
+    })
+    .toSorted((a, b) => b.length - a.length);
   function redact(text: string): string;
   function redact(error: RedmineError): ReturnType<RedmineError["toJSON"]>;
   function redact(data: RedmineErrorData): RedmineErrorData;
@@ -57,42 +59,69 @@ export function redactor(...auths: ReadonlyArray<Auth | undefined>): Redact {
   return redact;
 }
 
-type Copies = Map<object, unknown>;
+const MAX_ERROR_DEPTH = 4;
+const MAX_FIELD_DEPTH = 4;
+const MAX_ENTRIES = 50;
+const MAX_VALUES = 1000;
+const UNCOPYABLE = "The server could not copy this error for the log";
 
-export function forLog(error: unknown, redact: Redact): Error {
-  if (!(error instanceof Error)) {
-    return new Error(redact(String(error)));
-  }
-  return copyError(error, redact, new Map());
+interface Copying {
+  readonly redact: Redact;
+  readonly copies: Map<object, unknown>;
+  values: number;
 }
 
-function copyError(error: Error, redact: Redact, copies: Copies): Error {
+type Copy = Error | JsonObject | Array<unknown>;
+
+interface Depth {
+  readonly errors: number;
+  readonly fields: number;
+}
+
+export function forLog(error: unknown, redact: Redact): Error {
+  try {
+    return error instanceof Error
+      ? copyError(error, { redact, copies: new Map(), values: 0 }, 0)
+      : new Error(redact(String(error)));
+  } catch {
+    return fallback(error, redact);
+  }
+}
+
+function fallback(error: unknown, redact: Redact): Error {
+  try {
+    if (!(error instanceof Error)) {
+      return new Error(UNCOPYABLE);
+    }
+    const copy = new Error(redact(String(error.message)));
+    define(copy, "name", redact(String(error.constructor.name)), false);
+    return copy;
+  } catch {
+    return new Error(UNCOPYABLE);
+  }
+}
+
+function copyError(error: Error, copying: Copying, errors: number): Error {
+  const message = copying.redact(error.message);
   const copy = isRedmineError(error)
-    ? new RedmineError(redact(error.data))
+    ? new RedmineError(error.data)
     : error instanceof AggregateError
-      ? new AggregateError([])
-      : new Error();
-  copies.set(error, copy);
-  copy.message = redact(error.message);
+      ? new AggregateError([], message)
+      : new Error(message);
+  copying.copies.set(error, copy);
+  define(copy, "message", message, false);
   if (copy.name !== error.name) {
-    Object.defineProperty(copy, "name", {
-      value: redact(error.name),
-      writable: true,
-      configurable: true,
-    });
+    define(copy, "name", copying.redact(error.name), false);
   }
   if ("cause" in error) {
-    Object.defineProperty(copy, "cause", {
-      value: forLogValue(error.cause, redact, copies),
-      writable: true,
-      configurable: true,
-    });
+    define(copy, "cause", copyValue(error.cause, copying, { errors, fields: 0 }), false);
   }
-  if (error instanceof AggregateError && copy instanceof AggregateError) {
-    copy.errors = error.errors.map((inner) => forLogValue(inner, redact, copies));
+  if (error instanceof AggregateError) {
+    define(copy, "errors", copyValue(error.errors, copying, { errors, fields: 0 }), false);
   }
-  Object.assign(copy, fieldsForLog(Object.entries(error), redact, copies));
-  copy.stack = error.stack && redact(error.stack);
+  const fields = Object.entries(error);
+  fill(copy, fields, fields.length, copying, { errors, fields: 0 });
+  define(copy, "stack", error.stack && copying.redact(error.stack), false);
   return copy;
 }
 
@@ -100,32 +129,60 @@ function isRedmineError(value: Error): value is RedmineError {
   return value instanceof RedmineError;
 }
 
-function forLogValue(value: unknown, redact: Redact, copies: Copies): unknown {
+function copyValue(value: unknown, copying: Copying, depth: Depth) {
   if (typeof value !== "object" || value === null) {
-    return redact(value);
+    return copying.redact(value);
   }
-  if (copies.has(value)) {
-    return copies.get(value);
+  if (copying.copies.has(value)) {
+    return copying.copies.get(value);
+  }
+  if (++copying.values > MAX_VALUES) {
+    return `[left out: more than ${MAX_VALUES} values]`;
+  }
+  if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
+    return `[${value.constructor.name} of ${value.byteLength} bytes]`;
   }
   if (value instanceof Error) {
-    return copyError(value, redact, copies);
+    return depth.errors < MAX_ERROR_DEPTH
+      ? copyError(value, copying, depth.errors + 1)
+      : `[left out: errors nested more than ${MAX_ERROR_DEPTH} deep]`;
   }
-  const copy: Array<unknown> | JsonObject = Array.isArray(value) ? [] : {};
-  copies.set(value, copy);
-  return Object.assign(copy, fieldsForLog(Object.entries(value), redact, copies));
+  if (depth.fields >= MAX_FIELD_DEPTH) {
+    return `[left out: fields nested more than ${MAX_FIELD_DEPTH} deep]`;
+  }
+  const inner = { errors: depth.errors, fields: depth.fields + 1 };
+  if (Array.isArray(value)) {
+    const copy: Array<unknown> = [];
+    copying.copies.set(value, copy);
+    fill(copy, Object.entries(value.slice(0, MAX_ENTRIES)), value.length, copying, inner);
+    return copy;
+  }
+  const copy: JsonObject = {};
+  copying.copies.set(value, copy);
+  const fields = Object.entries(value);
+  fill(copy, fields, fields.length, copying, inner);
+  return copy;
 }
 
-function fieldsForLog(
-  fields: ReadonlyArray<[string, unknown]>,
-  redact: Redact,
-  copies: Copies,
-): JsonObject {
-  return Object.fromEntries(
-    fields.map(([key, field]) => [
-      redact(key),
-      key === "api_key" ? HIDDEN : forLogValue(field, redact, copies),
-    ]),
-  );
+function fill(
+  copy: Copy,
+  entries: ReadonlyArray<[string, unknown]>,
+  total: number,
+  copying: Copying,
+  depth: Depth,
+): void {
+  for (const [key, value] of entries.slice(0, MAX_ENTRIES)) {
+    const field = key === "api_key" ? HIDDEN : copyValue(value, copying, depth);
+    define(copy, copying.redact(key), field, true);
+  }
+  if (total > MAX_ENTRIES) {
+    const leftOut = `[left out: ${total - MAX_ENTRIES} more entries]`;
+    define(copy, Array.isArray(copy) ? String(MAX_ENTRIES) : "[left out]", leftOut, true);
+  }
+}
+
+function define(target: Copy, key: string, value: unknown, enumerable: boolean): void {
+  Object.defineProperty(target, key, { value, enumerable, writable: true, configurable: true });
 }
 
 const SDK_DOWNLOAD_ACCEPT = "*/*";
