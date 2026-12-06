@@ -1163,10 +1163,10 @@ const NAMES_TO_LOG: ReadonlySet<string> = new Set([
 ]);
 
 function thrownName(error: unknown): string {
-  if (!(error instanceof Error)) {
-    return typeof error;
-  }
   try {
+    if (!(error instanceof Error)) {
+      return typeof error;
+    }
     return NAMES_TO_LOG.has(error.name) ? error.name : "Error";
   } catch {
     return "Error";

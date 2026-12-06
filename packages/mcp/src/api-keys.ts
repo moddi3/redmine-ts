@@ -159,8 +159,9 @@ function stackOf(original: unknown, header: string, copying: Copying): string {
 }
 
 function innerErrors(error: Error): Array<unknown> | undefined {
-  const errors: unknown = Object.getOwnPropertyDescriptor(error, "errors")?.value;
-  return Array.isArray(errors) ? errors : undefined;
+  const field = Object.getOwnPropertyDescriptor(error, "errors");
+  const errors: unknown = field?.value;
+  return field?.enumerable === false && Array.isArray(errors) ? errors : undefined;
 }
 
 function rebuilt(data: Logged): RedmineError | undefined {
@@ -294,7 +295,6 @@ function isBinary(value: unknown, tag: string): value is ArrayBufferLike | Array
   return (
     ArrayBuffer.isView(value) ||
     value instanceof ArrayBuffer ||
-    value instanceof SharedArrayBuffer ||
     value instanceof DataView ||
     (typeof value === "object" &&
       value !== null &&

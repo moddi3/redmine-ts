@@ -1138,6 +1138,37 @@ describe("forLog, given a hostile error", () => {
     expect(copy).toMatchObject({ errors: [{ message: `inner ${HIDDEN}` }] });
   });
 
+  it("copies a cause in full on a runtime without SharedArrayBuffer", () => {
+    const shared = Object.getOwnPropertyDescriptor(globalThis, "SharedArrayBuffer");
+    Reflect.deleteProperty(globalThis, "SharedArrayBuffer");
+    try {
+      const cause = Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
+      const copy = forLog(new TypeError("fetch failed", { cause }), redact);
+      expect(copy.cause).toMatchObject({ message: "connect ECONNREFUSED", code: "ECONNREFUSED" });
+      expect(copy.stack).not.toContain("at fallback");
+    } finally {
+      if (shared !== undefined) {
+        Object.defineProperty(globalThis, "SharedArrayBuffer", shared);
+      }
+    }
+  });
+
+  it("keeps an enumerable errors field of a plain error as a field", () => {
+    const copy = forLog(
+      Object.assign(new Error("bad"), { name: "ValidationError", errors: ["a"] }),
+      redact,
+    );
+    expect(copy).not.toBeInstanceOf(AggregateError);
+    expect(JSON.stringify(copy)).toBe('{"errors":["a"]}');
+  });
+
+  it("copies an AggregateError of this realm as an AggregateError", () => {
+    const copy = forLog(new AggregateError([new Error(`inner ${MARKER}`)], "outer"), redact);
+    expect(copy).toBeInstanceOf(AggregateError);
+    expect(Object.keys(copy)).toEqual([]);
+    expect(copy).toMatchObject({ errors: [{ message: `inner ${HIDDEN}` }] });
+  });
+
   it("labels an ArrayBuffer and a SharedArrayBuffer from another realm", () => {
     const copy = forLog(
       HOSTILE["an ArrayBuffer and a SharedArrayBuffer from another realm"](),

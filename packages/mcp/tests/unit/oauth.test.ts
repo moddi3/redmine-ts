@@ -3262,6 +3262,15 @@ describe("credentials in onError", () => {
       () => Object.assign(new TypeError("fetch failed"), { name: MARKER }),
     ],
     [
+      "a prototype that cannot be read",
+      () =>
+        new Proxy(new TypeError("fetch failed"), {
+          getPrototypeOf() {
+            throw new Error(MARKER);
+          },
+        }),
+    ],
+    [
       "a name getter that throws",
       () =>
         Object.defineProperty(new TypeError("fetch failed"), "name", {
