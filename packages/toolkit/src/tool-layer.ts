@@ -19,8 +19,8 @@ import {
   inlineChars,
   resultBudget,
 } from "./result-budget.ts";
-import { withoutUndefined } from "./json.ts";
 import { isListed } from "./tools.ts";
+import { withoutUndefinedKeys } from "./undefined-keys.ts";
 import type {
   Annotations,
   CallToolResult,
@@ -143,14 +143,32 @@ export function createRedmineTools(
   const chars = inlineChars(maxResultBytes);
   const answer = async (
     tool: ToolSpec,
-    args: JsonObject,
+    given: JsonObject,
     signal: AbortSignal | undefined,
   ): Promise<CallToolResult> => {
-    const invalid = check(tool.inputSchema, args);
-    if (invalid !== undefined) {
-      const reason = isRecord(args)
-        ? (unknownArguments(tool, args) ?? explainFilters(tool.inputSchema, args.where) ?? invalid)
-        : invalid;
+    let args = given;
+    let reason: string | undefined;
+    try {
+      reason = isRecord(given) ? unknownArguments(tool, given) : undefined;
+      if (reason === undefined) {
+        let invalid = check(tool.inputSchema, given);
+        const cleaned =
+          invalid !== undefined && isRecord(given)
+            ? withoutUndefinedKeys(tool.inputSchema, given)
+            : undefined;
+        if (cleaned !== undefined) {
+          args = cleaned;
+          invalid = check(tool.inputSchema, args);
+        }
+        reason =
+          invalid !== undefined && isRecord(args)
+            ? (explainFilters(tool.inputSchema, args.where) ?? invalid)
+            : invalid;
+      }
+    } catch (error) {
+      reason = error instanceof Error ? error.message : String(error);
+    }
+    if (reason !== undefined) {
       return redmineFailure(tool, invalidInput(reason), redact);
     }
     const context: ToolContext = { access, lookups: lookups(signal), files, budget };
@@ -171,7 +189,7 @@ export function createRedmineTools(
       if (tool === undefined) {
         throw new UnknownToolError(name);
       }
-      const result = await answer(tool, isRecord(args) ? withoutUndefined(args) : args, signal);
+      const result = await answer(tool, args, signal);
       signal?.throwIfAborted();
       return result;
     },
@@ -278,7 +296,9 @@ function unknownArguments(tool: ToolSpec, args: JsonObject): string | undefined 
   if (additionalProperties !== false) {
     return undefined;
   }
-  const unknown = Object.keys(args).filter((key) => !Object.hasOwn(properties, key));
+  const unknown = Object.keys(args).filter(
+    (key) => !Object.hasOwn(properties, key) && args[key] !== undefined,
+  );
   if (unknown.length === 0) {
     return undefined;
   }

@@ -8,14 +8,16 @@ export function leavesOutUndefined(
   missingIssueId: string,
   nestedInclude: string,
   selfInclude: string,
+  readsInherited: boolean,
 ): void {
   const sent: Array<string> = [];
   const tools = createRedmineTools({
     baseUrl: "http://redmine.test",
     auth: { apiKey: "test-key" },
-    fetch: (input) => {
+    fetch: (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input);
-      sent.push(`${url.pathname}${url.search}`);
+      const body = typeof init?.body === "string" ? ` ${init.body}` : "";
+      sent.push(`${url.pathname}${url.search}${body}`);
       return Promise.resolve(new Response("{}", { status: 404 }));
     },
   });
@@ -56,7 +58,7 @@ export function leavesOutUndefined(
     expect(sent).toEqual(["/issues.json?status_id=o&offset=0&limit=25"]);
   });
 
-  test("reads an undefined array item as null and refuses it without a request", async () => {
+  test("refuses an undefined item in a filter's array, without a request", async () => {
     sent.length = 0;
     const result = await tools.call(
       "issues_list",
@@ -151,6 +153,140 @@ export function leavesOutUndefined(
       /^{"type":"text","text":"Invalid input for raw_request: request body is not JSON: /,
     );
     expect(sent).toEqual([]);
+  });
+
+  test.each([
+    ["an undefined item", ["journals", undefined]],
+    ["a hole", Object.assign(["journals"], { length: 2 })],
+  ])("refuses %s in include, without a request", async (_what, include) => {
+    sent.length = 0;
+    const result = await tools.call("issues_get", asInput({ issue_id: 1, include }));
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content[0])).toMatch(
+      /^{"type":"text","text":"Invalid input for issues_get: .+ Nothing was sent\."}$/,
+    );
+    expect(sent).toEqual([]);
+  });
+
+  test("leaves an undefined item in a raw_request body for the SDK to refuse", async () => {
+    sent.length = 0;
+    const body = { issue: { notes: [1, undefined] } };
+    const result = await tools.call(
+      "raw_request",
+      asInput({ method: "PUT", path: "issues/1.json", body }),
+    );
+    expect(result.content[0]).toEqual({
+      type: "text",
+      text: "Invalid input for raw_request: request body is not JSON: undefined in an array cannot be sent as JSON. Nothing was sent.",
+    });
+    expect(sent).toEqual([]);
+  });
+
+  test.each([
+    ["no other key", { issue_id: 1 }],
+    ["an undefined key next to it", { issue_id: 1, extra: undefined }],
+  ])("reads include by index, never through its iterator, with %s", async (_what, rest) => {
+    const include = ["journals"];
+    Object.defineProperty(include, Symbol.iterator, {
+      *value() {
+        yield "watchers";
+      },
+    });
+    sent.length = 0;
+    await tools.call("issues_get", asInput({ ...rest, include }));
+    expect(sent).toEqual(["/issues/1.json?include=journals"]);
+  });
+
+  test("refuses an unknown key before it reads anything inside it", async () => {
+    let reads = 0;
+    const { proxy: revoked, revoke } = Proxy.revocable({}, {});
+    revoke();
+    const values: Array<unknown> = [
+      {
+        get count() {
+          reads += 1;
+          return 1;
+        },
+      },
+      {
+        get boom() {
+          throw new Error("getter boom");
+        },
+      },
+      revoked,
+      new Proxy(
+        {},
+        {
+          getPrototypeOf() {
+            throw new Error("prototype boom");
+          },
+        },
+      ),
+    ];
+    for (const bogus of values) {
+      sent.length = 0;
+      expect((await tools.call("issues_get", asInput({ issue_id: 1, bogus }))).content[0]).toEqual({
+        type: "text",
+        text: 'Invalid input for issues_get: unknown argument "bogus"; issues_get takes issue_id, include. Nothing was sent.',
+      });
+      expect(sent).toEqual([]);
+    }
+    expect(reads).toBe(0);
+  });
+
+  test("answers invalid input when reading a known key throws, without a request", async () => {
+    const { proxy: revoked, revoke } = Proxy.revocable([], {});
+    revoke();
+    const throwingItem: Array<string> = [];
+    Object.defineProperty(throwingItem, 0, {
+      enumerable: true,
+      get() {
+        throw new Error("item boom");
+      },
+    });
+    const throwingGetter = {
+      issue_id: 1,
+      get include() {
+        throw new Error("getter boom");
+      },
+    };
+    const cases: Array<[unknown, string]> = [
+      [
+        { issue_id: 1, include: revoked },
+        "Cannot perform 'IsArray' on a proxy that has been revoked",
+      ],
+      [{ issue_id: 1, include: throwingItem }, "item boom"],
+      [throwingGetter, "getter boom"],
+    ];
+    for (const [args, message] of cases) {
+      sent.length = 0;
+      expect((await tools.call("issues_get", asInput(args))).content[0]).toEqual({
+        type: "text",
+        text: `Invalid input for issues_get: ${message}. Nothing was sent.`,
+      });
+      expect(sent).toEqual([]);
+    }
+  });
+
+  test("passes arguments without undefined to the tool as they are", async () => {
+    class Args {
+      get issue_id(): number {
+        return 1;
+      }
+    }
+    class Inherited {
+      readonly issue_id = 1;
+    }
+    Object.defineProperty(Inherited.prototype, "include", {
+      value: ["journals"],
+      enumerable: true,
+    });
+    sent.length = 0;
+    await tools.call("issues_get", asInput(new Args()));
+    await tools.call("issues_get", asInput(new Inherited()));
+    expect(sent).toEqual(
+      readsInherited ? ["/issues/1.json", "/issues/1.json?include=journals"] : [],
+    );
   });
 }
 
