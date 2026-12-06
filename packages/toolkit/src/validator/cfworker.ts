@@ -10,7 +10,12 @@ import type { Validate } from "./validate.ts";
 export function compile(schema: Schema): Validate {
   const validator = new Validator(copy(schema), "2020-12", true);
   return (value) => {
-    const result = validator.validate(value);
+    let result: ReturnType<Validator["validate"]>;
+    try {
+      result = validator.validate(value);
+    } catch (error) {
+      return { valid: false, message: error instanceof Error ? error.message : String(error) };
+    }
     return result.valid
       ? { valid: true }
       : {

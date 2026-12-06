@@ -4,7 +4,11 @@ import type { JsonObject } from "../src/json.ts";
 import { asInput } from "./input.ts";
 
 /** Registers the same `undefined` cases for whichever validator the calling file mocks in. */
-export function leavesOutUndefined(missingIssueId: string, nestedInclude: string): void {
+export function leavesOutUndefined(
+  missingIssueId: string,
+  nestedInclude: string,
+  selfInclude: string,
+): void {
   const sent: Array<string> = [];
   const tools = createRedmineTools({
     baseUrl: "http://redmine.test",
@@ -79,6 +83,72 @@ export function leavesOutUndefined(missingIssueId: string, nestedInclude: string
     expect(result).toEqual(await tools.call("issues_list", asInput({ where: { o: {} } })));
     expect(JSON.stringify(result.content[0])).toContain(
       String.raw`Invalid input for issues_list: unknown filter \"o\"`,
+    );
+    expect(sent).toEqual([]);
+  });
+
+  test("refuses arguments that hold themselves as an unknown argument, without a request", async () => {
+    const args: JsonObject = { issue_id: 1 };
+    args["self"] = args;
+    sent.length = 0;
+    const result = await tools.call("issues_get", args);
+    expect(result).toEqual(await tools.call("issues_get", asInput({ issue_id: 1, self: {} })));
+    expect(result.content[0]).toEqual({
+      type: "text",
+      text: 'Invalid input for issues_get: unknown argument "self"; issues_get takes issue_id, include. Nothing was sent.',
+    });
+    expect(sent).toEqual([]);
+  });
+
+  test("refuses an include that holds itself, without a request", async () => {
+    const include: Array<unknown> = ["journals"];
+    include.push(include);
+    sent.length = 0;
+    const result = await tools.call("issues_get", asInput({ issue_id: 1, include }));
+    expect(result).toEqual(
+      await tools.call("issues_get", asInput({ issue_id: 1, include: ["journals", []] })),
+    );
+    expect(result.content[0]).toEqual({ type: "text", text: selfInclude });
+    expect(sent).toEqual([]);
+  });
+
+  test("refuses a filter that holds itself, without a request", async () => {
+    const where: JsonObject = { status_id: "open" };
+    where["project_id"] = where;
+    sent.length = 0;
+    const result = await tools.call("issues_list", { where });
+    expect(result).toEqual(
+      await tools.call("issues_list", { where: { status_id: "open", project_id: {} } }),
+    );
+    expect(JSON.stringify(result.content[0])).toContain(
+      '"text":"Invalid input for issues_list: where.project_id does not take that form. ',
+    );
+    expect(sent).toEqual([]);
+  });
+
+  test.each([
+    ["a bigint", { issue_id: 1n }],
+    ["a symbol", { issue_id: 1, include: Symbol("journals") }],
+    ["a function", { issue_id: 1, include: () => "journals" }],
+    ["a bigint in an array", { issue_id: 1, include: [1n] }],
+  ])("refuses %s as invalid input, without a request", async (_what, args) => {
+    sent.length = 0;
+    const result = await tools.call("issues_get", asInput(args));
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content[0])).toMatch(
+      /^{"type":"text","text":"Invalid input for issues_get: .+ Nothing was sent\."}$/,
+    );
+    expect(sent).toEqual([]);
+  });
+
+  test("refuses a raw_request body that holds itself, without a request", async () => {
+    const body: JsonObject = { issue: { notes: "Done" } };
+    body["self"] = body;
+    sent.length = 0;
+    const result = await tools.call("raw_request", { method: "PUT", path: "issues/1.json", body });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content[0])).toMatch(
+      /^{"type":"text","text":"Invalid input for raw_request: request body is not JSON: /,
     );
     expect(sent).toEqual([]);
   });

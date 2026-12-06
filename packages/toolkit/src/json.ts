@@ -25,19 +25,20 @@ const items = (value: ReadonlyArray<unknown>): Entries =>
 /** Drops keys whose value is `undefined` and turns `undefined` array items into `null`, at any depth, as JSON does. */
 export function withoutUndefined(value: JsonObject): JsonObject {
   const root: JsonObject = {};
+  const copies = new Map<object, object>([[value, root]]);
   const pending: Array<[Entries, object]> = [[kept(value), root]];
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
     const [entries, target] = next;
     for (const [key, item] of entries) {
       let copy = item;
-      if (Array.isArray(item)) {
-        const inner: Array<unknown> = [];
-        pending.push([items(item), inner]);
-        copy = inner;
-      } else if (isPlain(item)) {
-        const inner: JsonObject = {};
-        pending.push([kept(item), inner]);
-        copy = inner;
+      if (Array.isArray(item) || isPlain(item)) {
+        let known = copies.get(item);
+        if (known === undefined) {
+          known = Array.isArray(item) ? [] : {};
+          copies.set(item, known);
+          pending.push([Array.isArray(item) ? items(item) : kept(item), known]);
+        }
+        copy = known;
       }
       Object.defineProperty(target, key, {
         value: copy,
