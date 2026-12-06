@@ -49,6 +49,7 @@
   "dependencies": {
     "@modelcontextprotocol/server": "catalog:",
     "@redmine-ts/sdk": "workspace:^",
+    "@redmine-ts/toolkit": "workspace:^",
     "jose": "catalog:",
     "zod": "catalog:"
   },

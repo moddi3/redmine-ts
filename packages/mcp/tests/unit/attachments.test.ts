@@ -12,8 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
-import { localFiles } from "../../src/node.ts";
-import { UNTRUSTED } from "../../src/user-text.ts";
+import { localFiles } from "@redmine-ts/toolkit/node";
+import { UNTRUSTED } from "../../../toolkit/src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";
 import type { Routes, Seen } from "./harness.ts";

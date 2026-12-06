@@ -2,7 +2,7 @@ import type { Server } from "@modelcontextprotocol/server";
 import type { CliCommand } from "./config.ts";
 import { checkCredential } from "./redmine-key.ts";
 import { createRedmineMcpServer } from "./server.ts";
-import { localFiles } from "./workflow/files-dir.ts";
+import { localFiles } from "@redmine-ts/toolkit/node";
 
 export function stdioServer(
   command: Extract<CliCommand, { kind: "serve" }>,

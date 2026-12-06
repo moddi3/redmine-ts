@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Access, RedmineVersion } from "@redmine-ts/sdk";
 import { describe, expect, test } from "vite-plus/test";
-import { catalogTools } from "../../src/catalog-tools.ts";
+import { catalogTools } from "../../../toolkit/src/catalog-tools.ts";
 import { connect } from "../connect.ts";
 
 const mcp = resolve(import.meta.dirname, "../..");

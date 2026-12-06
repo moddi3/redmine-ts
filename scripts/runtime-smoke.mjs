@@ -1,12 +1,26 @@
 // Plain JS so `node` and `bun` run the built packages unchanged. Run `vp run -r build` and
 // `node scripts/redmine-env.ts up` first.
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseSync } from "vite-plus";
 import { createRedmineMcpHandler } from "../packages/mcp/dist/index.mjs";
 import { createRedmine, RedmineError } from "../packages/sdk/dist/index.mjs";
+import { createRedmineTools } from "../packages/toolkit/dist/index.mjs";
 
 const runtime = globalThis.Bun ? `bun ${globalThis.Bun.version}` : `node ${process.versions.node}`;
-const env = JSON.parse(readFileSync(new URL("../.redmine/env.json", import.meta.url), "utf8"));
-
 function expect(condition, message) {
   if (!condition) {
     throw new Error(message);
@@ -69,6 +83,16 @@ async function smoke(name, server) {
       const body = await (await call({ "X-Redmine-API-Key": server.adminKey })).text();
       const message = JSON.parse(/^data: (.*)$/m.exec(body)?.[1] ?? body);
       expect(message.result?.structuredContent?.login === "admin", body.slice(0, 200));
+    });
+
+    await check("toolkit call", async () => {
+      const redmine = createRedmineTools({
+        baseUrl: server.baseUrl,
+        auth: { apiKey: server.adminKey },
+        version,
+      });
+      const result = await redmine.call("users_current", {});
+      expect(result.structuredContent?.login === "admin", JSON.stringify(result).slice(0, 200));
     });
 
     await check("issues.create", async () => {
@@ -172,7 +196,257 @@ async function smoke(name, server) {
   }
 }
 
-let ok = true;
+// The texts are those of refusals.test.ts and refusals-workerd.test.ts in packages/toolkit.
+const AJV =
+  "Invalid input for issues_get: data must have required property 'issue_id'. Nothing was sent.";
+const CFWORKER =
+  'Invalid input for issues_get: #: Instance does not have required property "issue_id". Nothing was sent.';
+const REFUSAL = `import(${JSON.stringify(new URL("../packages/toolkit/dist/index.mjs", import.meta.url).href)})
+  .then(({ createRedmineTools }) => createRedmineTools({
+    baseUrl: "http://redmine.test",
+    auth: { apiKey: "test-key" },
+    fetch: () => { throw new Error("the tools sent a request"); },
+  }).call("issues_get", {}))
+  .then((result) => process.stdout.write(result.content[0].text));`;
+
+// Bun 1.4 honours --conditions in "imports" of an installed package but not of this workspace one, so only Node checks the workerd and browser entries.
+const CONDITIONS = globalThis.Bun
+  ? [[undefined, AJV]]
+  : [
+      [undefined, AJV],
+      ["workerd", CFWORKER],
+      ["browser", CFWORKER],
+    ];
+
+function validatorConditions() {
+  const failed = [];
+  for (const [condition, wanted] of CONDITIONS) {
+    const flags = condition === undefined ? [] : [`--conditions=${condition}`];
+    const text = execFileSync(process.execPath, [...flags, "-e", REFUSAL], { encoding: "utf8" });
+    if (text !== wanted) {
+      failed.push(`${condition ?? "default"} gave ${JSON.stringify(text)}`);
+    }
+  }
+  console.log(
+    failed.length === 0
+      ? `PASS validator conditions ${runtime}: ${CONDITIONS.map(([condition]) => condition ?? "default").join(", ")}`
+      : `FAIL validator conditions ${runtime}: ${failed.join("; ")}`,
+  );
+  return failed.length === 0;
+}
+
+const PUBLIC_FUNCTIONS = ["createRedmineMcpHandler", "createRedmineMcpServer", "memoryGrantStore"];
+
+const PUBLIC_TYPES = [
+  "BearerGrant",
+  "BearerVerifier",
+  "GrantStore",
+  "Observation",
+  "RedmineMcpHandlerOptions",
+  "RedmineMcpOptions",
+  "RedmineOAuthOptions",
+];
+
+function typeNames(node) {
+  if (Array.isArray(node)) {
+    return node.flatMap(typeNames);
+  }
+  if (typeof node !== "object" || node === null) {
+    return [];
+  }
+  const own =
+    node.type === "TSTypeReference" && node.typeName.type === "Identifier"
+      ? [node.typeName.name]
+      : node.type === "TSImportType"
+        ? [`import(${JSON.stringify(node.source.value)})`]
+        : [];
+  return [...own, ...Object.values(node).flatMap(typeNames)];
+}
+
+// Each type that a function of @redmine-ts/mcp names is one it exports, and none comes from the toolkit.
+function builtTypes() {
+  const path = new URL("../packages/mcp/dist/index.d.mts", import.meta.url);
+  const { program } = parseSync("index.d.mts", readFileSync(path, "utf8"));
+  const imported = new Map();
+  const functions = new Map();
+  const types = new Set();
+  const exported = new Set();
+  for (const node of program.body) {
+    if (node.type === "ImportDeclaration") {
+      for (const specifier of node.specifiers) {
+        imported.set(specifier.local.name, node.source.value);
+      }
+    }
+    if (node.type === "ExportNamedDeclaration") {
+      for (const { exported: name } of node.specifiers) {
+        exported.add(name.name ?? name.value);
+      }
+    }
+    const declaration = node.type === "ExportNamedDeclaration" ? node.declaration : node;
+    const name = declaration?.id?.name;
+    if (name === undefined) {
+      continue;
+    }
+    if (declaration !== node) {
+      exported.add(name);
+    }
+    if (declaration.type === "TSDeclareFunction") {
+      functions.set(name, [...(functions.get(name) ?? []), declaration]);
+    } else if (declaration.type.startsWith("TS")) {
+      types.add(name);
+    }
+  }
+  const inspected = [...functions.keys()]
+    .filter((name) => exported.has(name))
+    .sort((a, b) => a.localeCompare(b));
+  const exportedTypes = [...exported]
+    .filter((name) => !functions.has(name))
+    .sort((a, b) => a.localeCompare(b));
+  const failed = [
+    ...(inspected.join() === PUBLIC_FUNCTIONS.join()
+      ? []
+      : [`the exported functions are ${inspected.join(", ")}, not ${PUBLIC_FUNCTIONS.join(", ")}`]),
+    ...(exportedTypes.join() === PUBLIC_TYPES.join()
+      ? []
+      : [`the exported types are ${exportedTypes.join(", ")}, not ${PUBLIC_TYPES.join(", ")}`]),
+  ];
+  for (const name of inspected) {
+    const named = new Set(
+      functions.get(name).flatMap(({ params, returnType }) => typeNames([params, returnType])),
+    );
+    for (const type of named) {
+      if (type.startsWith("import(")) {
+        failed.push(`${name} names a type through ${type}`);
+      } else if (imported.get(type) === "@redmine-ts/toolkit") {
+        failed.push(`${name} names ${type} from @redmine-ts/toolkit`);
+      } else if (types.has(type) && !exported.has(type)) {
+        failed.push(`${name} names ${type}, which the entry does not export`);
+      }
+    }
+  }
+  console.log(
+    failed.length === 0
+      ? `PASS built types ${runtime}: ${inspected.join(", ")}`
+      : `FAIL built types ${runtime}: ${failed.join("; ")}`,
+  );
+  return failed.length === 0;
+}
+
+const PROBE = `import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+import { createRedmineMcpHandler } from "@redmine-ts/mcp";
+const here = createRequire(import.meta.url);
+const errorClassOf = async (name) => {
+  const sdk = createRequire(here.resolve(name)).resolve("@redmine-ts/sdk");
+  return (await import(pathToFileURL(sdk).href)).RedmineError;
+};
+const copies =
+  (await errorClassOf("@redmine-ts/toolkit")) === (await errorClassOf("@redmine-ts/mcp"))
+    ? "same"
+    : "different";
+const handle = createRedmineMcpHandler({
+  baseUrl: "http://redmine.test",
+  fetch: async (input) => {
+    const { pathname } = new URL(String(input));
+    return pathname === "/issues/8.json"
+      ? new Response("Unauthorized", { status: 401, headers: { "x-request-id": "req-8" } })
+      : new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
+  },
+});
+const answers = [];
+for (const id of [7, 8]) {
+  const response = await handle(
+    new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "X-Redmine-API-Key": "test-key",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id,
+        method: "resources/read",
+        params: { uri: \`redmine://issues/\${id}\` },
+      }),
+    }),
+  );
+  answers.push(await response.text());
+}
+process.stdout.write(JSON.stringify({ copies, answers }));
+`;
+
+const PACKAGES = new URL("../packages/", import.meta.url);
+
+function install(name, target) {
+  cpSync(new URL(`${name}/dist`, PACKAGES), join(target, "dist"), { recursive: true });
+  cpSync(new URL(`${name}/package.json`, PACKAGES), join(target, "package.json"));
+}
+
+/** Installs the built packages in a new directory, with a second copy of the SDK for the toolkit when `copies` is 2. */
+function layout(copies) {
+  const root = mkdtempSync(join(tmpdir(), "redmine-ts-copies-"));
+  const modules = join(root, "node_modules");
+  for (const name of ["sdk", "toolkit", "mcp"]) {
+    install(name, join(modules, "@redmine-ts", name));
+  }
+  if (copies === 2) {
+    install("sdk", join(modules, "@redmine-ts", "toolkit", "node_modules", "@redmine-ts", "sdk"));
+  }
+  for (const name of ["toolkit", "mcp"]) {
+    const { dependencies } = JSON.parse(
+      readFileSync(new URL(`${name}/package.json`, PACKAGES), "utf8"),
+    );
+    for (const dependency of Object.keys(dependencies)) {
+      const link = join(modules, dependency);
+      if (dependency.startsWith("@redmine-ts/") || existsSync(link)) {
+        continue;
+      }
+      mkdirSync(dirname(link), { recursive: true });
+      const real = realpathSync(
+        fileURLToPath(new URL(`${name}/node_modules/${dependency}`, PACKAGES)),
+      );
+      symlinkSync(real, link, "dir");
+    }
+  }
+  writeFileSync(join(root, "probe.mjs"), PROBE);
+  return root;
+}
+
+function resourceAnswers(copies) {
+  const root = layout(copies);
+  try {
+    return execFileSync(process.execPath, [join(root, "probe.mjs")], {
+      cwd: root,
+      encoding: "utf8",
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+function twoSdkCopies() {
+  const one = JSON.parse(resourceAnswers(1));
+  const two = JSON.parse(resourceAnswers(2));
+  const failed = [
+    ...(one.copies === "same" ? [] : ["the one-copy install loads two SDK copies"]),
+    ...(two.copies === "different" ? [] : ["the two-copy install loads one SDK copy"]),
+    ...(JSON.stringify(one.answers) === JSON.stringify(two.answers)
+      ? []
+      : [
+          `one copy answers ${JSON.stringify(one.answers)}, two copies answer ${JSON.stringify(two.answers)}`,
+        ]),
+  ];
+  console.log(
+    failed.length === 0
+      ? `PASS two SDK copies ${runtime}: resources/read answers a 404 and a 401 as with one copy`
+      : `FAIL two SDK copies ${runtime}: ${failed.join("; ")}`,
+  );
+  return failed.length === 0;
+}
+
+let ok = [validatorConditions(), builtTypes(), twoSdkCopies()].every(Boolean);
+const env = JSON.parse(readFileSync(new URL("../.redmine/env.json", import.meta.url), "utf8"));
 for (const [name, server] of Object.entries(env)) {
   ok = (await smoke(name, server)) && ok;
 }

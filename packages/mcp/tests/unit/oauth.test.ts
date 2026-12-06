@@ -10,7 +10,7 @@ import type { OAuthClientProvider } from "@modelcontextprotocol/client";
 import { afterEach, assert, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import pkg from "../../package.json" with { type: "json" };
-import { nonAdminToolCount, toolCount } from "../tool-counts.ts";
+import { nonAdminToolCount, toolCount } from "../../../toolkit/tests/tool-counts.ts";
 import { createRedmineMcpHandler, memoryGrantStore } from "../../src/index.ts";
 import type { GrantStore, RedmineMcpHandlerOptions, RedmineOAuthOptions } from "../../src/index.ts";
 import {
@@ -27,7 +27,7 @@ import {
   TokenAnswer,
 } from "./oauth-fakes.ts";
 import type { ClientKey, ClientStore, FakeRedmine, SigningAlg } from "./oauth-fakes.ts";
-import { asInput } from "../input.ts";
+import { asInput } from "../../../toolkit/tests/input.ts";
 import { createSealer } from "../../src/oauth/seal.ts";
 import { KEY_CHECK_TIMEOUT_MS } from "../../src/redmine-key.ts";
 

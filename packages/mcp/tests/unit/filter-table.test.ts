@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type { Tool } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vite-plus/test";
-import { catalogTools } from "../../src/catalog-tools.ts";
+import { catalogTools } from "../../../toolkit/src/catalog-tools.ts";
 import { connect, jsonObject, texts } from "../connect.ts";
 import type { JsonObject } from "../connect.ts";
 

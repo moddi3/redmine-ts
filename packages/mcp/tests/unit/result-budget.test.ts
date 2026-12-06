@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { createRedmineMcpServer } from "../../src/index.ts";
-import { UNTRUSTED } from "../../src/user-text.ts";
+import { UNTRUSTED } from "../../../toolkit/src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
 import { callOk, checkOutputSchemaOnce, json, outputOf, serve } from "./harness.ts";
 import type { Routes } from "./harness.ts";

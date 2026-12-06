@@ -1,13 +1,13 @@
 # Agent guide
 
-This repository holds two npm packages. `@redmine-ts/sdk` in `packages/sdk` is a typed client for the Redmine REST API. `@redmine-ts/mcp` in `packages/mcp` is an MCP server built on it. [CONTRIBUTING.md](CONTRIBUTING.md) is the full contributor guide. This page maps tasks to the files that own them and to the pages that describe them, and it lists the checks to run before you hand work back. Claude Code 2.1.277 and later, Codex, and other agents read this file directly.
+This repository holds three npm packages. `@redmine-ts/sdk` in `packages/sdk` is a typed client for the Redmine REST API. `@redmine-ts/toolkit` in `packages/toolkit` builds the Redmine tools for a model on it. `@redmine-ts/mcp` in `packages/mcp` is an MCP server that serves those tools. [CONTRIBUTING.md](CONTRIBUTING.md) is the full contributor guide. This page maps tasks to the files that own them and to the pages that describe them, and it lists the checks to run before you hand work back. Claude Code 2.1.277 and later, Codex, and other agents read this file directly.
 
 ## Rules
 
 - Commit messages follow Conventional Commits (`type(scope): subject`, such as `feat(sdk): add conflict kind` or `chore(audit): log decisions`). `.vite-hooks/commit-msg` rejects anything else.
 - A user-facing change to a published package needs a changeset, written with `vp run changeset`. A change to a package README needs a `patch` changeset, because npm shows the README of the last release. A change only to tests, CI, or other documentation needs none. [docs/releasing.md](docs/releasing.md#add-a-changeset-to-your-change) holds the rule.
 - Never edit `packages/sdk/src/generated/` by hand. Change `packages/sdk/generator/` and run `vp run gen` in `packages/sdk`.
-- Every `ts` block in `README.md`, `packages/sdk/README.md`, `docs/architecture.md`, and `docs/sdk/` is an exact excerpt of a file in `packages/sdk/examples/`. Every `ts` block in `packages/mcp/README.md` and `docs/mcp/` is an exact excerpt of a file in `packages/mcp/examples/`. Change the example first, then copy the lines.
+- Every `ts` block in `README.md`, `packages/sdk/README.md`, `docs/architecture.md`, and `docs/sdk/` is an exact excerpt of a file in `packages/sdk/examples/`. Every `ts` block in `packages/mcp/README.md` and `docs/mcp/` is an exact excerpt of a file in `packages/mcp/examples/`. Every `ts` block in `packages/toolkit/README.md` and `docs/toolkit/` is an exact excerpt of a file in `packages/toolkit/examples/`. Change the example first, then copy the lines.
 - Update the docs with the code. A change to behavior, a default, a limit, a flag, an environment variable, an error, a tool, or a public type updates the pages that describe it. Make that update in the same pull request. To find those pages, start from the "Described in" column below, then search the docs for each name and number you changed: `rg -n '<name>' README.md packages/*/README.md packages/mcp/docs docs`. When no page needs a change, say so when you hand the work back.
 - Write documentation as [docs/style-guide.md](docs/style-guide.md) describes.
 
@@ -29,18 +29,28 @@ This repository holds two npm packages. `@redmine-ts/sdk` in `packages/sdk` is a
 | Generated types, operations, namespaces, and the catalog | `packages/sdk/generator/`, then `vp run gen` | [Namespaces](docs/sdk/reference.md#namespaces), which a test compares with the client                                                                                                 |
 | Names, hidden operations, and fixes to the spec          | `packages/sdk/generator/overlay.ts`          | [SDK reference](docs/sdk/reference.md), [Architecture](docs/architecture.md)                                                                                                          |
 
+### Toolkit
+
+| Task                                                                      | Start in                                     | Described in                                                                                                                    |
+| ------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `createRedmineTools`, `call`, `readIssue`, and the exports of the package | `packages/toolkit/src/tool-layer.ts`         | [Use the Redmine tools in your own agent](docs/toolkit/tools.md)                                                                |
+| Tools built from the SDK catalog                                          | `packages/toolkit/src/catalog-tools.ts`      | [MCP tools](docs/mcp/tools.md)                                                                                                  |
+| Hand-written workflow tools                                               | `packages/toolkit/src/workflow/`             | [Workflow tools in detail](docs/mcp/workflow-tools.md), [MCP tools](docs/mcp/tools.md#workflow-tools)                           |
+| Which tools are listed, and the instructions                              | `packages/toolkit/src/tool-layer.ts`         | [Which tools the server lists](docs/mcp/tools.md#which-tools-the-server-lists), [Compatibility](docs/compatibility.md)          |
+| Result size limits                                                        | `packages/toolkit/src/result-budget.ts`      | [Result size](docs/mcp/tools.md#result-size), [Check settings](docs/toolkit/tools.md#check-settings-before-you-build-the-tools) |
+| Hiding API keys in results                                                | `packages/toolkit/src/api-keys.ts`           | [API keys](docs/mcp/security.md#api-keys)                                                                                       |
+| The JSON Schema validators, per runtime                                   | `packages/toolkit/src/validator/`            | [What `call` returns](docs/toolkit/tools.md#what-call-returns)                                                                  |
+| `localFiles`, the files directory on Node and Bun                         | `packages/toolkit/src/workflow/files-dir.ts` | [Give the tools a files directory](docs/toolkit/tools.md#give-the-tools-a-files-directory)                                      |
+
 ### MCP server
 
-| Task                                             | Start in                            | Described in                                                                                                           |
-| ------------------------------------------------ | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Tools built from the SDK catalog                 | `packages/mcp/src/catalog-tools.ts` | [MCP tools](docs/mcp/tools.md)                                                                                         |
-| Hand-written workflow tools                      | `packages/mcp/src/workflow/`        | [Workflow tools in detail](docs/mcp/workflow-tools.md), [MCP tools](docs/mcp/tools.md#workflow-tools)                  |
-| Which tools a server lists, and its instructions | `packages/mcp/src/server.ts`        | [Which tools the server lists](docs/mcp/tools.md#which-tools-the-server-lists), [Compatibility](docs/compatibility.md) |
-| CLI flags and environment variables              | `packages/mcp/src/config.ts`        | [MCP server settings](docs/mcp/configuration.md)                                                                       |
-| The HTTP handler and its security defaults       | `packages/mcp/src/http.ts`          | [HTTP server reference](docs/mcp/http-server.md), [limits.md](packages/mcp/docs/limits.md)                             |
-| OAuth sign-in, tokens, and the grant store       | `packages/mcp/src/oauth/`           | [OAuth sign-in](docs/mcp/authentication.md), [Run a shared server](docs/mcp/http-and-oauth.md)                         |
-| Result size limits                               | `packages/mcp/src/result-budget.ts` | [Result size](docs/mcp/tools.md#result-size)                                                                           |
-| The `redmine://issues/{id}` resource             | `packages/mcp/src/resources.ts`     | [Read an issue as a resource](docs/mcp/workflow-tools.md#read-an-issue-as-a-resource)                                  |
+| Task                                               | Start in                        | Described in                                                                                                           |
+| -------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| How the server lists and calls the toolkit's tools | `packages/mcp/src/server.ts`    | [Which tools the server lists](docs/mcp/tools.md#which-tools-the-server-lists), [Compatibility](docs/compatibility.md) |
+| CLI flags and environment variables                | `packages/mcp/src/config.ts`    | [MCP server settings](docs/mcp/configuration.md)                                                                       |
+| The HTTP handler and its security defaults         | `packages/mcp/src/http.ts`      | [HTTP server reference](docs/mcp/http-server.md), [limits.md](packages/mcp/docs/limits.md)                             |
+| OAuth sign-in, tokens, and the grant store         | `packages/mcp/src/oauth/`       | [OAuth sign-in](docs/mcp/authentication.md), [Run a shared server](docs/mcp/http-and-oauth.md)                         |
+| The `redmine://issues/{id}` resource               | `packages/mcp/src/resources.ts` | [Read an issue as a resource](docs/mcp/workflow-tools.md#read-an-issue-as-a-resource)                                  |
 
 ### Repository
 

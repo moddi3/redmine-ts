@@ -73,6 +73,8 @@ jobs:
       # The MCP contract suite starts the built CLI with --http.
       - run: vp run -r build
       - run: vp run --no-cache test:contract
+        working-directory: packages/toolkit
+      - run: vp run --no-cache test:contract
         working-directory: packages/mcp
       - name: runtime smoke (node)
         run: node scripts/runtime-smoke.mjs
