@@ -122,6 +122,36 @@ describeServers("wiki pages and URL encoding", (server) => {
     }
   });
 
+  it("an old title after a rename to a title with an ideographic space is moved and names the page", async () => {
+    const project = await freshProject(admin, cleanup, "wiki");
+    const old = unique("Old");
+    await admin.wiki.update({ project_id: project.id, wiki_page_title: old, text: "v1" });
+    await admin.wiki.update({
+      project_id: project.id,
+      wiki_page_title: old,
+      text: "v2",
+      title: unique("会議\u3000議事録"),
+      redirect_existing_links: "1",
+    });
+    const [current] = await admin.wiki.list({ project_id: project.id }).all();
+    const title = current?.title ?? "";
+    const error = await admin.wiki.get({ project_id: project.id, wiki_page_title: old }).then(
+      () => undefined,
+      (error_: unknown) => (isRedmineError(error_) ? error_.data : error_),
+    );
+
+    expect(title).toMatch(/^会議\u3000議事録-/);
+    expect(error).toEqual({
+      kind: "moved",
+      status: 302,
+      location: new URL(
+        `projects/${project.identifier}/wiki/${encodeURIComponent(title)}`,
+        `${server.baseUrl.replace(/\/$/, "")}/`,
+      ).href,
+      page: { project_id: project.identifier, wiki_page_title: title },
+    });
+  });
+
   it("an old title and a start page after a move to another project's wiki are moved and name the page there, and a delete by it keeps both pages", async () => {
     const login = unique("mover");
     const password = "contract-pass-1";

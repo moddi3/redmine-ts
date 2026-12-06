@@ -296,6 +296,24 @@ describe("interpreting responses", () => {
     ["a title named wiki, at a version", `${BASE_URL}/projects/web/wiki/wiki/5`, "web", "wiki"],
     ["a relative Location", "/redmine/projects/web/wiki/New_Page", "web", "New_Page"],
     ["another project's wiki", `${BASE_URL}/projects/ops/wiki/Runbook`, "ops", "Runbook"],
+    [
+      "a title with an ideographic space",
+      `${BASE_URL}/projects/web/wiki/%E4%BC%9A%E8%AD%B0%E3%80%80%E8%AD%B0%E4%BA%8B%E9%8C%B2`,
+      "web",
+      "会議\u3000議事録",
+    ],
+    [
+      "a title with a no-break space",
+      `${BASE_URL}/projects/web/wiki/Prix%C2%A0100`,
+      "web",
+      "Prix\u00a0100",
+    ],
+    [
+      "a title with a zero-width no-break space",
+      `${BASE_URL}/projects/web/wiki/A%EF%BB%BFB`,
+      "web",
+      "A\ufeffB",
+    ],
   ])(
     "a wiki redirect to %s is moved, names the page it points at, and is not followed",
     async (_name, location, project, title) => {
