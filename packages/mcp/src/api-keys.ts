@@ -109,37 +109,72 @@ function isError(value: unknown): value is Error {
 }
 
 function text(value: unknown, copying: Copying): string {
-  return copying.redact(String(value));
+  const scalar = typeof value === "object" && value !== null ? scalarOf(value) : undefined;
+  return copying.redact(String(scalar ?? value));
 }
 
 function copyError(error: Error, copying: Copying, errors: number): Error {
   const depth = { errors, fields: 0 };
   const message = text(error.message, copying);
-  const data = error instanceof RedmineError ? logged(error.data, copying, depth) : undefined;
-  const copy = isErrorData(data)
-    ? new RedmineError(data)
-    : error instanceof AggregateError
-      ? new AggregateError([], message)
-      : new Error(message);
-  copying.copies.set(error, copy);
-  define(copy, "message", message, false);
   const name = text(error.name, copying);
+  const redmine = error instanceof RedmineError;
+  const data = redmine ? logged(error.data, copying, depth) : undefined;
+  const inner = innerErrors(error);
+  const copy =
+    (redmine ? rebuilt(data) : undefined) ??
+    (inner === undefined ? new Error(message) : new AggregateError([], message));
+  copying.copies.set(error, copy);
+  const setHere = new Set([...NOT_COPIED, "message", "name", "stack", "cause"]);
+  define(copy, "message", message, false);
   if (copy.name !== name) {
     define(copy, "name", name, false);
+  }
+  if (redmine) {
+    setHere.add("data");
+    define(copy, "data", data, true);
   }
   if ("cause" in error) {
     define(copy, "cause", logged(error.cause, copying, depth), false);
   }
-  if (error instanceof AggregateError) {
-    define(copy, "errors", logged(error.errors, copying, depth), false);
+  if (inner !== undefined) {
+    setHere.add("errors");
+    define(copy, "errors", logged(inner, copying, depth), false);
   }
-  const keys = Object.keys(error);
+  const keys = Object.keys(error).filter((key) => !setHere.has(key));
   fill(copy, error, keys, keys.length, copying, depth);
-  define(copy, "stack", text(error.stack ?? `${name}: ${message}`, copying), false);
+  define(copy, "stack", stackOf(error.stack, `${name}: ${message}`, copying), false);
   return copy;
 }
 
-function isErrorData(value: unknown): value is RedmineErrorData {
+function stackOf(original: unknown, header: string, copying: Copying): string {
+  if (typeof original !== "string") {
+    return original === undefined ? header : text(original, copying);
+  }
+  const stack = copying.redact(original);
+  const frames = stack.indexOf("\n    at ");
+  if (frames !== -1) {
+    return `${header}${stack.slice(frames)}`;
+  }
+  return stack.includes("\n") ? stack : header;
+}
+
+function innerErrors(error: Error): Array<unknown> | undefined {
+  const errors: unknown = Object.getOwnPropertyDescriptor(error, "errors")?.value;
+  return Array.isArray(errors) ? errors : undefined;
+}
+
+function rebuilt(data: Logged): RedmineError | undefined {
+  if (!isErrorData(data)) {
+    return undefined;
+  }
+  try {
+    return new RedmineError(data);
+  } catch {
+    return undefined;
+  }
+}
+
+function isErrorData(value: Logged): value is Logged & RedmineErrorData {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -170,19 +205,15 @@ function logged(value: unknown, copying: Copying, depth: Depth): Logged {
   if (value === null) {
     return null;
   }
-  const boxed = BOXED.has(Object.prototype.toString.call(value)) || Object.hasOwn(value, "0");
-  const primitive = boxed && !Array.isArray(value) ? unboxed(value) : value;
-  if (primitive !== value) {
-    return logged(primitive, copying, depth);
+  const scalar = scalarOf(value);
+  if (scalar !== undefined) {
+    return logged(scalar, copying, depth);
   }
   if (copying.copies.has(value)) {
     return copying.copies.get(value);
   }
   if (++copying.values > MAX_VALUES) {
     return `[left out: more than ${MAX_VALUES} objects]`;
-  }
-  if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
-    return `[binary data of ${Number(value.byteLength)} bytes]`;
   }
   if (isError(value)) {
     return depth.errors < MAX_ERROR_DEPTH
@@ -203,10 +234,14 @@ function logged(value: unknown, copying: Copying, depth: Depth): Logged {
   }
   const copy: LoggedObject = {};
   copying.copies.set(value, copy);
-  const keys = Object.keys(value);
+  const keys = Object.keys(value).filter((key) => !NOT_COPIED.has(key));
   fill(copy, value, keys, keys.length, copying, inner);
   return copy;
 }
+
+const NOT_COPIED: ReadonlySet<string> = new Set(["toString", "valueOf", "constructor"]);
+
+type Scalar = string | number | boolean | bigint;
 
 const BOXED = new Set([
   "[object String]",
@@ -215,14 +250,36 @@ const BOXED = new Set([
   "[object BigInt]",
 ]);
 
-const UNBOXERS: ReadonlyArray<(value: unknown) => unknown> = [
+const UNBOXERS: ReadonlyArray<(value: unknown) => Scalar> = [
   (value) => String.prototype.valueOf.call(value),
   (value) => Number.prototype.valueOf.call(value),
   (value) => Boolean.prototype.valueOf.call(value),
   (value) => BigInt.prototype.valueOf.call(value),
 ];
 
-function unboxed(value: unknown): unknown {
+const BINARY = new Set(["[object ArrayBuffer]", "[object SharedArrayBuffer]"]);
+
+const TYPED_ARRAY_PROTOTYPE = Reflect.getPrototypeOf(Uint8Array.prototype);
+
+function scalarOf(value: unknown): Scalar | undefined {
+  const tag = Object.prototype.toString.call(value);
+  if (isBinary(value, tag)) {
+    return binaryLabel(value);
+  }
+  const boxed =
+    BOXED.has(tag) ||
+    value instanceof String ||
+    value instanceof Number ||
+    value instanceof Boolean ||
+    value instanceof BigInt;
+  const indexed =
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.hasOwn(value, "0");
+  if (!boxed && !indexed) {
+    return undefined;
+  }
   for (const unbox of UNBOXERS) {
     try {
       return unbox(value);
@@ -230,7 +287,29 @@ function unboxed(value: unknown): unknown {
       continue;
     }
   }
-  return value;
+  return boxed ? "[boxed value]" : undefined;
+}
+
+function isBinary(value: unknown, tag: string): value is ArrayBufferLike | ArrayBufferView {
+  return (
+    ArrayBuffer.isView(value) ||
+    value instanceof ArrayBuffer ||
+    value instanceof SharedArrayBuffer ||
+    value instanceof DataView ||
+    (typeof value === "object" &&
+      value !== null &&
+      Object.prototype.isPrototypeOf.call(TYPED_ARRAY_PROTOTYPE, value)) ||
+    BINARY.has(tag)
+  );
+}
+
+function binaryLabel(value: ArrayBufferLike | ArrayBufferView): string {
+  try {
+    const bytes = Number(value.byteLength);
+    return Number.isSafeInteger(bytes) ? `[binary data of ${bytes} bytes]` : "[binary data]";
+  } catch {
+    return "[binary data]";
+  }
 }
 
 function fill(

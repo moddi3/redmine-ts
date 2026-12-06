@@ -791,13 +791,23 @@ function expectNoKey(copy: Error) {
   ]) {
     expect(shown).not.toContain(MARKER);
     expect(shown).not.toContain(MARKER.slice(0, 12));
+    expect(shown).not.toContain(KEY_AS_DECIMALS);
   }
   expect(values.filter((value) => !isAllowed(value))).toEqual([]);
 }
 
+const KEY_AS_DECIMALS = Buffer.from(MARKER).subarray(0, 8).join(",");
+
+function expectPrintable(copy: Error) {
+  expect(() => String(copy)).not.toThrow();
+  expect(() => `${copy.message}`).not.toThrow();
+  expect(() => inspect(copy, { depth: Infinity, showHidden: true })).not.toThrow();
+  expect(() => JSON.stringify(copy, withoutCycles())).not.toThrow();
+  expect(() => RedmineError.is(copy, "network")).not.toThrow();
+}
+
 describe("forLog builds the copy only from values it copied itself", () => {
   const redact = redactor({ apiKey: MARKER });
-  const keyData = () => ({ kind: "network" as const, message: `refused ${MARKER}` });
 
   it("copies the data of a RedmineError that also has 50 integer fields", () => {
     const error = Object.assign(
@@ -824,12 +834,12 @@ describe("forLog builds the copy only from values it copied itself", () => {
     expectNoKey(forLog(Object.create(prototype), redact));
   });
 
-  it.each(["message", "name", "stack"])("turns a Buffer as %s into hidden text", (field) => {
+  it.each(["message", "name", "stack"])("turns a Buffer as %s into a label", (field) => {
     const error = Object.defineProperty(new Error("store failed"), field, {
       value: Buffer.from(MARKER),
     });
     const copy = forLog(error, redact);
-    expect(Object.getOwnPropertyDescriptor(copy, field)?.value).toBe(HIDDEN);
+    expect(Object.getOwnPropertyDescriptor(copy, field)?.value).toBe("[binary data of 34 bytes]");
     expectNoKey(copy);
   });
 
@@ -842,14 +852,14 @@ describe("forLog builds the copy only from values it copied itself", () => {
     expectNoKey(copy);
   });
 
-  it("copies a 2 MiB Buffer as message quickly, as one string", () => {
+  it("copies a 2 MiB Buffer as message quickly, as a label", () => {
     const message = Buffer.alloc(2 * 1024 * 1024, "x");
     const error = Object.defineProperty(new Error("store failed"), "message", { value: message });
     const started = performance.now();
     const copy = forLog(error, redact);
     expect(performance.now() - started).toBeLessThan(50);
     expect(Object.getOwnPropertyNames(copy)).toContain("message");
-    expect(copy.message).toHaveLength(message.length);
+    expect(copy.message).toBe(`[binary data of ${message.length} bytes]`);
   });
 
   it("unwraps a boxed string, number, boolean and bigint in a field", () => {
@@ -941,11 +951,87 @@ describe("forLog builds the copy only from values it copied itself", () => {
     expect(copy.stack).toContain("TypeError");
     expectNoKey(copy);
   });
+});
 
-  it("puts only allowed values in the copy of a hostile error", () => {
+const keyBytes = () => new Uint8Array(Buffer.from(MARKER));
+const keyData = () => ({ kind: "network" as const, message: `refused ${MARKER}` });
+const unlistable = <T extends object>(value: T) =>
+  new Proxy(value, {
+    ownKeys() {
+      throw new Error(`no keys for ${MARKER}`);
+    },
+  });
+const cutValidation = () =>
+  new RedmineError(
+    asInput<RedmineError["data"]>({
+      kind: "validation",
+      ...Object.fromEntries(Array.from({ length: 49 }, (_, field) => [`a${field}`, field])),
+      messages: [`Key ${MARKER} is invalid`],
+    }),
+  );
+
+const HOSTILE = {
+  "a Uint8Array of the key thrown as it is": () => keyBytes(),
+  "a Uint8Array of the key as message": () =>
+    Object.defineProperty(new Error("e"), "message", { value: keyBytes() }),
+  "a Uint8Array of the key as name": () =>
+    Object.defineProperty(new Error("e"), "name", { value: keyBytes() }),
+  "a Uint8Array of the key as stack": () =>
+    Object.defineProperty(new Error("e"), "stack", { value: keyBytes() }),
+  "a Uint8Array of the key as message when the copy falls back": () =>
+    unlistable(Object.defineProperty(new Error("e"), "message", { value: keyBytes() })),
+  "a Uint8Array of the key as the class name when the copy falls back": () => {
+    const Named = Object.defineProperty(class extends Error {}, "name", { value: keyBytes() });
+    return unlistable(new Named("e"));
+  },
+  "a 10 MiB Uint8Array thrown as it is": () => new Uint8Array(10 * 1024 * 1024),
+  "a Proxy over a boxed string of the key": () =>
+    Object.assign(new Error("e"), { detail: new Proxy(Object(MARKER), {}) }),
+  "a Proxy over a Buffer of the key": () =>
+    Object.assign(new Error("e"), { detail: new Proxy(Buffer.from(MARKER), {}) }),
+  "a Proxy over a Uint8Array of the key": () =>
+    Object.assign(new Error("e"), { detail: new Proxy(keyBytes(), {}) }),
+  "a Proxy over a 1 MiB Uint8Array": () =>
+    Object.assign(new Error("e"), { detail: new Proxy(new Uint8Array(1024 * 1024), {}) }),
+  "a name that is an object": () =>
+    Object.assign(new Error("e"), { name: { toString: () => "Err", valueOf: 1 } }),
+  "an own toString method": () =>
+    Object.assign(new Error("boom"), {
+      toString() {
+        return "hi";
+      },
+    }),
+  "a RedmineError whose data getter answers null the second time": () => {
+    let reads = 0;
+    return Object.defineProperty(new RedmineError(keyData()), "data", {
+      enumerable: true,
+      get: () => (++reads === 1 ? keyData() : null),
+    });
+  },
+  "a validation RedmineError whose messages the limits cut, as a cause": () =>
+    Object.assign(new Error(`outer for ${MARKER}`, { cause: cutValidation() }), { key: MARKER }),
+  "a RedmineError with a forged kind, as a cause": () =>
+    new Error("outer", {
+      cause: Object.defineProperty(new RedmineError(keyData()), "data", {
+        value: { kind: "transition_not_allowed" },
+        enumerable: true,
+      }),
+    }),
+  "an AggregateError from another realm": () =>
+    asInput<Error>(
+      runInNewContext('new AggregateError([new Error("inner " + key)], "outer " + key)', {
+        key: MARKER,
+      }),
+    ),
+  "an ArrayBuffer and a SharedArrayBuffer from another realm": () =>
+    Object.assign(new Error("e"), {
+      buffer: runInNewContext("new ArrayBuffer(8)"),
+      shared: runInNewContext("new SharedArrayBuffer(8)"),
+    }),
+  "a RedmineError with many hostile fields": () => {
     const shared = { key: MARKER, self: {} };
     shared.self = shared;
-    const hostile = Object.defineProperties(new RedmineError(keyData(), { cause: shared }), {
+    return Object.defineProperties(new RedmineError(keyData(), { cause: shared }), {
       message: { value: Buffer.from(MARKER) },
       name: { value: Object(MARKER) },
       [MARKER]: { value: MARKER, enumerable: true },
@@ -965,9 +1051,102 @@ describe("forLog builds the copy only from values it copied itself", () => {
         }),
       },
     });
-    const copy = forLog(hostile, redact);
-    expect(RedmineError.is(copy, "network")).toBe(true);
+  },
+  ...Object.fromEntries(errorsToCopy.map((name) => [name, ERRORS_TO_COPY[name].make])),
+} satisfies Record<string, () => object>;
+type Hostile = keyof typeof HOSTILE;
+const isHostile = (name: string): name is Hostile => Object.hasOwn(HOSTILE, name);
+const hostile = Object.keys(HOSTILE).filter(isHostile);
+
+describe("forLog, given a hostile error", () => {
+  const redact = redactor({ apiKey: MARKER });
+
+  it.each(hostile)("copies %s with only allowed values, and the copy prints five ways", (name) => {
+    const copy = forLog(HOSTILE[name](), redact);
     expectNoKey(copy);
+    expectPrintable(copy);
+  });
+
+  it.each<[Hostile, string]>([
+    ["a Uint8Array of the key thrown as it is", "[binary data of 34 bytes]"],
+    ["a Uint8Array of the key as message", "[binary data of 34 bytes]"],
+    ["a Uint8Array of the key as message when the copy falls back", "[binary data of 34 bytes]"],
+    ["a 10 MiB Uint8Array thrown as it is", `[binary data of ${10 * 1024 * 1024} bytes]`],
+  ])("gives %s as a label in the message", (name, label) => {
+    expect(forLog(HOSTILE[name](), redact).message).toBe(label);
+  });
+
+  it("gives a Uint8Array as name a label, also in the stack", () => {
+    const copy = forLog(HOSTILE["a Uint8Array of the key as name"](), redact);
+    expect(copy.name).toBe("[binary data of 34 bytes]");
+    expect(copy.stack).toContain("[binary data of 34 bytes]");
+  });
+
+  it("gives a Uint8Array as the class name a label when the copy falls back", () => {
+    const copy = forLog(
+      HOSTILE["a Uint8Array of the key as the class name when the copy falls back"](),
+      redact,
+    );
+    expect(String(copy)).toBe("[binary data of 34 bytes]: e");
+  });
+
+  it.each<[Hostile, string]>([
+    ["a Proxy over a boxed string of the key", "[boxed value]"],
+    ["a Proxy over a Buffer of the key", "[binary data]"],
+    ["a Proxy over a Uint8Array of the key", "[binary data]"],
+  ])("gives %s as a label", (name, label) => {
+    expect(forLog(HOSTILE[name](), redact)).toMatchObject({ detail: label });
+  });
+
+  it("copies a Proxy over a 1 MiB Uint8Array quickly", () => {
+    const error = HOSTILE["a Proxy over a 1 MiB Uint8Array"]();
+    const started = performance.now();
+    forLog(error, redact);
+    expect(performance.now() - started).toBeLessThan(50);
+  });
+
+  it("keeps the name it read when an own name field is an object", () => {
+    expect(String(forLog(HOSTILE["a name that is an object"](), redact))).toBe("Err: e");
+  });
+
+  it("leaves out an own toString method", () => {
+    expect(String(forLog(HOSTILE["an own toString method"](), redact))).toBe("Error: boom");
+  });
+
+  it("reads the data of a RedmineError once", () => {
+    const copy = forLog(
+      HOSTILE["a RedmineError whose data getter answers null the second time"](),
+      redact,
+    );
+    expect(RedmineError.is(copy, "network")).toBe(true);
+  });
+
+  it.each<Hostile>([
+    "a validation RedmineError whose messages the limits cut, as a cause",
+    "a RedmineError with a forged kind, as a cause",
+  ])("keeps the outer error when it cannot rebuild %s", (name) => {
+    const copy = forLog(HOSTILE[name](), redact);
+    expect(copy.message).toMatch(/^outer/);
+    expect(copy.cause).toBeInstanceOf(Error);
+    expect(copy.cause).not.toBeInstanceOf(RedmineError);
+    expect(copy.cause).toMatchObject({ name: "RedmineError" });
+  });
+
+  it("copies the inner errors of an AggregateError from another realm", () => {
+    const copy = forLog(HOSTILE["an AggregateError from another realm"](), redact);
+    expect(copy).toBeInstanceOf(AggregateError);
+    expect(copy).toMatchObject({ errors: [{ message: `inner ${HIDDEN}` }] });
+  });
+
+  it("labels an ArrayBuffer and a SharedArrayBuffer from another realm", () => {
+    const copy = forLog(
+      HOSTILE["an ArrayBuffer and a SharedArrayBuffer from another realm"](),
+      redact,
+    );
+    expect(copy).toMatchObject({
+      buffer: "[binary data of 8 bytes]",
+      shared: "[binary data of 8 bytes]",
+    });
   });
 });
 

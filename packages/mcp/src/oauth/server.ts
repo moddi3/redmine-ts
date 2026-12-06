@@ -881,8 +881,11 @@ export function createAuthorizationServer(
         signal: AbortSignal.timeout(REDMINE_TIMEOUT_MS),
       });
     } catch (error) {
-      const name = error instanceof Error ? error.name : typeof error;
-      onError?.(new Error(`Redmine's token endpoint did not answer: the request threw ${name}`));
+      onError?.(
+        new Error(
+          `Redmine's token endpoint did not answer: the request threw ${thrownName(error)}`,
+        ),
+      );
       return UNREACHABLE;
     }
     const body: unknown = await response.json().catch(() => undefined);
@@ -1148,4 +1151,24 @@ function withSlash(url: URL): URL {
     url.pathname += "/";
   }
   return url;
+}
+
+const NAMES_TO_LOG: ReadonlySet<string> = new Set([
+  "AbortError",
+  "Error",
+  "RangeError",
+  "SyntaxError",
+  "TimeoutError",
+  "TypeError",
+]);
+
+function thrownName(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return typeof error;
+  }
+  try {
+    return NAMES_TO_LOG.has(error.name) ? error.name : "Error";
+  } catch {
+    return "Error";
+  }
 }

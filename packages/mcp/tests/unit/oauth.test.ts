@@ -3256,6 +3256,48 @@ describe("credentials in onError", () => {
     }
   });
 
+  it.each<[string, () => Error]>([
+    [
+      "a name that holds the client secret",
+      () => Object.assign(new TypeError("fetch failed"), { name: MARKER }),
+    ],
+    [
+      "a name getter that throws",
+      () =>
+        Object.defineProperty(new TypeError("fetch failed"), "name", {
+          get() {
+            throw new Error(MARKER);
+          },
+        }),
+    ],
+  ])(
+    "answers 502 and logs only Error when the token request throws an error with %s",
+    async (_, thrown) => {
+      const redmine = fakeRedmine();
+      const throwing: typeof fetch = async (input, init) => {
+        if (!new Request(input, init).url.endsWith("/oauth/token")) {
+          return redmine.fetch(input, init);
+        }
+        throw thrown();
+      };
+      const setupped = setup(
+        { fetch: throwing },
+        { redmineApp: { clientId: REDMINE_APP.clientId, clientSecret: MARKER } },
+      );
+      const { landed, verifier } = await signIn({ ...setupped, redmine });
+      const exchange = await form(setupped.handle, TOKEN, {
+        grant_type: "authorization_code",
+        code: landed.searchParams.get("code")!,
+        client_id: CLAUDE,
+        code_verifier: verifier,
+      });
+      expect(exchange.status).toBe(502);
+      expect(setupped.errors.map((error) => error.message)).toEqual([
+        "Redmine's token endpoint did not answer: the request threw Error",
+      ]);
+    },
+  );
+
   it.each(["\n", "\r\n", "\0"])(
     "refuses a pasted key with %j inside without sending it or logging it",
     async (inside) => {
