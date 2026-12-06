@@ -482,7 +482,7 @@ export function interpret(
 }
 
 const WIKI_PAGE_PATH = /^projects\/([^/]+)\/wiki\/([^/]+)(?:\/\d+)?$/;
-const TITLEIZE_REMOVES = /[\s,./?;|:]/;
+const TITLEIZE_REMOVES = /[ \t\n\v\f\r,./?;|:]/;
 
 function parseUrl(url: string, base: URL): URL | null {
   try {
