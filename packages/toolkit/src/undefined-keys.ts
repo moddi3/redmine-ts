@@ -2,88 +2,27 @@ import { isJsonObject } from "./json.ts";
 import type { JsonObject } from "./json.ts";
 import type { Schema } from "./tools.ts";
 
-/** What describes a value: the schemas that may apply to it, or "any" where no schema gives it a shape. */
-type Guide = ReadonlyArray<Schema> | "any";
+/** A copy of a value without its `undefined` keys, or `undefined` when nothing under it changed. */
+type Stripped = { readonly copy: unknown } | undefined;
 
-const ANY: Guide = "any";
-
-function branches(schema: Schema): Array<Schema> {
-  const all = [schema];
+function branches(schemas: ReadonlyArray<Schema>): Array<Schema> {
+  const all = [...schemas];
   for (const each of all) {
     all.push(...(each.anyOf ?? []));
   }
   return all;
 }
 
-function shapeless(schema: Schema): boolean {
-  const types = schema.type === undefined ? undefined : [schema.type].flat();
-  return types === undefined || types.includes("object") || types.includes("array");
-}
-
 const describesObjects = (schema: Schema): boolean =>
   schema.properties !== undefined ||
   schema.patternProperties !== undefined ||
-  schema.additionalProperties !== undefined;
+  (schema.additionalProperties !== undefined && schema.additionalProperties !== true);
 
 const describesArrays = (schema: Schema): boolean =>
   schema.items !== undefined || schema.prefixItems !== undefined;
 
-function merged(children: ReadonlyArray<Schema | "any">): Guide | undefined {
-  if (children.includes("any")) {
-    return ANY;
-  }
-  const schemas = children.filter((child) => child !== "any");
-  return schemas.length === 0 ? undefined : schemas;
-}
-
-function propertyGuide(guide: Guide, key: string): Guide | undefined {
-  if (guide === "any") {
-    return ANY;
-  }
-  return merged(
-    guide.flatMap(branches).flatMap((schema): Array<Schema | "any"> => {
-      if (!describesObjects(schema)) {
-        return schema.anyOf === undefined && shapeless(schema) ? ["any"] : [];
-      }
-      const named = schema.properties?.[key];
-      if (named !== undefined) {
-        return [named];
-      }
-      const patterned = Object.entries(schema.patternProperties ?? {}).flatMap(([pattern, each]) =>
-        new RegExp(pattern, "u").test(key) ? [each] : [],
-      );
-      if (patterned.length > 0) {
-        return patterned;
-      }
-      const { additionalProperties } = schema;
-      if (additionalProperties === false) {
-        return [];
-      }
-      return [
-        additionalProperties === undefined || additionalProperties === true
-          ? "any"
-          : additionalProperties,
-      ];
-    }),
-  );
-}
-
-function itemGuide(guide: Guide, index: number): Guide | undefined {
-  if (guide === "any") {
-    return ANY;
-  }
-  return merged(
-    guide.flatMap(branches).flatMap((schema): Array<Schema | "any"> => {
-      if (!describesArrays(schema)) {
-        return schema.anyOf === undefined && shapeless(schema) ? ["any"] : [];
-      }
-      const item = schema.prefixItems?.[index] ?? schema.items;
-      return item === undefined ? ["any"] : [item];
-    }),
-  );
-}
-
-type Container = JsonObject | ReadonlyArray<unknown>;
+const shaped = (schemas: ReadonlyArray<Schema>): boolean =>
+  branches(schemas).some((schema) => describesObjects(schema) || describesArrays(schema));
 
 const isContainer = (value: unknown): value is object =>
   typeof value === "object" && value !== null;
@@ -96,84 +35,185 @@ function isPlain(value: unknown): value is JsonObject {
   return prototype === Object.prototype || prototype === null;
 }
 
-/** The arrays and plain objects that hold a key set to `undefined`, or hold one that does, where the schema reaches. */
-function holders(schema: Schema, value: JsonObject): Set<Container> {
-  const parents = new Map<Container, Array<Container>>();
-  const seen = new Set<Container>();
-  const direct: Array<Container> = [];
-  const pending: Array<[Guide, Container]> = [[[schema], value]];
-  const visit = (guide: Guide | undefined, item: unknown, parent: Container): void => {
-    if (guide !== undefined && (Array.isArray(item) || isPlain(item))) {
-      parents.set(item, [...(parents.get(item) ?? []), parent]);
-      pending.push([guide, item]);
+function propertySchemas(
+  objects: ReadonlyArray<Schema>,
+  key: string,
+  additional: ReadonlyArray<Schema>,
+): ReadonlyArray<Schema> {
+  const named = objects.flatMap((schema) => {
+    const own = schema.properties?.[key];
+    if (own !== undefined) {
+      return [own];
     }
-  };
-  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-    const [guide, container] = next;
-    if (guide === "any") {
-      if (seen.has(container)) {
-        continue;
-      }
-      seen.add(container);
+    const patterned = Object.entries(schema.patternProperties ?? {}).flatMap(([pattern, each]) =>
+      new RegExp(pattern, "u").test(key) ? [each] : [],
+    );
+    if (patterned.length > 0) {
+      return patterned;
     }
-    if (Array.isArray(container)) {
-      for (let index = 0; index < container.length; index += 1) {
-        const item: unknown = container[index];
-        visit(isContainer(item) ? itemGuide(guide, index) : undefined, item, container);
-      }
-    } else if (isJsonObject(container)) {
-      for (const key of Object.keys(container)) {
-        const item = container[key];
-        if (item === undefined) {
-          direct.push(container);
-        }
-        visit(isContainer(item) ? propertyGuide(guide, key) : undefined, item, container);
-      }
-    }
-  }
-  const marked = new Set<Container>();
-  for (let next = direct.pop(); next !== undefined; next = direct.pop()) {
-    if (!marked.has(next)) {
-      marked.add(next);
-      direct.push(...(parents.get(next) ?? []));
-    }
-  }
-  return marked;
+    return typeof schema.additionalProperties === "object" ? [schema.additionalProperties] : [];
+  });
+  return named.length === 0 ? additional : named;
 }
 
-/**
- * The arguments without the keys set to `undefined` where the schema reaches them, or `undefined` when there
- * are none. Only the objects and arrays on the way to such a key are copied. Array items stay as they are.
- */
-export function withoutUndefinedKeys(schema: Schema, value: JsonObject): JsonObject | undefined {
-  const marked = holders(schema, value);
-  if (marked.size === 0) {
+interface Child {
+  readonly schemas: ReadonlyArray<Schema>;
+  readonly shaped: boolean;
+}
+
+/** What a list of schemas says about the values under it, worked out once per list. */
+interface Rules {
+  readonly arrays: ReadonlyArray<Schema>;
+  readonly objects: ReadonlyArray<Schema>;
+  readonly items: Child;
+  readonly positional: boolean;
+  readonly additional: Child;
+  readonly named: boolean;
+  readonly byKey: Map<string, Child>;
+}
+
+const child = (schemas: ReadonlyArray<Schema>): Child => ({ schemas, shaped: shaped(schemas) });
+
+const known = new WeakMap<ReadonlyArray<Schema>, Rules>();
+
+function rulesOf(schemas: ReadonlyArray<Schema>): Rules {
+  let rules = known.get(schemas);
+  if (rules === undefined) {
+    const all = branches(schemas);
+    const arrays = all.filter(describesArrays);
+    const objects = all.filter(describesObjects);
+    const additional = objects.flatMap((schema) =>
+      typeof schema.additionalProperties === "object" ? [schema.additionalProperties] : [],
+    );
+    rules = {
+      arrays,
+      objects,
+      items: child(arrays.flatMap((schema) => (schema.items === undefined ? [] : [schema.items]))),
+      positional: arrays.some((schema) => schema.prefixItems !== undefined),
+      additional: child(additional),
+      named: objects.some(
+        (schema) => schema.properties !== undefined || schema.patternProperties !== undefined,
+      ),
+      byKey: new Map(),
+    };
+    known.set(schemas, rules);
+  }
+  return rules;
+}
+
+function propertyChild(rules: Rules, key: string): Child {
+  if (!rules.named) {
+    return rules.additional;
+  }
+  let found = rules.byKey.get(key);
+  if (found === undefined) {
+    const schemas = propertySchemas(rules.objects, key, rules.additional.schemas);
+    found = schemas === rules.additional.schemas ? rules.additional : child(schemas);
+    rules.byKey.set(key, found);
+  }
+  return found;
+}
+
+function itemChild(rules: Rules, index: number): Child {
+  if (!rules.positional) {
+    return rules.items;
+  }
+  return child(
+    rules.arrays.flatMap((schema) => {
+      const each = schema.prefixItems?.[index] ?? schema.items;
+      return each === undefined ? [] : [each];
+    }),
+  );
+}
+
+function strippedArray(rules: Rules, value: ReadonlyArray<unknown>): Stripped {
+  if (!rules.positional && !rules.items.shaped) {
     return undefined;
   }
-  const copies = new Map<unknown, JsonObject | Array<unknown>>();
-  for (const original of marked) {
-    copies.set(original, Array.isArray(original) ? new Array<unknown>(original.length) : {});
-  }
-  for (const [original, copy] of copies) {
-    const entries: Array<[string, unknown]> = [];
-    if (Array.isArray(original)) {
-      for (let index = 0; index < original.length; index += 1) {
-        if (Object.hasOwn(original, index)) {
-          entries.push([String(index), original[index]]);
+  let copy: Array<unknown> | undefined;
+  for (let index = 0; index < value.length; index += 1) {
+    const item: unknown = value[index];
+    if (!isContainer(item)) {
+      continue;
+    }
+    const inner = itemChild(rules, index);
+    const result = inner.shaped ? stripped(inner.schemas, item) : undefined;
+    if (result !== undefined) {
+      if (copy === undefined) {
+        copy = new Array<unknown>(value.length);
+        for (let each = 0; each < value.length; each += 1) {
+          if (Object.hasOwn(value, each)) {
+            copy[each] = value[each];
+          }
         }
       }
-    } else if (isJsonObject(original)) {
-      entries.push(...Object.entries(original).filter(([, item]) => item !== undefined));
+      copy[index] = result.copy;
     }
-    for (const [key, item] of entries) {
+  }
+  return copy === undefined ? undefined : { copy };
+}
+
+function strippedObject(rules: Rules, value: JsonObject): Stripped {
+  let changes: Map<string, Stripped> | undefined;
+  for (const key of Object.keys(value)) {
+    const item = value[key];
+    if (item === undefined) {
+      changes ??= new Map();
+      changes.set(key, undefined);
+      continue;
+    }
+    if (!isContainer(item)) {
+      continue;
+    }
+    const inner = propertyChild(rules, key);
+    const result = inner.shaped ? stripped(inner.schemas, item) : undefined;
+    if (result !== undefined) {
+      changes ??= new Map();
+      changes.set(key, result);
+    }
+  }
+  if (changes === undefined) {
+    return undefined;
+  }
+  const copy: JsonObject = {};
+  for (const [key, item] of Object.entries(value)) {
+    const change = changes.has(key) ? changes.get(key) : { copy: item };
+    if (change !== undefined) {
       Object.defineProperty(copy, key, {
-        value: isContainer(item) ? (copies.get(item) ?? item) : item,
+        value: change.copy,
         enumerable: true,
         writable: true,
         configurable: true,
       });
     }
   }
-  const root = copies.get(value);
-  return root === undefined || Array.isArray(root) ? undefined : root;
+  return { copy };
+}
+
+/** Goes only as deep as the schema gives the value a shape, so it ends where the schema ends. */
+function stripped(schemas: ReadonlyArray<Schema>, value: unknown): Stripped {
+  const rules = rulesOf(schemas);
+  if (Array.isArray(value)) {
+    return rules.arrays.length === 0 ? undefined : strippedArray(rules, value);
+  }
+  if (isPlain(value)) {
+    return rules.objects.length === 0 ? undefined : strippedObject(rules, value);
+  }
+  return undefined;
+}
+
+const roots = new WeakMap<Schema, ReadonlyArray<Schema>>();
+
+/**
+ * The arguments without the keys set to `undefined` where the schema gives them a shape, or `undefined`
+ * when there are none. Only the objects and arrays on the way to such a key are copied.
+ */
+export function withoutUndefinedKeys(schema: Schema, value: JsonObject): JsonObject | undefined {
+  let root = roots.get(schema);
+  if (root === undefined) {
+    root = [schema];
+    roots.set(schema, root);
+  }
+  const result = stripped(root, value);
+  return result !== undefined && isJsonObject(result.copy) ? result.copy : undefined;
 }

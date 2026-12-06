@@ -288,6 +288,31 @@ export function leavesOutUndefined(
       readsInherited ? ["/issues/1.json", "/issues/1.json?include=journals"] : [],
     );
   });
+
+  test("reads nothing inside a value the schema gives no shape, when the validator refuses", async () => {
+    let reads = 0;
+    const counted = (): JsonObject => ({
+      get notes() {
+        reads += 1;
+        return "Done";
+      },
+    });
+    sent.length = 0;
+    const result = await tools.call(
+      "raw_request",
+      asInput({
+        method: "BOGUS",
+        path: "issues/1.json",
+        body: { issue: counted(), list: [counted(), counted()], gone: undefined },
+      }),
+    );
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content[0])).toMatch(
+      /^{"type":"text","text":"Invalid input for raw_request: .*method.* Nothing was sent\."}$/,
+    );
+    expect(sent).toEqual([]);
+    expect(reads).toBe(0);
+  });
 }
 
 const DEPTH = 20_000;
