@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { createRedmineTools } from "../src/index.ts";
 import type { JsonObject } from "../src/json.ts";
 import { asInput } from "./input.ts";
@@ -312,6 +312,23 @@ export function leavesOutUndefined(
     );
     expect(sent).toEqual([]);
     expect(reads).toBe(0);
+  });
+
+  test("keeps none of the key names that a refused call sends", async () => {
+    const spy = vi.spyOn(Map.prototype, "set");
+    let stored = new Set<string>();
+    const names = Array.from({ length: 50 }, (_, index) => `fresh-${index}`);
+    const fresh = (): JsonObject => Object.fromEntries(names.map((name) => [name, {}]));
+    try {
+      await tools.call("issues_list", { where: fresh() });
+      await tools.call("issues_update", { issue_id: "x", custom_fields: [fresh()] });
+      stored = new Set(
+        spy.mock.calls.flatMap(([key]): Array<string> => (typeof key === "string" ? [key] : [])),
+      );
+    } finally {
+      spy.mockRestore();
+    }
+    expect(names.filter((name) => stored.has(name))).toEqual([]);
   });
 }
 

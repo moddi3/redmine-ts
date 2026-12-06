@@ -35,44 +35,48 @@ function isPlain(value: unknown): value is JsonObject {
   return prototype === Object.prototype || prototype === null;
 }
 
-function propertySchemas(
-  objects: ReadonlyArray<Schema>,
-  key: string,
-  additional: ReadonlyArray<Schema>,
-): ReadonlyArray<Schema> {
-  const named = objects.flatMap((schema) => {
-    const own = schema.properties?.[key];
-    if (own !== undefined) {
-      return [own];
-    }
-    const patterned = Object.entries(schema.patternProperties ?? {}).flatMap(([pattern, each]) =>
-      new RegExp(pattern, "u").test(key) ? [each] : [],
-    );
-    if (patterned.length > 0) {
-      return patterned;
-    }
-    return typeof schema.additionalProperties === "object" ? [schema.additionalProperties] : [];
-  });
-  return named.length === 0 ? additional : named;
-}
-
 interface Child {
   readonly schemas: ReadonlyArray<Schema>;
   readonly shaped: boolean;
 }
 
-/** What a list of schemas says about the values under it, worked out once per list. */
+interface ObjectSchema {
+  readonly schema: Schema;
+  readonly patterns: ReadonlyArray<readonly [RegExp, Schema]>;
+}
+
+/** What a list of schemas says about the values under it, worked out once per list from the schemas alone. */
 interface Rules {
   readonly arrays: ReadonlyArray<Schema>;
-  readonly objects: ReadonlyArray<Schema>;
+  readonly objects: ReadonlyArray<ObjectSchema>;
   readonly items: Child;
   readonly positional: boolean;
   readonly additional: Child;
-  readonly named: boolean;
-  readonly byKey: Map<string, Child>;
+  readonly patterned: boolean;
+  readonly named: ReadonlyMap<string, Child>;
 }
 
 const child = (schemas: ReadonlyArray<Schema>): Child => ({ schemas, shaped: shaped(schemas) });
+
+function ownProperty(schema: Schema, key: string): Schema | undefined {
+  const { properties } = schema;
+  return properties !== undefined && Object.hasOwn(properties, key) ? properties[key] : undefined;
+}
+
+function keyChild(objects: ReadonlyArray<ObjectSchema>, key: string, additional: Child): Child {
+  const schemas = objects.flatMap(({ schema, patterns }) => {
+    const own = ownProperty(schema, key);
+    if (own !== undefined) {
+      return [own];
+    }
+    const matched = patterns.flatMap(([pattern, each]) => (pattern.test(key) ? [each] : []));
+    if (matched.length > 0) {
+      return matched;
+    }
+    return typeof schema.additionalProperties === "object" ? [schema.additionalProperties] : [];
+  });
+  return schemas.length === 0 ? additional : child(schemas);
+}
 
 const known = new WeakMap<ReadonlyArray<Schema>, Rules>();
 
@@ -81,37 +85,38 @@ function rulesOf(schemas: ReadonlyArray<Schema>): Rules {
   if (rules === undefined) {
     const all = branches(schemas);
     const arrays = all.filter(describesArrays);
-    const objects = all.filter(describesObjects);
-    const additional = objects.flatMap((schema) =>
-      typeof schema.additionalProperties === "object" ? [schema.additionalProperties] : [],
+    const objects = all.filter(describesObjects).map((schema) => ({
+      schema,
+      patterns: Object.entries(schema.patternProperties ?? {}).map(
+        ([pattern, each]) => [new RegExp(pattern, "u"), each] as const,
+      ),
+    }));
+    const additional = child(
+      objects.flatMap(({ schema }) =>
+        typeof schema.additionalProperties === "object" ? [schema.additionalProperties] : [],
+      ),
     );
+    const names = new Set(objects.flatMap(({ schema }) => Object.keys(schema.properties ?? {})));
     rules = {
       arrays,
       objects,
       items: child(arrays.flatMap((schema) => (schema.items === undefined ? [] : [schema.items]))),
       positional: arrays.some((schema) => schema.prefixItems !== undefined),
-      additional: child(additional),
-      named: objects.some(
-        (schema) => schema.properties !== undefined || schema.patternProperties !== undefined,
-      ),
-      byKey: new Map(),
+      additional,
+      patterned: objects.some(({ patterns }) => patterns.length > 0),
+      named: new Map([...names].map((name) => [name, keyChild(objects, name, additional)])),
     };
     known.set(schemas, rules);
   }
   return rules;
 }
 
+/** Looks a key up without keeping it: the key names come from the caller. */
 function propertyChild(rules: Rules, key: string): Child {
-  if (!rules.named) {
-    return rules.additional;
-  }
-  let found = rules.byKey.get(key);
-  if (found === undefined) {
-    const schemas = propertySchemas(rules.objects, key, rules.additional.schemas);
-    found = schemas === rules.additional.schemas ? rules.additional : child(schemas);
-    rules.byKey.set(key, found);
-  }
-  return found;
+  return (
+    rules.named.get(key) ??
+    (rules.patterned ? keyChild(rules.objects, key, rules.additional) : rules.additional)
+  );
 }
 
 function itemChild(rules: Rules, index: number): Child {
