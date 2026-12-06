@@ -1,10 +1,11 @@
 import { createServer } from "node:http";
 import { inspect } from "node:util";
+import { runInNewContext } from "node:vm";
 import { RedmineError } from "@redmine-ts/sdk";
 import type { Auth } from "@redmine-ts/sdk";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { connect } from "../connect.ts";
-import { portOf } from "../input.ts";
+import { asInput, portOf } from "../input.ts";
 import { parseCli } from "../../src/config.ts";
 import { forLog, redactor } from "../../src/api-keys.ts";
 import { createRedmineMcpHandler } from "../../src/index.ts";
@@ -575,11 +576,11 @@ const ERRORS_TO_COPY = {
         tree: wide(() => wide(() => wide(() => ({ key: MARKER })))),
       });
     },
-    shows: "[left out: more than 1000 values]",
+    shows: "[left out: more than 1000 objects]",
   },
   "a Uint8Array of 1 MiB": {
     make: () => Object.assign(new Error("bytes"), { body: new Uint8Array(1024 * 1024) }),
-    shows: "[Uint8Array of 1048576 bytes]",
+    shows: "[binary data of 1048576 bytes]",
   },
   "an enumerable getter that throws": {
     make: () =>
@@ -673,7 +674,7 @@ describe("forLog", () => {
     expect(copy.message).toBe(`refused ${HIDDEN}`);
   });
 
-  it("names the type and size of an ArrayBuffer, a Buffer and a DataView", () => {
+  it("gives an ArrayBuffer, a Buffer and a DataView as their size alone", () => {
     const copy = forLog(
       Object.assign(new Error("binary"), {
         buffer: new ArrayBuffer(8),
@@ -683,9 +684,9 @@ describe("forLog", () => {
       redact,
     );
     expect(copy).toMatchObject({
-      buffer: "[ArrayBuffer of 8 bytes]",
-      node: `[Buffer of ${MARKER.length} bytes]`,
-      view: "[DataView of 4 bytes]",
+      buffer: "[binary data of 8 bytes]",
+      node: `[binary data of ${MARKER.length} bytes]`,
+      view: "[binary data of 4 bytes]",
     });
   });
 
@@ -708,6 +709,265 @@ describe("forLog", () => {
     });
     const copy = forLog(error, redact);
     expect(String(copy)).toBe(`Error: refused ${HIDDEN}`);
+  });
+});
+
+const ERROR_PROTOTYPES = new Set<unknown>([
+  Error.prototype,
+  AggregateError.prototype,
+  RedmineError.prototype,
+]);
+
+function valuesIn(root: unknown): Array<unknown> {
+  const values: Array<unknown> = [];
+  const seen = new Set<unknown>();
+  const visit = (value: unknown) => {
+    values.push(value);
+    if (typeof value !== "object" || value === null || seen.has(value)) {
+      return;
+    }
+    seen.add(value);
+    for (const name of Object.getOwnPropertyNames(value)) {
+      visit(Object.getOwnPropertyDescriptor(value, name)?.value);
+    }
+  };
+  visit(root);
+  return values;
+}
+
+function isAllowed(value: unknown): boolean {
+  if (value === null || ["string", "number", "boolean", "undefined"].includes(typeof value)) {
+    return true;
+  }
+  if (Array.isArray(value)) {
+    return Object.getPrototypeOf(value) === Array.prototype;
+  }
+  if (typeof value !== "object") {
+    return false;
+  }
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if (prototype === Object.prototype) {
+    return true;
+  }
+  return (
+    value instanceof Error &&
+    ERROR_PROTOTYPES.has(prototype) &&
+    typeof value.message === "string" &&
+    typeof value.name === "string" &&
+    typeof value.stack === "string"
+  );
+}
+
+function withoutCycles() {
+  const seen = new Set<unknown>();
+  return (_: string, value: unknown) => {
+    if (typeof value === "object" && value !== null) {
+      if (seen.has(value)) {
+        return "[cycle]";
+      }
+      seen.add(value);
+    }
+    return value;
+  };
+}
+
+function expectNoKey(copy: Error) {
+  const fields = Object.fromEntries(
+    Object.getOwnPropertyNames(copy).map((name) => [
+      name,
+      Object.getOwnPropertyDescriptor(copy, name)?.value,
+    ]),
+  );
+  const values = valuesIn(copy);
+  const characters = values.filter((value) => typeof value === "string" && value.length === 1);
+  const bytes = values.filter((value) => typeof value === "number");
+  for (const shown of [
+    inspect(copy, { depth: Infinity, showHidden: true }),
+    JSON.stringify(fields, withoutCycles()),
+    characters.join(""),
+    String.fromCharCode(
+      ...bytes.filter((byte) => Number.isInteger(byte) && byte >= 0 && byte < 256),
+    ),
+  ]) {
+    expect(shown).not.toContain(MARKER);
+    expect(shown).not.toContain(MARKER.slice(0, 12));
+  }
+  expect(values.filter((value) => !isAllowed(value))).toEqual([]);
+}
+
+describe("forLog builds the copy only from values it copied itself", () => {
+  const redact = redactor({ apiKey: MARKER });
+  const keyData = () => ({ kind: "network" as const, message: `refused ${MARKER}` });
+
+  it("copies the data of a RedmineError that also has 50 integer fields", () => {
+    const error = Object.assign(
+      new RedmineError(keyData()),
+      Array.from({ length: 50 }, () => 0),
+    );
+    const copy = forLog(error, redact);
+    expect(RedmineError.is(copy, "network")).toBe(true);
+    expectNoKey(copy);
+  });
+
+  it("copies the data of a RedmineError when data is not enumerable", () => {
+    const error = Object.defineProperty(new RedmineError(keyData()), "data", {
+      value: keyData(),
+      enumerable: false,
+    });
+    const copy = forLog(error, redact);
+    expect(RedmineError.is(copy, "network")).toBe(true);
+    expectNoKey(copy);
+  });
+
+  it("copies the data that an object made from RedmineError.prototype inherits", () => {
+    const prototype = Object.create(RedmineError.prototype, { data: { value: keyData() } });
+    expectNoKey(forLog(Object.create(prototype), redact));
+  });
+
+  it.each(["message", "name", "stack"])("turns a Buffer as %s into hidden text", (field) => {
+    const error = Object.defineProperty(new Error("store failed"), field, {
+      value: Buffer.from(MARKER),
+    });
+    const copy = forLog(error, redact);
+    expect(Object.getOwnPropertyDescriptor(copy, field)?.value).toBe(HIDDEN);
+    expectNoKey(copy);
+  });
+
+  it("turns a boxed string as message into hidden text", () => {
+    const error = Object.defineProperty(new Error("store failed"), "message", {
+      value: Object(MARKER),
+    });
+    const copy = forLog(error, redact);
+    expect(copy.message).toBe(HIDDEN);
+    expectNoKey(copy);
+  });
+
+  it("copies a 2 MiB Buffer as message quickly, as one string", () => {
+    const message = Buffer.alloc(2 * 1024 * 1024, "x");
+    const error = Object.defineProperty(new Error("store failed"), "message", { value: message });
+    const started = performance.now();
+    const copy = forLog(error, redact);
+    expect(performance.now() - started).toBeLessThan(50);
+    expect(Object.getOwnPropertyNames(copy)).toContain("message");
+    expect(copy.message).toHaveLength(message.length);
+  });
+
+  it("unwraps a boxed string, number, boolean and bigint in a field", () => {
+    const copy = forLog(
+      Object.assign(new Error("store failed"), {
+        detail: Object(MARKER),
+        count: Object(3),
+        ok: Object(true),
+        big: Object(10n),
+      }),
+      redact,
+    );
+    expect(copy).toMatchObject({ detail: HIDDEN, count: 3, ok: true, big: "10" });
+    expectNoKey(copy);
+  });
+
+  it("reads no more than 50 fields of an object", () => {
+    let reads = 0;
+    const store = Object.defineProperties(
+      {},
+      Object.fromEntries(
+        Array.from({ length: 200 }, (_, field) => [
+          `field${field}`,
+          { enumerable: true, get: () => ++reads },
+        ]),
+      ),
+    );
+    forLog(Object.assign(new Error("store failed"), { store }), redact);
+    expect(reads).toBe(50);
+  });
+
+  it("copies 50 fields that wrap one shared 1 MiB string quickly", () => {
+    const shared = Object(`${"x".repeat(1024 * 1024)}${MARKER}`);
+    const error = Object.assign(
+      new Error("store failed"),
+      Object.fromEntries(Array.from({ length: 50 }, (_, field) => [`field${field}`, shared])),
+    );
+    const started = performance.now();
+    const copy = forLog(error, redact);
+    expect(performance.now() - started).toBeLessThan(100);
+    expect(inspect(copy, { maxStringLength: Infinity })).not.toContain(MARKER);
+  });
+
+  it("gives a function field as a label with nothing of the function", () => {
+    const copy = forLog(
+      Object.assign(new Error("store failed"), {
+        retry: Object.assign(() => 1, { secret: MARKER }),
+      }),
+      redact,
+    );
+    expect(copy).toMatchObject({ retry: "[function]" });
+    expectNoKey(copy);
+  });
+
+  it("gives a symbol field as a label with nothing of its description", () => {
+    const copy = forLog(Object.assign(new Error("store failed"), { tag: Symbol(MARKER) }), redact);
+    expect(copy).toMatchObject({ tag: "[symbol]" });
+    expectNoKey(copy);
+  });
+
+  it("labels binary data without reading a constructor it can forge", () => {
+    const bytes = Object.defineProperty(new Uint8Array(4), "constructor", {
+      value: { name: MARKER },
+    });
+    const copy = forLog(Object.assign(new Error("store failed"), { bytes }), redact);
+    expect(copy).toMatchObject({ bytes: "[binary data of 4 bytes]" });
+    expectNoKey(copy);
+  });
+
+  it("keeps the kind of a RedmineError whose cause uses up the count of objects", () => {
+    const cause = Object.assign(new Error("store failed"), {
+      rows: Array.from({ length: 50 }, () => Array.from({ length: 50 }, () => ({ key: MARKER }))),
+    });
+    const copy = forLog(new RedmineError(keyData(), { cause }), redact);
+    expect(RedmineError.is(copy, "network")).toBe(true);
+    expect(JSON.stringify(copy)).toContain('"kind":"network"');
+    expectNoKey(copy);
+  });
+
+  it("copies an error made in another realm as an error", () => {
+    const error = asInput<Error>(
+      runInNewContext('Object.assign(new TypeError("refused " + key), { cause: { key }, key })', {
+        key: MARKER,
+      }),
+    );
+    const copy = forLog(error, redact);
+    expect(String(copy)).toBe(`TypeError: refused ${HIDDEN}`);
+    expect(copy).toMatchObject({ key: HIDDEN, cause: { key: HIDDEN } });
+    expect(copy.stack).toContain("TypeError");
+    expectNoKey(copy);
+  });
+
+  it("puts only allowed values in the copy of a hostile error", () => {
+    const shared = { key: MARKER, self: {} };
+    shared.self = shared;
+    const hostile = Object.defineProperties(new RedmineError(keyData(), { cause: shared }), {
+      message: { value: Buffer.from(MARKER) },
+      name: { value: Object(MARKER) },
+      [MARKER]: { value: MARKER, enumerable: true },
+      api_key: { value: MARKER, enumerable: true },
+      fields: {
+        enumerable: true,
+        get: () => ({
+          retry: Object.assign(() => 1, { secret: MARKER }),
+          tag: Symbol(MARKER),
+          boxed: Object(MARKER),
+          bytes: Buffer.from(MARKER),
+          map: new Map([[MARKER, MARKER]]),
+          date: new Date(0),
+          big: 10n,
+          nested: [[[[[[{ key: MARKER }]]]]]],
+          inner: new AggregateError([new TypeError(MARKER)], MARKER),
+        }),
+      },
+    });
+    const copy = forLog(hostile, redact);
+    expect(RedmineError.is(copy, "network")).toBe(true);
+    expectNoKey(copy);
   });
 });
 

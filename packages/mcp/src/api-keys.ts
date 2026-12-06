@@ -65,13 +65,17 @@ const MAX_ENTRIES = 50;
 const MAX_VALUES = 1000;
 const UNCOPYABLE = "The server could not copy this error for the log";
 
-interface Copying {
-  readonly redact: Redact;
-  readonly copies: Map<object, unknown>;
-  values: number;
+type Logged = string | number | boolean | null | undefined | Error | LoggedObject | Array<Logged>;
+
+interface LoggedObject {
+  [key: string]: Logged;
 }
 
-type Copy = Error | JsonObject | Array<unknown>;
+interface Copying {
+  readonly redact: Redact;
+  readonly copies: Map<object, Logged>;
+  values: number;
+}
 
 interface Depth {
   readonly errors: number;
@@ -79,70 +83,108 @@ interface Depth {
 }
 
 export function forLog(error: unknown, redact: Redact): Error {
+  const copying: Copying = { redact, copies: new Map(), values: 0 };
   try {
-    return error instanceof Error
-      ? copyError(error, { redact, copies: new Map(), values: 0 }, 0)
-      : new Error(redact(String(error)));
+    return isError(error) ? copyError(error, copying, 0) : new Error(text(error, copying));
   } catch {
-    return fallback(error, redact);
+    return fallback(error, copying);
   }
 }
 
-function fallback(error: unknown, redact: Redact): Error {
+function fallback(error: unknown, copying: Copying): Error {
   try {
-    if (!(error instanceof Error)) {
+    if (!isError(error)) {
       return new Error(UNCOPYABLE);
     }
-    const copy = new Error(redact(String(error.message)));
-    define(copy, "name", redact(String(error.constructor.name)), false);
+    const copy = new Error(text(error.message, copying));
+    define(copy, "name", text(error.constructor.name, copying), false);
     return copy;
   } catch {
     return new Error(UNCOPYABLE);
   }
 }
 
+function isError(value: unknown): value is Error {
+  return value instanceof Error || Object.prototype.toString.call(value) === "[object Error]";
+}
+
+function text(value: unknown, copying: Copying): string {
+  return copying.redact(String(value));
+}
+
 function copyError(error: Error, copying: Copying, errors: number): Error {
-  const message = copying.redact(error.message);
-  const copy = isRedmineError(error)
-    ? new RedmineError(error.data)
+  const depth = { errors, fields: 0 };
+  const message = text(error.message, copying);
+  const data = error instanceof RedmineError ? logged(error.data, copying, depth) : undefined;
+  const copy = isErrorData(data)
+    ? new RedmineError(data)
     : error instanceof AggregateError
       ? new AggregateError([], message)
       : new Error(message);
   copying.copies.set(error, copy);
   define(copy, "message", message, false);
-  if (copy.name !== error.name) {
-    define(copy, "name", copying.redact(error.name), false);
+  const name = text(error.name, copying);
+  if (copy.name !== name) {
+    define(copy, "name", name, false);
   }
   if ("cause" in error) {
-    define(copy, "cause", copyValue(error.cause, copying, { errors, fields: 0 }), false);
+    define(copy, "cause", logged(error.cause, copying, depth), false);
   }
   if (error instanceof AggregateError) {
-    define(copy, "errors", copyValue(error.errors, copying, { errors, fields: 0 }), false);
+    define(copy, "errors", logged(error.errors, copying, depth), false);
   }
-  const fields = Object.entries(error);
-  fill(copy, fields, fields.length, copying, { errors, fields: 0 });
-  define(copy, "stack", error.stack && copying.redact(error.stack), false);
+  const keys = Object.keys(error);
+  fill(copy, error, keys, keys.length, copying, depth);
+  define(copy, "stack", text(error.stack ?? `${name}: ${message}`, copying), false);
   return copy;
 }
 
-function isRedmineError(value: Error): value is RedmineError {
-  return value instanceof RedmineError;
+function isErrorData(value: unknown): value is RedmineErrorData {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !(value instanceof Error) &&
+    "kind" in value &&
+    typeof value.kind === "string"
+  );
 }
 
-function copyValue(value: unknown, copying: Copying, depth: Depth) {
-  if (typeof value !== "object" || value === null) {
-    return copying.redact(value);
+function logged(value: unknown, copying: Copying, depth: Depth): Logged {
+  switch (typeof value) {
+    case "string":
+      return copying.redact(value);
+    case "number":
+    case "boolean":
+    case "undefined":
+      return value;
+    case "bigint":
+      return String(value);
+    case "symbol":
+      return "[symbol]";
+    case "function":
+      return "[function]";
+    case "object":
+      break;
+  }
+  if (value === null) {
+    return null;
+  }
+  const boxed = BOXED.has(Object.prototype.toString.call(value)) || Object.hasOwn(value, "0");
+  const primitive = boxed && !Array.isArray(value) ? unboxed(value) : value;
+  if (primitive !== value) {
+    return logged(primitive, copying, depth);
   }
   if (copying.copies.has(value)) {
     return copying.copies.get(value);
   }
   if (++copying.values > MAX_VALUES) {
-    return `[left out: more than ${MAX_VALUES} values]`;
+    return `[left out: more than ${MAX_VALUES} objects]`;
   }
   if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
-    return `[${value.constructor.name} of ${value.byteLength} bytes]`;
+    return `[binary data of ${Number(value.byteLength)} bytes]`;
   }
-  if (value instanceof Error) {
+  if (isError(value)) {
     return depth.errors < MAX_ERROR_DEPTH
       ? copyError(value, copying, depth.errors + 1)
       : `[left out: errors nested more than ${MAX_ERROR_DEPTH} deep]`;
@@ -152,28 +194,62 @@ function copyValue(value: unknown, copying: Copying, depth: Depth) {
   }
   const inner = { errors: depth.errors, fields: depth.fields + 1 };
   if (Array.isArray(value)) {
-    const copy: Array<unknown> = [];
+    const copy: Array<Logged> = [];
     copying.copies.set(value, copy);
-    fill(copy, Object.entries(value.slice(0, MAX_ENTRIES)), value.length, copying, inner);
+    const length = Math.min(value.length, MAX_ENTRIES);
+    const keys = Array.from({ length }, (_, index) => String(index));
+    fill(copy, value, keys, value.length, copying, inner);
     return copy;
   }
-  const copy: JsonObject = {};
+  const copy: LoggedObject = {};
   copying.copies.set(value, copy);
-  const fields = Object.entries(value);
-  fill(copy, fields, fields.length, copying, inner);
+  const keys = Object.keys(value);
+  fill(copy, value, keys, keys.length, copying, inner);
   return copy;
 }
 
+const BOXED = new Set([
+  "[object String]",
+  "[object Number]",
+  "[object Boolean]",
+  "[object BigInt]",
+]);
+
+const UNBOXERS: ReadonlyArray<(value: unknown) => unknown> = [
+  (value) => String.prototype.valueOf.call(value),
+  (value) => Number.prototype.valueOf.call(value),
+  (value) => Boolean.prototype.valueOf.call(value),
+  (value) => BigInt.prototype.valueOf.call(value),
+];
+
+function unboxed(value: unknown): unknown {
+  for (const unbox of UNBOXERS) {
+    try {
+      return unbox(value);
+    } catch {
+      continue;
+    }
+  }
+  return value;
+}
+
 function fill(
-  copy: Copy,
-  entries: ReadonlyArray<[string, unknown]>,
+  copy: Error | LoggedObject | Array<Logged>,
+  source: unknown,
+  keys: ReadonlyArray<string>,
   total: number,
   copying: Copying,
   depth: Depth,
 ): void {
-  for (const [key, value] of entries.slice(0, MAX_ENTRIES)) {
-    const field = key === "api_key" ? HIDDEN : copyValue(value, copying, depth);
-    define(copy, copying.redact(key), field, true);
+  for (const key of keys.slice(0, MAX_ENTRIES)) {
+    const field = Object.getOwnPropertyDescriptor(source, key);
+    const value: unknown = field?.get ? field.get.call(source) : field?.value;
+    define(
+      copy,
+      copying.redact(key),
+      key === "api_key" ? HIDDEN : logged(value, copying, depth),
+      true,
+    );
   }
   if (total > MAX_ENTRIES) {
     const leftOut = `[left out: ${total - MAX_ENTRIES} more entries]`;
@@ -181,7 +257,12 @@ function fill(
   }
 }
 
-function define(target: Copy, key: string, value: unknown, enumerable: boolean): void {
+function define(
+  target: Error | LoggedObject | Array<Logged>,
+  key: string,
+  value: Logged,
+  enumerable: boolean,
+): void {
   Object.defineProperty(target, key, { value, enumerable, writable: true, configurable: true });
 }
 
