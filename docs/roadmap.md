@@ -30,6 +30,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Limitation                              | [No measure of agent success](#no-measure-of-agent-success)                                         | MCP          |                                                            |
 | Later                                   | [After OAuth](#after-oauth)                                                                         | MCP          |                                                            |
 | Later                                   | [A stale key set while the fetch slots are full](#a-stale-key-set-while-the-fetch-slots-are-full)   | MCP          |                                                            |
+| Later                                   | [Remove Dynamic Client Registration](#remove-dynamic-client-registration)                           | MCP          | #196                                                       |
 | Later                                   | [Evals](#evals)                                                                                     | MCP          |                                                            |
 | Later                                   | [Write allowlists and MCP Registry listing](#write-allowlists-and-mcp-registry-listing)             | MCP          |                                                            |
 | Later                                   | [Redmine plugin: MCP at the tracker's own address](#redmine-plugin-mcp-at-the-trackers-own-address) | Plugin       |                                                            |
@@ -52,7 +53,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Done                                    | [OAuth walkthrough](#oauth-walkthrough)                                                             | MCP          |                                                            |
 | Done                                    | [Real clients](#real-clients)                                                                       | MCP          |                                                            |
 | Done                                    | [private_key_jwt](#private_key_jwt)                                                                 | MCP          | #46                                                        |
-| Done                                    | [Metadata fetches (Fable I8)](#metadata-fetches-fable-i8)                                           | MCP          |                                                            |
+| Done                                    | [Metadata fetches](#metadata-fetches)                                                               | MCP          |                                                            |
 | Done                                    | [401 and 403 inside a request (Codex M8)](#401-and-403-inside-a-request-codex-m8)                   | MCP          |                                                            |
 | Done                                    | [Loose `where`](#loose-where)                                                                       | MCP          | #56                                                        |
 | Done                                    | [People by name](#people-by-name)                                                                   | MCP          | #58                                                        |
@@ -97,13 +98,13 @@ The SDK vendors the spec tags `6.1.6-r6` and `7.0.3-r7`. Where those specs are w
 
 ### Curated triage toolset
 
-About a hundred generated tools are too much context for an agent. A small set covers triage: `issue_context`, `search_issues`, `find_similar`, `propose_update` (a dry run that shows the diff and checks the status transition), `apply_update`, `add_note`, `link_issues`, and `log_time`. Inputs and outputs would use names instead of ids, because models handle "In Progress" reliably and `status_id: 7` poorly. Name-to-id resolution would live in the toolkit over cached lookups, not in the SDK. The toolkit would return plain tool descriptors (name, description, input schema, annotations, and handler), so an MCP server, the Vercel AI SDK, or a custom agent can register them. The adapter for each framework would be a thin entrypoint with an optional peer dependency. The toolkit's write policy would have project, tracker, and field allowlists, a cap on writes per run, an approval hook that asks a person before a write, and an audit hook. Source: the owner's original research, and "Tradeoffs accepted" in `docs/architecture.md`.
+About a hundred generated tools are too much context for an agent. A small set covers triage: `issue_context`, `search_issues`, `find_similar`, `propose_update` (a dry run that shows the diff and checks the status transition), `apply_update`, `add_note`, `link_issues`, and `log_time`. Inputs and outputs would use names instead of ids, because models handle "In Progress" reliably and `status_id: 7` poorly. Name-to-id resolution would live in the toolkit over cached lookups, not in the SDK. The toolkit would return plain tool descriptors (name, description, input schema, annotations, and handler), so an MCP server, the Vercel AI SDK, or a custom agent can register them. The adapter for each framework would be a thin entrypoint with an optional peer dependency. The toolkit's write policy would have project, tracker, and field allowlists, a cap on writes per run, an approval hook that asks a person before a write, and an audit hook. Source: "Tradeoffs accepted" in `docs/architecture.md`.
 
 Done in `@redmine-ts/mcp`: `issue_context`, name-to-id lookups in `reference_data` (cached for 5 minutes), `people_find` for logins by name, and status changes by name in `issues_transition`. `issues_transition` uses the SDK's `rm.issues.transition`, which reads the issue's allowed statuses and refuses a transition outside them before it sends the update. Open: `search_issues`, `find_similar`, `propose_update`, a name-based `apply_update`, and separate `add_note`, `link_issues`, and `log_time` tools. Today those jobs go through the generated, id-based `issues_update`, `relations_create`, and `time_entries_create`.
 
 ### `gen` CLI for an instance config
 
-The planned command reads an instance with an admin key and writes a config with literal types. The config maps custom field names to `cf_<id>`, with their formats and possible values. It also lists the instance's statuses, trackers, and priorities. With that config, filters can read `cf.severity` instead of `cf_12`. Only admins can see custom field definitions, so the CLI also accepts a hand-written config of the same shape. Source: the owner's original research.
+The planned command reads an instance with an admin key and writes a config with literal types. The config maps custom field names to `cf_<id>`, with their formats and possible values. It also lists the instance's statuses, trackers, and priorities. With that config, filters can read `cf.severity` instead of `cf_12`. Only admins can see custom field definitions, so the CLI also accepts a hand-written config of the same shape.
 
 ### Follow-ups found while building
 
@@ -151,7 +152,7 @@ This item collects the work that waits until after OAuth:
 
 - Per-tool scope step-up, instead of hiding the tools that a token's scope does not allow.
 - A revocation endpoint and per-client revocation.
-- Client ID Metadata Document URLs with a port, which the draft allows and the server refuses (Fable I1).
+- Client ID Metadata Document URLs with a port, which the draft allows and the server refuses.
 - A Workers run in CI.
 - Redmine plugin permissions in the requested scopes.
 
@@ -159,9 +160,16 @@ This item collects the work that waits until after OAuth:
 
 A signed-in user can name 4 slow key set URLs and take every key set fetch slot. While the slots are full, a key set fetched within the last hour still serves a token request whose assertion names a `kid` in that set. Another client with keys gets 503 when the server has not fetched its set within the hour, or when its new key is not in that set. `--allow-client` closes this gap, because only documents on the listed hosts choose the key set URLs.
 
+### Remove Dynamic Client Registration
+
+The 2026-07-28 MCP specification deprecates Dynamic Client Registration and names Client ID Metadata Documents as its replacement. The server still accepts registrations at `/mcp/oauth/register` and still advertises `registration_endpoint`, because a client without a metadata document has no other way to sign in. Remove registration when both of these hold:
+
+- The specification removes it. Its [deprecated features](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/deprecated.mdx) table puts the earliest removal at the first revision released on or after 2027-07-28.
+- The clients that people use with this server support metadata documents. Check Cursor and Gemini CLI first.
+
 ### Evals
 
-A private TypeScript runner in `packages/evals`, without a framework, would grade about 24 tasks on Redmine's final state and on forbidden calls. It would run several trials per task, and it would report tool choice without gating on it. The owner deferred the runner. The owner wants it to run locally through a Claude Code subscription, with `claude -p` and the MCP server configured. That setup also measures a real client with its own tool search. The first experiment compares filtering with the table in `where` against filtering with the schema for each filter (see [loose `where`](#loose-where)). The plan is in `.audit/research/evals-plan.md`.
+A private TypeScript runner in `packages/evals`, without a framework, would grade about 24 tasks on Redmine's final state and on forbidden calls. It would run several trials per task, and it would report tool choice without gating on it. Nobody has built the runner yet. It would run locally, with `claude -p` and the MCP server configured. That setup also measures a real client with its own tool search. The first experiment compares filtering with the table in `where` against filtering with the schema for each filter (see [loose `where`](#loose-where)).
 
 ### Write allowlists and MCP Registry listing
 
@@ -173,27 +181,27 @@ An organization may want MCP at `https://redmine.company.com/mcp` instead of on 
 
 A plugin would have to do better than that recipe, and the obvious designs do not yet. Five dedicated Ruby plugins and an AI suite already serve MCP from inside Redmine. The closest, `joaoperfig/redmine_mcp_plugin`, has OAuth, dynamic registration, and 16 hand-written tools. So a native Ruby tool layer would copy our tools into a crowded niche. Redmine 6.1 and 7.0 pin Doorkeeper 5.8. On that version, a plugin that makes Redmine the authorization server would have to rebuild in Ruby what Doorkeeper 6 adds: the metadata, `resource` audiences, `iss`, and Client ID Metadata Documents. Such a plugin would not fix Redmine's #44271 either. Inside Redmine's `Issue` model, issue edits ignore token scopes, so the access modes stay the write guard.
 
-Revisit when Redmine adopts Doorkeeper 6, when Redmine core builds its own MCP server (feature #42689 is open), or when a real deployment can install a plugin but cannot add a proxy rule. The plugin would then be a thin Rack proxy in front of the standalone server, not a second tool layer. It would authenticate in process, with Redmine as the authorization server. Source: the owner's request, and `.audit/research/plugin-brief.md`.
+Revisit when Redmine adopts Doorkeeper 6, when Redmine core builds its own MCP server (feature #42689 is open), or when a real deployment can install a plugin but cannot add a proxy rule. The plugin would then be a thin Rack proxy in front of the standalone server, not a second tool layer. It would authenticate in process, with Redmine as the authorization server.
 
 ### Webhook verification for Redmine 7.0
 
-Redmine 7.0 sends outgoing webhooks for issues, wiki pages, time entries, news, and versions. Each request carries `X-Redmine-Signature-256`, which is `sha256=` followed by the HMAC-SHA256 of the body. A `/webhooks` entrypoint would verify the signature with WebCrypto and a constant-time compare, with no dependencies. It would reuse the REST types for payloads. Redmine 6.x has no webhooks, so the same event interface would run over polling by `updated_on`. Check the final event list against the 7.0 release before you build the entrypoint. Source: the owner's original research.
+Redmine 7.0 sends outgoing webhooks for issues, wiki pages, time entries, news, and versions. Each request carries `X-Redmine-Signature-256`, which is `sha256=` followed by the HMAC-SHA256 of the body. A `/webhooks` entrypoint would verify the signature with WebCrypto and a constant-time compare, with no dependencies. It would reuse the REST types for payloads. Redmine 6.x has no webhooks, so the same event interface would run over polling by `updated_on`. Check the final event list against the 7.0 release before you build the entrypoint.
 
 ### Redmine 7.1
 
-Add 7.1 when d-yoshi/redmine-openapi tags a 7.1 spec. The weekly `spec-watch` job opens an issue when that happens. 7.1 adds a Documents API. From 7.1 on, Redmine also ignores the `content_type` that a client sends with an upload. So the `content_type` input of `attachments.upload` needs a note or a version guard. [Add a Redmine version](../CONTRIBUTING.md#add-a-redmine-version) lists the steps. Source: the owner's original research.
+Add 7.1 when d-yoshi/redmine-openapi tags a 7.1 spec. The weekly `spec-watch` job opens an issue when that happens. 7.1 adds a Documents API. From 7.1 on, Redmine also ignores the `content_type` that a client sends with an upload. So the `content_type` input of `attachments.upload` needs a note or a version guard. [Add a Redmine version](../CONTRIBUTING.md#add-a-redmine-version) lists the steps.
 
 ### Redmine 6.0
 
-Add 6.0 only if real instances need it. 6.0 is legacy stable. The spec's tags cover 5.0.x, 6.1, and 7.0, with no 6.0 tag. So someone would have to derive a 6.0 spec and verify it by hand. Source: the owner's original research, and "Open questions" in `docs/architecture.md`.
+Add 6.0 only if real instances need it. 6.0 is legacy stable. The spec's tags cover 5.0.x, 6.1, and 7.0, with no 6.0 tag. So someone would have to derive a 6.0 spec and verify it by hand. Source: "Open questions" in `docs/architecture.md`.
 
 ### Optional response validation
 
-The SDK does not validate responses today. An opt-in hook that accepts any [Standard Schema](https://standardschema.dev) validator would let users plug in Zod 4 or a similar library without a dependency in the package. A dev mode could also log responses that differ from the spec's JSON Schema. Source: the owner's original research, and "Open questions" in `docs/architecture.md`.
+The SDK does not validate responses today. An opt-in hook that accepts any [Standard Schema](https://standardschema.dev) validator would let users plug in Zod 4 or a similar library without a dependency in the package. A dev mode could also log responses that differ from the spec's JSON Schema. Source: "Open questions" in `docs/architecture.md`.
 
 ### `/testing` entrypoint
 
-The entrypoint would offer a fake transport and fixtures recorded from the Docker Redmine servers, so users can test code built on the SDK without a server. Today users write their own fake `fetch`, as [Bring your own fetch](sdk/configuration.md#bring-your-own-fetch) shows. Source: the owner's original research.
+The entrypoint would offer a fake transport and fixtures recorded from the Docker Redmine servers, so users can test code built on the SDK without a server. Today users write their own fake `fetch`, as [Bring your own fetch](sdk/configuration.md#bring-your-own-fetch) shows.
 
 ### Effect entrypoint
 
@@ -206,15 +214,13 @@ The entrypoint would offer a fake transport and fixtures recorded from the Docke
 - **Retries.** Effect `Schedule` replaces the SDK's built-in retry policy.
 - **Response decoding.** Decoding can use Effect Schema. Effect Schema implements Standard Schema, so it also covers the Standard Schema hook above.
 
-Source: the owner's request.
-
 ### Text formatting as config
 
-The API does not say whether an instance uses Textile or CommonMark, so an agent cannot know which syntax to write in notes. A config option would declare the format, and the toolkit would use that option when it writes text. Source: the owner's original research.
+The API does not say whether an instance uses Textile or CommonMark, so an agent cannot know which syntax to write in notes. A config option would declare the format, and the toolkit would use that option when it writes text.
 
 ### Spec-diff bot
 
-When a new spec tag appears, a bot would run oasdiff between the vendored spec and the new tag. It would regenerate `src/generated/` and open a pull request with the drift report. The weekly `spec-watch` job, which opens a tracking issue, is the first step. Source: the owner's original research.
+When a new spec tag appears, a bot would run oasdiff between the vendored spec and the new tag. It would regenerate `src/generated/` and open a pull request with the drift report. The weekly `spec-watch` job, which opens a tracking issue, is the first step.
 
 ## Done
 
@@ -226,7 +232,7 @@ An agent or a script that must not write needs a guarantee, not a convention. Th
 - **The SDK types are done.** A literal `access` narrows the client type. A read-only client has only the methods that send `GET`: reads, listings, `attachments.download`, and `attachments.thumbnail`. Its `rm.request` takes only `GET`. A no-delete client has no `DELETE` method. So a write on a read-only client fails to compile. That compile-time check also guards scripts and dashboards that hold a key with write access. An `access` value read from config keeps the full client type, and the runtime refusal still applies.
 - **The MCP part is done in `@redmine-ts/mcp`.** Every tool carries explicit annotations derived from its HTTP method. Reads are `readOnlyHint`, updates and deletes are `destructiveHint`, `PUT` and `DELETE` are `idempotentHint`, and `openWorldHint` is false. Clients act on these hints. ChatGPT developer mode treats a tool without `readOnlyHint` as a write tool, and Codex CLI runs read-only tools concurrently. `--read-only` lists only read tools, and `--no-delete` hides deletes. Include and exclude patterns are still open.
 
-Sources: the owner's request and onozaty/redmine-mcp-server. The request named a client called devrelay as the model, and this page does not link it yet. The onozaty/redmine-mcp-server project marks tools with `readOnlyHint` and filters them with regex patterns. The owner's original research proposed read-only as the default policy, but the owner then chose full access by default with opt-in narrowing.
+Source: onozaty/redmine-mcp-server. The onozaty/redmine-mcp-server project marks tools with `readOnlyHint` and filters them with regex patterns. The server gives full access by default, and options narrow it.
 
 ### Phase 2: generated tools
 
@@ -251,7 +257,7 @@ Phase 4 added Streamable HTTP. By default, `redmine-mcp --http` serves `/mcp` on
 
 ### Phase 5: public package
 
-The package is public, with the `redmine-mcp` command and the Node-only `@redmine-ts/mcp/node` entry. Its first release is 0.1.0. npm/cli#9969 blocked trusted publishing for the SDK through 0.3.0, so the owner published those SDK releases locally. CI published `@redmine-ts/mcp@0.2.0` and `@redmine-ts/sdk@0.3.1` with provenance (`docs/releasing.md`).
+The package is public, with the `redmine-mcp` command and the Node-only `@redmine-ts/mcp/node` entry. Its first release is 0.1.0. npm/cli#9969 blocked trusted publishing for the SDK through 0.3.0, so we published those SDK releases locally. CI published `@redmine-ts/mcp@0.2.0` and `@redmine-ts/sdk@0.3.1` with provenance (`docs/releasing.md`).
 
 ### CORS
 
@@ -275,15 +281,15 @@ On 2026-10-26, claude.ai and ChatGPT each connected through a cloudflared tunnel
 
 ### private_key_jwt
 
-The built-in authorization server admits a Client ID Metadata Document that declares `private_key_jwt`, with its keys in exactly one of `jwks` and `jwks_uri`. The authorize endpoint seals the method into the code and every refresh token of the sign-in. The token endpoint then requires an RFC 7523 client assertion, which `jose` verifies against the client's current document. The assertion must use RS256, PS256, or ES256, and it must name the `client_id` in `iss` and `sub`. Its `aud` must name the issuer or the token endpoint. It must expire within an hour and carry a `jti` that the grant store spends once. The server fetches key sets the way it fetches documents, and it keeps each set for 5 minutes. For an unknown `kid`, it fetches the set again at most once a minute. At most 4 key set fetches run at once. Public clients keep their token path, and registration stays public-only (`.audit/decisions.tsv`, phase `mcp-private-key-jwt`).
+The built-in authorization server admits a Client ID Metadata Document that declares `private_key_jwt`, with its keys in exactly one of `jwks` and `jwks_uri`. The authorize endpoint seals the method into the code and every refresh token of the sign-in. The token endpoint then requires an RFC 7523 client assertion, which `jose` verifies against the client's current document. The assertion must use RS256, PS256, or ES256, and it must name the `client_id` in `iss` and `sub`. Its `aud` must name the issuer or the token endpoint. It must expire within an hour and carry a `jti` that the grant store spends once. The server fetches key sets the way it fetches documents, and it keeps each set for 5 minutes. For an unknown `kid`, it fetches the set again at most once a minute. At most 4 key set fetches run at once. Public clients keep their token path, and registration stays public-only.
 
-### Metadata fetches (Fable I8)
+### Metadata fetches
 
-One process or Worker isolate fetches at most 8 Client ID Metadata Documents at once. A sign-in beyond that limit gets a 503 page with `Retry-After: 5`. Concurrent sign-ins of one client share a fetch. A fetch that has not settled after 6 seconds frees its slot. That happens, for example, when Workers cancel the request that started the fetch. The sign-ins that wait on that fetch then get the copy fetched within the last hour, or the 503 page. As the draft requires, the server does not cache failed fetches or invalid documents. Each API-key check slot is a 9-second lease, so a cancelled check cannot hold a slot. `createRedmineMcpHandler` refuses a `*` in `allowedOrigins`, `allowedHosts`, and `oauth.allowedClientHosts`, as the CLI flags do (`.audit/decisions.tsv`, phase `mcp-client-metadata`).
+One process or Worker isolate fetches at most 8 Client ID Metadata Documents at once. A sign-in beyond that limit gets a 503 page with `Retry-After: 5`. Concurrent sign-ins of one client share a fetch. A fetch that has not settled after 6 seconds frees its slot. That happens, for example, when Workers cancel the request that started the fetch. The sign-ins that wait on that fetch then get the copy fetched within the last hour, or the 503 page. As the draft requires, the server does not cache failed fetches or invalid documents. Each API-key check slot is a 9-second lease, so a cancelled check cannot hold a slot. `createRedmineMcpHandler` refuses a `*` in `allowedOrigins`, `allowedHosts`, and `oauth.allowedClientHosts`, as the CLI flags do.
 
 ### 401 and 403 inside a request (Codex M8)
 
-On OAuth requests, the server maps two refusals to HTTP statuses. If Redmine refuses a credential on an API path (`.json` or `.xml`) during the request, the response is HTTP 401 `invalid_token` with the Bearer challenge. If a call goes beyond the token's scope but the server's own mode allows it, the response is 403 `insufficient_scope`, which names the scopes that the call needs. Both rules hold on 2025-era and 2026-07-28 requests. To decide the status, the server holds each OAuth response until the call ends. It keeps a 200 when Redmine may have applied a write during the request, so a retry cannot repeat the write. It passes a 2026-07-28 `subscriptions/listen` stream on without holding it. A Redmine 401 on a non-API path stays an error result that tells the agent to use a `.json` path. Redmine answers 401 on such a path even to a live credential. The design came from an arena of three candidates with a cross-judge (`.audit/decisions.tsv`, phase `mcp-bearer-status`).
+On OAuth requests, the server maps two refusals to HTTP statuses. If Redmine refuses a credential on an API path (`.json` or `.xml`) during the request, the response is HTTP 401 `invalid_token` with the Bearer challenge. If a call goes beyond the token's scope but the server's own mode allows it, the response is 403 `insufficient_scope`, which names the scopes that the call needs. Both rules hold on 2025-era and 2026-07-28 requests. To decide the status, the server holds each OAuth response until the call ends. It keeps a 200 when Redmine may have applied a write during the request, so a retry cannot repeat the write. It passes a 2026-07-28 `subscriptions/listen` stream on without holding it. A Redmine 401 on a non-API path stays an error result that tells the agent to use a `.json` path. Redmine answers 401 on such a path even to a live credential.
 
 ### Loose `where`
 
@@ -303,7 +309,7 @@ A key whose user is not an admin no longer gets those 14 tools in `tools/list`, 
 
 ### Result budget
 
-List pages and `issue_context` stop at a budget of 32,000 UTF-8 bytes, measured on one copy of the result's JSON. `REDMINE_MCP_MAX_RESULT_BYTES` changes the budget. [Result size](mcp/tools.md#result-size) lists the client limits under it. Russian text takes 1.6 to 1.75 bytes per character, so the server counts the budget in bytes. A page ends before the item that would pass the budget, and `next_offset` points at that item. `issue_context` pages older journals with `journals_before` (`.audit/decisions.tsv`, phase `product-calls`).
+List pages and `issue_context` stop at a budget of 32,000 UTF-8 bytes, measured on one copy of the result's JSON. `REDMINE_MCP_MAX_RESULT_BYTES` changes the budget. [Result size](mcp/tools.md#result-size) lists the client limits under it. Russian text takes 1.6 to 1.75 bytes per character, so the server counts the budget in bytes. A page ends before the item that would pass the budget, and `next_offset` points at that item. `issue_context` pages older journals with `journals_before`.
 
 ### After phase 4
 
@@ -311,21 +317,21 @@ List pages and `issue_context` stop at a budget of 32,000 UTF-8 bytes, measured 
 
 ### Unauthenticated body reads
 
-For a request with an `X-Redmine-API-Key`, the server passes at most 64 KiB, or one second of body arrival, to the MCP SDK before one `GET users/current.json` accepts the key. A refused key gets 401, and an unanswered check gets 503. A started check holds the rest of the body. Small, fast requests cost no extra call. In a measurement, 60 stalled 4 MB uploads with a bogus key all got an answer within about 0.1 s on Node and Bun. Before this change, those uploads held 600 MB, and none got an answer. With the key check in place, the HTTP body limit follows the 5 MB cap of `attachments_upload`, which is about 6.7 MiB of JSON. So a 5 MiB file uploads over HTTP. In one Workers isolate, three concurrent 5 MiB uploads peak at 70 to 100 MB of its 128 MB. Four uploads come close to that limit, and five exceed it. The design came from an arena of two candidates, judged by Sonnet and Sol (`.audit/decisions.tsv`, phase `mcp-body-reads`).
+For a request with an `X-Redmine-API-Key`, the server passes at most 64 KiB, or one second of body arrival, to the MCP SDK before one `GET users/current.json` accepts the key. A refused key gets 401, and an unanswered check gets 503. A started check holds the rest of the body. Small, fast requests cost no extra call. In a measurement, 60 stalled 4 MB uploads with a bogus key all got an answer within about 0.1 s on Node and Bun. Before this change, those uploads held 600 MB, and none got an answer. With the key check in place, the HTTP body limit follows the 5 MB cap of `attachments_upload`, which is about 6.7 MiB of JSON. So a 5 MiB file uploads over HTTP. In one Workers isolate, three concurrent 5 MiB uploads peak at 70 to 100 MB of its 128 MB. Four uploads come close to that limit, and five exceed it.
 
 ### Authenticated stalls
 
-Bodies that are still arriving share a per-handler budget, `maxBodyBytesInFlight` (32 MiB). Once a body passes its first 64 KiB, the server charges the budget for the buffer that it reads the body into. A body that needs room takes it from bodies that have not grown by 128 KiB in 5 seconds, and those bodies get 408. If no such body exists, the body that needs room gets 503 with `Retry-After: 5`. Every body must arrive within `bodyTimeoutMs` (300 s). That value is Node's own request timeout, and it gives Bun and Workers a bound. On `main`, Bun under the CLI held stalled bodies past 150 s. This roadmap had said 10 s. The handler reads each body once, as bytes, and passes the parsed message to the MCP SDK. After a refusal partway through a body, the handler reads and drops the rest for 5 seconds, so a client that is still sending can read the answer. One measurement used 60 uploads stopped at 95% of the limit. Live heap went from 794 MB on Node and 778 MB on Bun to at most 29 MB above idle. Another user's 1 MiB upload succeeded beside them. The design came from an arena of two candidates with two Claude judges (`.audit/decisions.tsv`, phase `mcp-body-budget`).
+Bodies that are still arriving share a per-handler budget, `maxBodyBytesInFlight` (32 MiB). Once a body passes its first 64 KiB, the server charges the budget for the buffer that it reads the body into. A body that needs room takes it from bodies that have not grown by 128 KiB in 5 seconds, and those bodies get 408. If no such body exists, the body that needs room gets 503 with `Retry-After: 5`. Every body must arrive within `bodyTimeoutMs` (300 s). That value is Node's own request timeout, and it gives Bun and Workers a bound. On `main`, Bun under the CLI held stalled bodies past 150 s. This roadmap had said 10 s. The handler reads each body once, as bytes, and passes the parsed message to the MCP SDK. After a refusal partway through a body, the handler reads and drops the rest for 5 seconds, so a client that is still sending can read the answer. One measurement used 60 uploads stopped at 95% of the limit. Live heap went from 794 MB on Node and 778 MB on Bun to at most 29 MB above idle. Another user's 1 MiB upload succeeded beside them.
 
 ### Journal details as a readable diff
 
-Redmine returns journal details with ids as strings, such as `status_id` from `"1"` to `"2"`. A normalizer turns those ids into names through the same cached lookups. The readable diff is the main input that a triage agent needs. `issue_context` depends on the normalizer. Source: the owner's original research.
+Redmine returns journal details with ids as strings, such as `status_id` from `"1"` to `"2"`. A normalizer turns those ids into names through the same cached lookups. The readable diff is the main input that a triage agent needs. `issue_context` depends on the normalizer.
 
 The MCP part is done. For now, the normalizer lives in `packages/mcp/src/workflow/journals.ts`, with the name lookups it needs. It can move to the curated toolkit when that package exists, so that scripts get the same diff.
 
 ### Inline uploads in create and update
 
-`issues.create`, `issues.update`, `news.create`, `news.update`, and `wiki.update` take `{ file, filename }` entries in `uploads` next to references. Inside the call, they upload those entries in order and then send the record. A failed call carries `error.uploads`, so a retry reuses what Redmine acknowledged. The generator finds these operations through the spec's `uploads` component, and the catalog marks them with `inlineUploads`. `attachments.upload` stays, for a reference you keep and for `files.create`. The MCP server keeps the two-step path. An inline form would add about 4K characters to its most-used tool schemas, and over HTTP all files would share one request body. Revisit that choice if agent evals show agents failing the two-step attach. The design came from an arena of two candidates, judged by Sonnet and Sol (`.audit/decisions.tsv`, phase `sdk-inline-uploads`).
+`issues.create`, `issues.update`, `news.create`, `news.update`, and `wiki.update` take `{ file, filename }` entries in `uploads` next to references. Inside the call, they upload those entries in order and then send the record. A failed call carries `error.uploads`, so a retry reuses what Redmine acknowledged. The generator finds these operations through the spec's `uploads` component, and the catalog marks them with `inlineUploads`. `attachments.upload` stays, for a reference you keep and for `files.create`. The MCP server keeps the two-step path. An inline form would add about 4K characters to its most-used tool schemas, and over HTTP all files would share one request body. Revisit that choice if agent evals show agents failing the two-step attach.
 
 ### Spec fixes upstream
 
@@ -335,11 +341,11 @@ The `6.1.3-r2` spec also declared a wiki page's `project`, which Redmine 6.1 nev
 
 ## MCP server package
 
-`@redmine-ts/mcp` in `packages/mcp` is a new server built on the 2026-07-28 MCP spec and the official TypeScript SDK v2. It is not a clone of the owner's earlier generic Redmine MCP. Agents increasingly use code mode, so the server optimizes for precise, typed tools instead of a small tool count. The owner made these decisions:
+`@redmine-ts/mcp` in `packages/mcp` is a new server built on the 2026-07-28 MCP spec and the official TypeScript SDK v2. Agents increasingly use code mode, so the server optimizes for precise, typed tools instead of a small tool count. The owner made these decisions:
 
 - Access is full by default, deletes included.
 - `--read-only` and `--no-delete`, or `REDMINE_MCP_ACCESS`, narrow access, and the strictest setting wins.
 - `raw_request` stays available but obeys the access mode.
 - OAuth came after v1. The server is its own authorization server, federated to Redmine's OAuth, with an API-key consent page as the opt-in fallback.
 
-The SDK stays free of `@modelcontextprotocol/sdk`. Sources: the owner's original research, `docs/architecture.md`, and the MCP design proposal in this repository's decision log (`.audit/decisions.tsv`, phase `mcp-design`).
+The SDK stays free of `@modelcontextprotocol/sdk`. Source: `docs/architecture.md`.

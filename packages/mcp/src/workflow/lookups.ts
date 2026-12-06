@@ -22,15 +22,23 @@ export interface Lookups {
   customFields(): Promise<ReadonlyArray<CustomField>>;
 }
 
-export function createLookups(rm: Client): Lookups {
-  return {
-    statuses: cached(() => rm.issueStatuses.list().all()),
-    trackers: cached(() => rm.trackers.list().all()),
-    priorities: cached(() => rm.enumerations.listIssuePriorities().all()),
-    activities: cached(() => rm.enumerations.listTimeEntryActivities().all()),
-    currentUser: cached(() => rm.users.current()),
-    customFields: cached(() => rm.customFields.list().all()),
+export function createLookups(rm: Client): (signal?: AbortSignal) => Lookups {
+  const load = {
+    statuses: cached(rm, (client) => client.issueStatuses.list().all()),
+    trackers: cached(rm, (client) => client.trackers.list().all()),
+    priorities: cached(rm, (client) => client.enumerations.listIssuePriorities().all()),
+    activities: cached(rm, (client) => client.enumerations.listTimeEntryActivities().all()),
+    currentUser: cached(rm, (client) => client.users.current()),
+    customFields: cached(rm, (client) => client.customFields.list().all()),
   };
+  return (signal) => ({
+    statuses: () => load.statuses(signal),
+    trackers: () => load.trackers(signal),
+    priorities: () => load.priorities(signal),
+    activities: () => load.activities(signal),
+    currentUser: () => load.currentUser(signal),
+    customFields: () => load.customFields(signal),
+  });
 }
 
 export const MAX_MEMBERS = 500;
@@ -78,19 +86,58 @@ export async function membersUntilFailure(
   return { members, more: false, total: members.length };
 }
 
-function cached<T>(load: () => Promise<T>) {
-  let hit: { at: number; value: Promise<T> } | undefined;
-  return () => {
-    if (hit !== undefined && Date.now() - hit.at < LOOKUP_TTL_MS) {
+interface Entry<T> {
+  readonly at: number;
+  readonly value: Promise<T>;
+  readonly stop: AbortController;
+  waiting: number;
+  settled: boolean;
+}
+
+function cached<T>(rm: Client, load: (client: Client) => Promise<T>) {
+  let hit: Entry<T> | undefined;
+  return (signal: AbortSignal | undefined): Promise<T> => {
+    signal?.throwIfAborted();
+    if (hit === undefined || hit.stop.signal.aborted || Date.now() - hit.at >= LOOKUP_TTL_MS) {
+      const stop = new AbortController();
+      const entry: Entry<T> = {
+        at: Date.now(),
+        value: load(rm.with({ signal: stop.signal })),
+        stop,
+        waiting: 0,
+        settled: false,
+      };
+      hit = entry;
+      entry.value.then(
+        () => {
+          entry.settled = true;
+        },
+        () => {
+          entry.settled = true;
+          if (hit === entry) {
+            hit = undefined;
+          }
+        },
+      );
+    }
+    if (hit.settled) {
       return hit.value;
     }
-    const entry = { at: Date.now(), value: load() };
-    hit = entry;
-    entry.value.catch(() => {
-      if (hit === entry) {
-        hit = undefined;
-      }
-    });
-    return entry.value;
+    hit.waiting += 1;
+    return signal === undefined ? hit.value : waitShared(hit, signal);
   };
+}
+
+function waitShared<T>(entry: Entry<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const leave = () => {
+      entry.waiting -= 1;
+      if (entry.waiting === 0 && !entry.settled) {
+        entry.stop.abort(signal.reason);
+      }
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", leave, { once: true });
+    entry.value.finally(() => signal.removeEventListener("abort", leave)).then(resolve, reject);
+  });
 }

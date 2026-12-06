@@ -6,12 +6,12 @@ export default defineConfig({
     "*": "vp check --fix",
   },
   fmt: {
-    ignorePatterns: ["spec/redmine-openapi/**", ".audit/arena/**"],
+    ignorePatterns: ["spec/redmine-openapi/**"],
   },
   lint: {
     extends: [cloudflare],
     env: cloudflare.env,
-    ignorePatterns: [...cloudflare.ignorePatterns, ".audit/**"],
+    ignorePatterns: cloudflare.ignorePatterns,
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",

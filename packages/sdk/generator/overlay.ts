@@ -20,14 +20,13 @@ export interface Overlay {
   /**
    * Filters whose `=` and `!` read only the first value and split it on commas, where Redmine's short syntax
    * splits on "|". A list sent as `a|b` matches `a` alone. Grouped by query class: Redmine builds every
-   * operation of a group from the same query, so each filter is named once. Observed on Redmine 6.1 and 7.0:
-   * .audit/probes/id-list-filters.out.txt.
+   * operation of a group from the same query, so each filter is named once. Observed on Redmine 6.1 and 7.0.
    */
   commaLists: ReadonlyArray<{ ops: ReadonlyArray<string>; filters: ReadonlyArray<string> }>;
   /**
    * operationId -> nullable body fields that Redmine ignores as `null` and clears as `""`. The client sends `""`
    * for a `null` there, and the generator rewrites the field's description to say so. Issue#safe_attributes= skips a falsy `assigned_to_id`, and every other nullable field
-   * of an update clears with `null`: .audit/probes/clear-fields.out.txt.
+   * of an update clears with `null`.
    */
   clearAsEmpty: Readonly<Record<string, ReadonlyArray<string>>>;
   filterSyntax: ReadonlyArray<{
@@ -57,8 +56,7 @@ export interface Overlay {
   projectScoped: ReadonlyArray<{ ops: ReadonlyArray<string>; filters: ReadonlyArray<string> }>;
   /**
    * Include values whose key the server leaves out when the collection is empty, so they must stay
-   * optional instead of narrowing to required. Observed on Redmine 6.1 and 7.0:
-   * .audit/probes/includes.out.txt and .audit/probes/redmine-behavior.out.txt.
+   * optional instead of narrowing to required. Observed on Redmine 6.1 and 7.0.
    */
   sparseIncludes: ReadonlyArray<string>;
   safety: Readonly<Record<string, Safety>>;
@@ -236,7 +234,7 @@ export const overlay: Overlay = {
       ops: ["getTimeEntries", "getTimeEntriesByProject"],
       params: ["from", "to"],
       reason:
-        "TimeEntryQuery#build_from_params turns from and to into a spent_on filter, and retrieve_query skips it for a saved query. With query_id, from=2099-01-01 and to=2000-01-01 left the result unchanged, while alone each returned nothing, on 6.1.6 and 7.0.3: .audit/probes/query-id-inputs.out.txt.",
+        "TimeEntryQuery#build_from_params turns from and to into a spent_on filter, and retrieve_query skips it for a saved query. With query_id, from=2099-01-01 and to=2000-01-01 left the result unchanged, while alone each returned nothing, on 6.1.6 and 7.0.3.",
     },
   ],
   filterWords: { status_id: { open: "o", closed: "c", any: "*" } },

@@ -1,4 +1,4 @@
-import { CHANGE_CAP, marker, NEVER_CLIP } from "./clip.ts";
+import { CHANGE_CAP, marker, NEVER_CLIP, snap } from "./clip.ts";
 import type { Rest } from "./clip.ts";
 
 type Sign = " " | "-" | "+";
@@ -426,10 +426,6 @@ function fit(text: string, windows: ReadonlyArray<Span>, budget: number): Array<
     at = to;
   }
   return out;
-}
-
-function snap(text: string, at: number): number {
-  return at > 0 && at < text.length && /[\uD800-\uDBFF]/.test(text.charAt(at - 1)) ? at - 1 : at;
 }
 
 function excerpt(text: string, windows: ReadonlyArray<Span>): string {
