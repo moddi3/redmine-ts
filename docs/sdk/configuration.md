@@ -212,7 +212,7 @@ The client retries a 429 for every method. It retries 502, 503, 504, network err
 
 ### Options for one call
 
-Every method takes call options as its second argument: `signal`, `timeoutMs`, `retry`, `as`, and `onResponse`. `onResponse` gets the status of each response the call receives, retries included, so the last one is the response the call resolved with. `onEvent` receives `request`, `response`, `retry`, and `error` events.
+Every method takes call options as its second argument: `signal`, `timeoutMs`, `retry`, `as`, and `onResponse`. `onResponse` gets the status of each response the call receives, retries included, so the last one is the response the call resolved with. `onEvent` receives `request`, `response`, `retry`, and `error` events. A wiki read that follows a redirect sends two requests in one attempt. It gives two `request` and two `response` events with the same attempt number, and `onResponse` gets both statuses, the last one from the answer the call resolves with.
 
 ## Bring your own fetch
 

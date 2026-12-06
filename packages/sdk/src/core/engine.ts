@@ -142,47 +142,63 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     });
     try {
       sent = { ...sent, ...(await untilAborted(credentials, signal)) };
-      emit({
-        type: "request",
-        op: op.id,
-        method: plan.method,
-        url: plan.url.href,
-        attempt: attemptNo,
-      });
-      const started = Date.now();
       const init: RequestInit & { duplex?: "half" } = {
         method: plan.method,
         headers: sent,
         signal,
+        ...(op.redirect === undefined ? {} : { redirect: op.redirect }),
         ...(plan.body === undefined ? {} : { body: plan.body }),
         ...(plan.body instanceof ReadableStream ? { duplex: "half" } : {}),
       };
-      singleUseStreams.markSent(plan.body);
-      const response = await config.fetch(plan.url.href, init);
-      emit({
-        type: "response",
-        op: op.id,
-        status: response.status,
-        ms: Date.now() - started,
-        attempt: attemptNo,
-      });
-      notifyObserver(() => options.onResponse?.({ status: response.status }));
-      const ok = response.status >= 200 && response.status < 300;
-      if (body === "unread" && ok) {
-        return { body, response };
+      const exchange = async (request: RequestInit): Promise<Delivered | Failed> => {
+        emit({
+          type: "request",
+          op: op.id,
+          method: plan.method,
+          url: plan.url.href,
+          attempt: attemptNo,
+        });
+        const started = Date.now();
+        singleUseStreams.markSent(plan.body);
+        const response = await config.fetch(plan.url.href, request);
+        emit({
+          type: "response",
+          op: op.id,
+          status: response.status,
+          ms: Date.now() - started,
+          attempt: attemptNo,
+        });
+        notifyObserver(() => options.onResponse?.({ status: response.status }));
+        const ok = response.status >= 200 && response.status < 300;
+        if (body === "unread" && ok) {
+          return { body, response };
+        }
+        const outcome = interpret(op, {
+          status: response.status,
+          contentType: response.headers.get("content-type"),
+          text: await response.text(),
+          location: response.headers.get("location"),
+          url: plan.url,
+          base: config.base,
+          requestId: response.headers.get("x-request-id"),
+          switchUser: options.as,
+          lockVersion: plan.lockVersion,
+        });
+        if (outcome.type === "ok") {
+          return { body: "parsed", value: outcome.value };
+        }
+        return { error: outcome.error, sent, retryAfterMs: retryAfter(response) };
+      };
+      const result = await exchange(init);
+      if (
+        "error" in result &&
+        plan.method === "GET" &&
+        RedmineError.is(result.error, "moved") &&
+        result.error.data.page === undefined
+      ) {
+        return await exchange({ ...init, redirect: "follow" });
       }
-      const outcome = interpret(op, {
-        status: response.status,
-        contentType: response.headers.get("content-type"),
-        text: await response.text(),
-        requestId: response.headers.get("x-request-id"),
-        switchUser: options.as,
-        lockVersion: plan.lockVersion,
-      });
-      if (outcome.type === "ok") {
-        return { body: "parsed", value: outcome.value };
-      }
-      return { error: outcome.error, sent, retryAfterMs: retryAfter(response) };
+      return result;
     } catch (error) {
       return {
         error: classify(op, error, options.signal, timeout.signal, timeoutMs),

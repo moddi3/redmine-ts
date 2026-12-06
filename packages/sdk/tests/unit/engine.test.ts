@@ -1,5 +1,5 @@
 import type { JSONSchemaType } from "ajv/dist/2020.js";
-import { describe, expect, test } from "vite-plus/test";
+import { afterEach, describe, expect, test } from "vite-plus/test";
 import type { SdkEvent } from "../../src/core/config.ts";
 import { RedmineError } from "../../src/core/errors.ts";
 import {
@@ -14,11 +14,16 @@ import {
   sequence,
   sleep,
   testEngine,
+  BASE_URL,
 } from "./fixtures/fake-fetch.ts";
 import type { Responder } from "./fixtures/fake-fetch.ts";
 import { parsed } from "../schema-checker.ts";
 import { ops } from "./fixtures/registry.ts";
 import { normalizeResponse } from "../../src/core/quirks.ts";
+import { createServer } from "node:http";
+import type { ServerResponse } from "node:http";
+import { createEngine } from "../../src/core/engine.ts";
+import { resolveConfig } from "../../src/core/config.ts";
 
 const issue = { id: 42, subject: "Printer on fire" };
 const ok: Responder = () => json({ issue });
@@ -278,6 +283,198 @@ describe("interpreting responses", () => {
     expect(requests).toHaveLength(1);
   });
 
+  const redirect = (location: string, status = 302): Response =>
+    new Response("<html>redirected</html>", { status, headers: { location } });
+  const page = { project_id: "web", wiki_page_title: "Old" };
+
+  test.each([
+    ["a title", `${BASE_URL}/projects/web/wiki/New_Page`, "web", "New_Page"],
+    ["a version", `${BASE_URL}/projects/web/wiki/New_Page/3`, "web", "New_Page"],
+    ["a percent-encoded title", `${BASE_URL}/projects/web/wiki/Pag%C3%A9_%C3%BC`, "web", "Pagé_ü"],
+    ["a numeric title", `${BASE_URL}/projects/web/wiki/2026`, "web", "2026"],
+    ["a title in a project named wiki", `${BASE_URL}/projects/wiki/wiki/5`, "wiki", "5"],
+    ["a title named wiki, at a version", `${BASE_URL}/projects/web/wiki/wiki/5`, "web", "wiki"],
+    ["a relative Location", "/redmine/projects/web/wiki/New_Page", "web", "New_Page"],
+    ["another project's wiki", `${BASE_URL}/projects/ops/wiki/Runbook`, "ops", "Runbook"],
+    [
+      "a title with an ideographic space",
+      `${BASE_URL}/projects/web/wiki/%E4%BC%9A%E8%AD%B0%E3%80%80%E8%AD%B0%E4%BA%8B%E9%8C%B2`,
+      "web",
+      "会議\u3000議事録",
+    ],
+    [
+      "a title with a no-break space",
+      `${BASE_URL}/projects/web/wiki/Prix%C2%A0100`,
+      "web",
+      "Prix\u00a0100",
+    ],
+    [
+      "a title with a zero-width no-break space",
+      `${BASE_URL}/projects/web/wiki/A%EF%BB%BFB`,
+      "web",
+      "A\ufeffB",
+    ],
+  ])(
+    "a wiki redirect to %s is moved, names the page it points at, and is not followed",
+    async (_name, location, project, title) => {
+      const { call, requests } = testEngine(() => redirect(location));
+      const error = await failure(call(ops.getWikiPage, page));
+
+      expect(error.data).toEqual({
+        kind: "moved",
+        status: 302,
+        location: new URL(location, BASE_URL).href,
+        page: { project_id: project, wiki_page_title: title },
+      });
+      expect(error.message).toBe(
+        `The wiki page moved to "${title}" in project "${project}" on getWikiPage: call again with that project and title`,
+      );
+      expect(requests.map((r) => r.redirect)).toEqual(["manual"]);
+    },
+  );
+
+  test("a wiki redirect on a server at the root names the page", async () => {
+    const { call } = testEngine(
+      () => redirect("https://tracker.example.com/projects/ops/wiki/New"),
+      {
+        baseUrl: "https://tracker.example.com",
+      },
+    );
+    const error = await failure(call(ops.getWikiPage, page));
+
+    expect(error.data).toMatchObject({ page: { project_id: "ops", wiki_page_title: "New" } });
+  });
+
+  test.each([
+    ["a page that is not a wiki page", "https://tracker.example.com/redmine/login"],
+    ["another host", "https://other.example.com/redmine/projects/web/wiki/New_Page"],
+    ["a path outside the base", "https://tracker.example.com/projects/web/wiki/New_Page"],
+    ["a path as long as the base", "https://tracker.example.com/xxxxxxx/projects/ops/wiki/New"],
+    ["a wiki path below another path", `${BASE_URL}/x/projects/web/wiki/New_Page`],
+    ["a title with a format", `${BASE_URL}/projects/web/wiki/New_Page.json`],
+    ["a version with a format", `${BASE_URL}/projects/web/wiki/New_Page/3.json`],
+    ["an empty query", "?"],
+    ["a fragment", "#x"],
+    ["a bare relative path", "Old.json"],
+  ])(
+    "a wiki delete redirected to %s is moved with its location and no page",
+    async (_name, location) => {
+      const { call } = testEngine(() => redirect(location, 301));
+      const error = await failure(call(ops.deleteWikiPage, page));
+
+      expect(error.data).toEqual({
+        kind: "moved",
+        status: 301,
+        location: new URL(location, `${BASE_URL}/projects/web/wiki/Old.json`).href,
+      });
+    },
+  );
+
+  test("a start page moved names wiki.get as the call that reads it", async () => {
+    const { call } = testEngine(() => redirect(`${BASE_URL}/projects/web/wiki/New_Start`));
+    const error = await failure(call(ops.getWikiStartPage, { project_id: "web" }));
+
+    expect(error.message).toBe(
+      'The wiki page moved to "New_Start" in project "web" on getWikiStartPage: call wiki.get with that project and title',
+    );
+  });
+
+  test("a wiki redirect is read without URL.parse, which Node 22.0 lacks", async () => {
+    const parse = Object.getOwnPropertyDescriptor(URL, "parse");
+    Reflect.deleteProperty(URL, "parse");
+    try {
+      const { call, requests } = testEngine(() => redirect(`${BASE_URL}/projects/ops/wiki/New`));
+      const error = await failure(call(ops.deleteWikiPage, page));
+
+      expect(error.data).toMatchObject({
+        kind: "moved",
+        page: { project_id: "ops", wiki_page_title: "New" },
+      });
+      expect(requests).toHaveLength(1);
+    } finally {
+      if (parse !== undefined) {
+        Object.defineProperty(URL, "parse", parse);
+      }
+    }
+  });
+
+  test("a wiki redirect to a Location that is not a URL is a plain http error", async () => {
+    const { call } = testEngine(() => redirect("http://["));
+    const error = await failure(call(ops.deleteWikiPage, page));
+
+    expect(error.data).toEqual({ kind: "http", status: 302, body: "<html>redirected</html>" });
+  });
+
+  test("any other call leaves redirects to fetch, which follows them", async () => {
+    const server = createServer((request, response) => {
+      if (request.url === "/redmine/issues/42.json") {
+        response.writeHead(302, { location: "/redmine/issues/42.json?moved=1" }).end();
+      } else {
+        response
+          .writeHead(200, { "content-type": "application/json" })
+          .end(JSON.stringify({ issue }));
+      }
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address();
+    if (address === null || typeof address === "string") {
+      throw new Error("the server is not listening on a TCP port");
+    }
+    const redirects: Array<RequestRedirect | undefined> = [];
+    const engine = createEngine(
+      resolveConfig({
+        baseUrl: `http://127.0.0.1:${address.port}/redmine`,
+        auth: { apiKey: "secret-key" },
+        fetch: (input, init) => {
+          redirects.push(init?.redirect);
+          return fetch(input, init);
+        },
+      }),
+      { currentUser: ops.getCurrentUser },
+    );
+    try {
+      expect(await engine.call(ops.getIssue, { issue_id: 42 })).toEqual(issue);
+      expect(redirects).toEqual([undefined]);
+    } finally {
+      server.close();
+    }
+  });
+
+  test("a redirect that reaches any other call is an http error, not moved", async () => {
+    const { call, requests } = testEngine(() =>
+      redirect(`${BASE_URL}/projects/web/wiki/New_Page`, 301),
+    );
+    const error = await failure(call(ops.getIssue, { issue_id: 1 }));
+
+    expect(error.data).toEqual({ kind: "http", status: 301, body: "<html>redirected</html>" });
+    expect(requests.map((r) => r.redirect)).toEqual(["follow"]);
+  });
+
+  test("a delete that answers a redirect is sent once and never retried", async () => {
+    const { call, requests } = testEngine(() => redirect(`${BASE_URL}/projects/web/wiki/New_Page`));
+    const error = await failure(call(ops.deleteWikiPage, page));
+
+    expect(error.data).toMatchObject({
+      kind: "moved",
+      page: { project_id: "web", wiki_page_title: "New_Page" },
+    });
+    expect(requests.map((r) => [r.method, r.url.pathname, r.redirect])).toEqual([
+      ["DELETE", "/redmine/projects/web/wiki/Old.json", "manual"],
+    ]);
+  });
+
+  test.each([
+    ["no Location", {}],
+    ["an empty Location", { location: "" }],
+  ])("a wiki redirect with %s is a plain http error", async (_name, headers) => {
+    const { call } = testEngine(() => new Response("", { status: 302, headers }));
+    const error = await failure(call(ops.getWikiPage, page));
+
+    expect(error.data).toEqual({ kind: "http", status: 302, body: "" });
+  });
+
   test("412 on an impersonated call is switch_user_rejected by the server and names the login", async () => {
     const { call } = testEngine(keyOf("admin", () => new Response("", { status: 412 })));
     const error = await failure(call(ops.updateIssue, { issue_id: 1 }, { as: "ghost" }));
@@ -326,6 +523,119 @@ describe("interpreting responses", () => {
     const { call } = testEngine(() => new Response("", { status: 200 }));
 
     expect(await call(ops.getIssue, { issue_id: 1 })).toBeUndefined();
+  });
+});
+
+describe("redirects on wiki calls, against local servers", () => {
+  type Handler = (path: string, response: ServerResponse) => void;
+  const servers: Array<{ close: () => void }> = [];
+  afterEach(() => {
+    for (const server of servers.splice(0)) {
+      server.close();
+    }
+  });
+
+  async function listen(handle: Handler) {
+    const seen: Array<string> = [];
+    const server = createServer((request, response) => {
+      seen.push(`${request.method} ${request.url}`);
+      handle(request.url ?? "", response);
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    servers.push(server);
+    const address = server.address();
+    if (address === null || typeof address === "string") {
+      throw new Error("the server is not listening on a TCP port");
+    }
+    return { origin: `http://127.0.0.1:${address.port}`, seen };
+  }
+
+  const engineAt = (origin: string) =>
+    createEngine(
+      resolveConfig({
+        baseUrl: `${origin}/redmine`,
+        auth: { apiKey: "SYNTHETIC-KEY-0123456789abcdef0123" },
+        retry: false,
+      }),
+      { currentUser: ops.getCurrentUser },
+    );
+  const reads = [
+    ["getWikiPage", ops.getWikiPage, { project_id: "web", wiki_page_title: "Old" }],
+    [
+      "getWikiPageByVersion",
+      ops.getWikiPageByVersion,
+      { project_id: "web", wiki_page_title: "Old", version_id: 2 },
+    ],
+    ["getWikiStartPage", ops.getWikiStartPage, { project_id: "web" }],
+  ] as const;
+  const wikiPage = { title: "Old", text: "kept" };
+
+  test.each(reads)(
+    "%s follows a redirect to a canonical origin, as every other call does",
+    async (_id, op, input) => {
+      const canonical = await listen((_path, response) => {
+        response
+          .writeHead(200, { "content-type": "application/json" })
+          .end(JSON.stringify({ wiki_page: wikiPage }));
+      });
+      const proxy = await listen((path, response) => {
+        response.writeHead(301, { location: `${canonical.origin}${path}` }).end();
+      });
+
+      expect(await engineAt(proxy.origin).call(op, input)).toEqual(wikiPage);
+      expect(canonical.seen).toHaveLength(1);
+    },
+  );
+
+  test.each(reads)(
+    "%s reports a page move as moved and sends nothing to the new address",
+    async (_id, op, input) => {
+      const server = await listen((path, response) => {
+        if (path.endsWith("/wiki/New")) {
+          response
+            .writeHead(200, { "content-type": "application/json" })
+            .end(JSON.stringify({ wiki_page: wikiPage }));
+        } else {
+          response.writeHead(302, { location: "/redmine/projects/ops/wiki/New" }).end();
+        }
+      });
+      const error = await failure(engineAt(server.origin).call(op, input));
+
+      expect(error.data).toMatchObject({
+        kind: "moved",
+        page: { project_id: "ops", wiki_page_title: "New" },
+      });
+      expect(server.seen).toHaveLength(1);
+    },
+  );
+
+  test.each([
+    [
+      "a page move",
+      "/redmine/projects/ops/wiki/New",
+      { project_id: "ops", wiki_page_title: "New" },
+    ],
+    ["a canonical origin", "http://localhost:1/redmine/projects/web/wiki/Old.json", undefined],
+  ])("a delete redirected to %s reaches the server once", async (_name, location, movedTo) => {
+    const server = await listen((_path, response) => {
+      response.writeHead(302, { location }).end();
+    });
+    const error = await failure(
+      engineAt(server.origin).call(ops.deleteWikiPage, {
+        project_id: "web",
+        wiki_page_title: "Old",
+      }),
+    );
+
+    expect(error.data).toEqual({
+      kind: "moved",
+      status: 302,
+      location: new URL(location, server.origin).href,
+      ...(movedTo === undefined ? {} : { page: movedTo }),
+    });
+    expect(server.seen).toEqual(["DELETE /redmine/projects/web/wiki/Old.json"]);
   });
 });
 
