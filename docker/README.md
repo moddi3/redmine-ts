@@ -32,6 +32,7 @@ The subpath server catches clients that build URLs with `new URL('/issues.json',
 - Public project `sdk-test` with all trackers and the issue tracking, time tracking, wiki, news, files, and documents modules. `jsmith` is a Developer member.
 - `oeditor` (password `sdk-own-editor-pass-1`), a member of `sdk-test` with the `Own Issues Editor` role, which may view and add issues and edit only its own. It has no API key, so tests act as it with `as`.
 - Issue custom fields `Severity` (list S1, S2, S3, single value) and `Tags` (list a, b, c, multiple), for all projects and trackers, both usable as `cf_<id>` filters. Redmine silently ignores a `cf_<id>` filter on a field without `is_filter`, so the seed sets `is_filter` on both fields.
+- After `vp run evals`, the 7.0 server also holds the agent evals' private `agent-eval` project, the `Eval Task` tracker, the `Eval Member` role, the `Product Area` field, and four `eval-*` users. [Fixtures](../docs/evals.md#fixtures) lists them. `up` enables every tracker on `sdk-test` and every field on every tracker, so it adds `Eval Task` to them. The next eval run takes it back out.
 
 ## Timing
 

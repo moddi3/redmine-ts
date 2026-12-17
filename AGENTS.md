@@ -64,6 +64,7 @@ This repository holds three npm packages. `@redmine-ts/sdk` in `packages/sdk` is
 | CI                           | `.github/workflows/`                                     |
 | User documentation           | `docs/`, indexed in [docs/README.md](docs/README.md)     |
 | Design decisions             | [docs/architecture.md](docs/architecture.md)             |
+| Agent evals                  | `packages/evals/src/` and [docs/evals.md](docs/evals.md) |
 
 ## Run the checks
 
