@@ -1,8 +1,8 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.moddi3/redmine-ts",
-  "title": "Redmine",
-  "description": "Work in Redmine as yourself: issues, time entries, wiki, and every REST operation as typed tools",
+  "title": "redmine-ts",
+  "description": "Redmine for agents: read an issue in one call, change status by name, and reach any REST operation",
   "repository": {
     "url": "https://github.com/moddi3/redmine-ts",
     "source": "github",
@@ -24,6 +24,50 @@
         {
           "name": "REDMINE_URL",
           "description": "Redmine's base URL, subpath included, such as https://tracker.example.com",
+          "isRequired": true,
+          "format": "string"
+        },
+        {
+          "name": "REDMINE_API_KEY",
+          "description": "Your API key, from My account, API access key",
+          "isRequired": true,
+          "isSecret": true,
+          "format": "string"
+        },
+        {
+          "name": "REDMINE_MCP_ACCESS",
+          "description": "full, no-delete, or read-only. no-delete hides every tool that deletes",
+          "default": "full",
+          "choices": ["full", "no-delete", "read-only"],
+          "format": "string"
+        },
+        {
+          "name": "REDMINE_MCP_TEXT_FORMATTING",
+          "description": "Redmine's Text formatting setting. The tools then name only that syntax",
+          "choices": ["common_mark", "textile", "none"],
+          "format": "string"
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/moddi3/redmine-ts:0.12.0",
+      "runtimeHint": "docker",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--entrypoint",
+          "value": "/opt/redmine-mcp/bin/redmine-mcp",
+          "description": "Starts the server without the image's --http default, so it speaks stdio"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "REDMINE_URL",
+          "description": "Redmine's base URL as the container reaches it, such as https://tracker.example.com. A Redmine on the host is at http://host.docker.internal:<port>",
           "isRequired": true,
           "format": "string"
         },

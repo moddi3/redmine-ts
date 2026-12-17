@@ -77,6 +77,16 @@ For OAuth, pass the variables that [Turn on OAuth](http-and-oauth.md#turn-on-oau
 
 Without `--http`, the server speaks stdio instead. A local client that runs no Node can start the image itself with `docker run -i --rm -e REDMINE_URL -e REDMINE_API_KEY ghcr.io/moddi3/redmine-ts --no-delete`, with both variables set in the client's config.
 
+The [MCP Registry](https://registry.modelcontextprotocol.io) entry `io.github.moddi3/redmine-ts` lists the image next to the npm package, for stdio. A client that installs the image from the registry runs this command, with the version in place of `<version>`:
+
+```sh
+docker run -i --rm --entrypoint /opt/redmine-mcp/bin/redmine-mcp \
+  -e REDMINE_URL -e REDMINE_API_KEY -e REDMINE_MCP_ACCESS -e REDMINE_MCP_TEXT_FORMATTING \
+  ghcr.io/moddi3/redmine-ts:<version>
+```
+
+`--entrypoint` drops the image's `--http --host 0.0.0.0`, so the server speaks stdio. The client asks for the variables and sets them. On 2026-12-17, this command answered `initialize`, `tools/list`, and a tool call against Redmine 7.0.
+
 ## Trust a private certificate authority
 
 Node trusts only its bundled certificate authorities. A Redmine whose certificate comes from a company authority, or is self-signed, fails each request until Node trusts that certificate too. Mount the authority's certificate, in PEM form, and name it in `NODE_EXTRA_CA_CERTS`:

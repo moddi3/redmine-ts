@@ -257,7 +257,7 @@ The package is public, with the `redmine-mcp` command and the Node-only `@redmin
 
 ### Docker image and MCP Registry listing
 
-Each release of `@redmine-ts/mcp` publishes the image `ghcr.io/moddi3/redmine-ts` and the registry entry `io.github.moddi3/redmine-ts` from `.github/workflows/release.yml`. The image installs the release from npm and runs the HTTP server, and `packages/mcp/examples/compose.yaml` starts it. The README has install links for VS Code and Grok Build, formerly Cursor. [Run the server in Docker](mcp/docker.md) is the guide, and [Releasing](releasing.md#how-a-release-happens) describes the jobs. Other Redmine MCP servers' users asked for an image and for `NODE_EXTRA_CA_CERTS` (runekaagaard/mcp-redmine#45, runekaagaard/mcp-redmine#37, and jztan/redmine-mcp-server#141).
+Each release of `@redmine-ts/mcp` publishes the image `ghcr.io/moddi3/redmine-ts` and the registry entry `io.github.moddi3/redmine-ts` from `.github/workflows/release.yml`. The image installs the release from npm and runs the HTTP server, and `packages/mcp/examples/compose.yaml` starts it. The registry entry lists the npm package and the image, both over stdio. The README has install links for VS Code and Grok Build, formerly Cursor. [Run the server in Docker](mcp/docker.md) is the guide, and [Releasing](releasing.md#how-a-release-happens) describes the jobs. Other Redmine MCP servers' users asked for an image and for `NODE_EXTRA_CA_CERTS` (runekaagaard/mcp-redmine#45, runekaagaard/mcp-redmine#37, and jztan/redmine-mcp-server#141).
 
 ### CORS
 

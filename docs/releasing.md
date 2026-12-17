@@ -23,12 +23,11 @@ Run `vp run changeset status` to see which packages the pending changesets bump.
 `.github/workflows/release.yml` runs on every push to `main`:
 
 1. The `select-mode` job reads `.changeset/`. If it finds changesets, the mode is `version`. If it finds none, it asks npm which package versions are unpublished, and the mode is `publish` when there are some. Otherwise the mode is `none` and the run stops.
-2. In `version` mode, the `version` job runs `vp run version-packages` (`changeset version`). That command deletes the changesets, bumps `package.json` versions, and writes each `CHANGELOG.md`. It also gives `packages/mcp/server.json` the new MCP version. The job then opens a pull request named "Version Packages", or updates it if it is already open.
+2. In `version` mode, the `version` job runs `vp run version-packages` (`changeset version`). That command deletes the changesets, bumps `package.json` versions, and writes each `CHANGELOG.md`. It also writes the new MCP version into `packages/mcp/server.json`, as the npm package's version and as the image's tag. The job then opens a pull request named "Version Packages", or updates it if it is already open.
 3. A maintainer reviews and merges that pull request.
 4. The merge is another push to `main`, now with no changesets and an unpublished version, so the mode is `publish`. The `pack` job builds with `vp run -r build`, which runs publint and Are the Types Wrong. Then the job packs the tarballs. At the same time, the `ci` job runs all of `.github/workflows/ci.yml` on that commit. The `publish` job waits for both, then publishes those exact tarballs to npm, pushes a git tag such as `@redmine-ts/sdk@0.1.0`, and creates a GitHub release.
-5. When the `publish` job published `@redmine-ts/mcp`, two more jobs start. They also start when the job failed after the MCP package reached npm. Both first wait until npm serves the new version, for at most 10 minutes.
-   - `image` builds `packages/mcp/Dockerfile` for `linux/amd64` and `linux/arm64`. The Dockerfile installs that version from npm. The job pushes the image to `ghcr.io/moddi3/redmine-ts` with the version as its tag and as `latest`, then runs `--help` in the pushed image.
-   - `registry` checks that `packages/mcp/server.json` names the published version. It then publishes that file to the [MCP Registry](https://registry.modelcontextprotocol.io) with `mcp-publisher`, after it checks the tool's Sigstore signature. The registry accepts the entry only when the npm package's `mcpName` matches the entry's name, `io.github.moddi3/redmine-ts`.
+5. When the `publish` job published `@redmine-ts/mcp`, the `image` job starts. It also starts when the job failed after the MCP package reached npm. It first waits until npm serves the new version, for at most 10 minutes. It builds `packages/mcp/Dockerfile` for `linux/amd64` and `linux/arm64`. The Dockerfile installs that version from npm. The job pushes the image to `ghcr.io/moddi3/redmine-ts` with the version as its tag and as `latest`, then runs `--help` in the pushed image.
+6. When the `image` job pushed the image, the `registry` job starts. It checks that `packages/mcp/server.json` names the published version, as the npm package's version and as the image's tag. It then publishes that file to the [MCP Registry](https://registry.modelcontextprotocol.io) with `mcp-publisher`, after it checks the tool's Sigstore signature. The registry accepts the entry only when two names match the entry's name, `io.github.moddi3/redmine-ts`. One is the npm package's `mcpName`. The other is the image's `io.modelcontextprotocol.server.name` label, which the registry reads from `ghcr.io`. When the `image` job fails, `registry` does not run, because the registry would refuse an entry whose image it cannot read.
 
 The workflow opens the Version Packages pull request with its own token, so GitHub holds the CI runs of that pull request until someone approves them. The pull request changes only versions and changelogs, so nobody needs to approve them. The `ci` job of the Release run is the check that counts. If it fails, nothing is published.
 
@@ -132,7 +131,7 @@ This way needs no token in GitHub. It is one of the two ways to publish the firs
    mcp-publisher publish packages/mcp/server.json
    ```
 
-   `docker login ghcr.io` needs a token with `write:packages`. `mcp-publisher login github` signs in through the browser.
+   Push the image before you publish the entry, because the registry reads the image's label when it accepts the entry. `docker login ghcr.io` needs a token with `write:packages`. `mcp-publisher login github` signs in through the browser.
 
 ### Release a new package next to published ones
 
