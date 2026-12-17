@@ -1,5 +1,14 @@
 # @redmine-ts/mcp
 
+## 0.14.0
+
+### Patch Changes
+
+- eb96246: `tools/list` marks `issue_context` and `reference_data` with `"anthropic/alwaysLoad": true` in `_meta`, so Claude Code loads them without a tool search. Every other tool stays deferred. `alwaysLoad` on the server's entry in Claude Code's configuration loads every tool upfront, or none.
+- Updated dependencies [eb96246]
+- Updated dependencies [52e0c02]
+  - @redmine-ts/toolkit@0.14.0
+
 ## 0.13.0
 
 ### Minor Changes

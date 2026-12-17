@@ -1,5 +1,15 @@
 # @redmine-ts/toolkit
 
+## 0.14.0
+
+### Minor Changes
+
+- eb96246: `issue_context` and `reference_data` carry `"anthropic/alwaysLoad": true` in `_meta`, so Claude Code loads their schemas upfront instead of behind its tool search. Breaking: those two tools now always carry `_meta`, so a present `_meta` no longer means a result budget is set. The `_meta` type of `RedmineTool` now has both keys optional, and code that reads `"anthropic/maxResultSizeChars"` must handle `undefined`.
+
+### Patch Changes
+
+- 52e0c02: The toolkit now shares its version with `@redmine-ts/mcp`, so this release skips from 0.2.0 to the MCP server's version.
+
 ## 0.2.0
 
 ### Minor Changes
