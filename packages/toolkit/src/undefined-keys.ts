@@ -56,7 +56,21 @@ interface Rules {
   readonly named: ReadonlyMap<string, Child>;
 }
 
-const child = (schemas: ReadonlyArray<Schema>): Child => ({ schemas, shaped: shaped(schemas) });
+const singles = new WeakMap<Schema, Child>();
+
+/** Keeps one `Child` per single schema, so every key that schema covers shares one set of rules. */
+function child(schemas: ReadonlyArray<Schema>): Child {
+  const [only] = schemas;
+  if (schemas.length !== 1 || only === undefined) {
+    return { schemas, shaped: shaped(schemas) };
+  }
+  let found = singles.get(only);
+  if (found === undefined) {
+    found = { schemas, shaped: shaped(schemas) };
+    singles.set(only, found);
+  }
+  return found;
+}
 
 function ownProperty(schema: Schema, key: string): Schema | undefined {
   const { properties } = schema;
@@ -207,18 +221,11 @@ function stripped(schemas: ReadonlyArray<Schema>, value: unknown): Stripped {
   return undefined;
 }
 
-const roots = new WeakMap<Schema, ReadonlyArray<Schema>>();
-
 /**
  * The arguments without the keys set to `undefined` where the schema gives them a shape, or `undefined`
  * when there are none. Only the objects and arrays on the way to such a key are copied.
  */
 export function withoutUndefinedKeys(schema: Schema, value: JsonObject): JsonObject | undefined {
-  let root = roots.get(schema);
-  if (root === undefined) {
-    root = [schema];
-    roots.set(schema, root);
-  }
-  const result = stripped(root, value);
+  const result = stripped(child([schema]).schemas, value);
   return result !== undefined && isJsonObject(result.copy) ? result.copy : undefined;
 }
