@@ -118,8 +118,10 @@ function linesSharingAllButTwoWords(random: () => number): Case {
     Array.from({ length: 3 + int(6) }, () => String.fromCharCode(97 + int(26))).join("");
   const run = (length: number) => {
     const words: Array<string> = [];
-    while (words.join(" ").length < length) {
-      words.push(token());
+    for (let joined = 0; joined < length;) {
+      const word = token();
+      joined += (words.length > 0 ? 1 : 0) + word.length;
+      words.push(word);
     }
     return words;
   };
@@ -244,6 +246,28 @@ function read(
 
 const MIN_CUT = 2;
 
+function* cutCountsAtMatches(
+  ends: ReadonlyMap<number, ReadonlySet<number>>,
+  text: string,
+  match: string,
+): Generator<[number, ReadonlySet<number>]> {
+  const starts = [...ends.keys()].sort((a, b) => a - b);
+  const countsAfterOneCut = new Set<number>();
+  let passed = 0;
+  for (
+    let found = text.indexOf(match, starts[0]! + MIN_CUT);
+    found >= 0;
+    found = text.indexOf(match, found + 1)
+  ) {
+    for (; passed < starts.length && starts[passed]! + MIN_CUT <= found; passed++) {
+      for (const count of ends.get(starts[passed]!)!) {
+        countsAfterOneCut.add(count + 1);
+      }
+    }
+    yield [found, countsAfterOneCut];
+  }
+}
+
 function possibleCutCounts(shown: string, text: string): Set<number> {
   const pieces = shown.split("…");
   const reach = (ends: Map<number, Set<number>>, end: number, count: number) =>
@@ -260,16 +284,16 @@ function possibleCutCounts(shown: string, text: string): Set<number> {
         if (text[at] === "…" && text.startsWith(piece, at + 1)) {
           reach(next, at + 1 + piece.length, count);
         }
-        if (piece === "" && last) {
-          if (text.length - at >= MIN_CUT) {
-            reach(next, text.length, count + 1);
-          }
-          continue;
+        if (piece === "" && last && text.length - at >= MIN_CUT) {
+          reach(next, text.length, count + 1);
         }
-        const pieceOrNextEllipsis = piece === "" ? "…" : piece;
-        for (let found = text.indexOf(pieceOrNextEllipsis, at + MIN_CUT); found >= 0;) {
-          reach(next, found + piece.length, count + 1);
-          found = text.indexOf(pieceOrNextEllipsis, found + 1);
+      }
+    }
+    if (ends.size > 0 && !(piece === "" && last)) {
+      const pieceOrNextEllipsis = piece === "" ? "…" : piece;
+      for (const [found, counts] of cutCountsAtMatches(ends, text, pieceOrNextEllipsis)) {
+        for (const count of counts) {
+          reach(next, found + piece.length, count);
         }
       }
     }

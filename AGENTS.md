@@ -44,15 +44,15 @@ This repository holds two npm packages. `@redmine-ts/sdk` in `packages/sdk` is a
 
 ### Repository
 
-| Task                         | Start in                                                   |
-| ---------------------------- | ---------------------------------------------------------- |
-| Docker contract-test servers | `docker/compose.yaml` and `scripts/redmine-env.ts`         |
-| Add a Redmine version        | [CONTRIBUTING.md](CONTRIBUTING.md#add-a-redmine-version)   |
-| The vendored spec            | `spec/` and [spec/README.md](spec/README.md)               |
-| Releases                     | [docs/releasing.md](docs/releasing.md)                     |
-| CI                           | `.github/workflows/`                                       |
-| User documentation           | `docs/`, indexed in [docs/README.md](docs/README.md)       |
-| Design decisions             | [docs/architecture.md](docs/architecture.md) and `.audit/` |
+| Task                         | Start in                                                 |
+| ---------------------------- | -------------------------------------------------------- |
+| Docker contract-test servers | `docker/compose.yaml` and `scripts/redmine-env.ts`       |
+| Add a Redmine version        | [CONTRIBUTING.md](CONTRIBUTING.md#add-a-redmine-version) |
+| The vendored spec            | `spec/` and [spec/README.md](spec/README.md)             |
+| Releases                     | [docs/releasing.md](docs/releasing.md)                   |
+| CI                           | `.github/workflows/`                                     |
+| User documentation           | `docs/`, indexed in [docs/README.md](docs/README.md)     |
+| Design decisions             | [docs/architecture.md](docs/architecture.md)             |
 
 ## Run the checks
 

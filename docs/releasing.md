@@ -1,6 +1,6 @@
 # Releasing
 
-[Changesets](https://changesets.dev) versions and publishes the packages in this repo. Nothing reaches npm until the owner merges the Version Packages pull request.
+[Changesets](https://changesets.dev) versions and publishes the packages in this repo. Nothing reaches npm until a maintainer merges the Version Packages pull request.
 
 ## Add a changeset to your change
 
@@ -24,7 +24,7 @@ Run `vp run changeset status` to see which packages the pending changesets bump.
 
 1. The `select-mode` job reads `.changeset/`. If it finds changesets, the mode is `version`. If it finds none, it asks npm which package versions are unpublished, and the mode is `publish` when there are some. Otherwise the mode is `none` and the run stops.
 2. In `version` mode, the `version` job runs `vp run version-packages` (`changeset version`). That command deletes the changesets, bumps `package.json` versions, and writes each `CHANGELOG.md`. The job then opens a pull request named "Version Packages", or updates it if it is already open.
-3. The owner reviews and merges that pull request.
+3. A maintainer reviews and merges that pull request.
 4. The merge is another push to `main`, now with no changesets and an unpublished version, so the mode is `publish`. The `pack` job builds with `vp run -r build`, which runs publint and Are the Types Wrong. Then the job packs the tarballs. At the same time, the `ci` job runs all of `.github/workflows/ci.yml` on that commit. The `publish` job waits for both, then publishes those exact tarballs to npm, pushes a git tag such as `@redmine-ts/sdk@0.1.0`, and creates a GitHub release.
 
 The workflow opens the Version Packages pull request with its own token, so GitHub holds the CI runs of that pull request until someone approves them. The pull request changes only versions and changelogs, so nobody needs to approve them. The `ci` job of the Release run is the check that counts. If it fails, nothing is published.
@@ -72,7 +72,7 @@ The trusted publisher form lives in a package's settings, so the package must ex
 
 #### npm/cli#9969: trusted publishing and immutable OIDC subjects
 
-GitHub repositories created after 2026-07-15 issue OIDC tokens with [immutable subject claims](https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens/). This repository is one of them, and `gh api repos/moddi3/redmine-ts/actions/oidc/customization/sub` shows `use_immutable_subject: true`. Through 2026-10-23, npm refused the exchange for `@redmine-ts/sdk` with `404 {"message":"OIDC token exchange error - package not found"}`, although its trusted publisher matched. [npm/cli#9969](https://github.com/npm/cli/issues/9969) reports that refusal and is still open. SDK 0.2.0 through 0.3.0 were therefore published from the owner's machine.
+GitHub repositories created after 2026-07-15 issue OIDC tokens with [immutable subject claims](https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens/). This repository is one of them, and `gh api repos/moddi3/redmine-ts/actions/oidc/customization/sub` shows `use_immutable_subject: true`. Through 2026-10-23, npm refused the exchange for `@redmine-ts/sdk` with `404 {"message":"OIDC token exchange error - package not found"}`, although its trusted publisher matched. [npm/cli#9969](https://github.com/npm/cli/issues/9969) reports that refusal and is still open. SDK 0.2.0 through 0.3.0 were therefore published from a local machine.
 
 On 2026-10-24, the `publish` job published `@redmine-ts/mcp@0.2.0` through trusted publishing, with provenance. The MCP package's trusted publisher was created on 2026-10-23. The SDK's trusted publisher, created on 2026-10-18, was then recreated with the same settings. After that, the job published `@redmine-ts/sdk@0.3.1` the same way. Both packages now publish from CI.
 
