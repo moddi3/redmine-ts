@@ -8,6 +8,8 @@ export {
   MAX_RESULT_BYTES,
   MIN_RESULT_BYTES,
 } from "./result-budget.ts";
+export { checkTextFormatting, TEXT_FORMATTINGS } from "./text-formatting.ts";
+export type { TextFormatting } from "./text-formatting.ts";
 export { allows, isApiPath } from "./tools.ts";
 export { noneListed, selectedTools, selectTools, TOOL_GROUPS } from "./tool-groups.ts";
 export { UnknownToolError } from "./unknown-tool.ts";

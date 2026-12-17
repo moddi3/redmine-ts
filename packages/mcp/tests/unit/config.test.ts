@@ -120,6 +120,32 @@ describe("parseCli", () => {
     });
   });
 
+  it("reads REDMINE_MCP_TEXT_FORMATTING over stdio and HTTP", () => {
+    const textile = { REDMINE_MCP_TEXT_FORMATTING: "textile" };
+    expect(parseCli([], { ...env, ...textile })).toMatchObject({
+      kind: "serve",
+      textFormatting: "textile",
+    });
+    expect(parseCli(["--http"], { REDMINE_URL: env.REDMINE_URL, ...textile })).toMatchObject({
+      kind: "http",
+      options: { textFormatting: "textile" },
+      warnings: [],
+    });
+    expect(parseCli([], { ...env, REDMINE_MCP_TEXT_FORMATTING: " " })).not.toHaveProperty(
+      "textFormatting",
+    );
+  });
+
+  it.each([[[]], [["--http"]]])(
+    "refuses an unknown REDMINE_MCP_TEXT_FORMATTING with %j",
+    (argv) => {
+      expect(parseCli(argv, { ...env, REDMINE_MCP_TEXT_FORMATTING: "markdown" })).toEqual({
+        kind: "error",
+        message: "REDMINE_MCP_TEXT_FORMATTING must be one of common_mark, textile, none",
+      });
+    },
+  );
+
   it("never echoes the API key", () => {
     const command = parseCli([], {
       REDMINE_URL: KEY,

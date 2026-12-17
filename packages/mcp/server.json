@@ -40,6 +40,12 @@
           "default": "full",
           "choices": ["full", "no-delete", "read-only"],
           "format": "string"
+        },
+        {
+          "name": "REDMINE_MCP_TEXT_FORMATTING",
+          "description": "Redmine's Text formatting setting. The tools then name only that syntax",
+          "choices": ["common_mark", "textile", "none"],
+          "format": "string"
         }
       ]
     }

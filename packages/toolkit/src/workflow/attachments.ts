@@ -2,6 +2,7 @@ import type { Attachment } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
 import { BY_METHOD, toolName } from "../catalog-tools.ts";
+import type { TextFormatting } from "../text-formatting.ts";
 import type { Annotations, LocalFiles, ToolSpec } from "../tools.ts";
 import { defineTool } from "./define.ts";
 import { invalidInput } from "./invalid-input.ts";
@@ -52,7 +53,20 @@ const AttachmentId = z
     "The attachment id, from issue_context, issues_get, or the attachments that issues_update returns.",
   );
 
-export function uploadTool(dir: string | undefined): ToolSpec {
+const ESCAPES = "In a filename, write a space as %20, ( as %28 and ) as %29.";
+
+const SHOWING_IMAGES: Readonly<Record<TextFormatting, string>> = {
+  common_mark: `To show an image in notes, write ![](shot.png). ${ESCAPES}`,
+  textile: `To show an image in notes, write !shot.png!. ${ESCAPES}`,
+  none: "Redmine shows notes as plain text, so no syntax shows an image in them.",
+};
+
+const SHOWING_IMAGES_IN_EITHER = `To show an image in notes, write ![](shot.png) where Redmine renders CommonMark or !shot.png! where it renders Textile. Copy the syntax that the issue's notes or description use, and use CommonMark when they have no formatting. ${ESCAPES}`;
+
+export function uploadTool(
+  dir: string | undefined,
+  textFormatting: TextFormatting | undefined,
+): ToolSpec {
   const sources =
     dir === undefined
       ? "exactly one of content_text (UTF-8 text, such as a log) or content_base64 (any bytes)"
@@ -64,7 +78,7 @@ export function uploadTool(dir: string | undefined): ToolSpec {
       `Uploads a file to Redmine, the first step of attaching it. Give filename and ${sources}, at most ${humanSize(MAX_UPLOAD_BYTES)}.`,
       "Returns the upload reference {token, filename, content_type, description}.",
       `Next: attach it by passing the reference in the uploads array of ${ATTACH_TOOLS}, such as issues_update with {issue_id: 7, notes: "Log attached", uploads: [reference]}.`,
-      "To show an image in notes, write ![](shot.png) where Redmine renders CommonMark or !shot.png! where it renders Textile. Copy the syntax that the issue's notes or description use, and use CommonMark when they have no formatting. In a filename, write a space as %20, ( as %28 and ) as %29.",
+      textFormatting === undefined ? SHOWING_IMAGES_IN_EITHER : SHOWING_IMAGES[textFormatting],
       "Redmine keeps an unattached upload until an admin prunes it, so upload only what you attach.",
     ].join(" "),
     input: z.strictObject({

@@ -71,6 +71,15 @@ describe("the stdio server", () => {
     });
   });
 
+  it("takes the text formatting from the settings", async () => {
+    const client = await connect([], { REDMINE_MCP_TEXT_FORMATTING: "textile" });
+    const { tools } = await client.listTools();
+    const upload = tools.find((tool) => tool.name === "attachments_upload")?.description;
+    expect(upload).toContain("write !shot.png!.");
+    expect(upload).not.toContain("![](shot.png)");
+    expect(client.getInstructions()).toContain("This Redmine renders text as Textile");
+  });
+
   it("leaves the tools that need an admin key out for a key that is not an admin's", async () => {
     const client = await connect([], { REDMINE_API_KEY: USER_KEY });
     const names = (await client.listTools()).tools.map((tool) => tool.name);

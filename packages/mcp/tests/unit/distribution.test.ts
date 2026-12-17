@@ -5,6 +5,8 @@ import { join, resolve } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import pkg from "../../package.json" with { type: "json" };
 import server from "../../server.json" with { type: "json" };
+import { TEXT_FORMATTINGS } from "@redmine-ts/toolkit";
+import { LEAST_TO_MOST_STRICT } from "../../src/access.ts";
 
 const stdio = {
   command: "npx",
@@ -19,6 +21,18 @@ describe("MCP Registry entry", () => {
     expect(server.packages).toEqual([
       expect.objectContaining({ registryType: "npm", identifier: pkg.name, version: pkg.version }),
     ]);
+  });
+
+  test("the choices of each setting are the values the server accepts", () => {
+    const choices = Object.fromEntries(
+      server.packages[0]!.environmentVariables.flatMap((variable) =>
+        "choices" in variable ? [[variable.name, variable.choices]] : [],
+      ),
+    );
+    expect(choices).toEqual({
+      REDMINE_MCP_ACCESS: LEAST_TO_MOST_STRICT,
+      REDMINE_MCP_TEXT_FORMATTING: TEXT_FORMATTINGS,
+    });
   });
 
   test("the sync script sets the entry and package versions and no other version key", () => {
