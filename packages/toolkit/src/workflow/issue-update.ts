@@ -195,7 +195,8 @@ export async function resolveIssueUpdate(
     if (picked.kind === "one" && picked.exact) {
       return { ...about, ...picked.option, login: await loginOf(picked.option.id), by: "name" };
     }
-    if (picked.kind !== "ambiguous" || !picked.exact) {
+    const severalExact = picked.kind === "ambiguous" && picked.exact;
+    if (!severalExact) {
       const login = await withLogin(given, people);
       if (login !== undefined) {
         return { ...about, ...login, by: "login" };
@@ -235,12 +236,14 @@ export async function resolveIssueUpdate(
     } else {
       return undefined;
     }
-    const logins = new Map(found.map((user) => [user.id, user.login]));
-    const matches = people.filter(({ id }) => logins.get(id)?.toLowerCase() === login);
-    const [match] = matches;
-    return matches.length === 1 && match !== undefined
-      ? { ...match, login: logins.get(match.id) ?? login }
-      : undefined;
+    const members = new Map(people.map((person) => [person.id, person]));
+    const matches = found.flatMap((user) => {
+      const person = members.get(user.id);
+      return person !== undefined && user.login.toLowerCase() === login
+        ? [{ ...person, login: user.login }]
+        : [];
+    });
+    return matches.length === 1 ? matches[0] : undefined;
   };
 
   const status = async (given: string): Promise<Outcome> => {
@@ -307,26 +310,18 @@ export async function resolveIssueUpdate(
     const resolved = await Promise.all(
       texts.map((text) => customValue(definition, custom_field, text)),
     );
-    const refusal = resolved.find((one) => "kind" in one);
-    if (refusal !== undefined && "kind" in refusal) {
+    const refusal = resolved.find((one): one is Refusal => "kind" in one);
+    if (refusal !== undefined) {
       return { refusal };
     }
-    const values = resolved.flatMap((one) => ("value" in one ? [one.value] : []));
-    const picks = resolved.flatMap((one) =>
-      "value" in one && one.pick !== undefined ? [one.pick] : [],
-    );
+    const values = resolved.flatMap((one) => ("kind" in one ? [] : [one.value]));
+    const picks = resolved.flatMap((one) => ("kind" in one || !one.pick ? [] : [one.pick]));
     const before = currentValues(field);
-    const same =
-      [...before].sort().join("\n") ===
-      values
-        .map(({ id }) => String(id))
-        .sort()
-        .join("\n");
-    if (same) {
+    const ids = values.map(({ id }) => String(id));
+    if (before.toSorted().join("\n") === ids.toSorted().join("\n")) {
       return { picks };
     }
     const from = await Promise.all(before.map((id) => shownValue(definition, id)));
-    const ids = values.map(({ id }) => String(id));
     return {
       picks,
       change: {
@@ -343,7 +338,6 @@ export async function resolveIssueUpdate(
     custom_field: IdName,
     text: string,
   ): Promise<{ value: FieldValue; pick?: PersonPick } | Refusal> => {
-    const about = { field: "custom_field" as const, custom_field };
     if (definition === undefined) {
       return { value: { id: text, name: null } };
     }
@@ -364,7 +358,7 @@ export async function resolveIssueUpdate(
     const picked: Picked<{ id: string; name: string }> =
       exact === undefined ? pickNamed(text, options) : { kind: "one", option: exact, exact: true };
     if (picked.kind !== "one") {
-      return refusalOf(about.field, text, picked, options, custom_field);
+      return refusalOf("custom_field", text, picked, options, custom_field);
     }
     return { value: picked.option };
   };
