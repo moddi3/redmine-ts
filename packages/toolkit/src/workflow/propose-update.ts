@@ -57,12 +57,12 @@ export const proposeUpdateTool: ToolSpec = defineTool({
   name: "issues_propose_update",
   title: "Propose an issue update by name",
   description: [
-    "Checks an update to an issue given by names, and writes nothing.",
-    "Maps each name to its id: the status, against the statuses Redmine's workflow lets this user move the issue to; the tracker, open target version, category and assignee, in the issue's project; the priority; and custom fields by field name, with values by name.",
-    'A name equal to one, ignoring case and accents, is taken, and so is a name that alone matches in part. For a person, an exact login is taken too, and "me" is the key\'s user.',
-    `Several matches are refused with every candidate, people with their logins, and a name that matches none is refused with the valid names (at most ${MAX_LISTED_PEOPLE} members). A status outside the workflow is refused with the allowed ones.`,
-    `People are the project's members, the first ${MAX_MEMBERS}. Without an admin key, logins are matched in projects of up to ${MAX_LOGIN_LOOKUPS} members, custom field values go to Redmine as given, and Redmine checks them on the write.`,
-    "Returns {issue, diff, picks, refusals, update, custom_fields_from, more_members}. update holds the ids issues_update takes, with subject and notes as given. Send it only when refusals is empty.",
+    "Checks an issue update given by names, and writes nothing.",
+    "Maps to ids the status, checked against the statuses the workflow allows; the tracker, open target version, category and assignee of the issue's project; the priority; and custom fields and their values by name.",
+    'An exact name is taken, ignoring case and accents, and so is the only partial match. For a person, so are an exact login and "me", the key\'s user.',
+    `Several matches are refused with every candidate, people with logins; no match, with the valid names (at most ${MAX_LISTED_PEOPLE} members); a status outside the workflow, with the allowed ones.`,
+    `It searches the first ${MAX_MEMBERS} members. Without an admin key, it matches logins only in projects of up to ${MAX_LOGIN_LOOKUPS} members and passes custom field values on unchecked.`,
+    "Returns {issue, diff, picks, refusals, update, custom_fields_from, more_members}; update holds the fields issues_update takes; send it only when refusals is empty.",
   ].join(" "),
   input: z.strictObject({
     issue_id: z.int().positive(),

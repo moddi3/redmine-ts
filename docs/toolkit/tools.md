@@ -135,6 +135,37 @@ The main entry exports the types of the values above:
 | `LocalFiles`          | The type of the `files` option, which `localFiles` builds.                                                                                                                                                                     |
 | `Redact`              | The function that `redactor` returns.                                                                                                                                                                                          |
 
+## Resolve an issue update by name
+
+The `@redmine-ts/toolkit/workflows` entry holds typed functions that read Redmine, with no zod, no result budget, and no text for a model. It is experimental, so its exports may change in a minor release. `resolveIssueUpdate(rm, lookups, update)` maps the names in an issue update to ids and checks them, with the rules of [`issues_propose_update`](../mcp/workflow-tools.md#propose-an-issue-update-by-name). It sends no write. `createLookups(rm)` returns a function that gives the cached statuses, trackers, priorities, current user, and custom field definitions. Call it once per client and pass its result, as the tools do.
+
+```ts
+import { createRedmine } from "@redmine-ts/sdk";
+import { createLookups, resolveIssueUpdate } from "@redmine-ts/toolkit/workflows";
+
+const rm = createRedmine({
+  baseUrl: "https://tracker.example.com",
+  auth: { apiKey: process.env.REDMINE_API_KEY! },
+});
+const lookups = createLookups(rm);
+
+const resolved = await resolveIssueUpdate(rm, lookups(), {
+  issue_id: 4812,
+  status: "In Progress",
+  assignee: "me",
+  custom_fields: { Severity: "Major" },
+});
+
+if (resolved.refusals.length > 0) {
+  console.error(resolved.refusals);
+} else {
+  console.log(resolved.diff);
+  await rm.issues.update({ issue_id: 4812, ...resolved.changes, notes: "Taking this." });
+}
+```
+
+The result holds `issue`, `diff`, `picks`, `refusals`, `custom_fields_from`, and `more_members`, as the tool returns them. `changes` holds the ids that `rm.issues.update` takes for each field that changes. A refused field is left out of it. Send it only when `refusals` is empty. The entry also exports `MAX_MEMBERS` (500), `MAX_LOGIN_LOOKUPS` (25), `MAX_LISTED_PEOPLE` (25), and `LOOKUP_TTL_MS`, the 5 minutes that `createLookups` keeps a list.
+
 ## What stays behind MCP
 
 The [`redmine://issues/{id}` resource](../mcp/workflow-tools.md#read-an-issue-as-a-resource) and the [HTTP handler](../mcp/embedding.md#serve-many-users-over-http) with its OAuth sign-in come only with the MCP server. `issue_context` returns the same issue data as the resource, and `readIssue` returns the resource's text.

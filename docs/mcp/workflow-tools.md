@@ -1,6 +1,6 @@
 # Workflow tools in detail
 
-Some behavior of the hand-written tools needs more than their descriptions. This page covers journal paging and diffs in `issue_context`, what `reference_data` leaves out, name matching in `people_find`, local files, and the issue resource.
+Some behavior of the hand-written tools needs more than their descriptions. This page covers journal paging and diffs in `issue_context`, what `reference_data` leaves out, name matching in `people_find`, issue updates by name in `issues_propose_update`, local files, and the issue resource.
 
 ## Read an issue with `issue_context`
 
@@ -117,6 +117,97 @@ A partial match may be someone else, so `people_find` returns partial matches on
 Redmine shows the issues and journals of a deleted user as its Anonymous user's, which has no login. `people_find` returns the Anonymous user with `login: null`, and `unavailable` says why. A key that is not an admin's gets 404 from `users_get` for it, as for a user it may not see.
 
 A key whose role may not view watchers gets no watchers, and `unavailable` says so. When the key may not read the members of the issue's project, `people_find` searches the issue's people alone and says so in `unavailable`. When a page of members after the first fails, it searches the members it read before that page, and `unavailable` says how many. With `project_id`, a failed first page is an error.
+
+## Propose an issue update by name
+
+`issues_propose_update` takes an update to one issue by names and returns what it would change. It sends no write, so every access mode lists it. It takes `issue_id` and any of `status`, `tracker`, `priority`, `assignee`, `target_version`, `category`, and `custom_fields`, which maps field names to values. `assignee`, `target_version`, and `category` take `null` to clear them, and a custom field takes `null` or `""`. An array sets a field that takes several values. `subject` and `notes` pass through to `update` as given.
+
+```json
+{
+  "issue_id": 4812,
+  "status": "In Progress",
+  "assignee": "petrov",
+  "custom_fields": { "Severity": "Major" }
+}
+```
+
+The result holds:
+
+| Field                | What it holds                                                                                                                                                                                             |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `issue`              | `{id, subject, project}`.                                                                                                                                                                                 |
+| `diff`               | One `{field, from, to}` for each field that changes. Each value is `{id, name}`, and a person also has `login`. A custom field adds `custom_field: {id, name}`. A field that keeps its value is left out. |
+| `picks`              | The person picked for each user field, with `id`, `name`, `login`, and `by`: `me`, `login`, `name`, or `partial`.                                                                                         |
+| `refusals`           | The names that could not be resolved. Empty when every name was.                                                                                                                                          |
+| `update`             | The fields that change, as `issues_update` takes them, such as `{status_id: 2, assigned_to_id: 10}`. Send it only when `refusals` is empty.                                                               |
+| `custom_fields_from` | `definitions` or `issue`, when the update names a custom field. The next section explains both.                                                                                                           |
+| `more_members`       | `true` when the project has more than 500 members. Only the first 500 were searched.                                                                                                                      |
+
+A diff entry for the assignee names who was picked:
+
+```json
+{
+  "field": "assignee",
+  "from": { "id": 12, "name": "Anna Smith" },
+  "to": { "id": 10, "name": "Ivan Petrov", "login": "ipetrov" }
+}
+```
+
+### How names match
+
+The status, tracker, priority, target version, category, and custom field values follow one rule:
+
+1. A name equal to the given one is taken. Case, accents, and word order do not count, as in [`people_find`](#find-people).
+2. Without one, a name whose words the given words match, whole or by their start, is taken when it is the only one. `Prog` takes In Progress.
+3. Several matches are refused with kind `ambiguous` and every candidate. `Hi` is ambiguous between High and Higher.
+4. No match is refused with kind `unknown` and the valid names.
+
+Each name is matched among the values the issue can take. The tracker comes from the project's trackers, the target version from its open versions, and the category from its categories. The status comes from all statuses, and then it is checked against the statuses that Redmine's workflow lets this user move the issue to. A status outside them is refused with kind `transition_not_allowed` and the allowed statuses. A status equal to the issue's own changes nothing.
+
+```json
+{
+  "field": "status",
+  "given": "Closed",
+  "kind": "transition_not_allowed",
+  "allowed": [{ "id": 2, "name": "In Progress" }]
+}
+```
+
+### How people match
+
+The assignee and the values of user custom fields are people. `issues_propose_update` searches the users among the first 500 members of the issue's project, which it reads as `reference_data` does:
+
+1. `me` is the key's user.
+2. An exact full name is taken.
+3. An exact login is taken. An admin key finds it through `users_list`. Another key reads each member's login with `users_get`, so it checks logins only in a project of up to 25 members.
+4. The only member whose name matches in part is taken.
+5. Several matches are refused with every candidate, each with name and login. Two exact full names are refused the same way.
+6. No match is refused with up to 25 members by name, and `more` counts the rest.
+
+```json
+{
+  "field": "assignee",
+  "given": "Ivan",
+  "kind": "ambiguous",
+  "candidates": [
+    { "id": 10, "name": "Ivan Petrov", "login": "ipetrov" },
+    { "id": 11, "name": "Ivan Sidorov", "login": "isidorov" }
+  ]
+}
+```
+
+Groups are not matched. A login is checked only when the given name has no space.
+
+### Custom fields with and without an admin key
+
+Redmine lists custom field definitions only to an admin key. So the tool reads custom fields in one of two ways, and `custom_fields_from` says which one ran:
+
+| `custom_fields_from` | Key        | Field names                                      | Values                                                                                                                                              |
+| -------------------- | ---------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `definitions`        | An admin's | Matched against the issue's own `custom_fields`. | Matched by name against the field's possible values, its project's versions, or its project's members, by the field's format. Others pass as given. |
+| `issue`              | Any other  | Matched against the issue's own `custom_fields`. | Passed as given, with `name: null` in the diff. Redmine answers 422 to a wrong value on the write.                                                  |
+
+A field the issue does not show, such as one its tracker lacks, is refused with kind `unknown` and the issue's fields. Several values for a field that takes one are refused with kind `not_multiple`.
 
 ## Attach and save files
 
