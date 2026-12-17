@@ -77,6 +77,15 @@ describe("createRedmineTools", () => {
     expect(instructions(["issues_get", "news_list"])).toContain(
       "List tools return {items, total_count, offset, limit, next_offset}.",
     );
+    for (const access of ACCESS) {
+      const textile = createRedmineTools(
+        { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" }, access, fetch: refuse },
+        { tools: ["attachments_download"], textFormatting: "textile" },
+      ).instructions;
+      expect(textile).toContain("This Redmine renders text as Textile");
+      expect(textile).toContain("attachments_download carries a file from Redmine.");
+      expect(textile).not.toContain("List tools return");
+    }
   });
 
   test("says which lists leave out heavy fields without naming issues_list", () => {
