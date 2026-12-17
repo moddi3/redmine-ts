@@ -13,7 +13,7 @@ Pick the task you have. Each page links to more detail.
 
 ## Let an AI client work in Redmine with the MCP server
 
-- [Add the server to Claude Code, Codex, Cursor, or VS Code](mcp/clients.md)
+- [Add the server to Claude Code, Codex, Grok Build, or VS Code](mcp/clients.md)
 - [Run a shared server for claude.ai and ChatGPT](mcp/http-and-oauth.md)
 - [Run the server in Docker or Compose, and trust a private certificate authority](mcp/docker.md)
 - [Look up the tools, filters, pages, results, and errors](mcp/tools.md)

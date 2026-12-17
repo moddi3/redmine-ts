@@ -1,6 +1,6 @@
 # Connect a client
 
-A local client, such as Claude Code, Codex, Cursor, or VS Code, starts the server on your machine and talks to it over stdio. A client that reaches the server over the network, such as claude.ai or ChatGPT, needs the [shared HTTP server](http-and-oauth.md).
+A local client, such as Claude Code, Codex, Grok Build, or VS Code, starts the server on your machine and talks to it over stdio. A client that reaches the server over the network, such as claude.ai or ChatGPT, needs the [shared HTTP server](http-and-oauth.md).
 
 ## Before you start
 

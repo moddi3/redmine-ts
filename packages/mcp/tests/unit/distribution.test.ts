@@ -29,7 +29,7 @@ describe("README install links", () => {
     expect(readme).toContain(`(https://vscode.dev/redirect?url=${encodeURIComponent(install)})`);
   });
 
-  test("the Cursor link adds the stdio config", () => {
+  test("the Grok Build link adds the stdio config", () => {
     const config = encodeURIComponent(btoa(JSON.stringify(stdio)));
     expect(readme).toContain(`(https://cursor.com/install-mcp?name=redmine&config=${config})`);
   });
