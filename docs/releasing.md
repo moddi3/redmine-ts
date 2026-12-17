@@ -138,7 +138,7 @@ This way needs no token in GitHub. It is one of the two ways to publish the firs
 
 `.github/workflows/ci.yml` runs on pushes to `main`, on pull requests, and inside every Release run that publishes:
 
-- `checks` runs on Node 22 and 24. It runs `vp check`, `vp run docs:check`, the unit and generator tests, `vp run -r build`, and `vp run gen:check` in `packages/sdk`.
+- `checks` runs on Node 22, 24, and 26. It runs `vp check`, `vp run docs:check`, the unit and generator tests, `vp run -r build`, and `vp run gen:check` in `packages/sdk`.
 - `contract` starts the Docker Redmine servers from `docker/compose.yaml`, runs `vp run test:contract` against them, then runs `scripts/runtime-smoke.mjs` on the built package under Node 24 and under Bun.
 
 `.github/workflows/weekly.yml` runs every Monday at 04:23 UTC, and by hand with `gh workflow run weekly.yml`:

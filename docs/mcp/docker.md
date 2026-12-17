@@ -1,6 +1,6 @@
 # Run the server in Docker
 
-The image `ghcr.io/moddi3/redmine-ts` runs `redmine-mcp --http`, the [shared HTTP server](http-and-oauth.md), on Node 24. Each release of `@redmine-ts/mcp` publishes it for `linux/amd64` and `linux/arm64`. The image installs that release from npm, so it holds the same files as the npm package. The server runs as the image's `node` user, not as root.
+The image `ghcr.io/moddi3/redmine-ts` runs `redmine-mcp --http`, the [shared HTTP server](http-and-oauth.md), on Node 26. Each release of `@redmine-ts/mcp` publishes it for `linux/amd64` and `linux/arm64`. The image installs that release from npm, so it holds the same files as the npm package. The server runs as the image's `node` user, not as root.
 
 | Tag                         | Image                                                                   |
 | --------------------------- | ----------------------------------------------------------------------- |
