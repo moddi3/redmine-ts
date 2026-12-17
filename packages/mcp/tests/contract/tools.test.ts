@@ -5,8 +5,9 @@ import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { lastJson, texts } from "../connect.ts";
 import type { JsonObject, ToolArgs } from "../connect.ts";
 import { checkedOutput, createAjv } from "../output.ts";
-import { toolCount } from "../tool-counts.ts";
-import { connectTo, describeServers } from "./servers.ts";
+import { toolCount } from "../../../toolkit/tests/tool-counts.ts";
+import { connectTo } from "./servers.ts";
+import { describeServers } from "../../../toolkit/tests/contract/env.ts";
 
 interface Created {
   id: number;

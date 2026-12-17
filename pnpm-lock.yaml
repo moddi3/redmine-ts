@@ -167,6 +167,9 @@ catalogs:
     '@arethetypeswrong/core':
       specifier: ^0.18.5
       version: 0.18.5
+    '@cfworker/json-schema':
+      specifier: ^4.1.1
+      version: 4.1.7
     '@changesets/cli':
       specifier: ^3.1.0
       version: 3.1.0
@@ -229,6 +232,9 @@ importers:
       '@redmine-ts/sdk':
         specifier: workspace:^
         version: link:../sdk
+      '@redmine-ts/toolkit':
+        specifier: workspace:^
+        version: link:../toolkit
       jose:
         specifier: 'catalog:'
         version: 6.2.19
@@ -294,6 +300,40 @@ importers:
         specifier: ^2.9.1
         version: 2.9.1
 
+  packages/toolkit:
+    dependencies:
+      '@cfworker/json-schema':
+        specifier: 'catalog:'
+        version: 4.1.7
+      '@redmine-ts/sdk':
+        specifier: workspace:^
+        version: link:../sdk
+      ajv:
+        specifier: 'catalog:'
+        version: 8.20.0
+      ajv-formats:
+        specifier: 'catalog:'
+        version: 3.0.1(ajv@8.20.0)
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@arethetypeswrong/core':
+        specifier: 'catalog:'
+        version: 0.18.5
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      publint:
+        specifier: 'catalog:'
+        version: 0.3.25
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.8.0(@arethetypeswrong/core@0.18.5)(@types/node@26.6.11)(@vitest/ui@5.1.1)(publint@0.3.25)(typescript@7.0.2)(yaml@2.9.1)
+
 packages:
 
   '@andrewbranch/untar.js@1.0.4':
@@ -320,6 +360,9 @@ packages:
 
   '@braidai/lang@1.1.2':
     resolution: {integrity: sha512-qBcknbBufNHlui137Hft8xauQMTZDKdophmLFv05r2eNmdIv/MlPuP4TdUknHG68UdWLgVZwgxVe735HzJNIwA==}
+
+  '@cfworker/json-schema@4.1.7':
+    resolution: {integrity: sha512-X/SpuO5UlfOsqkKSBKSlBUjp7oO22MspkhhqeaoU8aKOF6m8SR5Lue0kX/jujURN4xEvHa0ntWA2V3/DmXqN6w==}
 
   '@changesets/apply-release-plan@8.2.0':
     resolution: {integrity: sha512-ZtItaDXkswepcTn4U8smOs66iRvsIzqhTLAe3YmMA7rgmqr2DYsIFk83PZP8mbjGRtDQS8FQLskYwle17VLA7A==}
@@ -1690,6 +1733,8 @@ snapshots:
   '@blazediff/core@1.10.0': {}
 
   '@braidai/lang@1.1.2': {}
+
+  '@cfworker/json-schema@4.1.7': {}
 
   '@changesets/apply-release-plan@8.2.0':
     dependencies:

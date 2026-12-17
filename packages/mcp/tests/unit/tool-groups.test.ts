@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { parseCli } from "../../src/config.ts";
 import { createRedmineMcpHandler } from "../../src/http.ts";
 import { createRedmineMcpServer } from "../../src/server.ts";
-import { TOOL_GROUPS, TOOL_NAMES } from "../../src/tool-groups.ts";
+import { TOOL_GROUPS, TOOL_NAMES } from "../../../toolkit/src/tool-groups.ts";
 import { texts } from "../connect.ts";
 import { json, sent, serve } from "./harness.ts";
 

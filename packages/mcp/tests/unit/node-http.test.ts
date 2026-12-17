@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { createServer, request as send } from "node:http";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { toNodeListener } from "../../src/node-http.ts";
-import { portOf } from "../input.ts";
+import { portOf } from "../../../toolkit/tests/input.ts";
 
 let close: (() => Promise<void>) | undefined;
 afterEach(() => close?.());

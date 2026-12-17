@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { TEXT_CAP } from "../../src/workflow/clip.ts";
+import { TEXT_CAP } from "../../../toolkit/src/workflow/clip.ts";
 import { lastJson } from "../connect.ts";
 import type { JsonObject, ToolArgs } from "../connect.ts";
 import { callError, callOk, json, serve } from "./harness.ts";

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { toNodeListener } from "../../src/node-http.ts";
-import { asInput, portOf } from "../input.ts";
+import { asInput, portOf } from "../../../toolkit/tests/input.ts";
 
 const sleep = (ms: number) =>
   new Promise((resolve) => {

@@ -9,7 +9,7 @@ import type { BodyBudget, BodyRead } from "../../src/body-budget.ts";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { toNodeListener } from "../../src/node-http.ts";
-import { asInput, portOf } from "../input.ts";
+import { asInput, portOf } from "../../../toolkit/tests/input.ts";
 
 const KiB = 1024;
 const publicUrl = "http://localhost:3737/mcp";

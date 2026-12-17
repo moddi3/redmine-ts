@@ -3,8 +3,9 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { expect, it, onTestFinished } from "vite-plus/test";
-import { describeServers, expectAdminToolsHidden } from "./servers.ts";
-import type { ContractServer } from "./servers.ts";
+import { expectAdminToolsHidden } from "./servers.ts";
+import { describeServers } from "../../../toolkit/tests/contract/env.ts";
+import type { ContractServer } from "../../../toolkit/tests/contract/env.ts";
 
 const cli = fileURLToPath(new URL("../../dist/cli.mjs", import.meta.url));
 

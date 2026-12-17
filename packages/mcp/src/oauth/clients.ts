@@ -4,7 +4,7 @@ import { isSigningAlg, peek, verifyAssertion } from "./assertion.ts";
 import type { SigningAlg, Verified } from "./assertion.ts";
 import type { Sealer } from "./seal.ts";
 import { readText } from "./web.ts";
-import type { JsonObject } from "../json.ts";
+import type { JsonObject } from "@redmine-ts/toolkit";
 
 export interface Client {
   id: string;

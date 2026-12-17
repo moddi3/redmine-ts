@@ -8,7 +8,8 @@ import { lastJson, textContents, texts } from "../connect.ts";
 import type { JsonObject, ToolArgs } from "../connect.ts";
 import type { ReferenceData, ScopedReferenceData } from "../reference-data.ts";
 import { checkedOutput, createAjv } from "../output.ts";
-import { connectTo, describeServers } from "./servers.ts";
+import { connectTo } from "./servers.ts";
+import { describeServers } from "../../../toolkit/tests/contract/env.ts";
 
 type ToolResult = Awaited<ReturnType<Client["callTool"]>>;
 

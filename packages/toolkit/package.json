@@ -1,0 +1,68 @@
+{
+  "name": "@redmine-ts/toolkit",
+  "version": "0.0.0",
+  "description": "Redmine tools for a model, with schemas, access tiers and checked results, for any agent framework",
+  "keywords": [
+    "agent",
+    "llm",
+    "redmine",
+    "tools"
+  ],
+  "homepage": "https://github.com/moddi3/redmine-ts/tree/main/packages/toolkit#readme",
+  "bugs": {
+    "url": "https://github.com/moddi3/redmine-ts/issues"
+  },
+  "license": "MIT",
+  "author": "Vlad Ivanov",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/moddi3/redmine-ts.git",
+    "directory": "packages/toolkit"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#validator": {
+      "workerd": "./dist/validator/cfworker.mjs",
+      "browser": "./dist/validator/cfworker.mjs",
+      "default": "./dist/validator/ajv.mjs"
+    }
+  },
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./node": "./dist/node.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "dev": "vp pack --watch",
+    "test": "vp test",
+    "check": "vp check",
+    "prepublishOnly": "vp run build",
+    "test:contract": "REDMINE_CONTRACT=1 vp test --project contract"
+  },
+  "dependencies": {
+    "@cfworker/json-schema": "catalog:",
+    "@redmine-ts/sdk": "workspace:^",
+    "ajv": "catalog:",
+    "ajv-formats": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/core": "catalog:",
+    "@types/node": "^26.6.11",
+    "publint": "catalog:",
+    "typescript": "^7.0.2",
+    "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

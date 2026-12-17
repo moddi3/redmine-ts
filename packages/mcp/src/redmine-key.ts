@@ -1,6 +1,6 @@
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { RedmineConfig } from "@redmine-ts/sdk";
-import { forLog, hidingKeys, redactor } from "./api-keys.ts";
+import { forLog, hidingKeys, redactor } from "@redmine-ts/toolkit";
 import { withUserAgent } from "./user-agent.ts";
 
 /** claude.ai gives token calls 10 seconds, and a key check may sit in front of one. */

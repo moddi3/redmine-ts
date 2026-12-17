@@ -1,8 +1,12 @@
 import { catalog } from "@redmine-ts/sdk/catalog";
 import { describe, expect, it } from "vite-plus/test";
-import { ADMIN_ONLY, toolName } from "../../src/catalog-tools.ts";
+import { ADMIN_ONLY, toolName } from "../../../toolkit/src/catalog-tools.ts";
 import { texts } from "../connect.ts";
-import { adminToolCount, nonAdminToolCount, toolCount } from "../tool-counts.ts";
+import {
+  adminToolCount,
+  nonAdminToolCount,
+  toolCount,
+} from "../../../toolkit/tests/tool-counts.ts";
 import { callError, json, serve } from "./harness.ts";
 
 const USERS_LIST =

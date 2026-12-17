@@ -6,11 +6,12 @@ This guide is for anyone who changes the documentation in this repository. It re
 
 Each page serves one of three readers:
 
-| Reader                                | Starts at                | Needs                                                     |
-| ------------------------------------- | ------------------------ | --------------------------------------------------------- |
-| A developer who calls Redmine in code | `packages/sdk/README.md` | The install, a first call, then the guides in `docs/sdk/` |
-| A person who connects an MCP client   | `packages/mcp/README.md` | A working client config, then the pages in `docs/mcp/`    |
-| A contributor                         | `CONTRIBUTING.md`        | The setup, the checks, and code generation                |
+| Reader                                           | Starts at                    | Needs                                                     |
+| ------------------------------------------------ | ---------------------------- | --------------------------------------------------------- |
+| A developer who calls Redmine in code            | `packages/sdk/README.md`     | The install, a first call, then the guides in `docs/sdk/` |
+| A person who connects an MCP client              | `packages/mcp/README.md`     | A working client config, then the pages in `docs/mcp/`    |
+| A developer who gives an agent the Redmine tools | `packages/toolkit/README.md` | The first call, then the pages in `docs/toolkit/`         |
+| A contributor                                    | `CONTRIBUTING.md`            | The setup, the checks, and code generation                |
 
 Write each page for one of them. Link to the other readers' pages instead of repeating what they say.
 

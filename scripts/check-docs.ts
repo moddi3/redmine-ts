@@ -13,9 +13,8 @@ import { dirname, join, relative, resolve } from "node:path";
 const root = resolve(import.meta.dirname, "..");
 const repoUrl =
   /^https:\/\/(?:github\.com\/moddi3\/redmine-ts\/(?:blob|tree)|raw\.githubusercontent\.com\/moddi3\/redmine-ts)\/([^/#]+)(?:\/([^#]*))?(?:#(.*))?$/;
-/** Pages whose ts blocks packages/sdk/tests/unit/readme.test.ts or packages/mcp/tests/unit/docs.test.ts read. */
 const testedPages =
-  /^(?:README\.md|docs\/architecture\.md|packages\/(?:sdk|mcp)\/README\.md|docs\/(?:sdk|mcp)\/[^/]+\.md)$/;
+  /^(?:README\.md|docs\/architecture\.md|packages\/(?:sdk|mcp|toolkit)\/README\.md|docs\/(?:sdk|mcp|toolkit)\/[^/]+\.md)$/;
 const hiddenTypeScript = new Set([
   "js",
   "javascript",

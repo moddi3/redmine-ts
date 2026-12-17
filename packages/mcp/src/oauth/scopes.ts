@@ -3,8 +3,9 @@
 
 import { VERSIONS } from "@redmine-ts/sdk";
 import type { Access, RedmineVersion } from "@redmine-ts/sdk";
-import { LEAST_TO_MOST_STRICT, allows } from "../tools.ts";
-import type { Tier } from "../tools.ts";
+import { allows } from "@redmine-ts/toolkit";
+import type { Tier } from "@redmine-ts/toolkit";
+import { LEAST_TO_MOST_STRICT } from "../access.ts";
 
 export const SCOPES_LEAST_TO_MOST = ["redmine:read", "redmine:write", "redmine:delete"] as const;
 

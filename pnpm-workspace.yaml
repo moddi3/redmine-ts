@@ -7,6 +7,7 @@ catalogMode: prefer
 
 catalog:
   "@arethetypeswrong/core": ^0.18.5
+  "@cfworker/json-schema": ^4.1.1
   "@changesets/cli": ^3.1.0
   "@cloudflare/oxlint-config": 0.2.0
   "@cloudflare/workers-types": 5.20261201.1
