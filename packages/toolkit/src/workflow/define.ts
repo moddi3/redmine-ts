@@ -22,7 +22,7 @@ export interface WorkflowTool<I extends z.ZodObject, O extends z.ZodObject> {
   readonly annotations: Annotations;
   readonly tier: Tier;
   readonly budgeted?: boolean;
-  readonly alwaysLoad?: boolean;
+  readonly alwaysLoad?: true;
   readonly reusedAsInput?: boolean;
   readonly run: (
     rm: Client,

@@ -74,7 +74,7 @@ export interface ToolSpec {
   readonly until: RedmineVersion | null;
   readonly adminOnly?: AdminOnly;
   readonly budgeted?: boolean;
-  readonly alwaysLoad?: boolean;
+  readonly alwaysLoad?: true;
   readonly reusedAsInput?: boolean;
   readonly run: (rm: Client, input: JsonObject, context: ToolContext) => Promise<ToolResult>;
 }
