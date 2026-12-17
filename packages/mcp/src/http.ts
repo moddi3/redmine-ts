@@ -1,3 +1,4 @@
+import { SERVES_NO_FILES, withFilesHint } from "./files-hint.ts";
 import {
   bearerAuthChallengeResponse,
   createMcpHandler,
@@ -235,7 +236,9 @@ export function createRedmineMcpHandler(
   checkTextFormatting(textFormatting);
   const access = config.access ?? "full";
   const selected = selectedTools(tools);
-  const none = selected && noneListed(selected, access, config.version);
+  const none =
+    selected &&
+    withFilesHint(selected, noneListed(selected, access, config.version), SERVES_NO_FILES);
   if (none !== undefined) {
     throw new TypeError(`tools selects ${none}`);
   }

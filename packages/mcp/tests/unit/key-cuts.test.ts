@@ -10,7 +10,7 @@ import type { Routes } from "./harness.ts";
 
 const KEY = "QvKwZjXpYmRbHgTfLdCsWuGoPaEhJkNq";
 const auth = { apiKey: KEY };
-const HIDDEN = "[hidden by @redmine-ts/mcp]";
+const HIDDEN = "[hidden by @redmine-ts/toolkit]";
 
 function keyParts(text: string): Array<string> {
   const parts: Array<string> = [];

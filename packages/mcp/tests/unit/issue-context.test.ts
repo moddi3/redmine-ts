@@ -1564,7 +1564,7 @@ describe("journals under the result budget", () => {
     ]);
     const two = await context((await serve(routes, config)).client, { journals: 2 });
     expect(two.journals[1]!.notes).toBe(
-      `${"n".repeat(4000)}${"[hidden by @redmine-ts/mcp]".repeat(3)}`,
+      `${"n".repeat(4000)}${"[hidden by @redmine-ts/toolkit]".repeat(3)}`,
     );
     const { client } = await serve(routes, config, { maxResultBytes: bytes(two) });
     expect(await context(client, { journals: 3 })).toEqual(two);

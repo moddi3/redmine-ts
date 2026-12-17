@@ -9,6 +9,7 @@ import {
   catalogTools,
   DEFAULT_LIMIT,
   HEAVY_KEYS,
+  LIST_TOOLS,
   MAX_LIMIT,
   patternFilterName,
   SHORT_ISSUE,
@@ -60,7 +61,7 @@ export interface RedmineToolsOptions {
   files?: LocalFiles;
   observe?: (observation: Observation) => void;
   /**
-   * Without it, results show `[hidden by @redmine-ts/mcp]` in place of each API key and of the credential.
+   * Without it, results show `[hidden by @redmine-ts/toolkit]` in place of each API key and of the credential.
    * See https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/security.md#api-keys.
    */
   dangerouslyRevealApiKeys?: boolean;
@@ -461,7 +462,7 @@ function instructions(
     [
       "issues_transition changes a status by name and lists the allowed ones when refused.",
       "attachments_upload carries a file to Redmine.",
-      "attachments_download carries one back.",
+      "attachments_download carries a file from Redmine.",
       "raw_request reaches plugin endpoints and fields the typed tools miss.",
     ],
     [
@@ -476,14 +477,18 @@ function instructions(
       'The description of `where` lists each filter with its value and which of {not}, {gte}, {lte}, {between: [a, b]}, {contains}, {any: true}, {none: true} it accepts, and {raw: "..."} takes Redmine filter syntax.',
       'status_id also takes "open", "closed" and "any".',
     ],
-    [
-      "List tools return {items, total_count, offset, limit, next_offset}.",
-      `limit is ${DEFAULT_LIMIT} by default, at most ${MAX_LIMIT}.`,
-      "Call again with offset = next_offset until it is null.",
-      `issues_list items carry only ${SHORT_ISSUE.join(", ")}, and fields adds others.`,
-      `Items of other lists leave out ${HEAVY_KEYS.join(", ")}.`,
-      "detailed: true returns every field, and the get tool returns one record in full.",
-    ],
+    ...(listed.some((tool) => LIST_TOOLS.has(tool.name))
+      ? [
+          [
+            "List tools return {items, total_count, offset, limit, next_offset}.",
+            `limit is ${DEFAULT_LIMIT} by default, at most ${MAX_LIMIT}.`,
+            "Call again with offset = next_offset until it is null.",
+            `issues_list items carry only ${SHORT_ISSUE.join(", ")}, and fields adds others.`,
+            `List tools with no fields input leave out ${HEAVY_KEYS.join(", ")} from their items.`,
+            "detailed: true returns every field, and the get tool returns one record in full.",
+          ],
+        ]
+      : []),
     [
       `A list page stops before limit when its JSON would pass ${resultBytes.toLocaleString("en-US")} bytes, keeping one item at least, and next_offset names the first item left out.`,
       "issue_context stops adding journals there too; pass journals_before back to it for the older ones.",

@@ -33,7 +33,7 @@ const CASES: ReadonlyArray<Case> = [
       fetch: () => Promise.reject(new TypeError(`fetch failed ${KEY}`)),
     },
     expected: [
-      '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Network error on getIssue: fetch failed [hidden by @redmine-ts/mcp]","data":{"name":"RedmineError","message":"fetch failed [hidden by @redmine-ts/mcp]","op":"getIssue","kind":"network"}}}',
+      '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Network error on getIssue: fetch failed [hidden by @redmine-ts/toolkit]","data":{"name":"RedmineError","message":"fetch failed [hidden by @redmine-ts/toolkit]","op":"getIssue","kind":"network"}}}',
       '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Network error on getIssue: fetch failed k3y-0123456789abcdef-0123456789","data":{"name":"RedmineError","message":"fetch failed k3y-0123456789abcdef-0123456789","op":"getIssue","kind":"network"}}}',
     ],
   },
@@ -66,7 +66,7 @@ const CASES: ReadonlyArray<Case> = [
       fetch: () => Promise.resolve(json({ error: `boom ${KEY}`, api_key: KEY }, 500)),
     },
     expected: [
-      String.raw`{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Redmine answered 500 on getIssue","data":{"name":"RedmineError","message":"Redmine answered 500 on getIssue","op":"getIssue","kind":"http","status":500,"body":"{\"error\":\"boom [hidden by @redmine-ts/mcp]\",\"api_key\":\"[hidden by @redmine-ts/mcp]\"}"}}}`,
+      String.raw`{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Redmine answered 500 on getIssue","data":{"name":"RedmineError","message":"Redmine answered 500 on getIssue","op":"getIssue","kind":"http","status":500,"body":"{\"error\":\"boom [hidden by @redmine-ts/toolkit]\",\"api_key\":\"[hidden by @redmine-ts/toolkit]\"}"}}}`,
       String.raw`{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Redmine answered 500 on getIssue","data":{"name":"RedmineError","message":"Redmine answered 500 on getIssue","op":"getIssue","kind":"http","status":500,"body":"{\"error\":\"boom k3y-0123456789abcdef-0123456789\",\"api_key\":\"k3y-0123456789abcdef-0123456789\"}"}}}`,
     ],
   },
@@ -80,7 +80,7 @@ const CASES: ReadonlyArray<Case> = [
         ),
     },
     expected: [
-      '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Redmine answered 500 on getIssue","data":{"name":"RedmineError","message":"Redmine answered 500 on getIssue","op":"getIssue","request_id":"trace-[hidden by @redmine-ts/mcp]","kind":"http","status":500,"body":"boom"}}}',
+      '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Redmine answered 500 on getIssue","data":{"name":"RedmineError","message":"Redmine answered 500 on getIssue","op":"getIssue","request_id":"trace-[hidden by @redmine-ts/toolkit]","kind":"http","status":500,"body":"boom"}}}',
       '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Redmine answered 500 on getIssue","data":{"name":"RedmineError","message":"Redmine answered 500 on getIssue","op":"getIssue","request_id":"trace-k3y-0123456789abcdef-0123456789","kind":"http","status":500,"body":"boom"}}}',
     ],
   },
@@ -91,7 +91,7 @@ const CASES: ReadonlyArray<Case> = [
       fetch: () => Promise.resolve(json({ errors: [`Subject ${KEY} is invalid`] }, 422)),
     },
     expected: [
-      '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Redmine rejected the request on getIssue: Subject [hidden by @redmine-ts/mcp] is invalid","data":{"name":"RedmineError","message":"Redmine rejected the request on getIssue: Subject [hidden by @redmine-ts/mcp] is invalid","op":"getIssue","kind":"validation","status":422,"messages":["Subject [hidden by @redmine-ts/mcp] is invalid"]}}}',
+      '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Redmine rejected the request on getIssue: Subject [hidden by @redmine-ts/toolkit] is invalid","data":{"name":"RedmineError","message":"Redmine rejected the request on getIssue: Subject [hidden by @redmine-ts/toolkit] is invalid","op":"getIssue","kind":"validation","status":422,"messages":["Subject [hidden by @redmine-ts/toolkit] is invalid"]}}}',
       '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Redmine rejected the request on getIssue: Subject k3y-0123456789abcdef-0123456789 is invalid","data":{"name":"RedmineError","message":"Redmine rejected the request on getIssue: Subject k3y-0123456789abcdef-0123456789 is invalid","op":"getIssue","kind":"validation","status":422,"messages":["Subject k3y-0123456789abcdef-0123456789 is invalid"]}}}',
     ],
   },
@@ -102,7 +102,7 @@ const CASES: ReadonlyArray<Case> = [
       fetch: () => Promise.reject(hostError()),
     },
     expected: [
-      '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"upstream failed during issue sync for [hidden by @redmine-ts/mcp]","data":{"name":"RedmineError","message":"upstream failed during issue sync for [hidden by @redmine-ts/mcp]","op":"syncIssue [hidden by @redmine-ts/mcp]","request_id":"sync-[hidden by @redmine-ts/mcp]","kind":"unauthorized","status":401}}}',
+      '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"upstream failed during issue sync for [hidden by @redmine-ts/toolkit]","data":{"name":"RedmineError","message":"upstream failed during issue sync for [hidden by @redmine-ts/toolkit]","op":"syncIssue [hidden by @redmine-ts/toolkit]","request_id":"sync-[hidden by @redmine-ts/toolkit]","kind":"unauthorized","status":401}}}',
       '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"upstream failed during issue sync for k3y-0123456789abcdef-0123456789","data":{"name":"RedmineError","message":"upstream failed during issue sync for k3y-0123456789abcdef-0123456789","op":"syncIssue k3y-0123456789abcdef-0123456789","request_id":"sync-k3y-0123456789abcdef-0123456789","kind":"unauthorized","status":401}}}',
     ],
   },

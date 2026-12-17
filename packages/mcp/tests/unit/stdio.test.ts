@@ -97,7 +97,7 @@ describe("the stdio server", () => {
       arguments: { method: "GET", path: "users/current.json" },
     });
     expect(me.structuredContent).toEqual({
-      response: { user: expect.objectContaining({ api_key: "[hidden by @redmine-ts/mcp]" }) },
+      response: { user: expect.objectContaining({ api_key: "[hidden by @redmine-ts/toolkit]" }) },
     });
   });
 });

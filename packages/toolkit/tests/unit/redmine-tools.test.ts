@@ -44,6 +44,60 @@ describe("createRedmineTools", () => {
     expect(new Set(all.tools.map((tool) => tool.tier))).toEqual(new Set(TIERS[access]));
   });
 
+  test.each(ACCESS)(
+    "gives each listed attachment tool a sentence that reads alone, in %s access",
+    (access) => {
+      const sentences = {
+        attachments_upload: "attachments_upload carries a file to Redmine.",
+        attachments_download: "attachments_download carries a file from Redmine.",
+      };
+      for (const selection of [undefined, ["attachments_upload"], ["attachments_download"]]) {
+        const redmine = createRedmineTools(
+          { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" }, access, fetch: refuse },
+          { tools: selection },
+        );
+        const names = new Set(redmine.tools.map((tool) => tool.name));
+        for (const [name, sentence] of Object.entries(sentences)) {
+          expect(redmine.instructions.includes(sentence), `${name} in ${selection}`).toBe(
+            names.has(name),
+          );
+        }
+      }
+    },
+  );
+
+  test("explains paging only when it lists a list tool", () => {
+    const instructions = (tools: ReadonlyArray<string>) =>
+      createRedmineTools(
+        { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" }, fetch: refuse },
+        { tools },
+      ).instructions;
+    expect(instructions(["attachments_upload", "issues_get"])).not.toContain("List tools return");
+    expect(instructions(["attachments_upload", "issues_get"])).not.toContain("next_offset until");
+    expect(instructions(["issues_get", "news_list"])).toContain(
+      "List tools return {items, total_count, offset, limit, next_offset}.",
+    );
+    for (const access of ACCESS) {
+      const textile = createRedmineTools(
+        { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" }, access, fetch: refuse },
+        { tools: ["attachments_download"], textFormatting: "textile" },
+      ).instructions;
+      expect(textile).toContain("This Redmine renders text as Textile");
+      expect(textile).toContain("attachments_download carries a file from Redmine.");
+      expect(textile).not.toContain("List tools return");
+    }
+  });
+
+  test("says which lists leave out heavy fields without naming issues_list", () => {
+    const redmine = createRedmineTools(
+      { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" }, fetch: refuse },
+      { tools: ["time_entries"] },
+    );
+    expect(redmine.instructions).toContain(
+      "List tools with no fields input leave out description, notes, text, comments, journals, changesets from their items.",
+    );
+  });
+
   test.each(ACCESS)("calls every %s tool and gets a tool result", async (access) => {
     const sending = new Set<string>();
     let calling = "";

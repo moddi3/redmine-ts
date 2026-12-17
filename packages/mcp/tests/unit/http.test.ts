@@ -11,6 +11,10 @@ import toolkit from "../../../toolkit/package.json" with { type: "json" };
 
 const TOOLKIT = new URL("../../../toolkit/", import.meta.url);
 
+/** What `Response.json` sets: Bun adds a charset that the Fetch standard and Node leave out. */
+const RESPONSE_JSON_TYPE =
+  "Bun" in globalThis ? "application/json;charset=utf-8" : "application/json";
+
 type Handler = (request: Request) => Promise<Response>;
 
 const ADMIN_ONLY = [
@@ -418,7 +422,7 @@ describe("createRedmineMcpHandler", () => {
     ] as const) {
       const response = await post(handle, headers, body);
       expect(response.status).toBe(403);
-      expect(response.headers.get("content-type")).toBe("application/json");
+      expect(response.headers.get("content-type")).toBe(RESPONSE_JSON_TYPE);
       expect(await response.json()).toEqual({
         jsonrpc: "2.0",
         id: "call-7",
@@ -805,7 +809,7 @@ describe("createRedmineMcpHandler with a verifier", () => {
     const listed = await call({ Authorization: "Bearer alice" });
     expect((await listed.text()).match(/"name":"/g)).toHaveLength(toolCount("no-delete"));
     const called = await call({ Authorization: "Bearer alice" }, "tools/call");
-    expect(await called.text()).toContain("New for Bearer [hidden by @redmine-ts/mcp]");
+    expect(await called.text()).toContain("New for Bearer [hidden by @redmine-ts/toolkit]");
     expect(seen).toEqual(["Bearer redmine-token-of-alice"]);
   });
 

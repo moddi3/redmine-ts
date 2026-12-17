@@ -13,7 +13,7 @@ import type { BearerGrant, BearerVerifier } from "../../src/index.ts";
 import { stdioServer } from "../../src/stdio.ts";
 
 const MARKER = "SYNTHETIC-KEY-0123456789abcdef0123";
-const HIDDEN = "[hidden by @redmine-ts/mcp]";
+const HIDDEN = "[hidden by @redmine-ts/toolkit]";
 const OTHER_KEY = "SYNTHETIC-OTHER-KEY-0123456789abcdef";
 
 interface Echoed {

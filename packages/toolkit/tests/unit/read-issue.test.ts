@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vite-plus/test";
 import { createRedmineTools } from "../../src/index.ts";
 
 const KEY = "k3y-0123456789abcdef-0123456789";
-const HIDDEN = "[hidden by @redmine-ts/mcp]";
+const HIDDEN = "[hidden by @redmine-ts/toolkit]";
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });

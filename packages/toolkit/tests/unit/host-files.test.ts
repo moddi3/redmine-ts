@@ -4,7 +4,7 @@ import { createRedmineTools } from "../../src/index.ts";
 import type { LocalFiles } from "../../src/index.ts";
 
 const KEY = "SYNTHETIC-KEY-0123456789abcdef0123";
-const HIDDEN = "[hidden by @redmine-ts/mcp]";
+const HIDDEN = "[hidden by @redmine-ts/toolkit]";
 
 async function anotherCopy(): Promise<typeof RedmineError> {
   vi.resetModules();
