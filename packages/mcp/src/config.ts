@@ -14,6 +14,7 @@ import { memoryGrantStore } from "./oauth/store.ts";
 import { publicFetch } from "./public-fetch.ts";
 import { hasControlCharacter } from "./redmine-key.ts";
 import { DEFAULT_RESULT_BYTES, MAX_RESULT_BYTES, MIN_RESULT_BYTES } from "./result-budget.ts";
+import { selectTools, TOOL_GROUPS } from "./tool-groups.ts";
 import { LEAST_TO_MOST_STRICT, strictest } from "./tools.ts";
 
 export type CliCommand =
@@ -23,6 +24,7 @@ export type CliCommand =
       filesDir?: string;
       dangerouslyRevealApiKeys?: boolean;
       maxResultBytes?: number;
+      tools?: ReadonlyArray<string>;
     }
   | {
       kind: "http";
@@ -36,7 +38,8 @@ export type CliCommand =
 
 const DEFAULT_PORT = 3737;
 
-export const USAGE: string = `Usage: redmine-mcp [--read-only] [--no-delete] [--dangerously-reveal-api-keys]
+export const USAGE: string = `Usage: redmine-mcp [--read-only] [--no-delete] [--tools <names>]
+                   [--dangerously-reveal-api-keys]
        redmine-mcp --http [--port <n>] [--host <addr>] [--allow-origin <hostname|origin>]...
                           [--allow-host <hostname>]... [--api-key-login]
                           [--allow-client <hostname>]...
@@ -58,6 +61,9 @@ Environment:
                        Optional: bytes of JSON at which list tools, issue_context,
                        reference_data, issues_get journals and raw_request stop
                        filling a result, default ${DEFAULT_RESULT_BYTES}, from ${MIN_RESULT_BYTES} to ${MAX_RESULT_BYTES}
+  REDMINE_MCP_TOOLS    Optional: comma-separated groups and tools to list, such as
+                       workflow,issues,time_entries; default every tool. Groups:
+${wrap([...TOOL_GROUPS.keys()].join(", "), 23)}
 
 Environment for OAuth over HTTP:
   REDMINE_MCP_PUBLIC_URL
@@ -78,6 +84,8 @@ Environment for OAuth over HTTP:
 Flags:
   --read-only          List and send only reads
   --no-delete          Hide and refuse deletes
+  --tools <names>      Same as REDMINE_MCP_TOOLS. With both, only the tools in both
+                       are listed
   --dangerously-reveal-api-keys
                        Return API keys as Redmine sends them. Without it, each
                        api_key value, and REDMINE_API_KEY in JSON string values
@@ -104,8 +112,45 @@ Flags:
 
 When several access settings are given, the strictest wins.`;
 
+function wrap(text: string, indent: number): string {
+  const lines: Array<string> = [];
+  for (const word of text.split(" ")) {
+    const last = lines.at(-1);
+    if (last !== undefined && indent + last.length + word.length < 80) {
+      lines[lines.length - 1] = `${last} ${word}`;
+    } else {
+      lines.push(word);
+    }
+  }
+  return lines.map((line) => `${" ".repeat(indent)}${line}`).join("\n");
+}
+
 const blankToUndefined = <T>(value: T): T | undefined =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
+
+/** The tools named in a comma-separated list, or undefined when it is blank. */
+const toolList = z.preprocess(
+  blankToUndefined,
+  z
+    .string()
+    .optional()
+    .transform((raw, ctx) => {
+      if (raw === undefined) {
+        return undefined;
+      }
+      const selection = selectTools(
+        raw
+          .split(",")
+          .map((name) => name.trim())
+          .filter((name) => name !== ""),
+      );
+      if ("problem" in selection) {
+        ctx.addIssue({ code: "custom", message: selection.problem });
+        return z.NEVER;
+      }
+      return selection.tools;
+    }),
+);
 
 const Env = z.object({
   REDMINE_URL: z.url({
@@ -155,6 +200,8 @@ const Env = z.object({
         error: "must be an existing directory",
       }),
   ),
+  REDMINE_MCP_TOOLS: toolList,
+  "--tools": toolList,
   REDMINE_MCP_MAX_RESULT_BYTES: z.preprocess(
     blankToUndefined,
     z
@@ -298,6 +345,7 @@ const HTTP_FLAGS = [
 interface Flags {
   "read-only"?: boolean;
   "no-delete"?: boolean;
+  tools?: Array<string>;
   "dangerously-reveal-api-keys"?: boolean;
   http?: boolean;
   port?: string;
@@ -328,6 +376,7 @@ export function parseCli(
       options: {
         "read-only": { type: "boolean" },
         "no-delete": { type: "boolean" },
+        tools: { type: "string", multiple: true },
         "dangerously-reveal-api-keys": { type: "boolean" },
         http: { type: "boolean" },
         port: { type: "string" },
@@ -358,9 +407,13 @@ export function parseCli(
     };
   }
 
-  const parsed = Env.safeParse(env);
+  const parsed = Env.safeParse({ ...env, "--tools": flags.tools?.join(",") });
   if (!parsed.success) {
     return invalid(parsed.error);
+  }
+  const tools = requestedTools(parsed.data);
+  if (typeof tools === "string") {
+    return { kind: "error", message: tools };
   }
   const {
     REDMINE_URL,
@@ -383,6 +436,7 @@ export function parseCli(
     ...(REDMINE_MCP_MAX_RESULT_BYTES === undefined
       ? {}
       : { maxResultBytes: REDMINE_MCP_MAX_RESULT_BYTES }),
+    ...(tools === undefined ? {} : { tools }),
   };
 }
 
@@ -396,6 +450,7 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
   }
   const parsed = HttpSettings.safeParse({
     ...env,
+    "--tools": flags.tools?.join(","),
     "--port": flags.port,
     "--host": flags.host,
     "--allow-origin": flags["allow-origin"],
@@ -407,6 +462,10 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
     return invalid(parsed.error);
   }
   const settings = parsed.data;
+  const tools = requestedTools(settings);
+  if (typeof tools === "string") {
+    return { kind: "error", message: tools };
+  }
   const { REDMINE_URL, REDMINE_VERSION, REDMINE_MCP_ACCESS, REDMINE_MCP_PUBLIC_URL } = settings;
   const { REDMINE_MCP_MAX_RESULT_BYTES } = settings;
   const { "--port": port, "--host": host, "--allow-origin": allowedOrigins } = settings;
@@ -440,6 +499,7 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
       ...(REDMINE_MCP_MAX_RESULT_BYTES === undefined
         ? {}
         : { maxResultBytes: REDMINE_MCP_MAX_RESULT_BYTES }),
+      ...(tools === undefined ? {} : { tools }),
     },
     warnings: Object.entries(NOT_READ_OVER_HTTP)
       .filter(([name]) => blankToUndefined(env[name]) !== undefined)
@@ -470,6 +530,20 @@ function oauthOptions(settings: z.infer<typeof HttpSettings>): RedmineOAuthOptio
   return clientId !== undefined && clientSecret !== undefined
     ? { ...shared, redmineApp: { clientId, clientSecret } }
     : { ...shared, apiKeyLogin: true };
+}
+
+/** The tools both REDMINE_MCP_TOOLS and --tools select, or why none are left. */
+function requestedTools(settings: {
+  REDMINE_MCP_TOOLS?: ReadonlySet<string> | undefined;
+  "--tools"?: ReadonlySet<string> | undefined;
+}): ReadonlyArray<string> | undefined | string {
+  const { REDMINE_MCP_TOOLS: fromEnv, "--tools": fromFlag } = settings;
+  if (fromEnv === undefined || fromFlag === undefined) {
+    const selected = fromEnv ?? fromFlag;
+    return selected && [...selected];
+  }
+  const both = [...fromEnv].filter((name) => fromFlag.has(name));
+  return both.length > 0 ? both : "REDMINE_MCP_TOOLS and --tools have no tool in common";
 }
 
 function requestedAccess(fromEnv: Access | undefined, flags: Flags): Access {

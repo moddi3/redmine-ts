@@ -58,6 +58,8 @@ export interface AdminOnly {
 
 export interface ToolSpec {
   readonly name: string;
+  /** The group a tools setting selects this tool by: its SDK namespace in snake case, or workflow. */
+  readonly group: string;
   readonly title: string;
   readonly description: string;
   readonly inputSchema: Schema;
