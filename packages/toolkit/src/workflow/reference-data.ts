@@ -143,6 +143,7 @@ export const referenceDataTool: ToolSpec = defineTool({
   output: ReferenceDataSchema,
   ...BY_METHOD.GET,
   budgeted: true,
+  alwaysLoad: true,
   run: async (rm, { project_id, all_versions }, { lookups, budget }) => {
     const [statuses, trackers, priorities, activities, user] = await Promise.all([
       lookups.statuses(),

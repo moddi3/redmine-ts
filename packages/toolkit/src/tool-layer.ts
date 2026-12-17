@@ -97,7 +97,7 @@ export interface RedmineTool {
   inputSchema: JsonSchema;
   outputSchema: JsonSchema;
   annotations: Partial<Annotations> & { title: string };
-  _meta?: { "anthropic/maxResultSizeChars": number };
+  _meta?: { "anthropic/alwaysLoad"?: true; "anthropic/maxResultSizeChars"?: number };
   readonly tier: Tier;
 }
 
@@ -356,6 +356,10 @@ function explainFilters(schema: Schema, where: unknown): string | undefined {
 }
 
 function definition(tool: ToolSpec, chars: number | undefined): Omit<RedmineTool, "tier"> {
+  const meta = {
+    ...(tool.alwaysLoad ? { "anthropic/alwaysLoad": true as const } : {}),
+    ...(tool.budgeted && chars !== undefined ? { "anthropic/maxResultSizeChars": chars } : {}),
+  };
   return {
     name: tool.name,
     title: tool.title,
@@ -363,9 +367,7 @@ function definition(tool: ToolSpec, chars: number | undefined): Omit<RedmineTool
     inputSchema: tool.listedInputSchema ?? tool.inputSchema,
     outputSchema: tool.outputSchema,
     annotations: { title: tool.title, ...tool.annotations },
-    ...(tool.budgeted && chars !== undefined
-      ? { _meta: { "anthropic/maxResultSizeChars": chars } }
-      : {}),
+    ...(Object.keys(meta).length > 0 ? { _meta: meta } : {}),
   };
 }
 
