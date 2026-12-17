@@ -11,6 +11,10 @@ import toolkit from "../../../toolkit/package.json" with { type: "json" };
 
 const TOOLKIT = new URL("../../../toolkit/", import.meta.url);
 
+/** What `Response.json` sets: Bun adds a charset that the Fetch standard and Node leave out. */
+const RESPONSE_JSON_TYPE =
+  "Bun" in globalThis ? "application/json;charset=utf-8" : "application/json";
+
 type Handler = (request: Request) => Promise<Response>;
 
 const ADMIN_ONLY = [
@@ -418,7 +422,7 @@ describe("createRedmineMcpHandler", () => {
     ] as const) {
       const response = await post(handle, headers, body);
       expect(response.status).toBe(403);
-      expect(response.headers.get("content-type")).toBe("application/json");
+      expect(response.headers.get("content-type")).toBe(RESPONSE_JSON_TYPE);
       expect(await response.json()).toEqual({
         jsonrpc: "2.0",
         id: "call-7",

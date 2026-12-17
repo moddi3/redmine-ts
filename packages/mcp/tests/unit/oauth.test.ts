@@ -408,6 +408,9 @@ describe("built-in authorization server", () => {
     [1, 1],
     [120, 60],
   ])("never issues an expired token over a Redmine token of %i s: %i s", async (redmine, ours) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const issuedAt = Math.ceil(Date.now() / 1000) * 1000;
+    vi.setSystemTime(issuedAt);
     const setupped = setup();
     const short = fakeRedmine({ expiresIn: redmine });
     const handle = createRedmineMcpHandler({
@@ -424,9 +427,13 @@ describe("built-in authorization server", () => {
     });
     const issued = await tokens({ ...setupped, handle, redmine: short });
     expect(issued.expires_in).toBe(ours);
-    expect(
-      (await callTool(handle, { Authorization: `Bearer ${issued.access_token}` })).status,
-    ).toBe(200);
+    const status = async () =>
+      (await callTool(handle, { Authorization: `Bearer ${issued.access_token}` })).status;
+    expect(await status()).toBe(200);
+    vi.setSystemTime(issuedAt + ours * 1000 - 1);
+    expect(await status()).toBe(200);
+    vi.setSystemTime(issuedAt + ours * 1000);
+    expect(await status()).toBe(401);
   });
 
   it("takes a code exchange without redirect_uri, as OAuth 2.1 clients send it", async () => {
