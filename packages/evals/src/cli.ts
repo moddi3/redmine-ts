@@ -245,16 +245,16 @@ async function observe(
   }
 }
 
-let describedInit = false;
+const described = new Set<string>();
 
 async function oneRun(ctx: Context, task: Task, run: number): Promise<RunRecord> {
   const agent = await prepareAgent(ctx);
   try {
     const { issues, before, ran, after } = await observe(ctx, task, agent);
     const { out, trace, loaded } = ran;
-    if (loaded !== undefined && !describedInit) {
-      log(`hermetic check passed: ${loaded.description}`);
-      describedInit = true;
+    if (loaded !== undefined && !described.has(ctx.arm)) {
+      log(`${ctx.arm}: hermetic check passed: ${loaded.description}`);
+      described.add(ctx.arm);
     }
     const mcp = parseMcpLog(out.callLog);
     // Claude Code prints its init event before it calls the model. Without one, nothing shows
