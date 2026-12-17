@@ -23,6 +23,8 @@ export interface WorkflowTool<I extends z.ZodObject, O extends z.ZodObject> {
   ) => Promise<{ structured: z.output<O>; extra?: ReadonlyArray<ContentBlock> }>;
 }
 
+export const WORKFLOW_GROUP = "workflow";
+
 export function defineTool<I extends z.ZodObject, O extends z.ZodObject>(
   tool: WorkflowTool<I, O>,
 ): ToolSpec {
@@ -30,6 +32,7 @@ export function defineTool<I extends z.ZodObject, O extends z.ZodObject>(
   const outputSchema = jsonSchema(output, "output");
   return {
     ...rest,
+    group: WORKFLOW_GROUP,
     inputSchema: jsonSchema(input, "input"),
     outputSchema: tool.reusedAsInput ? outputSchema : allowWarning(outputSchema),
     since: VERSIONS[0],

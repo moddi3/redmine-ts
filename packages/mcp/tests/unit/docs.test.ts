@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { Access, RedmineVersion } from "@redmine-ts/sdk";
 import { describe, expect, test } from "vite-plus/test";
 import { catalogTools } from "../../src/catalog-tools.ts";
+import { TOOL_GROUPS } from "../../src/tool-groups.ts";
 import { connect } from "../connect.ts";
 
 const mcp = resolve(import.meta.dirname, "../..");
@@ -76,5 +77,15 @@ describe("MCP documentation", () => {
     for (const [page, text] of stated) {
       expect(read(page), page).toContain(text);
     }
+  });
+
+  test("lists every tool group with its tools in tools.md", () => {
+    const page = readFileSync(resolve(repo, "docs/mcp/tools.md"), "utf8");
+    const section = page.split("### Choose tools by group")[1]!.split("\n### ")[0]!;
+    const rows = [...section.matchAll(/^\| `(\w+)` +\| (.+?) +\|$/gm)].map(([, group, tools]) => [
+      group,
+      tools!.split(", ").map((tool) => tool.replaceAll("`", "")),
+    ]);
+    expect(rows).toEqual([...TOOL_GROUPS].map(([group, tools]) => [group, tools]));
   });
 });

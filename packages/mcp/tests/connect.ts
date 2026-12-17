@@ -8,11 +8,12 @@ export interface ServerSettings {
   dangerouslyRevealApiKeys?: boolean;
   maxResultBytes?: number;
   admin?: boolean;
+  tools?: ReadonlyArray<string>;
 }
 
 export async function connect(
   config: RedmineConfig,
-  { filesDir, dangerouslyRevealApiKeys, maxResultBytes, admin }: ServerSettings = {},
+  { filesDir, dangerouslyRevealApiKeys, maxResultBytes, admin, tools }: ServerSettings = {},
 ): Promise<Client> {
   const [clientEnd, serverEnd] = InMemoryTransport.createLinkedPair();
   const files = filesDir === undefined ? undefined : localFiles(filesDir);
@@ -21,6 +22,7 @@ export async function connect(
     dangerouslyRevealApiKeys,
     maxResultBytes,
     admin,
+    tools,
   });
   await server.connect(serverEnd);
   const client = new Client({ name: "redmine-mcp-tests", version: "0.0.0" });

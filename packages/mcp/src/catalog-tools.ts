@@ -267,6 +267,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
   const adminOnly = ADMIN_ONLY.get(entry.id);
   const common = {
     name: toolName(entry),
+    group: snake(entry.namespace),
     title: entry.title,
     description: describeTool(entry, adminOnly),
     annotations,

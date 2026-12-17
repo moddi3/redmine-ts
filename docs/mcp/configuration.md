@@ -11,16 +11,18 @@ The server reads its settings once at startup. A missing or invalid value stops 
 | `REDMINE_VERSION`              | No       | `6.1` or `7.0`. The server reads a patch version such as `7.0.1` as `7.0`.                                                                                                                                                                                            |
 | `REDMINE_MCP_ACCESS`           | No       | `full` (the default), `no-delete`, or `read-only`.                                                                                                                                                                                                                    |
 | `REDMINE_MCP_FILES_DIR`        | No       | A directory the server may read uploads from and save attachments to. It must exist. Without it, no tool touches local files. The server ignores it with `--http`. See [Attach and save files](workflow-tools.md#attach-and-save-files).                              |
+| `REDMINE_MCP_TOOLS`            | No       | The groups and tools to list, comma-separated, such as `workflow,issues,time_entries`. The default lists every tool. An unknown name stops the server at startup, and the message lists the groups. See [Choose tools by group](tools.md#choose-tools-by-group).      |
 | `REDMINE_MCP_MAX_RESULT_BYTES` | No       | Bytes of JSON at which list tools, `issue_context`, `reference_data`, `issues_get`, and `raw_request` stop filling a result. The default is 32,000, and the range is 1,000 to 499,000. See [Result size](tools.md#result-size).                                       |
 
 ## Flags
 
-When a flag and `REDMINE_MCP_ACCESS` both set the access mode, the strictest one wins.
+When a flag and `REDMINE_MCP_ACCESS` both set the access mode, the strictest one wins. When `--tools` and `REDMINE_MCP_TOOLS` are both set, the server lists only the tools that both select.
 
 | Flag                                | Meaning                                                                                                                                                                             |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--read-only`                       | Same as `REDMINE_MCP_ACCESS=read-only`.                                                                                                                                             |
 | `--no-delete`                       | Same as `REDMINE_MCP_ACCESS=no-delete`.                                                                                                                                             |
+| `--tools <names>`                   | Same as `REDMINE_MCP_TOOLS`. Repeat the flag to add more names.                                                                                                                     |
 | `--dangerously-reveal-api-keys`     | Returns API keys as Redmine sends them. Over stdio only. See [API keys](security.md#api-keys).                                                                                      |
 | `--http`                            | Serves Streamable HTTP at `/mcp` instead of stdio.                                                                                                                                  |
 | `--port <n>`                        | The HTTP port, 3737 by default. `0` picks a free port.                                                                                                                              |

@@ -58,6 +58,7 @@ export interface AdminOnly {
 
 export interface ToolSpec {
   readonly name: string;
+  readonly group: string;
   readonly title: string;
   readonly description: string;
   readonly inputSchema: Schema;
