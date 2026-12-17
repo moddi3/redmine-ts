@@ -529,6 +529,30 @@ describe("built-in authorization server", () => {
     ).toBe(401);
   });
 
+  it("refuses an access token sealed without an expiry, as it refuses a forged one", async () => {
+    const shared = secret();
+    const { handle } = setup({}, { secret: shared });
+    const sealer = createSealer({ current: shared }, PUBLIC_URL);
+    const unexpiring = await sealer.seal("access", {
+      family: "f",
+      credential: { bearer: "redmine-token" },
+      scopes: ["redmine:read"],
+      client: "c",
+      audience: PUBLIC_URL,
+    });
+    const answer = async (token: string) => {
+      const response = await callTool(handle, { Authorization: `Bearer ${token}` });
+      return {
+        status: response.status,
+        challenge: response.headers.get("www-authenticate"),
+        body: await response.text(),
+      };
+    };
+    const refused = await answer(unexpiring);
+    expect(refused.status).toBe(401);
+    expect(refused).toEqual(await answer("not-a-token"));
+  });
+
   it("refuses an expired code, another client's code, a wrong redirect_uri and a wrong verifier", async () => {
     const setupped = setup();
     const signed = await signIn(setupped);
@@ -736,6 +760,41 @@ describe("built-in authorization server", () => {
     const mine = [...person.jar.get(ORIGIN)!].map(([name, value]) => `${name}=${value}`).join("; ");
     expect((await post(mine, `${consent}x`)).status).toBe(400);
     expect((await post(mine)).status).toBe(303);
+  });
+
+  it("refuses a consent value sealed without an expiry, as it refuses a forged one", async () => {
+    const shared = secret();
+    const setupped = setup({}, { secret: shared });
+    const sealer = createSealer({ current: shared }, PUBLIC_URL);
+    const person = browser(setupped.handle, ORIGIN, setupped.redmine);
+    const page = await person.send(
+      authorizeUrl({
+        response_type: "code",
+        client_id: CLAUDE,
+        redirect_uri: CLAUDE_REDIRECT,
+        code_challenge: pkce().challenge,
+        code_challenge_method: "S256",
+      }),
+    );
+    const consent = consentValue(await page.text());
+    const { exp, ...payload } = (await sealer.open<object>("consent", consent))!;
+    expect(exp).toBeGreaterThan(Date.now() / 1000);
+    const answer = async (value: string) => {
+      const response = await person.send(new URL(AUTHORIZE), {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ consent: value, decision: "allow" }),
+      });
+      const body = await response.text();
+      return { status: response.status, body: body.replaceAll(/nonce="[\w-]+"/g, 'nonce=""') };
+    };
+    const refused = await answer(await sealer.seal("consent", payload));
+    expect(refused.status).toBe(400);
+    expect(refused.body).toContain(
+      '<p class="error">This sign-in page has expired. Start again from your client.</p>',
+    );
+    expect(refused).toEqual(await answer(`${consent}x`));
+    expect((await answer(consent)).status).toBe(303);
   });
 
   it("refuses a callback in a browser that did not consent", async () => {

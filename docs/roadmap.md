@@ -30,6 +30,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Limitation                              | [No measure of agent success](#no-measure-of-agent-success)                                         | MCP          |                                                            |
 | Later                                   | [After OAuth](#after-oauth)                                                                         | MCP          |                                                            |
 | Later                                   | [A stale key set while the fetch slots are full](#a-stale-key-set-while-the-fetch-slots-are-full)   | MCP          |                                                            |
+| Later                                   | [Remove Dynamic Client Registration](#remove-dynamic-client-registration)                           | MCP          | #196                                                       |
 | Later                                   | [Evals](#evals)                                                                                     | MCP          |                                                            |
 | Later                                   | [Write allowlists and MCP Registry listing](#write-allowlists-and-mcp-registry-listing)             | MCP          |                                                            |
 | Later                                   | [Redmine plugin: MCP at the tracker's own address](#redmine-plugin-mcp-at-the-trackers-own-address) | Plugin       |                                                            |
@@ -53,7 +54,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Done                                    | [Real clients](#real-clients)                                                                       | MCP          |                                                            |
 | Done                                    | [private_key_jwt](#private_key_jwt)                                                                 | MCP          | #46                                                        |
 | Done                                    | [Metadata fetches](#metadata-fetches)                                                               | MCP          |                                                            |
-| Done                                    | [401 and 403 inside a request (Codex M8)](#401-and-403-inside-a-request-codex-m8)                   | MCP          |                                                            |
+| Done                                    | [401 and 403 inside a request](#401-and-403-inside-a-request)                                       | MCP          |                                                            |
 | Done                                    | [Loose `where`](#loose-where)                                                                       | MCP          | #56                                                        |
 | Done                                    | [People by name](#people-by-name)                                                                   | MCP          | #58                                                        |
 | Done                                    | [Admin tools by key](#admin-tools-by-key)                                                           | MCP          | #93                                                        |
@@ -99,7 +100,7 @@ The SDK vendors the spec tags `6.1.6-r6` and `7.0.3-r7`. Where those specs are w
 
 About a hundred generated tools are too much context for an agent. A small set covers triage: `issue_context`, `search_issues`, `find_similar`, `propose_update` (a dry run that shows the diff and checks the status transition), `apply_update`, `add_note`, `link_issues`, and `log_time`. Inputs and outputs would use names instead of ids, because models handle "In Progress" reliably and `status_id: 7` poorly. Name-to-id resolution would live in the toolkit over cached lookups, not in the SDK. The toolkit would return plain tool descriptors (name, description, input schema, annotations, and handler), so an MCP server, the Vercel AI SDK, or a custom agent can register them. The adapter for each framework would be a thin entrypoint with an optional peer dependency. The toolkit's write policy would have project, tracker, and field allowlists, a cap on writes per run, an approval hook that asks a person before a write, and an audit hook. Source: "Tradeoffs accepted" in `docs/architecture.md`.
 
-Done in `@redmine-ts/mcp`: `issue_context`, name-to-id lookups in `reference_data` (cached for 5 minutes), `people_find` for logins by name, and status changes by name in `issues_transition`. `issues_transition` uses the SDK's `rm.issues.transition`, which reads the issue's allowed statuses and refuses a transition outside them before it sends the update. Open: `search_issues`, `find_similar`, `propose_update`, a name-based `apply_update`, and separate `add_note`, `link_issues`, and `log_time` tools. Today those jobs go through the generated, id-based `issues_update`, `relations_create`, and `time_entries_create`.
+Done in `@redmine-ts/mcp`: `issue_context`, name-to-id lookups in `reference_data`, `people_find` for logins by name, and status changes by name in `issues_transition`. `issues_transition` uses the SDK's `rm.issues.transition`, which reads the issue's allowed statuses and refuses a transition outside them before it sends the update. An MCP server keeps the lists behind these lookups for 5 minutes. Over stdio, and in a server from `createRedmineMcpServer`, calls share them. Over HTTP, the handler builds an MCP server for each request, so calls share nothing. Open: `search_issues`, `find_similar`, `propose_update`, a name-based `apply_update`, and separate `add_note`, `link_issues`, and `log_time` tools. Today those jobs go through the generated, id-based `issues_update`, `relations_create`, and `time_entries_create`.
 
 ### `gen` CLI for an instance config
 
@@ -158,6 +159,13 @@ This item collects the work that waits until after OAuth:
 ### A stale key set while the fetch slots are full
 
 A signed-in user can name 4 slow key set URLs and take every key set fetch slot. While the slots are full, a key set fetched within the last hour still serves a token request whose assertion names a `kid` in that set. Another client with keys gets 503 when the server has not fetched its set within the hour, or when its new key is not in that set. `--allow-client` closes this gap, because only documents on the listed hosts choose the key set URLs.
+
+### Remove Dynamic Client Registration
+
+The 2026-07-28 MCP specification deprecates Dynamic Client Registration and names Client ID Metadata Documents as its replacement. The server still accepts registrations at `/mcp/oauth/register` and still advertises `registration_endpoint`, because a client without a metadata document has no other way to sign in. Remove registration when both of these hold:
+
+- The specification removes it. Its [deprecated features](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/deprecated.mdx) table puts the earliest removal at the first revision released on or after 2027-07-28.
+- The clients that people use with this server support metadata documents. Check Cursor and Gemini CLI first.
 
 ### Evals
 
@@ -279,7 +287,7 @@ The built-in authorization server admits a Client ID Metadata Document that decl
 
 One process or Worker isolate fetches at most 8 Client ID Metadata Documents at once. A sign-in beyond that limit gets a 503 page with `Retry-After: 5`. Concurrent sign-ins of one client share a fetch. A fetch that has not settled after 6 seconds frees its slot. That happens, for example, when Workers cancel the request that started the fetch. The sign-ins that wait on that fetch then get the copy fetched within the last hour, or the 503 page. As the draft requires, the server does not cache failed fetches or invalid documents. Each API-key check slot is a 9-second lease, so a cancelled check cannot hold a slot. `createRedmineMcpHandler` refuses a `*` in `allowedOrigins`, `allowedHosts`, and `oauth.allowedClientHosts`, as the CLI flags do.
 
-### 401 and 403 inside a request (Codex M8)
+### 401 and 403 inside a request
 
 On OAuth requests, the server maps two refusals to HTTP statuses. If Redmine refuses a credential on an API path (`.json` or `.xml`) during the request, the response is HTTP 401 `invalid_token` with the Bearer challenge. If a call goes beyond the token's scope but the server's own mode allows it, the response is 403 `insufficient_scope`, which names the scopes that the call needs. Both rules hold on 2025-era and 2026-07-28 requests. To decide the status, the server holds each OAuth response until the call ends. It keeps a 200 when Redmine may have applied a write during the request, so a retry cannot repeat the write. It passes a 2026-07-28 `subscriptions/listen` stream on without holding it. A Redmine 401 on a non-API path stays an error result that tells the agent to use a `.json` path. Redmine answers 401 on such a path even to a live credential.
 
@@ -333,7 +341,7 @@ The `6.1.3-r2` spec also declared a wiki page's `project`, which Redmine 6.1 nev
 
 ## MCP server package
 
-`@redmine-ts/mcp` in `packages/mcp` is a new server built on the 2026-07-28 MCP spec and the official TypeScript SDK v2. Agents increasingly use code mode, so the server optimizes for precise, typed tools instead of a small tool count. The owner made these decisions:
+`@redmine-ts/mcp` in `packages/mcp` is a new server built on the 2026-07-28 MCP spec and the official TypeScript SDK v2. Agents increasingly use code mode, so the server optimizes for precise, typed tools instead of a small tool count. The package rests on these decisions:
 
 - Access is full by default, deletes included.
 - `--read-only` and `--no-delete`, or `REDMINE_MCP_ACCESS`, narrow access, and the strictest setting wins.
