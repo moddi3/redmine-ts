@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { parseCli } from "../../src/config.ts";
+import { createRedmineMcpHandler } from "../../src/http.ts";
 import { createRedmineMcpServer } from "../../src/server.ts";
 import { TOOL_GROUPS, TOOL_NAMES } from "../../src/tool-groups.ts";
 import { texts } from "../connect.ts";
@@ -112,6 +113,36 @@ describe("the tools setting", () => {
     }
   });
 
+  it("keeps each listed tool's sentence when it selects part of the tools a sentence could name", async () => {
+    const instructions = async (tools: ReadonlyArray<string>, admin?: boolean) => {
+      const { client } = await serve({}, {}, { tools, admin });
+      return client.getInstructions() ?? "";
+    };
+    const issues = await instructions(["issues"]);
+    expect(issues).toContain(
+      "issues_get with journals stops there too and returns journals_before for the older ones.",
+    );
+    expect(issues).not.toContain("issue_context stops");
+    expect(issues).not.toContain("admin key");
+    const groups = await instructions(["groups"]);
+    expect(groups).toContain('Tools whose description says "Needs an admin key" answer 403');
+    expect(await instructions(["groups"], false)).not.toContain("admin key");
+    const upload = await instructions(["attachments_upload"]);
+    expect(upload).toContain("attachments_upload carries a file to Redmine.");
+    expect(upload).not.toContain("attachments_download");
+  });
+
+  it("names at most one tool in each sentence of the instructions", async () => {
+    const { client } = await serve({});
+    const sentences = (client.getInstructions() ?? "").split(/(?<=\.)\s+/);
+    const crowded = sentences.filter(
+      (sentence) =>
+        (sentence.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []).filter((word) => TOOL_NAMES.has(word))
+          .length > 1,
+    );
+    expect(crowded).toEqual([]);
+  });
+
   it("refuses an unknown name when the server is created, listing the groups", () => {
     const create = (tools: ReadonlyArray<string>) => () =>
       createRedmineMcpServer({ baseUrl: "http://redmine.test", auth: { apiKey: "k" } }, { tools });
@@ -156,6 +187,34 @@ describe("REDMINE_MCP_TOOLS and --tools", () => {
       kind: "error",
       message: "REDMINE_MCP_TOOLS and --tools have no tool in common",
     });
+  });
+
+  it("stop the server at start when the access mode or version lists none of the tools they select", () => {
+    expect(
+      parseCli(["--read-only"], { ...env, REDMINE_MCP_TOOLS: "issues_delete,time_entries_create" }),
+    ).toEqual({
+      kind: "error",
+      message: 'REDMINE_MCP_TOOLS selects no tool that the "read-only" access mode lists',
+    });
+    expect(
+      parseCli(["--http", "--tools", "groups_remove_users"], { ...env, REDMINE_VERSION: "6.1" }),
+    ).toEqual({
+      kind: "error",
+      message: '--tools selects no tool that the "full" access mode lists for Redmine 6.1',
+    });
+    expect(parseCli([], { ...env, REDMINE_MCP_TOOLS: "attachments_save" })).toMatchObject({
+      kind: "error",
+    });
+    expect(
+      parseCli(["--read-only", "--tools", "issues"], { ...env, REDMINE_MCP_TOOLS: "issues_get" }),
+    ).toMatchObject({ kind: "serve", tools: ["issues_get"] });
+    expect(() =>
+      createRedmineMcpHandler({
+        baseUrl: "http://redmine.test",
+        access: "no-delete",
+        tools: ["issues_delete"],
+      }),
+    ).toThrow('tools selects no tool that the "no-delete" access mode lists');
   });
 
   it("stop the server at start on an unknown name, listing the groups", () => {

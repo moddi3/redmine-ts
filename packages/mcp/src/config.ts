@@ -14,7 +14,7 @@ import { memoryGrantStore } from "./oauth/store.ts";
 import { publicFetch } from "./public-fetch.ts";
 import { hasControlCharacter } from "./redmine-key.ts";
 import { DEFAULT_RESULT_BYTES, MAX_RESULT_BYTES, MIN_RESULT_BYTES } from "./result-budget.ts";
-import { selectTools, TOOL_GROUPS } from "./tool-groups.ts";
+import { noneListed, selectTools, TOOL_GROUPS } from "./tool-groups.ts";
 import { LEAST_TO_MOST_STRICT, strictest } from "./tools.ts";
 
 export type CliCommand =
@@ -410,7 +410,7 @@ export function parseCli(
   if (!parsed.success) {
     return invalid(parsed.error);
   }
-  const tools = requestedTools(parsed.data);
+  const tools = requestedTools(parsed.data, flags, parsed.data.REDMINE_MCP_FILES_DIR);
   if ("problem" in tools) {
     return { kind: "error", message: tools.problem };
   }
@@ -461,7 +461,7 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
     return invalid(parsed.error);
   }
   const settings = parsed.data;
-  const tools = requestedTools(settings);
+  const tools = requestedTools(settings, flags);
   if ("problem" in tools) {
     return { kind: "error", message: tools.problem };
   }
@@ -531,20 +531,33 @@ function oauthOptions(settings: z.infer<typeof HttpSettings>): RedmineOAuthOptio
     : { ...shared, apiKeyLogin: true };
 }
 
-function requestedTools({
-  REDMINE_MCP_TOOLS: fromEnv,
-  "--tools": fromFlag,
-}: Pick<z.infer<typeof Env>, "REDMINE_MCP_TOOLS" | "--tools">):
-  | { readonly tools?: ReadonlyArray<string> }
-  | { readonly problem: string } {
-  if (fromEnv === undefined || fromFlag === undefined) {
-    const selected = fromEnv ?? fromFlag;
-    return selected === undefined ? {} : { tools: [...selected] };
+function requestedTools(
+  settings: Pick<
+    z.infer<typeof Env>,
+    "REDMINE_MCP_TOOLS" | "--tools" | "REDMINE_MCP_ACCESS" | "REDMINE_VERSION"
+  >,
+  flags: Flags,
+  dir?: string,
+): { readonly tools?: ReadonlyArray<string> } | { readonly problem: string } {
+  const { REDMINE_MCP_TOOLS: fromEnv, "--tools": fromFlag } = settings;
+  if (fromEnv === undefined && fromFlag === undefined) {
+    return {};
   }
-  const both = [...fromEnv].filter((name) => fromFlag.has(name));
-  return both.length > 0
-    ? { tools: both }
-    : { problem: "REDMINE_MCP_TOOLS and --tools have no tool in common" };
+  const tools = new Set(
+    [...(fromEnv ?? fromFlag ?? [])].filter((name) => fromFlag?.has(name) ?? true),
+  );
+  if (tools.size === 0) {
+    return { problem: "REDMINE_MCP_TOOLS and --tools have no tool in common" };
+  }
+  const setting =
+    fromEnv === undefined
+      ? "--tools selects"
+      : fromFlag === undefined
+        ? "REDMINE_MCP_TOOLS selects"
+        : "REDMINE_MCP_TOOLS and --tools select";
+  const access = requestedAccess(settings.REDMINE_MCP_ACCESS, flags);
+  const none = noneListed(tools, access, settings.REDMINE_VERSION, dir);
+  return none === undefined ? { tools: [...tools] } : { problem: `${setting} ${none}` };
 }
 
 function requestedAccess(fromEnv: Access | undefined, flags: Flags): Access {

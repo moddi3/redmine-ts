@@ -418,12 +418,15 @@ function instructions(
     [],
     [
       "issues_transition changes a status by name and lists the allowed ones when refused.",
-      "attachments_upload and attachments_download carry files.",
+      "attachments_upload carries a file to Redmine.",
+      "attachments_download carries one back.",
       "raw_request reaches plugin endpoints and fields the typed tools miss.",
     ],
     [
       "people_find returns the id and login of people by name in a project or an issue, for any key.",
-      'Tools whose description says "Needs an admin key", such as users_list, answer 403 to other keys.',
+      ...(listed.some((tool) => tool.adminOnly !== undefined)
+        ? ['Tools whose description says "Needs an admin key" answer 403 to other keys.']
+        : []),
     ],
     [
       "Filters go in `where`, keyed by Redmine filter name.",
@@ -441,7 +444,8 @@ function instructions(
     ],
     [
       `A list page stops before limit when its JSON would pass ${resultBytes.toLocaleString("en-US")} bytes, keeping one item at least, and next_offset names the first item left out.`,
-      "issue_context and issues_get with journals stop adding journals there too; pass journals_before to issue_context for the older ones.",
+      "issue_context stops adding journals there too; pass journals_before back to it for the older ones.",
+      "issues_get with journals stops there too and returns journals_before for the older ones.",
       "journals_after on issue_context returns only the journals newer than one you read, and notes_only: true only those with notes.",
       "reference_data cuts its lists there, giving the smallest back first, with a count of what it left out, and lists only open versions unless all_versions.",
       "raw_request returns the start of a larger response, marked truncated.",

@@ -26,7 +26,7 @@ import { checkCredential } from "./redmine-key.ts";
 import type { KeyVerdict } from "./redmine-key.ts";
 import { checkResultBytes, DEFAULT_RESULT_BYTES } from "./result-budget.ts";
 import { createRedmineMcpServer } from "./server.ts";
-import { selectedTools } from "./tool-groups.ts";
+import { noneListed, selectedTools } from "./tool-groups.ts";
 import type { Observation } from "./server.ts";
 import { allows, isApiPath, strictest } from "./tools.ts";
 import { withUserAgent } from "./user-agent.ts";
@@ -218,8 +218,12 @@ export function createRedmineMcpHandler(
   } = rest;
   validateRedmineConfig(config);
   checkResultBytes(maxResultBytes);
-  selectedTools(tools);
   const access = config.access ?? "full";
+  const selected = selectedTools(tools);
+  const none = selected && noneListed(selected, access, config.version);
+  if (none !== undefined) {
+    throw new TypeError(`tools selects ${none}`);
+  }
   if (oauth !== undefined && external !== undefined) {
     throw new TypeError("oauth and verifier exclude each other: use one authorization server");
   }

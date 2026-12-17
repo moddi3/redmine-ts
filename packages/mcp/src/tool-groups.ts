@@ -1,6 +1,8 @@
+import type { Access, RedmineVersion } from "@redmine-ts/sdk";
 import { catalogTools } from "./catalog-tools.ts";
+import { isListed } from "./tools.ts";
 import { WORKFLOW_GROUP } from "./workflow/define.ts";
-import { WORKFLOW_TOOL_NAMES } from "./workflow/index.ts";
+import { WORKFLOW_TOOL_NAMES, workflowTools } from "./workflow/index.ts";
 
 export const TOOL_GROUPS: ReadonlyMap<string, ReadonlyArray<string>> = new Map(
   [
@@ -43,6 +45,20 @@ export function selectedTools(
     throw new TypeError(`tools ${selection.problem}`);
   }
   return selection.tools;
+}
+
+export function noneListed(
+  tools: ReadonlySet<string>,
+  access: Access,
+  version: RedmineVersion | undefined,
+  dir?: string,
+): string | undefined {
+  const listable = [...workflowTools(access, dir), ...catalogTools].some(
+    (tool) => tools.has(tool.name) && isListed(tool, access, version),
+  );
+  return listable
+    ? undefined
+    : `no tool that the "${access}" access mode lists${version ? ` for Redmine ${version}` : ""}`;
 }
 
 function unknownName(name: string): string {
