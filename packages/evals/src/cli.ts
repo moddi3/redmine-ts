@@ -245,8 +245,7 @@ async function runCommand() {
         }
         if (record.outcome === "rate_limited") {
           // The provider names a wait when a usage window runs out, so that wait does not count
-          // against --retries. OpenCode's free tier has reopened well before the wait it named, so
-          // the runner tries again after 10 minutes at most. A rate-limited try costs a second.
+          // against --retries. With OpenCode's free tier, a try inside the window moved its end later.
           const named = record.retryAfterMs;
           if (named === undefined && ++limited > retries) {
             throw new Error(
@@ -256,7 +255,7 @@ async function runCommand() {
           const wait =
             named === undefined
               ? Math.min(60_000 * 2 ** (limited - 1), 15 * 60_000)
-              : Math.min(named, 10 * 60_000) + 30_000;
+              : named + 30_000;
           log(
             `rate-limited, waiting ${Math.round(wait / 1000)} s until ${new Date(Date.now() + wait).toISOString()}`,
           );
