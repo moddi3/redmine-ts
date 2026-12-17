@@ -1,6 +1,3 @@
-# The image of a released version: it installs @redmine-ts/mcp@$VERSION from npm.
-# docker build --build-arg VERSION=0.10.0 -t redmine-mcp packages/mcp
-
 FROM node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS install
 ARG VERSION
 RUN test -n "$VERSION" || { echo "pass --build-arg VERSION=<a released @redmine-ts/mcp version>" >&2; exit 1; } \

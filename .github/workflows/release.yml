@@ -145,7 +145,6 @@ jobs:
             rm -f "$RUNNER_TEMP/exchange.json"
           done
 
-  # The image installs the published version from npm, so it holds the same files as the npm package.
   image:
     needs: publish
     if: ${{ !cancelled() && needs.publish.outputs.mcp-version != '' }}
