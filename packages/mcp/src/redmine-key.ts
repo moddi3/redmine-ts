@@ -1,5 +1,6 @@
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { RedmineConfig } from "@redmine-ts/sdk";
+import { forLog, hidingKeys, redactor } from "./api-keys.ts";
 import { withUserAgent } from "./user-agent.ts";
 
 /** claude.ai gives token calls 10 seconds, and a key check may sit in front of one. */
@@ -10,13 +11,21 @@ export type KeyVerdict =
   | { readonly kind: "refused" }
   | { readonly kind: "unreachable" };
 
+/** No API key holds one, and a runtime that refuses one in a header may print the key whole. */
+export const hasControlCharacter = (text: string): boolean => /\p{Cc}/u.test(text);
+
 export async function checkCredential(
   redmine: RedmineConfig,
   { signal, onError }: { signal?: AbortSignal; onError?: (error: Error) => void } = {},
 ): Promise<KeyVerdict> {
+  const { auth } = redmine;
+  if (auth !== undefined && "apiKey" in auth && hasControlCharacter(auth.apiKey)) {
+    return { kind: "refused" };
+  }
+  const redact = redactor(auth);
   const rm = createRedmine({
     ...redmine,
-    fetch: withUserAgent(redmine.fetch),
+    fetch: hidingKeys(withUserAgent(redmine.fetch), redact),
     timeoutMs: Math.min(KEY_CHECK_TIMEOUT_MS, redmine.timeoutMs ?? KEY_CHECK_TIMEOUT_MS),
     retry: false,
   });
@@ -28,7 +37,7 @@ export async function checkCredential(
       return { kind: "refused" };
     }
     if (!signal?.aborted) {
-      onError?.(error instanceof Error ? error : new Error(String(error)));
+      onError?.(forLog(error, redact));
     }
     return { kind: "unreachable" };
   }

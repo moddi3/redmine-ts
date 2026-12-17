@@ -7,7 +7,7 @@ import {
   ProtocolErrorCode,
   Server,
 } from "@modelcontextprotocol/server";
-import type { CallToolResult, JsonSchemaType, Tool } from "@modelcontextprotocol/server";
+import type { CacheHint, CallToolResult, JsonSchemaType, Tool } from "@modelcontextprotocol/server";
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig, RedmineErrorData, RedmineVersion } from "@redmine-ts/sdk";
 import pkg from "../package.json" with { type: "json" };
@@ -45,6 +45,8 @@ import { invalidInput, ToolError } from "./workflow/define.ts";
 import { workflowTools } from "./workflow/index.ts";
 import { createLookups } from "./workflow/lookups.ts";
 import type { JsonObject } from "./json.ts";
+
+const LIST_CACHE_HINT: CacheHint = { ttlMs: 5 * 60_000, cacheScope: "private" };
 
 /**
  * What a server saw: a request to Redmine, reported as it is sent, whose `status` is set once Redmine
@@ -153,6 +155,7 @@ export function createRedmineMcpServer(
     {
       capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
       instructions: instructions(access, config.version, maxResultBytes, admin),
+      cacheHints: { "tools/list": LIST_CACHE_HINT, "resources/templates/list": LIST_CACHE_HINT },
     },
   );
   server.setRequestHandler("tools/list", () => ({ tools: listed }));
@@ -339,6 +342,15 @@ function redmineFailure<D extends RedmineErrorData>(
           : `The "${data.access}" access mode refused ${tool.name}, because ${data.deletes}. Nothing was changed.`;
       case "unsupported_version":
         return `${tool.name} needs Redmine ${data.since}${data.until ? ` to ${data.until}` : " or newer"}, and this server is configured for ${data.declared}. Nothing was sent.`;
+      case "moved": {
+        if (data.page === undefined) {
+          return `Redmine answered ${data.status} for ${tool.name}, a redirect to ${data.location}. ${tool.name} does not follow redirects, so nothing was sent there.`;
+        }
+        const { project_id, wiki_page_title } = data.page;
+        const call = tool.name === "wiki_get_start_page" ? "wiki_get" : `${tool.name} again`;
+        const keep = tool.name === "wiki_get_version" ? " and the same version_id" : "";
+        return `This wiki page moved to "${wiki_page_title}" in project "${project_id}". Nothing was sent there. Call ${call} with project_id "${project_id}" and wiki_page_title "${wiki_page_title}"${keep} if that is the page you mean.`;
+      }
       case "conflict":
         return `Someone changed this record since it was read (${data.status}). Read it again, merge, and retry.`;
       case "unauthorized":
@@ -378,7 +390,7 @@ function instructions(
     `people_find returns the id and login of people by name in a project or an issue, for any key.${admin === false ? "" : ' Tools whose description says "Needs an admin key", such as users_list, answer 403 to other keys.'}`,
     'Filters go in `where`, keyed by Redmine filter name. A value or an array means equals any of them. The description of `where` lists each filter with its value and which of {not}, {gte}, {lte}, {between: [a, b]}, {contains}, {any: true}, {none: true} it accepts, and {raw: "..."} takes Redmine filter syntax. status_id also takes "open", "closed" and "any".',
     `List tools return {items, total_count, offset, limit, next_offset}. limit is ${DEFAULT_LIMIT} by default, at most ${MAX_LIMIT}. Call again with offset = next_offset until it is null. issues_list items carry only ${SHORT_ISSUE.join(", ")}, and fields adds others. Items of other lists leave out ${HEAVY_KEYS.join(", ")}. detailed: true returns every field, and the get tool returns one record in full.`,
-    `A list page stops before limit when its JSON would pass ${resultBytes.toLocaleString("en-US")} bytes, keeping one item at least, and next_offset names the first item left out. issue_context and issues_get with journals stop adding journals there too; pass journals_before to issue_context for the older ones. Its journals_after returns only the journals newer than one you read. reference_data cuts its lists there, giving the smallest back first, with a count of what it left out, and lists only open versions unless all_versions. raw_request returns the start of a larger response, marked truncated.`,
+    `A list page stops before limit when its JSON would pass ${resultBytes.toLocaleString("en-US")} bytes, keeping one item at least, and next_offset names the first item left out. issue_context and issues_get with journals stop adding journals there too; pass journals_before to issue_context for the older ones. Its journals_after returns only the journals newer than one you read, and notes_only: true only those with notes. reference_data cuts its lists there, giving the smallest back first, with a count of what it left out, and lists only open versions unless all_versions. raw_request returns the start of a larger response, marked truncated.`,
     "Errors come back as tool results with isError and the error as JSON. A 422 carries Redmine's own messages; fix the named fields and retry.",
   ].join("\n");
 }

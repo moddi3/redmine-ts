@@ -1987,7 +1987,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
         },
         paging: {
           description:
-            '"keyset" walks by ascending id, immune to inserts and deletes during the walk. It conflicts with `sort`.',
+            '"keyset" walks by ascending id, immune to inserts and deletes during the walk. It conflicts with `sort` and `query_id`.',
           enum: ["offset", "keyset"],
         },
       },
@@ -3509,7 +3509,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
         query_id: {
           type: "integer",
           description:
-            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only a `project_id` of one project, and Redmine ignores `from` and `to`; `sort` can override the saved sort order.",
+            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only a `project_id` of one project, and the client refuses `from` and `to`, which Redmine ignores; `sort` can override the saved sort order.",
         },
         where: {
           description:
@@ -4438,7 +4438,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
     verb: "get",
     title: "Show wiki page",
     description:
-      "For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.",
+      "For a title renamed or moved to another wiki with a redirect, Redmine answers 302 to the page's current address. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` to call again with.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-a-wiki-page",
     method: "GET",
     safety: "read",
@@ -4535,7 +4535,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
     verb: "delete",
     title: "Delete wiki page",
     description:
-      "For a title renamed with a redirect, Redmine answers 302 and deletes nothing. This client follows the redirect, so the call fails with an `http` error, status 422, and the page stays. Delete the page by its current title.",
+      "For a title renamed or moved to another wiki with a redirect, Redmine answers 302 and deletes nothing. This call does not follow the redirect: it fails with `moved`, and its `page` holds the page's current `project_id` and `wiki_page_title`. The client never repeats the delete there, so delete by those if that is the page you mean.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Deleting-a-wiki-page",
     method: "DELETE",
     safety: "idempotent",
@@ -4561,7 +4561,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
     verb: "getVersion",
     title: "Show wiki page by specific version",
     description:
-      "Returns the requested content version. For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.",
+      "Returns the requested content version. For a title renamed or moved to another wiki with a redirect, Redmine answers 302 to the page's current address. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` to call again with.",
     docsUrl:
       "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-an-old-version-of-a-wiki-page",
     method: "GET",
@@ -5649,7 +5649,8 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
     namespace: "wiki",
     verb: "getStartPage",
     title: "Show wiki start page",
-    description: "Returns the configured start page of the project wiki.",
+    description:
+      "Returns the configured start page of the project wiki. When the start page is a title renamed or moved to another wiki with a redirect, Redmine answers 302. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` that read the page by title.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-a-wiki-page",
     method: "GET",
     safety: "read",

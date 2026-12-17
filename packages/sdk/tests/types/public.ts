@@ -1,6 +1,8 @@
 import type {
   CreateIssueInput,
   GetIssueInclude,
+  // @ts-expect-error hidden operations have no public input type
+  GetIssuesByProjectInput,
   GetIssuesInput,
   GetIssuesWhere,
   Issue,
@@ -24,6 +26,6 @@ export async function internals() {
   lacks<typeof sdk, "getIssue">(true);
   // the namespace table stays internal
   lacks<typeof sdk, "SLOTS">(true);
-  // hidden operations have no public input type
-  lacks<typeof sdk, "GetIssuesByProjectInput">(true);
 }
+
+export type Hidden = GetIssuesByProjectInput;

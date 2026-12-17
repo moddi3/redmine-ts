@@ -1,5 +1,26 @@
 # @redmine-ts/mcp
 
+## 0.11.0
+
+### Minor Changes
+
+- 227c97b: `issue_context` takes `notes_only: true` to return only the journals with notes, each with its changes. `journals`, `journals_omitted`, and `journals_before` then count and page the notes alone, while `journals_total` and each journal's `note` still count every journal. Without the flag, results are unchanged.
+- 306918e: On the 2026-07-28 protocol, `tools/list` and `resources/templates/list` now answer with `ttlMs: 300000` instead of `0`, so a client may reuse either list for 5 minutes. `cacheScope` stays `"private"`, so a shared cache keeps one list for each credential. Clients on a 2025 revision get the same answers as before.
+- e795f1e: `time_entries_list` refuses `from` and `to` next to `query_id` before sending, because Redmine ignores them there and returns the saved query's own period. The `query_id` description says so.
+- 6d4f0f0: `wiki_get`, `wiki_get_version`, `wiki_delete` and `wiki_get_start_page` on a wiki title renamed, or moved to another project's wiki, with a redirect return an error of kind `moved`. Its message names the call that reaches the page, with its `project_id` and `wiki_page_title`, and `page` in the JSON holds both. This replaces `not_acceptable` or an `http` 422. `wiki_delete` deletes nothing there. `wiki_delete` reports every redirect as `moved`, also one to another scheme or host, so point `REDMINE_URL` at the address the server redirects to when that address is the server's real one. A proxy that ends TLS without `X-Forwarded-Proto` makes Redmine redirect to `http://`, where an API key travels in clear text. The three reads follow any redirect that is not a page move. In a browser a manual redirect is opaque, so a read there follows no redirect and fails with `http` and status 0. Other tools follow redirects as before.
+
+### Patch Changes
+
+- c729117: An HTTP call that its client leaves before the server starts it no longer reaches Redmine under protocol 2025-11-25 and earlier. The server answers HTTP 499 with no body, as it already did under 2026-07-28. Such a call reached Redmine before #201 too, and #201 did not cover it.
+- 70e6bb4: A cancelled tool call now stops calling Redmine. The server aborts the call's requests when an HTTP client disconnects or a stdio client sends `notifications/cancelled`, and it sends no more requests for that call. Redmine keeps a write that it received before the cancel. A shared list such as the statuses goes on loading while another call still waits for it.
+- d515df0: The server now depends on `@modelcontextprotocol/server` 2.4.0, `jose` 6.2.19 or later, and `zod` 4.6.7 or later.
+- 8d84598: The `attachments_upload` description says how to show an image in notes: `![](shot.png)` where Redmine renders CommonMark, or `!shot.png!` where it renders Textile. It tells the agent to copy the syntax of the issue's notes or description, to use CommonMark when they have no formatting, and to write a space in a filename as `%20`, `(` as `%28`, and `)` as `%29`.
+- 2ea2497: A failed key check no longer writes the API key to stderr or `onError`, wherever Redmine's answer or a thrown `fetch` error repeats it: in the message, an error body, a `Content-Type`, an `X-Request-Id`, or a cause. The server replaces the key in the whole error as it does in an error result, also with `--dangerously-reveal-api-keys`, and replaces the bearer token in an error that a `verifier` throws. An error thrown while the handler answers a client signed in over OAuth reaches `onError` with the client's bearer token replaced too. A `REDMINE_API_KEY` with a control character inside it, such as a line break, now stops the server at startup, and API key sign-in refuses such a key without sending it. A failed request to Redmine's OAuth token endpoint now logs its status and an RFC 6749 error code, or the standard name of the error it threw, and never the form it sent. The security page lists each credential form and says whether it is hidden in tool results and in the log.
+- 0d81e68: `raw_request` no longer returns a `response_text` a few characters shorter than the budget allows when the response holds characters outside the Basic Multilingual Plane, such as emoji. Each cut the size search tries now ends on a whole character, so a longer cut is never smaller and the search finds the longest start that fits.
+- Updated dependencies [e795f1e]
+- Updated dependencies [6d4f0f0]
+  - @redmine-ts/sdk@0.11.0
+
 ## 0.10.0
 
 ### Minor Changes

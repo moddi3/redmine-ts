@@ -12,6 +12,7 @@ import { isStrongSecret, MIN_SECRET_LENGTH, SECRET_RULE } from "./oauth/seal.ts"
 import type { RedmineOAuthOptions } from "./oauth/server.ts";
 import { memoryGrantStore } from "./oauth/store.ts";
 import { publicFetch } from "./public-fetch.ts";
+import { hasControlCharacter } from "./redmine-key.ts";
 import { DEFAULT_RESULT_BYTES, MAX_RESULT_BYTES, MIN_RESULT_BYTES } from "./result-budget.ts";
 import { LEAST_TO_MOST_STRICT, strictest } from "./tools.ts";
 
@@ -114,7 +115,10 @@ const Env = z.object({
   REDMINE_API_KEY: z
     .string({ error: "is required: the API key from My account in Redmine" })
     .trim()
-    .min(1, { error: "is empty" }),
+    .min(1, { error: "is empty" })
+    .refine((key) => !hasControlCharacter(key), {
+      error: "holds a control character, such as a line break, which no API key has",
+    }),
   REDMINE_VERSION: z.preprocess(
     blankToUndefined,
     z
