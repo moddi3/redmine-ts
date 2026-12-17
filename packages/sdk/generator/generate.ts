@@ -317,7 +317,7 @@ function returnType(op: OpModel, narrowed: boolean): string {
   if (kind === "list") {
     return `Listing<${item}>`;
   }
-  return `Promise<${item}${op.maybeEmpty ? " | undefined" : ""}>`;
+  return `Promise<${op.maybeEmpty ? `(${item}) | undefined` : item}>`;
 }
 
 function literal(v: unknown): string {
