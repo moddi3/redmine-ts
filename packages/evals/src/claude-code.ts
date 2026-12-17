@@ -25,7 +25,6 @@ export interface ClaudeCodeBox {
   remove(): Promise<void>;
 }
 
-/** Our server alone, behind the proxy that logs each call. */
 export function claudeCodeMcpConfig(spec: Omit<ServerSpec, "codemode">, callLog: string) {
   return {
     mcpServers: {
@@ -57,7 +56,6 @@ export async function claudeCodeSandbox(
   return box;
 }
 
-/** The first of these that is set authenticates the child. Its value never leaves the environment. */
 const authVariables = ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"];
 
 /**
@@ -87,7 +85,6 @@ export function claudeCodeEnv(
   };
 }
 
-/** The host that serves the model, for the result line. */
 export function apiHost(parent: Record<string, string | undefined>): string {
   const baseUrl = parent.ANTHROPIC_BASE_URL;
   return baseUrl === undefined || baseUrl === "" ? "api.anthropic.com" : new URL(baseUrl).host;
@@ -139,10 +136,7 @@ export interface Expected {
   cwd: string;
 }
 
-/**
- * What the init event of `stream-json` shows that the run loaded beyond our server, as a list of
- * problems. Claude Code's built-in plugins are part of the client and pass.
- */
+/** Claude Code's built-in plugins pass: they ship inside the binary, and no flag removes them. */
 export function hermeticProblems(init: Fields, expected: Expected): Array<string> {
   const problems: Array<string> = [];
   const model = stringAt(init, "model");
@@ -191,7 +185,6 @@ export function hermeticProblems(init: Fields, expected: Expected): Array<string
   return problems;
 }
 
-/** One line on what the run loaded, for the log. */
 export function describeInit(init: Fields): string {
   const tools = strings(init.get("tools"));
   const ours = tools.filter((tool) => tool.startsWith(toolPrefix)).length;
@@ -316,8 +309,8 @@ export function parseClaudeCodeOutput(stdout: string, stderr = ""): ClaudeCodeTr
 }
 
 /**
- * Runs one prompt. The init event arrives before the first request to the model, and a run whose
- * init shows anything beyond our server stops there with `Refused`.
+ * The init event arrives before the first request to the model, and a run whose init shows
+ * anything beyond our server stops there with `Refused`.
  */
 export async function runClaudeCode(
   bin: string,

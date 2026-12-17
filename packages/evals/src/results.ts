@@ -13,7 +13,6 @@ export interface RunRecord {
   redmine: string;
   /** The last commit that changed packages/evals, which holds the tasks and the graders. */
   harnessSha: string;
-  /** The agent client that ran the model. */
   client: Client;
   clientVersion: string;
   model: string;
@@ -55,7 +54,6 @@ export interface RunRecord {
   readOnlyTools?: Array<string>;
 }
 
-/** Runs share a row, and count toward each other's `--runs`, only when all of these match. */
 export type Setup = Pick<
   RunRecord,
   | "arm"
@@ -69,6 +67,7 @@ export type Setup = Pick<
   | "codemode"
 >;
 
+/** Runs share a row, and count toward each other's `--runs`, only when all of these match. */
 export function groupKey(r: Setup & Pick<RunRecord, "task">): string {
   return JSON.stringify([
     r.arm,

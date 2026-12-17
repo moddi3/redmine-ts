@@ -151,7 +151,6 @@ function client(): Client {
   return values.client;
 }
 
-/** The client, model, effort and mode that every arm of an invocation shares. */
 function clientSetup(): Pick<Setup, "client" | "clientVersion" | "model" | "effort" | "codemode"> {
   if (client() === "opencode") {
     return {
@@ -189,7 +188,6 @@ interface AgentRun {
   loaded?: { tools: Array<string>; description: string };
 }
 
-/** A sandbox for one run of the context's client, checked for hermeticity before the model runs. */
 async function prepareAgent(
   ctx: Context,
 ): Promise<{ run(prompt: string): Promise<AgentRun>; remove(): Promise<void> }> {
@@ -257,8 +255,6 @@ async function oneRun(ctx: Context, task: Task, run: number): Promise<RunRecord>
       described.add(ctx.arm);
     }
     const mcp = parseMcpLog(out.callLog);
-    // Claude Code prints its init event before it calls the model. Without one, nothing shows
-    // what the run loaded, so the run cannot count.
     const unchecked = ctx.client === "claude-code" && loaded === undefined;
     const evidence = {
       issues,
@@ -401,8 +397,6 @@ async function runCommand() {
         break;
       }
       if (record.outcome === "rate_limited" && ctx.client === "claude-code") {
-        // The account also serves other work, so a limit pauses the eval for at least 15 minutes,
-        // and three in a row stop it.
         if (++limited >= 3) {
           throw new Error(
             `rate-limited 3 times in a row on ${ctx.arm} ${task.id} #${slot.run}; stopping`,

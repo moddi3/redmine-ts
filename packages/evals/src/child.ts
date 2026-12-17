@@ -20,7 +20,6 @@ export class Refused extends Error {
   override readonly name = "Refused";
 }
 
-/** Runs a command with stdin closed, and kills it after `timeoutMs` or when `onLine` refuses. */
 export function runChild(bin: string, args: Array<string>, options: ChildOptions): Promise<Exit> {
   const started = performance.now();
   return new Promise((done, fail) => {
