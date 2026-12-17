@@ -219,7 +219,7 @@ function normalizeSchemas(node: unknown): Yaml {
 const BODY = /_(request|response)$/;
 
 /**
- * Specs from 7.0.4-r3 on name each operation's request and response body as a schema component, such as
+ * Specs from 7.0.4-r2 on name each operation's request and response body as a schema component, such as
  * `create_user_request` or `get_wiki_page_response`, where earlier specs write it inline. The name says
  * nothing about Redmine, so each takes its inline place again and the SDK exports no type for it.
  */
