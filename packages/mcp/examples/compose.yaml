@@ -1,0 +1,9 @@
+services:
+  redmine-mcp:
+    image: ghcr.io/moddi3/redmine-ts:latest
+    environment:
+      REDMINE_URL: ${REDMINE_URL:?set REDMINE_URL to the base URL of your Redmine}
+      REDMINE_MCP_ACCESS: ${REDMINE_MCP_ACCESS:-no-delete}
+    ports:
+      - "127.0.0.1:3737:3737"
+    restart: unless-stopped

@@ -67,5 +67,6 @@
   },
   "engines": {
     "node": ">=22"
-  }
+  },
+  "mcpName": "io.github.moddi3/redmine-ts"
 }

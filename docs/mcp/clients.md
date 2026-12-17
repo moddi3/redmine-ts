@@ -1,6 +1,6 @@
 # Connect a client
 
-A local client, such as Claude Code, Codex, or Cursor, starts the server on your machine and talks to it over stdio. A client that reaches the server over the network, such as claude.ai or ChatGPT, needs the [shared HTTP server](http-and-oauth.md).
+A local client, such as Claude Code, Codex, Grok Build, or VS Code, starts the server on your machine and talks to it over stdio. A client that reaches the server over the network, such as claude.ai or ChatGPT, needs the [shared HTTP server](http-and-oauth.md).
 
 ## Before you start
 
@@ -14,6 +14,8 @@ A local client, such as Claude Code, Codex, or Cursor, starts the server on your
 REDMINE_URL=https://tracker.example.com REDMINE_API_KEY=... npx -y @redmine-ts/mcp --help
 npm install -g @redmine-ts/mcp && redmine-mcp --help
 ```
+
+A Redmine with a private or self-signed certificate also needs `NODE_EXTRA_CA_CERTS` in the client's config, as [Trust a private certificate authority](docker.md#trust-a-private-certificate-authority) explains.
 
 Put your API key in the client's own config, not in a file you share. Each example below picks an [access mode](tools.md#access-modes) with a flag. Remove the flag only when the agent must delete.
 
@@ -47,6 +49,26 @@ In `.cursor/mcp.json` or `~/.cursor/mcp.json`:
     "redmine": {
       "command": "npx",
       "args": ["-y", "@redmine-ts/mcp", "--read-only"],
+      "env": {
+        "REDMINE_URL": "https://tracker.example.com",
+        "REDMINE_API_KEY": "your-key"
+      }
+    }
+  }
+}
+```
+
+## Add the server to VS Code
+
+The install button in the [MCP README](../../packages/mcp/README.md#quick-start) adds this server. To add it by hand, run **MCP: Open User Configuration** from the command palette and add the server there. The user configuration stays out of your repositories, unlike `.vscode/mcp.json`:
+
+```json
+{
+  "servers": {
+    "redmine": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@redmine-ts/mcp", "--no-delete"],
       "env": {
         "REDMINE_URL": "https://tracker.example.com",
         "REDMINE_API_KEY": "your-key"
