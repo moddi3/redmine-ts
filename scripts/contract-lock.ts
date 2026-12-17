@@ -33,7 +33,7 @@ const root = resolve(import.meta.dirname, "..");
  * The three Docker Redmines are one per machine, but agents run in separate git worktrees, so the lock
  * lives in the main checkout's .redmine, where the manual `mkdir` protocol takes it too.
  */
-function contractLockPath(): string {
+export function contractLockPath(): string {
   try {
     const common = execFileSync(
       "git",

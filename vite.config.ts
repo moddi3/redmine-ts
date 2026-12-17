@@ -82,6 +82,8 @@ export default defineConfig({
         cache: false,
       },
       release: { command: "vp run -r build && changeset publish", cache: false },
+      // Runs a model against real Redmine servers, so every run must reach them.
+      evals: { command: "node packages/evals/src/cli.ts", cache: false },
     },
   },
 });
