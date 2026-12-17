@@ -7,7 +7,7 @@ import {
   ProtocolErrorCode,
   Server,
 } from "@modelcontextprotocol/server";
-import type { CallToolResult, JsonSchemaType, Tool } from "@modelcontextprotocol/server";
+import type { CacheHint, CallToolResult, JsonSchemaType, Tool } from "@modelcontextprotocol/server";
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig, RedmineErrorData, RedmineVersion } from "@redmine-ts/sdk";
 import pkg from "../package.json" with { type: "json" };
@@ -45,6 +45,8 @@ import { invalidInput, ToolError } from "./workflow/define.ts";
 import { workflowTools } from "./workflow/index.ts";
 import { createLookups } from "./workflow/lookups.ts";
 import type { JsonObject } from "./json.ts";
+
+const LIST_CACHE_HINT: CacheHint = { ttlMs: 5 * 60_000, cacheScope: "private" };
 
 /**
  * What a server saw: a request to Redmine, reported as it is sent, whose `status` is set once Redmine
@@ -153,6 +155,7 @@ export function createRedmineMcpServer(
     {
       capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
       instructions: instructions(access, config.version, maxResultBytes, admin),
+      cacheHints: { "tools/list": LIST_CACHE_HINT, "resources/templates/list": LIST_CACHE_HINT },
     },
   );
   server.setRequestHandler("tools/list", () => ({ tools: listed }));
