@@ -13,6 +13,7 @@ import { uploadKey } from "../../src/core/op.ts";
 import type { Op } from "../../src/core/op.ts";
 import { CATALOG } from "../../src/generated/catalog.ts";
 import { ops } from "../../src/generated/ops.ts";
+import type { WikiNamespace } from "../../src/generated/resources.ts";
 import type {
   CustomField,
   IdName,
@@ -40,13 +41,12 @@ const withSpecs = (edit: (byVersion: Record<string, SpecFile["doc"]>) => void): 
 
 type Where = Parameters<typeof compileWhere>[1];
 describe("drift between vendored versions", () => {
-  test("is one added operation, four schemas 7.0 named and five added properties", () => {
+  test("is one added operation, three schemas 7.0 named and five added properties", () => {
     expect(generated.report.drift).toEqual({
       addedOps: [{ id: "removeUsersFromGroup", since: "7.0" }],
       removedOps: [],
       addedSchemas: [
         { name: "custom_field_response_value_type", since: "7.0" },
-        { name: "custom_field_request_value_type", since: "7.0" },
         { name: "add_watcher", since: "7.0" },
         { name: "create_membership", since: "7.0" },
       ],
@@ -65,6 +65,15 @@ describe("drift between vendored versions", () => {
       resolved: Object.entries(overlay.resolved).map(([pointer, reason]) => ({ pointer, reason })),
     });
     expect(generated.report.drift.addedProperties).toHaveLength(5);
+  });
+
+  test("names the 7.0 spec gives operation bodies and webhook payloads export no type", () => {
+    const exported = [
+      ...generated.files["src/generated/schemas.ts"]!.matchAll(
+        /^export (?:interface|type) (\w+)/gm,
+      ),
+    ].map((m) => m[1]);
+    expect(exported.filter((name) => /(?:Request|Response)$|^Webhook/.test(name!))).toEqual([]);
   });
 
   test("a schema new to 7.0 dates from the first version that can send it", async () => {
@@ -118,18 +127,18 @@ describe("drift between vendored versions", () => {
         value: "issue_assigned_to_me",
         since: "7.0",
       },
-      { pointer: user("~1users.{format}", "post"), value: "only_my_watches", since: "7.0" },
+      { pointer: user("~1users.json", "post"), value: "only_my_watches", since: "7.0" },
       {
-        pointer: user("~1users~1{user_id}.{format}", "put"),
+        pointer: user("~1users~1{user_id}.json", "put"),
         value: "only_my_watches",
         since: "7.0",
       },
       {
-        pointer: user("~1users~1{user_id}.{format}", "patch"),
+        pointer: user("~1users~1{user_id}.json", "patch"),
         value: "only_my_watches",
         since: "7.0",
       },
-      { pointer: user("~1my~1account.{format}", "put"), value: "only_my_watches", since: "7.0" },
+      { pointer: user("~1my~1account.json", "put"), value: "only_my_watches", since: "7.0" },
     ]);
     const note = "`only_my_watches` needs Redmine 7.0 or newer.";
     for (const id of ["createUser", "updateUser", "updateMyAccount"]) {
@@ -153,7 +162,7 @@ describe("drift between vendored versions", () => {
 
   test("a shape that moved into a component passes only while the component holds the same shape", async () => {
     const pointer =
-      "#/paths/~1issues~1{issue_id}~1watchers.{format}/post/requestBody/content/application~1json/schema";
+      "#/paths/~1issues~1{issue_id}~1watchers.json/post/requestBody/content/application~1json/schema";
     expect(generated.report.drift.resolved.map((r) => r.pointer)).not.toContain(pointer);
     const widened = withSpecs((v) => {
       v["7.0"]!.components.schemas.add_watcher!.properties!.user_id = { type: "string" };
@@ -174,7 +183,7 @@ describe("drift between vendored versions", () => {
     ],
   ])("a moved shape whose component changes fails generation when %s", async (_, edit) => {
     const pointer =
-      "#/paths/~1issues~1{issue_id}~1watchers.{format}/post/requestBody/content/application~1json/schema";
+      "#/paths/~1issues~1{issue_id}~1watchers.json/post/requestBody/content/application~1json/schema";
     const changed = withSpecs((v) => edit(v["7.0"]!.components.schemas.add_watcher!));
     await expect(generate(changed)).rejects.toThrow(
       `${pointer}: 6.1 an inline schema holds another shape than add_watcher`,
@@ -242,7 +251,7 @@ describe("operation descriptors", () => {
     expect(journal?.description).toBe(overlay.descriptions.updateJournal?.text);
 
     const changed = withSpecs((v) => {
-      v["7.0"]!.paths["/journals/{journal_id}.{format}"]!.put!.description = "Fixed upstream.";
+      v["7.0"]!.paths["/journals/{journal_id}.json"]!.put!.description = "Fixed upstream.";
     });
     await expect(generate(changed)).rejects.toThrow(
       "updateJournal: the spec's description is not what overlay.descriptions replaces",
@@ -273,9 +282,9 @@ describe("operation descriptors", () => {
     await expect(generate(twice)).rejects.toThrow(
       `overlay.sentences: the description at ${journals} does not hold what it replaces once`,
     );
-    const q = "#/paths/~1search.{format}/get/parameters/q";
+    const q = "#/paths/~1search.json/get/parameters/q";
     const changedParam = withSpecs((v) => {
-      const param = v["7.0"]!.paths["/search.{format}"]!.get!.parameters!.find(
+      const param = v["7.0"]!.paths["/search.json"]!.get!.parameters!.find(
         (p): p is Param => "name" in p && p.name === "q",
       )!;
       param.description = "Fixed upstream.";
@@ -296,7 +305,7 @@ describe("operation descriptors", () => {
     const field = CATALOG.find((e) => e.id === "getIssue")!.inputSchema.properties!.include!;
     expect(field.description).toMatch(/^List of associated data to include/);
     const changed = withSpecs((v) => {
-      const param = v["7.0"]!.paths["/issues/{issue_id}.{format}"]!.get!.parameters!.find(
+      const param = v["7.0"]!.paths["/issues/{issue_id}.json"]!.get!.parameters!.find(
         (p): p is Param => "name" in p && p.name === "include",
       )!;
       param.description = "Associated data, separated by commas.";
@@ -368,7 +377,7 @@ describe("operation descriptors", () => {
     const required = withSpecs((v) => {
       for (const doc of Object.values(v)) {
         const issue = { ...issueBody(doc), required: ["subject"] };
-        doc.paths["/issues/{issue_id}.{format}"]!.patch!.requestBody = {
+        doc.paths["/issues/{issue_id}.json"]!.patch!.requestBody = {
           content: { "application/json": { schema: { type: "object", properties: { issue } } } },
         };
       }
@@ -378,7 +387,7 @@ describe("operation descriptors", () => {
     );
 
     const later = withSpecs((v) => {
-      delete v["6.1"]!.paths["/issues/{issue_id}.{format}"]!.patch;
+      delete v["6.1"]!.paths["/issues/{issue_id}.json"]!.patch;
     });
     await expect(generate(later)).rejects.toThrow(
       "overlay.aliases.updateIssueViaPatch: its versions differs from updateIssue",
@@ -411,7 +420,7 @@ describe("operation descriptors", () => {
         const { parameters, get } = structuredClone(doc.paths[path]!);
         get!.operationId = `${target}Copy`;
         edit(get!);
-        doc.paths[path.replace(".{format}", "/copy.{format}")] = { parameters, get };
+        doc.paths[path.replace(".json", "/copy.json")] = { parameters, get };
       }
     });
     const plain = overlay.plainParams[target];
@@ -433,21 +442,22 @@ describe("operation descriptors", () => {
         (p) => !("$ref" in p && p.$ref === "#/components/parameters/custom_filters"),
       );
     };
-    await expect(aliasCopy("/users.{format}", "getUsers", withoutCustomFields)).rejects.toThrow(
+    await expect(aliasCopy("/users.json", "getUsers", withoutCustomFields)).rejects.toThrow(
       "overlay.aliases.getUsersCopy: its filters differs from getUsers",
     );
   });
 
   test("an alias that is an exact copy of its target passes", async () => {
-    expect((await aliasCopy("/users.{format}", "getUsers", () => {})).report.hidden).toContainEqual(
-      { id: "getUsersCopy", reason: "alias of getUsers" },
-    );
+    expect((await aliasCopy("/users.json", "getUsers", () => {})).report.hidden).toContainEqual({
+      id: "getUsersCopy",
+      reason: "alias of getUsers",
+    });
   });
 
   test.each<[string, string, string, (op: Operation) => void]>([
     [
       "filters",
-      "/users.{format}",
+      "/users.json",
       "getUsers",
       (op) => {
         const status = param(op, "status");
@@ -456,13 +466,13 @@ describe("operation descriptors", () => {
     ],
     [
       "includes",
-      "/issues/{issue_id}.{format}",
+      "/issues/{issue_id}.json",
       "getIssue",
       (op) => (param(op, "include").schema.items!.enum = ["children"]),
     ],
     [
       "response",
-      "/issues/{issue_id}.{format}",
+      "/issues/{issue_id}.json",
       "getIssue",
       (op) => {
         const body = op.responses["200"]!;
@@ -624,12 +634,12 @@ describe("operation descriptors", () => {
     });
     expect(description(overlay, ignored)).toContain("leaves the category unchanged");
     expect(description(clears, ignored)).toBe(
-      'Category ID. `null` also clears it, because the client sends `""` in its place.',
+      'Category ID. Send `null` or `""` to clear it. The client sends `""` in place of `null`.',
     );
     const assignee = CATALOG.find((e) => e.id === "updateIssue")!.inputSchema.properties!
       .assigned_to_id!.description;
     expect(assignee).toContain(
-      '`null` also clears it, because the client sends `""` in its place.',
+      'Send `null` or `""` to clear it. The client sends `""` in place of `null`.',
     );
     expect(assignee).not.toContain("unchanged");
   });
@@ -729,7 +739,7 @@ describe("operation descriptors", () => {
 
     const listed = withSpecs((v) => {
       for (const doc of Object.values(v)) {
-        const param = doc.paths["/issues.{format}"]!.get!.parameters!.find(
+        const param = doc.paths["/issues.json"]!.get!.parameters!.find(
           (p): p is Param => "name" in p && p.name === "project_id",
         )!;
         param.description = "Filter by project.\nOperators: `=`, `!`";
@@ -750,7 +760,7 @@ describe("operation descriptors", () => {
       "getUsers: query parameter is_member_of_group names operators without an Operators line",
     );
     const prose = withSpecs((v) => {
-      const param = v["7.0"]!.paths["/projects.{format}"]!.get!.parameters!.find(
+      const param = v["7.0"]!.paths["/projects.json"]!.get!.parameters!.find(
         (p): p is Param => "name" in p && p.name === "sort",
       )!;
       param.description += " Prefix a field with `!` to exclude it.";
@@ -759,7 +769,7 @@ describe("operation descriptors", () => {
       "getProjects: query parameter sort names operators without an Operators line",
     );
     const words = withSpecs((v) => {
-      const param = v["7.0"]!.paths["/projects.{format}"]!.get!.parameters!.find(
+      const param = v["7.0"]!.paths["/projects.json"]!.get!.parameters!.find(
         (p): p is Param => "name" in p && p.name === "sort",
       )!;
       param.description += " The not operator reverses a field.";
@@ -797,7 +807,7 @@ describe("operation descriptors", () => {
     }
     const unshadowed = withSpecs((v) => {
       delete v["7.0"]!.components.schemas.add_watcher!.properties!.user_id;
-      const inline = v["6.1"]!.paths["/issues/{issue_id}/watchers.{format}"]!.post!.requestBody!;
+      const inline = v["6.1"]!.paths["/issues/{issue_id}/watchers.json"]!.post!.requestBody!;
       assert("content" in inline);
       delete inline.content["application/json"]!.schema!.properties!.user_id;
     });
@@ -809,7 +819,7 @@ describe("operation descriptors", () => {
   test("an operation's own parameter overrides a path-item parameter of the same name", async () => {
     const shared = withSpecs((v) => {
       for (const doc of Object.values(v)) {
-        doc.paths["/issues/{issue_id}.{format}"]!.parameters!.push({
+        doc.paths["/issues/{issue_id}.json"]!.parameters!.push({
           name: "include",
           in: "query",
           description: "Comma-separated list of shared data.",
@@ -907,7 +917,7 @@ describe("operation descriptors", () => {
       v["7.0"]!.components.parameters.query_id!.description = "ID of a saved query.";
     });
     await expect(generate(fixed)).rejects.toThrow(
-      "getProjects: query_id no longer says once that Redmine ignores other filters",
+      "getIssues: the spec's query_id description is not what overlay.queryIdOpening replaces",
     );
     const queryIdIgnores = [{ ops: ["getUsers"], params: ["from"], reason: "" }];
     await expect(generate(specs, { ...overlay, queryIdIgnores })).rejects.toThrow(
@@ -943,6 +953,16 @@ describe("requiredness across versions", () => {
 
   test("a property absent from 6.1 is optional even though 7.0 requires it", () => {
     expectTypeOf<Pick<CustomField, "is_for_all">>().toEqualTypeOf<{ is_for_all?: boolean }>();
+  });
+
+  test("a response Redmine can leave empty stays optional with and without includes", () => {
+    const plain = (wiki: WikiNamespace) =>
+      wiki.update({ project_id: 1, wiki_page_title: "Start", text: "t" });
+    expectTypeOf<Awaited<ReturnType<typeof plain>>>().toEqualTypeOf<WikiPage | undefined>();
+    const withAttachments = (wiki: WikiNamespace) =>
+      wiki.update({ project_id: 1, wiki_page_title: "Start", text: "t", include: ["attachments"] });
+    expectTypeOf<Awaited<ReturnType<typeof withAttachments>>>().toExtend<object | undefined>();
+    expectTypeOf<undefined>().toExtend<Awaited<ReturnType<typeof withAttachments>>>();
   });
 
   test("a property Redmine 6.1 does not render stays optional", () => {
