@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import { createRedmineTools } from "../../src/index.ts";
 import { asInput } from "../input.ts";
+import MISSING_ISSUE_ID from "../missing-issue-id.json" with { type: "json" };
 
 const refuse: typeof fetch = () => {
   throw new Error("the tools sent a request");
@@ -17,7 +18,7 @@ const MCP_0_10_0_REFUSALS: Array<[string, string, unknown, string, string]> = [
     "a missing required field",
     "issues_get",
     {},
-    "Invalid input for issues_get: data must have required property 'issue_id'. Nothing was sent.",
+    MISSING_ISSUE_ID.ajv,
     '{"name":"RedmineError","message":"Invalid input: data must have required property \'issue_id\'","kind":"invalid_input","detail":"data must have required property \'issue_id\'"}',
   ],
   [

@@ -6,7 +6,6 @@ import { sampleArgs } from "../sample-args.ts";
 
 type Snapshot = Map<object, string>;
 
-/** Each object's own keys, each with its primitive value or an id for the object it holds. */
 function snapshot(root: unknown, ids = new Map<unknown, number>()): Snapshot {
   const seen: Snapshot = new Map();
   const id = (value: unknown): number => {

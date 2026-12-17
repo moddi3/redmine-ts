@@ -19,7 +19,14 @@ test.each([
   ["a type import require", 'import type T = require("type-require");', "type-require"],
   ["an export import require", 'export import e = require("export-require");', "export-require"],
 ])("finds %s", (_form, source, specifier) => {
-  expect(specifiersOf("fixture.ts", source)).toContain(specifier);
+  expect(specifiersOf("fixture.ts", source)).toContainEqual({ kind: "module", name: specifier });
+});
+
+test.each([
+  ["a variable", "await import(name);", "name"],
+  ["a template with a placeholder", "await import(`./${name}.ts`);", "`./${name}.ts`"],
+])("marks a dynamic import of %s as computed", (_form, source, text) => {
+  expect(specifiersOf("fixture.ts", source)).toEqual([{ kind: "computed", source: text }]);
 });
 
 test("finds nothing in comments and strings", () => {

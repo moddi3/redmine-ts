@@ -1,7 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite-plus";
 
-// Tests run before the SDK and the toolkit are built (CI checks, then builds), so they read their source.
 const sdk = (file: string): string => fileURLToPath(new URL(`../sdk/src/${file}`, import.meta.url));
 const toolkit = (file: string): string =>
   fileURLToPath(new URL(`../toolkit/src/${file}`, import.meta.url));
@@ -10,7 +9,6 @@ const contractLock = fileURLToPath(new URL("../../scripts/contract-lock.ts", imp
 
 export default defineConfig({
   pack: {
-    // Without the paths to SDK and toolkit source, so declarations import the built packages instead of emitting their source.
     tsconfig: "tsconfig.build.json",
     entry: {
       index: "src/index.ts",

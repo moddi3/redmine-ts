@@ -42,6 +42,15 @@ describe("RedmineError.is", () => {
     expect(Other.is(notFound(), "not_found")).toBe(true);
   });
 
+  test("recognises the brand that every released copy of the SDK sets, so its key never changes", () => {
+    const brand = Symbol.for("@redmine-ts/sdk/RedmineError");
+    expect(Object.getOwnPropertySymbols(notFound())).toEqual([brand]);
+    const released = new Error("Redmine answered 404 on getIssue");
+    Object.defineProperty(released, brand, { value: true });
+    Object.assign(released, { data: { kind: "not_found", status: 404 } });
+    expect(RedmineError.is(released, "not_found")).toBe(true);
+  });
+
   test("does not recognise a structured clone, as before", () => {
     expect(RedmineError.is(structuredClone(notFound()))).toBe(false);
   });

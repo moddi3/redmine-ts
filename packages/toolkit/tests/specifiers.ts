@@ -3,32 +3,42 @@ import { parseSync } from "vite-plus";
 
 const QUOTED = /^(["'`])(.*)\1$/s;
 
-/**
- * The module specifiers a file names: in each import, `export … from`, dynamic `import()` of a
- * string, type `import("…")`, and `import … = require("…")`. A dynamic import of anything else
- * comes back as its source text.
- */
+export type Specifier =
+  | { readonly kind: "module"; readonly name: string }
+  | { readonly kind: "computed"; readonly source: string };
+
+const module = (name: string): Specifier => ({ kind: "module", name });
+
+/** Throws for an import whose module is computed at run time, because no check can follow it. */
 export function specifiers(path: string): Array<string> {
-  return specifiersOf(path, readFileSync(path, "utf8"));
+  return specifiersOf(path, readFileSync(path, "utf8")).map((specifier) => {
+    if (specifier.kind === "computed") {
+      throw new Error(`${path} imports a module computed at run time: ${specifier.source}`);
+    }
+    return specifier.name;
+  });
 }
 
-export function specifiersOf(path: string, source: string): Array<string> {
-  const { program, module, errors } = parseSync(path, source);
+export function specifiersOf(path: string, source: string): Array<Specifier> {
+  const { program, module: parsed, errors } = parseSync(path, source);
   if (errors.length > 0) {
     throw new Error(`${path} does not parse: ${errors.map((error) => error.message).join("; ")}`);
   }
   return [
-    ...module.staticImports.map((entry) => entry.moduleRequest.value),
-    ...module.staticExports.flatMap((entry) =>
+    ...parsed.staticImports.map((entry) => module(entry.moduleRequest.value)),
+    ...parsed.staticExports.flatMap((entry) =>
       entry.entries.flatMap(({ moduleRequest }) =>
-        moduleRequest === null ? [] : [moduleRequest.value],
+        moduleRequest === null ? [] : [module(moduleRequest.value)],
       ),
     ),
-    ...module.dynamicImports.map(({ moduleRequest }) => {
+    ...parsed.dynamicImports.map(({ moduleRequest }): Specifier => {
       const text = source.slice(moduleRequest.start, moduleRequest.end);
-      return QUOTED.exec(text)?.[2] ?? text;
+      const [, quote, name] = QUOTED.exec(text) ?? [];
+      return name === undefined || (quote === "`" && name.includes("${"))
+        ? { kind: "computed", source: text }
+        : module(name);
     }),
-    ...inTypes(program),
+    ...inTypes(program).map(module),
   ];
 }
 

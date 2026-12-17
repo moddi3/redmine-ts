@@ -251,14 +251,21 @@ export const catalogTools: ReadonlyArray<ToolSpec> = catalog
 
 function toolFor(entry: CatalogEntry): ToolSpec {
   const { tier, annotations } = BY_METHOD[entry.method];
-  const call = <R>(rm: Client, input: JsonObject): R => {
-    // oxlint-disable-next-line quality/no-chained-type-assertions, typescript/no-unsafe-type-assertion
-    const namespaces = rm as unknown as Record<string, Record<string, (input: JsonObject) => R>>;
-    const method = namespaces[entry.namespace]?.[entry.verb];
+  const operation = `${entry.namespace}.${entry.verb}`;
+  const call = (rm: Client, input: JsonObject): CatalogResult => {
+    const namespace: unknown = Object.getOwnPropertyDescriptor(rm, entry.namespace)?.value;
+    const method = isCatalogNamespace(namespace) ? namespace[entry.verb] : undefined;
     if (method === undefined) {
-      throw new TypeError(`The client has no ${entry.namespace}.${entry.verb}`);
+      throw new TypeError(`The client has no ${operation}`);
     }
     return method(input);
+  };
+  const list = (rm: Client, input: JsonObject): Listing<Item> => {
+    const result = call(rm, input);
+    if (!("page" in result)) {
+      throw new TypeError(`The client's ${operation} returned no listing`);
+    }
+    return result;
   };
   const adminOnly = ADMIN_ONLY.get(entry.id);
   const common = {
@@ -284,15 +291,20 @@ function toolFor(entry: CatalogEntry): ToolSpec {
         budgeted: true,
         run: async (rm, input, { budget }) => ({
           structured: fitPage(
-            await listPage(call, rm, input, short && { carries: short, known, includes }),
+            await listPage(list, rm, input, short && { carries: short, known, includes }),
             budget,
           ),
         }),
       };
     }
     case "item": {
-      const record = async (rm: Client, input: JsonObject) =>
-        roundHours((await call<Promise<Item | undefined>>(rm, input)) ?? { ok: true });
+      const record = async (rm: Client, input: JsonObject): Promise<Item> => {
+        const result = call(rm, input);
+        if ("page" in result) {
+          throw new TypeError(`The client's ${operation} returned a listing`);
+        }
+        return roundHours((await result) ?? { ok: true });
+      };
       if (entry.id === "getIssue") {
         const { properties } = output.schema;
         return {
@@ -329,9 +341,9 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           },
           run: async (rm, input, context) => {
             const { issue_id, ...sent } = UpdateIssueInput.parse(input);
-            const added = await writeAndReadBack(rm, context, issue_id, sent, async () =>
-              call<Promise<void>>(rm, input),
-            );
+            const added = await writeAndReadBack(rm, context, issue_id, sent, async () => {
+              await call(rm, input);
+            });
             return { structured: { ok: true, ...added } };
           },
         };
@@ -341,7 +353,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
         inputSchema: entry.inputSchema,
         outputSchema: { $schema: DRAFT, ...OK },
         run: async (rm, input) => {
-          await call<Promise<void>>(rm, input);
+          await call(rm, input);
           return { structured: { ok: true } };
         },
       };
@@ -365,6 +377,16 @@ const UpdateIssueInput = z.looseObject({
 });
 
 type Item = JsonObject;
+
+/** What `rm[namespace][verb](input)` returns for a catalog entry: a record, nothing, or a listing. */
+type CatalogResult = Promise<Item | null | undefined> | Listing<Item>;
+
+interface CatalogNamespace {
+  readonly [verb: string]: ((input: JsonObject) => CatalogResult) | undefined;
+}
+
+const isCatalogNamespace = (value: unknown): value is CatalogNamespace =>
+  typeof value === "object" && value !== null;
 
 async function listPage(
   call: (rm: Client, input: JsonObject) => Listing<Item>,

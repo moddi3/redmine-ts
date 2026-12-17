@@ -3,7 +3,6 @@ import { createRedmineTools } from "../src/index.ts";
 import type { JsonObject } from "../src/json.ts";
 import { asInput } from "./input.ts";
 
-/** Registers the same `undefined` cases for whichever validator the calling file mocks in. */
 export function leavesOutUndefined(
   missingIssueId: string,
   nestedInclude: string,

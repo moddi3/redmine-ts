@@ -19,6 +19,7 @@ import { parseSync } from "vite-plus";
 import { createRedmineMcpHandler } from "../packages/mcp/dist/index.mjs";
 import { createRedmine, RedmineError } from "../packages/sdk/dist/index.mjs";
 import { createRedmineTools } from "../packages/toolkit/dist/index.mjs";
+import MISSING_ISSUE_ID from "../packages/toolkit/tests/missing-issue-id.json" with { type: "json" };
 
 const runtime = globalThis.Bun ? `bun ${globalThis.Bun.version}` : `node ${process.versions.node}`;
 function expect(condition, message) {
@@ -196,11 +197,7 @@ async function smoke(name, server) {
   }
 }
 
-// The texts are those of refusals.test.ts and refusals-workerd.test.ts in packages/toolkit.
-const AJV =
-  "Invalid input for issues_get: data must have required property 'issue_id'. Nothing was sent.";
-const CFWORKER =
-  'Invalid input for issues_get: #: Instance does not have required property "issue_id". Nothing was sent.';
+const { ajv: AJV, cfworker: CFWORKER } = MISSING_ISSUE_ID;
 const REFUSAL = `import(${JSON.stringify(new URL("../packages/toolkit/dist/index.mjs", import.meta.url).href)})
   .then(({ createRedmineTools }) => createRedmineTools({
     baseUrl: "http://redmine.test",
@@ -209,7 +206,7 @@ const REFUSAL = `import(${JSON.stringify(new URL("../packages/toolkit/dist/index
   }).call("issues_get", {}))
   .then((result) => process.stdout.write(result.content[0].text));`;
 
-// Bun 1.4 honours --conditions in "imports" of an installed package but not of this workspace one, so only Node checks the workerd and browser entries.
+// Bun 1.4.5 with --conditions=workerd or browser still resolves "#validator" to the Ajv entry and answers with the Ajv text.
 const CONDITIONS = globalThis.Bun
   ? [[undefined, AJV]]
   : [
@@ -263,8 +260,7 @@ function typeNames(node) {
   return [...own, ...Object.values(node).flatMap(typeNames)];
 }
 
-// Each type that a function of @redmine-ts/mcp names is one it exports, and none comes from the toolkit.
-function builtTypes() {
+function mcpNamesOnlyItsOwnTypes() {
   const path = new URL("../packages/mcp/dist/index.d.mts", import.meta.url);
   const { program } = parseSync("index.d.mts", readFileSync(path, "utf8"));
   const imported = new Map();
@@ -326,8 +322,8 @@ function builtTypes() {
   }
   console.log(
     failed.length === 0
-      ? `PASS built types ${runtime}: ${inspected.join(", ")}`
-      : `FAIL built types ${runtime}: ${failed.join("; ")}`,
+      ? `PASS mcp names only its own types ${runtime}: ${inspected.join(", ")}`
+      : `FAIL mcp names only its own types ${runtime}: ${failed.join("; ")}`,
   );
   return failed.length === 0;
 }
@@ -383,7 +379,6 @@ function install(name, target) {
   cpSync(new URL(`${name}/package.json`, PACKAGES), join(target, "package.json"));
 }
 
-/** Installs the built packages in a new directory, with a second copy of the SDK for the toolkit when `copies` is 2. */
 function layout(copies) {
   const root = mkdtempSync(join(tmpdir(), "redmine-ts-copies-"));
   const modules = join(root, "node_modules");
@@ -445,7 +440,7 @@ function twoSdkCopies() {
   return failed.length === 0;
 }
 
-let ok = [validatorConditions(), builtTypes(), twoSdkCopies()].every(Boolean);
+let ok = [validatorConditions(), mcpNamesOnlyItsOwnTypes(), twoSdkCopies()].every(Boolean);
 const env = JSON.parse(readFileSync(new URL("../.redmine/env.json", import.meta.url), "utf8"));
 for (const [name, server] of Object.entries(env)) {
   ok = (await smoke(name, server)) && ok;

@@ -151,13 +151,12 @@ export function createRedmineTools(
       reason = isRecord(given) ? unknownArguments(tool, given) : undefined;
       if (reason === undefined) {
         let invalid = check(tool.inputSchema, given);
-        const cleaned =
-          invalid !== undefined && isRecord(given)
-            ? withoutUndefinedKeys(tool.inputSchema, given)
-            : undefined;
-        if (cleaned !== undefined) {
-          args = cleaned;
-          invalid = check(tool.inputSchema, args);
+        if (invalid !== undefined && isRecord(given)) {
+          const cleaned = withoutUndefinedKeys(tool.inputSchema, given);
+          if (cleaned.changed) {
+            args = cleaned.value;
+            invalid = check(tool.inputSchema, args);
+          }
         }
         reason =
           invalid !== undefined && isRecord(args)

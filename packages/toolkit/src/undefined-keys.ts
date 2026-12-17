@@ -2,8 +2,16 @@ import { isJsonObject } from "./json.ts";
 import type { JsonObject } from "./json.ts";
 import type { Schema } from "./tools.ts";
 
-/** A copy of a value without its `undefined` keys, or `undefined` when nothing under it changed. */
-type Stripped = { readonly copy: unknown } | undefined;
+type Stripped = { readonly changed: false } | { readonly changed: true; readonly copy: unknown };
+
+const UNCHANGED: Stripped = { changed: false };
+
+/** What happens to one key of an object: it goes, or it gets the copy of its value. */
+type KeyChange = { readonly dropped: true } | { readonly dropped: false; readonly copy: unknown };
+
+type WithoutUndefinedKeys =
+  | { readonly changed: false }
+  | { readonly changed: true; readonly value: JsonObject };
 
 function branches(schemas: ReadonlyArray<Schema>): Array<Schema> {
   const all = [...schemas];
@@ -45,7 +53,6 @@ interface ObjectSchema {
   readonly patterns: ReadonlyArray<readonly [RegExp, Schema]>;
 }
 
-/** What a list of schemas says about the values under it, worked out once per list from the schemas alone. */
 interface Rules {
   readonly arrays: ReadonlyArray<Schema>;
   readonly objects: ReadonlyArray<ObjectSchema>;
@@ -58,7 +65,6 @@ interface Rules {
 
 const singles = new WeakMap<Schema, Child>();
 
-/** Keeps one `Child` per single schema, so every key that schema covers shares one set of rules. */
 function child(schemas: ReadonlyArray<Schema>): Child {
   const [only] = schemas;
   if (schemas.length !== 1 || only === undefined) {
@@ -125,8 +131,7 @@ function rulesOf(schemas: ReadonlyArray<Schema>): Rules {
   return rules;
 }
 
-/** Looks a key up without keeping it: the key names come from the caller. */
-function propertyChild(rules: Rules, key: string): Child {
+function uncachedPropertyChild(rules: Rules, key: string): Child {
   return (
     rules.named.get(key) ??
     (rules.patterned ? keyChild(rules.objects, key, rules.additional) : rules.additional)
@@ -147,7 +152,7 @@ function itemChild(rules: Rules, index: number): Child {
 
 function strippedArray(rules: Rules, value: ReadonlyArray<unknown>): Stripped {
   if (!rules.positional && !rules.items.shaped) {
-    return undefined;
+    return UNCHANGED;
   }
   let copy: Array<unknown> | undefined;
   for (let index = 0; index < value.length; index += 1) {
@@ -156,8 +161,8 @@ function strippedArray(rules: Rules, value: ReadonlyArray<unknown>): Stripped {
       continue;
     }
     const inner = itemChild(rules, index);
-    const result = inner.shaped ? stripped(inner.schemas, item) : undefined;
-    if (result !== undefined) {
+    const result = inner.shaped ? stripped(inner.schemas, item) : UNCHANGED;
+    if (result.changed) {
       if (copy === undefined) {
         copy = new Array<unknown>(value.length);
         for (let each = 0; each < value.length; each += 1) {
@@ -169,35 +174,35 @@ function strippedArray(rules: Rules, value: ReadonlyArray<unknown>): Stripped {
       copy[index] = result.copy;
     }
   }
-  return copy === undefined ? undefined : { copy };
+  return copy === undefined ? UNCHANGED : { changed: true, copy };
 }
 
 function strippedObject(rules: Rules, value: JsonObject): Stripped {
-  let changes: Map<string, Stripped> | undefined;
+  let changes: Map<string, KeyChange> | undefined;
   for (const key of Object.keys(value)) {
     const item = value[key];
     if (item === undefined) {
       changes ??= new Map();
-      changes.set(key, undefined);
+      changes.set(key, { dropped: true });
       continue;
     }
     if (!isContainer(item)) {
       continue;
     }
-    const inner = propertyChild(rules, key);
-    const result = inner.shaped ? stripped(inner.schemas, item) : undefined;
-    if (result !== undefined) {
+    const inner = uncachedPropertyChild(rules, key);
+    const result = inner.shaped ? stripped(inner.schemas, item) : UNCHANGED;
+    if (result.changed) {
       changes ??= new Map();
-      changes.set(key, result);
+      changes.set(key, { dropped: false, copy: result.copy });
     }
   }
   if (changes === undefined) {
-    return undefined;
+    return UNCHANGED;
   }
   const copy: JsonObject = {};
   for (const [key, item] of Object.entries(value)) {
-    const change = changes.has(key) ? changes.get(key) : { copy: item };
-    if (change !== undefined) {
+    const change = changes.get(key) ?? { dropped: false, copy: item };
+    if (!change.dropped) {
       Object.defineProperty(copy, key, {
         value: change.copy,
         enumerable: true,
@@ -206,26 +211,23 @@ function strippedObject(rules: Rules, value: JsonObject): Stripped {
       });
     }
   }
-  return { copy };
+  return { changed: true, copy };
 }
 
-/** Goes only as deep as the schema gives the value a shape, so it ends where the schema ends. */
 function stripped(schemas: ReadonlyArray<Schema>, value: unknown): Stripped {
   const rules = rulesOf(schemas);
   if (Array.isArray(value)) {
-    return rules.arrays.length === 0 ? undefined : strippedArray(rules, value);
+    return rules.arrays.length === 0 ? UNCHANGED : strippedArray(rules, value);
   }
   if (isPlain(value)) {
-    return rules.objects.length === 0 ? undefined : strippedObject(rules, value);
+    return rules.objects.length === 0 ? UNCHANGED : strippedObject(rules, value);
   }
-  return undefined;
+  return UNCHANGED;
 }
 
-/**
- * The arguments without the keys set to `undefined` where the schema gives them a shape, or `undefined`
- * when there are none. Only the objects and arrays on the way to such a key are copied.
- */
-export function withoutUndefinedKeys(schema: Schema, value: JsonObject): JsonObject | undefined {
+export function withoutUndefinedKeys(schema: Schema, value: JsonObject): WithoutUndefinedKeys {
   const result = stripped(child([schema]).schemas, value);
-  return result !== undefined && isJsonObject(result.copy) ? result.copy : undefined;
+  return result.changed && isJsonObject(result.copy)
+    ? { changed: true, value: result.copy }
+    : { changed: false };
 }

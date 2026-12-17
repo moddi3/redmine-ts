@@ -137,9 +137,12 @@ function errnoCode(error: unknown): string | undefined {
     : undefined;
 }
 
+const isControl = (code: number): boolean => code < 0x20 || code === 0x7f;
+
 function safeName(filename: string): string | undefined {
   const last = filename.split(/[/\\]/).at(-1) ?? "";
-  // oxlint-disable-next-line no-control-regex
-  const clean = last.replaceAll(/[\u0000-\u001f\u007f]/g, "_").trim();
+  const clean = Array.from(last, (char) => (isControl(char.charCodeAt(0)) ? "_" : char))
+    .join("")
+    .trim();
   return clean === "" || clean === "." || clean === ".." ? undefined : clean;
 }

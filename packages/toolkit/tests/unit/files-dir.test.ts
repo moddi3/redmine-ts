@@ -7,6 +7,7 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  realpathSync,
   writeFileSync,
 } from "node:fs";
 import type { open, realpath } from "node:fs/promises";
@@ -117,5 +118,24 @@ describe("reading a file of the files directory", () => {
   it("reads the file when nothing changed", async () => {
     const file = await localFiles(dir).open("logs/app.log");
     expect(new TextDecoder().decode(await file.bytes())).toBe("line 1\n");
+  });
+});
+
+describe("saving into the files directory", () => {
+  it("names the file with each C0 control character and DEL replaced, and keeps other characters", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-files-"));
+    const body = new Blob(["saved"]).stream();
+    const { path } = await localFiles(dir).save(
+      "../ \u0000a\u0009b\u001fc\u007fd\u0080é😀.txt\n",
+      "fallback.bin",
+      body,
+    );
+    expect(path).toBe(join(realpathSync(dir), "_a_b_c_d\u0080é😀.txt_"));
+  });
+
+  it("falls back when the name is only dots or blank", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-files-"));
+    const { path } = await localFiles(dir).save(" .. ", "fallback.bin", new Blob(["x"]).stream());
+    expect(path).toBe(join(realpathSync(dir), "fallback.bin"));
   });
 });

@@ -78,8 +78,7 @@ export interface ErrorContext {
   uploads?: Array<UploadEntry>;
 }
 
-// Copies of the SDK recognise each other's errors by this name, so it never changes.
-const MARK = Symbol.for("@redmine-ts/sdk/RedmineError");
+const CROSS_COPY_BRAND = Symbol.for("@redmine-ts/sdk/RedmineError");
 
 export class RedmineError<D extends RedmineErrorData = RedmineErrorData> extends Error {
   override readonly name = "RedmineError";
@@ -102,7 +101,7 @@ export class RedmineError<D extends RedmineErrorData = RedmineErrorData> extends
     this.op = context.op;
     this.request_id = context.request_id;
     Object.defineProperty(this, "uploads", { value: context.uploads, enumerable: false });
-    Object.defineProperty(this, MARK, { value: true });
+    Object.defineProperty(this, CROSS_COPY_BRAND, { value: true });
   }
 
   get kind(): D["kind"] {
@@ -190,5 +189,5 @@ function describe(data: RedmineErrorData, op: string | undefined): string {
 }
 
 export function isRedmineError(e: unknown): e is RedmineError {
-  return typeof e === "object" && e !== null && MARK in e;
+  return typeof e === "object" && e !== null && CROSS_COPY_BRAND in e;
 }

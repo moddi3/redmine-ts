@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vite-plus/test";
 import { createRedmineTools } from "../../src/index.ts";
 import { asInput } from "../input.ts";
+import MISSING_ISSUE_ID from "../missing-issue-id.json" with { type: "json" };
 
 vi.mock("#validator", () => import("../../src/validator/cfworker.ts"));
 
@@ -19,7 +20,7 @@ const MCP_0_10_0_REFUSALS: Array<[string, string, unknown, string, string]> = [
     "a missing required field",
     "issues_get",
     {},
-    'Invalid input for issues_get: #: Instance does not have required property "issue_id". Nothing was sent.',
+    MISSING_ISSUE_ID.cfworker,
     String.raw`{"name":"RedmineError","message":"Invalid input: #: Instance does not have required property \"issue_id\".","kind":"invalid_input","detail":"#: Instance does not have required property \"issue_id\"."}`,
   ],
   [
