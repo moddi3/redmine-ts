@@ -1,16 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import pkg from "../packages/mcp/package.json" with { type: "json" };
 
 // Gives packages/mcp/server.json the version that `changeset version` just wrote to
 // packages/mcp/package.json, so the MCP Registry entry names the npm version it lists. Every
 // `version` key in server.json, the entry's and each package's, is that version.
 
-const mcp = resolve(import.meta.dirname, "../packages/mcp");
-const pkg: unknown = JSON.parse(readFileSync(resolve(mcp, "package.json"), "utf8"));
-if (!(typeof pkg === "object" && pkg !== null && "version" in pkg)) {
-  throw new TypeError("packages/mcp/package.json has no version");
-}
-const file = resolve(mcp, "server.json");
+const file = resolve(import.meta.dirname, "../packages/mcp/server.json");
 const server: unknown = JSON.parse(readFileSync(file, "utf8"), (key, value: unknown) =>
   key === "version" ? pkg.version : value,
 );
