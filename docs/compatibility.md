@@ -4,12 +4,12 @@ This page lists the Redmine versions, runtimes, and MCP clients that each packag
 
 ## Redmine versions
 
-| Redmine       | SDK                                      | MCP server              | Checked by                                          |
-| ------------- | ---------------------------------------- | ----------------------- | --------------------------------------------------- |
-| 7.0           | Every operation                          | 99 tools in `full` mode | CI contract tests, at the root and under `/redmine` |
-| 6.1           | Every operation but `groups.removeUsers` | 98 tools in `full` mode | CI contract tests                                   |
-| 6.0 and older | Not supported                            | Not supported           | Not checked. The vendored spec has no 6.0 tag.      |
-| 7.1           | Planned                                  | Planned                 | [Roadmap](roadmap.md#redmine-71)                    |
+| Redmine       | SDK                                      | MCP server               | Checked by                                          |
+| ------------- | ---------------------------------------- | ------------------------ | --------------------------------------------------- |
+| 7.0           | Every operation                          | 100 tools in `full` mode | CI contract tests, at the root and under `/redmine` |
+| 6.1           | Every operation but `groups.removeUsers` | 99 tools in `full` mode  | CI contract tests                                   |
+| 6.0 and older | Not supported                            | Not supported            | Not checked. The vendored spec has no 6.0 tag.      |
+| 7.1           | Planned                                  | Planned                  | [Roadmap](roadmap.md#redmine-71)                    |
 
 CI pulls the `redmine:6.1` and `redmine:7.0` images. Those tags move to each new patch release, so CI tests the latest patch of each version. The weekly workflow pulls them again every Monday, so a patch that breaks behavior the contract tests cover fails CI within a week even when nobody pushed. A change in behavior that no contract test covers can pass. Some behavior still differs between patch releases. For example, take an update that leaves a journal with empty notes and no property changes. Redmine 6.1.0 to 6.1.3 and 7.0.0 delete that journal, and 6.1.4, 7.0.1, and later keep it.
 

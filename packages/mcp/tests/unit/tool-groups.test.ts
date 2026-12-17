@@ -46,6 +46,7 @@ describe("the tools setting", () => {
       "people_find",
       "issues_transition",
       "issues_propose_update",
+      "issues_apply_update",
       "attachments_upload",
       "attachments_download",
       "raw_request",

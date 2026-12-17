@@ -78,13 +78,22 @@ describe("createRedmineTools", () => {
     },
   );
 
-  test("ends the ids line within the first 512 characters for every access mode, version line, group alone, workflow with each group, and every tool", () => {
+  test("ends the ids line within the first 512 characters, and names issues_apply_update only after it, for every access mode, version line, group alone, workflow with each group, and every tool", () => {
     const groups = [...TOOL_GROUPS.keys()];
     const selections = [
       ...groups.map((group) => [group]),
       ...groups.flatMap((group) => (group === "workflow" ? [] : [["workflow", group]])),
       [...TOOL_NAMES],
     ];
+    const apply = "issues_apply_update writes an issue update by names.";
+    const withoutApply = (text: string) =>
+      text
+        .split("\n")
+        .flatMap((line) => {
+          const kept = line.split(/(?<=\.) /).filter((one) => one !== apply);
+          return line !== "" && kept.length === 0 ? [] : [kept.join(" ")];
+        })
+        .join("\n");
     let checked = 0;
     for (const access of ACCESS) {
       for (const version of [undefined, "6.1", "7.0"] as const) {
@@ -113,8 +122,33 @@ describe("createRedmineTools", () => {
               new RegExp(`^${name}\\b`, "m").test(listed(tools, access, version)),
             );
           }
-          expect(instructions.indexOf(ids) + ids.length, label).toBeLessThanOrEqual(
-            INSTRUCTIONS_KEPT_BY_EVERY_CLIENT,
+          const idsEnd = instructions.indexOf(ids) + ids.length;
+          expect(idsEnd, label).toBeLessThanOrEqual(INSTRUCTIONS_KEPT_BY_EVERY_CLIENT);
+          const at = instructions.indexOf(apply);
+          expect(at >= 0, label).toBe(
+            access !== "read-only" &&
+              (tools.includes("workflow") || tools.includes("issues_apply_update")),
+          );
+          if (at >= 0) {
+            expect(at, label).toBeGreaterThan(idsEnd);
+            if (tools.length > 2) {
+              expect(at, label).toBeGreaterThanOrEqual(INSTRUCTIONS_KEPT_BY_EVERY_CLIENT);
+            }
+          }
+          const others = tools
+            .flatMap((name) => TOOL_GROUPS.get(name) ?? [name])
+            .filter((name) => name !== "issues_apply_update");
+          expect(withoutApply(instructions), label).toBe(
+            createRedmineTools(
+              {
+                baseUrl: "http://redmine.test",
+                auth: { apiKey: "k" },
+                access,
+                version,
+                fetch: refuse,
+              },
+              { tools: others },
+            ).instructions,
           );
           checked += 1;
         }

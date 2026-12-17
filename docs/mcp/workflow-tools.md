@@ -1,6 +1,6 @@
 # Workflow tools in detail
 
-Some behavior of the hand-written tools needs more than their descriptions. This page covers journal paging and diffs in `issue_context`, what `reference_data` leaves out, name matching in `people_find`, issue updates by name in `issues_propose_update`, local files, and the issue resource.
+Some behavior of the hand-written tools needs more than their descriptions. This page covers journal paging and diffs in `issue_context`, what `reference_data` leaves out, name matching in `people_find`, issue updates by name in `issues_propose_update` and `issues_apply_update`, local files, and the issue resource.
 
 ## Read an issue with `issue_context`
 
@@ -210,6 +210,46 @@ Redmine lists custom field definitions only to an admin key. So the tool reads c
 | `issue`              | Any other  | Matched against the issue's own `custom_fields`. | Passed as given, with `name: null` in the diff. Redmine answers 422 to a wrong value on the write.                                                  |
 
 A field the issue does not show, such as one its tracker lacks, is refused with kind `unknown` and the issue's fields. Several values for a field that takes one are refused with kind `not_multiple`. Two names for the same field, such as `Severity` and `severity`, are refused with kind `duplicate`, and `same_as` holds the name given first.
+
+## Apply an issue update by name
+
+`issues_apply_update` writes an update to one issue given by names. It takes the input of [`issues_propose_update`](#propose-an-issue-update-by-name), and it maps and checks every name the same way. It sends `subject` as the new subject and `notes` as a journal entry. It does not send notes that are only whitespace, as Redmine would add no journal for them. The `no-delete` and `full` modes list it, and `read-only` refuses it before it sends any request.
+
+When any name is refused, it writes nothing and returns an error result with `isError: true`. The message names every refused name with its candidates or allowed values, and the error's JSON holds `kind: "names_refused"` and the same `refusals` that `issues_propose_update` returns:
+
+```text
+Nothing was changed on issue 7. status: "Closed" is a status the workflow does not allow. Allowed: "In Progress" (2). assignee: "Ivan" matches several: "Ivan Petrov" (ipetrov, 10), "Ivan Sidorov" (isidorov, 11). Pass names from these lists. people_find returns the ids of people by name.
+```
+
+When every name resolves, it sends one `issues_update` with the ids, `subject` and `notes`, and sends none when nothing changes. It returns `{message, ok, issue, diff, not_applied, unverified, picks, journal, custom_fields_from, more_members}`, and `diff` shows a new subject as `issues_propose_update` does. `journal` is `{id, note}`, the journal that holds the notes, as `issues_transition` returns it. The message adds "Pass names from these lists." when a refusal lists names, and leaves it out for kinds such as `not_multiple`. It adds "people_find returns the ids of people by name." when a refusal is of a person, because the assignee and user custom fields take a user id.
+
+### Check what Redmine applied
+
+Redmine can answer success and still drop a change. It drops a status the workflow no longer allows, such as when someone closed the issue just before the write, or when the same update changes the tracker to one that forbids the status. It also drops a field that the workflow makes read-only for the user, and the subject, tracker, or priority without the "Edit issues" permission. It drops the notes when the key's role lacks the "Add notes" permission, such as a role that may only edit its own issues.
+
+So after the write, the tool reads the issue once, in the read that finds the journal. `diff` keeps the changes the issue shows. `not_applied` lists the others, each with the value asked for and the one the issue has, and `message` leads the result with them. `issue.subject` comes from that read. When notes were sent, the tool looks for a journal that the key's user added with them since the write. With none, `not_applied` lists `{"field": "notes", "wanted": "..."}`, with no `actual`. With one, `journal` names it. With two, as when the same user sent the same notes at the same time, the notes were saved, but `journal` is absent, because the tool cannot tell which journal is this update's.
+
+```json
+{
+  "message": "Saved, but Redmine did not apply: status (is \"Closed\").",
+  "ok": true,
+  "diff": [],
+  "not_applied": [
+    {
+      "field": "status",
+      "wanted": { "id": 2, "name": "In Progress" },
+      "actual": { "id": 5, "name": "Closed" }
+    }
+  ],
+  "journal": { "id": 812, "note": 4 }
+}
+```
+
+`ok` is `true` when Redmine applied at least part of the update: a change in `diff`, or the notes. Sending the update again would then add the notes twice. `ok` is `false` when Redmine answered success but applied none of it. `message` then starts "Redmine answered success but applied none of the update", and `not_applied` lists every change and the notes.
+
+When the issue cannot be read back, the result has `unverified: true`, and `diff` lists what was sent, unchecked. When the journals cannot be read before or after the write, the result has `unverified: true` too, and `message` says the notes are unchecked. `ok` is then `true`, because Redmine answered success.
+
+Redmine still checks the values on the write. Without an admin key, a custom field value passes unchecked, and Redmine answers 422 to a value the field does not take. The result is then an error with Redmine's messages, as for the other write tools, and Redmine changes nothing.
 
 ## Attach and save files
 

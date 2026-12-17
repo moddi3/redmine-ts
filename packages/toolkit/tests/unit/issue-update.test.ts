@@ -1,88 +1,8 @@
-import { createRedmine } from "@redmine-ts/sdk";
 import { describe, expect, test } from "vite-plus/test";
 import { createRedmineTools } from "../../src/index.ts";
-import {
-  createLookups,
-  MAX_LOGIN_LOOKUPS,
-  MAX_MEMBERS,
-  resolveIssueUpdate,
-} from "../../src/workflows.ts";
-import type { IssueUpdateByName } from "../../src/workflows.ts";
-
-const json = (body: unknown, status = 200): Response =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-
-interface Person {
-  id: number;
-  name: string;
-  login: string;
-  locked?: boolean;
-}
-
-const PEOPLE: Array<Person> = [
-  { id: 10, name: "Ivan Petrov", login: "ipetrov" },
-  { id: 11, name: "Ivan Sidorov", login: "isidorov" },
-  { id: 12, name: "Anna Smith", login: "asmith" },
-  { id: 13, name: "Vladimir Ivanov", login: "vlad" },
-];
-
-const ISSUE = {
-  id: 7,
-  project: { id: 1, name: "Web" },
-  tracker: { id: 1, name: "Bug" },
-  status: { id: 1, name: "New", is_closed: false },
-  priority: { id: 2, name: "Normal" },
-  author: { id: 12, name: "Anna Smith" },
-  fixed_version: { id: 30, name: "1.0" },
-  subject: "Login fails",
-  description: "",
-  done_ratio: 0,
-  is_private: false,
-  created_on: "2026-10-01T10:00:00Z",
-  updated_on: "2026-10-02T10:00:00Z",
-  custom_fields: [
-    { id: 5, name: "Severity", value: "Minor" },
-    { id: 6, name: "Reviewer", value: "" },
-    { id: 7, name: "Labels", multiple: true, value: ["ui"] },
-  ],
-  allowed_statuses: [
-    { id: 1, name: "New", is_closed: false },
-    { id: 2, name: "In Progress", is_closed: false },
-  ],
-};
-
-interface DefinitionExtra {
-  multiple?: boolean;
-  possible_values?: Array<{ value: string; label: string }>;
-}
-
-const definition = (
-  id: number,
-  name: string,
-  field_format: string,
-  extra: DefinitionExtra = {},
-) => ({
-  id,
-  name,
-  description: null,
-  customized_type: "issue",
-  field_format,
-  regexp: "",
-  min_length: null,
-  max_length: null,
-  is_required: false,
-  is_filter: false,
-  searchable: false,
-  multiple: false,
-  default_value: null,
-  visible: true,
-  editable: true,
-  ...extra,
-});
-
-const values = (...labels: Array<string>) => labels.map((label) => ({ value: label, label }));
-
-type Route = (url: URL) => Response;
+import { MAX_LOGIN_LOOKUPS, MAX_MEMBERS } from "../../src/workflows.ts";
+import { PEOPLE, setup } from "./fake-redmine.ts";
+import type { Person } from "./fake-redmine.ts";
 
 /** "Anna" and Bob Kay, whose login is "anna". */
 const ANNAS: Array<Person> = [
@@ -106,151 +26,6 @@ const others = (count: number): Array<Person> =>
     name: `Other ${at}`,
     login: `aivan${String(at).padStart(3, "0")}`,
   }));
-
-function routes(
-  admin: boolean,
-  members: Array<Person>,
-  everyone: Array<Person>,
-): Map<string, Route> {
-  const me = { id: 12, login: "asmith", firstname: "Anna", lastname: "Smith", admin };
-  return new Map<string, Route>(
-    Object.entries({
-      "/issues/7.json": () => json({ issue: ISSUE }),
-      "/issue_statuses.json": () =>
-        json({
-          issue_statuses: [
-            { id: 1, name: "New", is_closed: false },
-            { id: 2, name: "In Progress", is_closed: false },
-            { id: 3, name: "Resolved", is_closed: false },
-            { id: 5, name: "Closed", is_closed: true },
-          ],
-        }),
-      "/enumerations/issue_priorities.json": () =>
-        json({
-          issue_priorities: [
-            { id: 1, name: "Low", is_default: false },
-            { id: 2, name: "Normal", is_default: true },
-            { id: 3, name: "High", is_default: false },
-            { id: 4, name: "Higher", is_default: false },
-          ],
-        }),
-      "/projects/1.json": () =>
-        json({
-          project: {
-            id: 1,
-            name: "Web",
-            identifier: "web",
-            trackers: [
-              { id: 1, name: "Bug" },
-              { id: 2, name: "Feature" },
-            ],
-          },
-        }),
-      "/projects/1/versions.json": () =>
-        json({
-          versions: [
-            { id: 30, name: "1.0", status: "open", project: { id: 1, name: "Web" } },
-            { id: 31, name: "1.1", status: "open", project: { id: 1, name: "Web" } },
-            { id: 29, name: "0.9", status: "closed", project: { id: 1, name: "Web" } },
-          ],
-          total_count: 3,
-        }),
-      "/projects/1/issue_categories.json": () =>
-        json({
-          issue_categories: [
-            { id: 40, name: "Backend", project: { id: 1, name: "Web" } },
-            { id: 41, name: "Frontend", project: { id: 1, name: "Web" } },
-          ],
-          total_count: 2,
-        }),
-      "/projects/1/memberships.json": () =>
-        json({
-          memberships: members.map(({ id, name }, at) => ({
-            id: 100 + at,
-            project: { id: 1, name: "Web" },
-            user: { id, name },
-            roles: [{ id: 3, name: "Developer" }],
-          })),
-          total_count: members.length,
-          offset: 0,
-          limit: 100,
-        }),
-      "/users/current.json": () => json({ user: me }),
-      "/users.json": (url) => {
-        if (!admin) {
-          return json({}, 403);
-        }
-        // As Redmine does: active users whose login or name holds name, by login, at most 100 a page.
-        const name = (url.searchParams.get("name") ?? "").toLowerCase();
-        const offset = Number(url.searchParams.get("offset") ?? 0);
-        const limit = Math.min(100, Number(url.searchParams.get("limit") ?? 25));
-        const users = everyone
-          .filter(
-            (person) =>
-              !person.locked &&
-              [person.login, person.name].some((text) => text.toLowerCase().includes(name)),
-          )
-          .sort((a, b) => a.login.localeCompare(b.login));
-        return json({
-          users: users.slice(offset, offset + limit).map(user),
-          total_count: users.length,
-          offset,
-          limit,
-        });
-      },
-      "/custom_fields.json": () =>
-        admin
-          ? json({
-              custom_fields: [
-                definition(5, "Severity", "list", {
-                  possible_values: values("Minor", "Major", "Critical"),
-                }),
-                definition(6, "Reviewer", "user"),
-                definition(7, "Labels", "list", {
-                  multiple: true,
-                  possible_values: values("ui", "api"),
-                }),
-              ],
-            })
-          : json({}, 403),
-    }),
-  );
-}
-
-function user({ id, name, login, locked }: Person) {
-  const [firstname = "", lastname = ""] = name.split(" ");
-  return { id, login, firstname, lastname, status: locked ? 3 : 1 };
-}
-
-/** `others` are users outside the project. */
-function setup(admin = false, members = PEOPLE, others: Array<Person> = []) {
-  const everyone = [...members, ...others];
-  const table = routes(admin, members, everyone);
-  const sent: Array<string> = [];
-  const fetch: typeof globalThis.fetch = async (input, init) => {
-    const request = new Request(input, init);
-    const url = new URL(request.url);
-    sent.push(`${request.method} ${url.pathname}`);
-    const person = /^\/users\/(\d+)\.json$/.exec(url.pathname);
-    if (person !== null) {
-      const found = everyone.find(({ id }) => id === Number(person[1]));
-      // A key without admin rights gets 404 for a locked user.
-      return found === undefined || (found.locked && !admin)
-        ? json({}, 404)
-        : json({ user: user(found) });
-    }
-    return table.get(url.pathname)?.(url) ?? json({}, 404);
-  };
-  const config = { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" }, fetch };
-  const rm = createRedmine(config);
-  const lookups = createLookups(rm)();
-  return {
-    sent,
-    config,
-    resolve: (update: Omit<IssueUpdateByName, "issue_id">) =>
-      resolveIssueUpdate(rm, lookups, { issue_id: 7, ...update }),
-  };
-}
 
 describe("people", () => {
   test("takes an exact login", async () => {
@@ -277,7 +52,7 @@ describe("people", () => {
   });
 
   test("takes an exact login through the user list with an admin key", async () => {
-    const { resolve, sent } = setup(true);
+    const { resolve, sent } = setup({ admin: true });
     const resolved = await resolve({ assignee: "vlad" });
     expect(resolved.picks[0]).toMatchObject({ id: 13, login: "vlad", by: "login" });
     expect(sent).toContain("GET /users.json");
@@ -300,7 +75,7 @@ describe("people", () => {
     "refuses two members with the same full name and lists both logins (admin key: %s)",
     async (admin) => {
       const twins = [...PEOPLE, { id: 14, name: "Ivan Petrov", login: "ipetrov2" }];
-      const { resolve } = setup(admin, twins);
+      const { resolve } = setup({ admin, members: twins });
       const resolved = await resolve({ assignee: "Ivan Petrov" });
       expect(resolved.refusals).toEqual([
         {
@@ -324,7 +99,7 @@ describe("people", () => {
         { id: 20, name: "Anna", login: "anna1" },
         { id: 21, name: "Bob Kay", login: "anna" },
       ];
-      const { resolve } = setup(admin, members);
+      const { resolve } = setup({ admin, members });
       const resolved = await resolve({ assignee: "anna" });
       expect(resolved.refusals).toEqual([
         {
@@ -391,17 +166,14 @@ describe("people", () => {
   });
 
   test('refuses "me" when the key\'s user is not a member', async () => {
-    const { resolve } = setup(
-      false,
-      PEOPLE.filter(({ id }) => id !== 12),
-    );
+    const { resolve } = setup({ members: PEOPLE.filter(({ id }) => id !== 12) });
     const resolved = await resolve({ assignee: "me" });
     expect(resolved.refusals).toEqual([{ field: "assignee", given: "me", kind: "not_member" }]);
     expect(resolved).toMatchObject({ picks: [], changes: {} });
   });
 
   test("with a member key, reads every login in a project of 25 members", async () => {
-    const { resolve } = setup(false, [...ANNAS, ...filler(MAX_LOGIN_LOOKUPS - ANNAS.length)]);
+    const { resolve } = setup({ members: [...ANNAS, ...filler(MAX_LOGIN_LOOKUPS - ANNAS.length)] });
     const resolved = await resolve({ assignee: "anna" });
     expect(resolved.refusals).toEqual([
       {
@@ -417,10 +189,9 @@ describe("people", () => {
   });
 
   test("with a member key, refuses a one-word name in a project of 26 members and takes a full name", async () => {
-    const { resolve, sent } = setup(false, [
-      ...ANNAS,
-      ...filler(MAX_LOGIN_LOOKUPS + 1 - ANNAS.length),
-    ]);
+    const { resolve, sent } = setup({
+      members: [...ANNAS, ...filler(MAX_LOGIN_LOOKUPS + 1 - ANNAS.length)],
+    });
     const resolved = await resolve({ assignee: "anna" });
     expect(resolved.refusals).toEqual([
       {
@@ -439,7 +210,11 @@ describe("people", () => {
   });
 
   test("with an admin key, pages through the users that match until the exact login", async () => {
-    const { resolve, sent } = setup(true, [...PEOPLE, BOB_IVAN], others(150));
+    const { resolve, sent } = setup({
+      admin: true,
+      members: [...PEOPLE, BOB_IVAN],
+      others: others(150),
+    });
     const resolved = await resolve({ assignee: "ivan" });
     expect(resolved.refusals).toEqual([]);
     expect(resolved.picks[0]).toMatchObject({ id: 30, login: "ivan", by: "login" });
@@ -447,7 +222,11 @@ describe("people", () => {
   });
 
   test("with an admin key, refuses a one-word name when more than 500 users match before the login", async () => {
-    const { resolve, sent } = setup(true, [...PEOPLE, BOB_IVAN], others(600));
+    const { resolve, sent } = setup({
+      admin: true,
+      members: [...PEOPLE, BOB_IVAN],
+      others: others(600),
+    });
     const resolved = await resolve({ assignee: "ivan" });
     expect(resolved.refusals).toEqual([
       {
@@ -466,10 +245,10 @@ describe("people", () => {
   test.each([false, true])(
     "skips a locked member, so a locked exact name gives way to a partial match (admin key: %s)",
     async (admin) => {
-      const { resolve } = setup(admin, [
-        ...PEOPLE,
-        { id: 20, name: "Anna", login: "anna1", locked: true },
-      ]);
+      const { resolve } = setup({
+        admin,
+        members: [...PEOPLE, { id: 20, name: "Anna", login: "anna1", locked: true }],
+      });
       const resolved = await resolve({ assignee: "Anna" });
       expect(resolved.refusals).toEqual([]);
       expect(resolved.picks[0]).toMatchObject({ id: 12, name: "Anna Smith", by: "partial" });
@@ -477,7 +256,7 @@ describe("people", () => {
   );
 
   test('takes "me" when the project has more members than it searches', async () => {
-    const { resolve } = setup(false, filler(501));
+    const { resolve } = setup({ members: filler(501) });
     const resolved = await resolve({ assignee: "me" });
     expect(resolved).toMatchObject({
       more_members: true,
@@ -488,11 +267,14 @@ describe("people", () => {
   });
 
   test("with an admin key, refuses a one-word name whose login belongs to a member past the ones searched", async () => {
-    const { resolve } = setup(true, [
-      { id: 20, name: "Anna", login: "anna1" },
-      ...filler(MAX_MEMBERS),
-      { id: 21, name: "Bob Kay", login: "anna" },
-    ]);
+    const { resolve } = setup({
+      admin: true,
+      members: [
+        { id: 20, name: "Anna", login: "anna1" },
+        ...filler(MAX_MEMBERS),
+        { id: 21, name: "Bob Kay", login: "anna" },
+      ],
+    });
     const resolved = await resolve({ assignee: "anna" });
     expect(resolved.more_members).toBe(true);
     expect(resolved.picks).toEqual([]);
@@ -526,7 +308,7 @@ describe("people", () => {
   ])(
     "refuses a one-word name in the $format format with the ids to pass, and takes an id",
     async ({ people, given, candidates }) => {
-      const { resolve } = setup(false, [...people, ...filler(MAX_LOGIN_LOOKUPS)]);
+      const { resolve } = setup({ members: [...people, ...filler(MAX_LOGIN_LOOKUPS)] });
       const refused = await resolve({ assignee: given });
       expect(refused.refusals).toEqual([
         { field: "assignee", given, kind: "login_unchecked", candidates },
@@ -541,18 +323,23 @@ describe("people", () => {
   );
 
   test("takes a login in the username format, where the name is the login, since logins are unique", async () => {
-    const { resolve } = setup(false, [
-      { id: 40, name: "ipetrov", login: "ipetrov" },
-      { id: 41, name: "ipetrova", login: "ipetrova" },
-      ...filler(MAX_LOGIN_LOOKUPS),
-    ]);
+    const { resolve } = setup({
+      members: [
+        { id: 40, name: "ipetrov", login: "ipetrov" },
+        { id: 41, name: "ipetrova", login: "ipetrova" },
+        ...filler(MAX_LOGIN_LOOKUPS),
+      ],
+    });
     const resolved = await resolve({ assignee: "ipetrov" });
     expect(resolved.refusals).toEqual([]);
     expect(resolved.picks[0]).toMatchObject({ id: 40, login: "ipetrov", by: "login" });
   });
 
   test("refuses the id of a user who is not a member, listing the members", async () => {
-    const { resolve } = setup(false, PEOPLE, [{ id: 99, name: "Out Sider", login: "out" }]);
+    const { resolve } = setup({
+      members: PEOPLE,
+      others: [{ id: 99, name: "Out Sider", login: "out" }],
+    });
     const resolved = await resolve({ assignee: 99 });
     expect(resolved.refusals[0]).toMatchObject({
       field: "assignee",
@@ -563,10 +350,9 @@ describe("people", () => {
   });
 
   test("takes the id of a user past the members searched, as Redmine checks membership", async () => {
-    const { resolve } = setup(false, [
-      ...filler(MAX_MEMBERS),
-      { id: 99, name: "Late Joiner", login: "late" },
-    ]);
+    const { resolve } = setup({
+      members: [...filler(MAX_MEMBERS), { id: 99, name: "Late Joiner", login: "late" }],
+    });
     const resolved = await resolve({ assignee: 99 });
     expect(resolved).toMatchObject({
       more_members: true,
@@ -577,7 +363,7 @@ describe("people", () => {
   });
 
   test("takes a user id in a user custom field", async () => {
-    const { resolve } = setup(true);
+    const { resolve } = setup({ admin: true });
     const resolved = await resolve({ custom_fields: { Reviewer: 11 } });
     expect(resolved.refusals).toEqual([]);
     expect(resolved.picks[0]).toMatchObject({ field: "custom_field", given: 11, id: 11, by: "id" });
@@ -684,7 +470,7 @@ describe("other names", () => {
 
 describe("custom fields", () => {
   test("with an admin key, match values by name against the definitions", async () => {
-    const { resolve } = setup(true);
+    const { resolve } = setup({ admin: true });
     const resolved = await resolve({
       custom_fields: { severity: "major", Reviewer: "Ivan Petrov", Labels: ["ui", "API"] },
     });
@@ -732,7 +518,7 @@ describe("custom fields", () => {
   });
 
   test("with an admin key, refuse an unknown value, several values in a single field, and an unknown field", async () => {
-    const { resolve } = setup(true);
+    const { resolve } = setup({ admin: true });
     const resolved = await resolve({
       custom_fields: { Severity: "Huge", Reviewer: "Ivan", Labels: ["ui"], Size: "XL" },
     });
@@ -776,7 +562,7 @@ describe("custom fields", () => {
   });
 
   test("without an admin key, take field names from the issue and values as given", async () => {
-    const { resolve, sent } = setup(false);
+    const { resolve, sent } = setup();
     const resolved = await resolve({ custom_fields: { Severity: "anything", Reviewer: "Ivan" } });
     expect(resolved.custom_fields_from).toBe("issue");
     expect(resolved.refusals).toEqual([]);
@@ -794,7 +580,7 @@ describe("custom fields", () => {
   });
 
   test("refuse two names for the same field", async () => {
-    const { resolve } = setup(true);
+    const { resolve } = setup({ admin: true });
     const resolved = await resolve({ custom_fields: { Severity: "Major", severity: "Critical" } });
     expect(resolved.refusals).toEqual([
       {
@@ -809,7 +595,7 @@ describe("custom fields", () => {
   });
 
   test('null or "" clears a field', async () => {
-    const { resolve } = setup(true);
+    const { resolve } = setup({ admin: true });
     const resolved = await resolve({ custom_fields: { Severity: "", Labels: null } });
     expect(resolved.changes.custom_fields).toEqual([
       { id: 5, value: "" },
@@ -819,7 +605,7 @@ describe("custom fields", () => {
 });
 
 test("sends only GET requests", async () => {
-  const { resolve, sent } = setup(true);
+  const { resolve, sent } = setup({ admin: true });
   await resolve({
     status: "Closed",
     tracker: "Feature",

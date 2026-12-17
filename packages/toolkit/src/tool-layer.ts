@@ -463,6 +463,7 @@ function instructions(
     [],
     [
       "issues_transition changes a status by name and lists the allowed ones when refused.",
+      "issues_apply_update writes an issue update by names.",
       "attachments_upload carries a file to Redmine.",
       "attachments_download carries a file from Redmine.",
       "raw_request reaches plugin endpoints and fields the typed tools miss.",

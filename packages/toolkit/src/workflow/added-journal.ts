@@ -71,20 +71,29 @@ interface Upload {
   description?: string;
 }
 
+/**
+ * Sends `write`, then reads the issue back to find the journal of the notes and the attached uploads.
+ * With `readIssue`, it always reads the issue and returns it, unless that read fails, and with notes it
+ * counts the new journals of the key's user that hold them in `notesFound`, unless a read fails.
+ */
 export async function writeAndReadBack(
   rm: Client,
   { access, lookups }: ToolContext,
   issue_id: number,
-  sent: { notes?: string | undefined; uploads?: ReadonlyArray<Upload> | undefined },
+  sent: {
+    notes?: string | undefined;
+    uploads?: ReadonlyArray<Upload> | undefined;
+    readIssue?: true;
+  },
   write: () => Promise<void>,
-): Promise<Added> {
+): Promise<Added & { issue?: Issue; notesFound?: number }> {
   const notes = sent.notes?.trim() ? sent.notes : undefined;
   if (!allows(access, "write")) {
     await write();
     return {};
   }
   const uploads = uploadIds(sent.uploads ?? []);
-  if (notes === undefined && uploads.length === 0) {
+  if (notes === undefined && uploads.length === 0 && !sent.readIssue) {
     await write();
     return {};
   }
@@ -97,7 +106,7 @@ export async function writeAndReadBack(
         );
   await write();
   const journals = before !== undefined;
-  if (!journals && uploads.length === 0) {
+  if (!journals && uploads.length === 0 && !sent.readIssue) {
     return {};
   }
   const [issue, me] = await Promise.all([
@@ -112,10 +121,19 @@ export async function writeAndReadBack(
     ),
     journals ? withoutFailingTheWrite(lookups.currentUser()) : undefined,
   ]);
+  const holding =
+    issue === undefined || me === undefined || before === undefined || notes === undefined
+      ? undefined
+      : journalsHolding(issue.journals ?? [], before, me.id, notes);
+  const [added, ...more] = holding ?? [];
   return {
-    ...(issue === undefined || me === undefined || before === undefined || notes === undefined
-      ? {}
-      : journalAdded(issue.journals ?? [], before, me.id, notes)),
+    ...(sent.readIssue && issue !== undefined && { issue }),
+    ...(sent.readIssue && holding !== undefined && { notesFound: holding.length }),
+    ...(issue !== undefined &&
+      added !== undefined &&
+      more.length === 0 && {
+        journal: { id: added.id, note: noteNumber(issue.journals ?? [], added) },
+      }),
     ...(uploads.length === 0
       ? {}
       : issue === undefined
@@ -164,19 +182,17 @@ function stripped(text: string): string {
   return text.replaceAll(/^[\0\t\n\v\f\r ]+|[\0\t\n\v\f\r ]+$/g, "");
 }
 
-function journalAdded(
+/** The journals added since `before` by user `me` that hold `notes`. */
+function journalsHolding(
   journals: ReadonlyArray<Journal>,
   before: ReadonlyArray<Journal>,
   me: number,
   notes: string,
-): Added {
+): Array<Journal> {
   const newest = Math.max(0, ...before.map((journal) => journal.id));
-  const [added, ...more] = journals.filter(
+  return journals.filter(
     (journal) => journal.id > newest && journal.user?.id === me && journal.notes === notes,
   );
-  return added !== undefined && more.length === 0
-    ? { journal: { id: added.id, note: noteNumber(journals, added) } }
-    : {};
 }
 
 function filesAttached(issue: Issue, uploads: ReadonlyArray<number>): Added {
