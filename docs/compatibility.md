@@ -38,13 +38,13 @@ Both packages are ESM only. The SDK has no runtime dependencies and no `node:` i
 
 ## MCP clients
 
-| Client                              | Transport                   | Checked by                                                                                      |
-| ----------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------- |
-| MCP Inspector 2.10.1                | HTTP with the API key       | CI lists the tools with `--strict` and calls `users_current` in every run                       |
-| claude.ai                           | HTTP with OAuth             | By hand on 2026-10-26. It signed in, ran tool calls, and refreshed its tokens.                  |
-| ChatGPT                             | HTTP with OAuth             | By hand on 2026-10-26. It signed in, ran tool calls, and refreshed its tokens.                  |
-| MCP Inspector                       | HTTP with OAuth             | By hand, recorded in [the sign-in walkthrough](mcp/http-and-oauth.md#what-a-sign-in-looks-like) |
-| Claude Code, Codex, Cursor, VS Code | stdio, or HTTP with the key | Configuration documented. No automated check.                                                   |
+| Client                                  | Transport                   | Checked by                                                                                      |
+| --------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------- |
+| MCP Inspector 2.10.1                    | HTTP with the API key       | CI lists the tools with `--strict` and calls `users_current` in every run                       |
+| claude.ai                               | HTTP with OAuth             | By hand on 2026-10-26. It signed in, ran tool calls, and refreshed its tokens.                  |
+| ChatGPT                                 | HTTP with OAuth             | By hand on 2026-10-26. It signed in, ran tool calls, and refreshed its tokens.                  |
+| MCP Inspector                           | HTTP with OAuth             | By hand, recorded in [the sign-in walkthrough](mcp/http-and-oauth.md#what-a-sign-in-looks-like) |
+| Claude Code, Codex, Grok Build, VS Code | stdio, or HTTP with the key | Configuration documented. No automated check.                                                   |
 
 The server speaks the 2026-07-28 MCP protocol and serves clients on the 2025 revisions without sessions. Its tool schemas use one `type` per schema, so clients that read a single-type dialect, such as Gemini's function declarations, can read them. CI fails on any schema finding of the MCP Inspector's `--strict` check.
 
