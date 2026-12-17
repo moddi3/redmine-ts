@@ -124,7 +124,7 @@ vp run evals -- summary
 
 `--runs` counts graded runs, so a rerun skips the runs that the results file already holds for the same setup and task. An interrupted invocation picks up where it stopped. The setup is the arm, the server commit, the harness commit, the OpenCode version, the Redmine server and the mode. The server commit is the last commit that changed `packages/sdk`, `packages/toolkit` or `packages/mcp` in the arm's checkout. The harness commit is the last commit that changed `packages/evals` in this checkout. Either gets `-dirty` when its directories hold uncommitted or untracked files. Each line also records the checkout's HEAD.
 
-The runner refuses a checkout whose build is older than its HEAD commit or than any source file under the server packages. Build it again with `vp run -r build` there.
+The runner refuses a checkout whose build is older than its HEAD commit or than any source file under the server packages. Build it again with `vp run --no-cache -r build` there, because a cached build restores the old files with their old times.
 
 `vp run evals -- regrade --out <file>` grades every stored run again with the current tasks and graders, from the evidence that each line keeps, and writes the lines to `<file>`. Lines from before that evidence existed stay as they are.
 

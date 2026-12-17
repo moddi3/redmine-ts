@@ -92,7 +92,7 @@ function assertFreshBuild(checkout: string): void {
   const newest = Math.max(head, ...sources.map((file) => statSync(join(checkout, file)).mtimeMs));
   if (built < newest) {
     throw new Error(
-      `the build in ${checkout} is older than its HEAD or its sources; run \`vp run -r build\` there`,
+      `the build in ${checkout} is older than its HEAD or its sources; run \`vp run --no-cache -r build\` there`,
     );
   }
 }

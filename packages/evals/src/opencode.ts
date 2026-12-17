@@ -142,8 +142,9 @@ export async function runAgent(
 }
 
 export function openCodeVersion(bin: string): string {
-  return execFileSync(bin, ["--version"], {
+  const printed = execFileSync(bin, ["--version"], {
     encoding: "utf8",
     env: { PATH: "/usr/bin:/bin" },
-  }).trim();
+  });
+  return printed.trim().replace(/^opencode\s+v?/i, "");
 }
