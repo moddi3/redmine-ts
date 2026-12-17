@@ -63,6 +63,7 @@ export interface Op<Id extends string = string, In = unknown, Ret = unknown> {
   readonly until: RedmineVersion | null;
   readonly safety: Safety;
   readonly stability: Stability;
+  readonly redirect?: "manual";
   readonly [phantom]?: { readonly in: In; readonly ret: Ret };
 }
 
