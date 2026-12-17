@@ -39,7 +39,6 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Later                                   | [Optional response validation](#optional-response-validation)                                       | SDK          |                                                            |
 | Later                                   | [`/testing` entrypoint](#testing-entrypoint)                                                        | SDK          |                                                            |
 | Later                                   | [Effect entrypoint](#effect-entrypoint)                                                             | Effect       |                                                            |
-| Later                                   | [Text formatting as config](#text-formatting-as-config)                                             | SDK, toolkit |                                                            |
 | Later                                   | [Spec-diff bot](#spec-diff-bot)                                                                     | Tooling      |                                                            |
 | Done, include and exclude patterns open | [Read-only mode and tool hints](#read-only-mode-and-tool-hints)                                     | SDK, MCP     |                                                            |
 | Done                                    | [Phase 2: generated tools](#phase-2-generated-tools)                                                | MCP          |                                                            |
@@ -66,6 +65,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Done in MCP                             | [Journal details as a readable diff](#journal-details-as-a-readable-diff)                           | MCP          |                                                            |
 | Done                                    | [Inline uploads in create and update](#inline-uploads-in-create-and-update)                         | SDK          |                                                            |
 | Done                                    | [Spec fixes upstream](#spec-fixes-upstream)                                                         | SDK          | #65, d-yoshi/redmine-openapi#9, d-yoshi/redmine-openapi#14 |
+| Done                                    | [Text formatting as config](#text-formatting-as-config)                                             | Toolkit, MCP |                                                            |
 
 ## Next
 
@@ -214,10 +214,6 @@ The entrypoint would offer a fake transport and fixtures recorded from the Docke
 - **Retries.** Effect `Schedule` replaces the SDK's built-in retry policy.
 - **Response decoding.** Decoding can use Effect Schema. Effect Schema implements Standard Schema, so it also covers the Standard Schema hook above.
 
-### Text formatting as config
-
-The API does not say whether an instance uses Textile or CommonMark, so an agent cannot know which syntax to write in notes. A config option would declare the format, and the toolkit would use that option when it writes text.
-
 ### Spec-diff bot
 
 When a new spec tag appears, a bot would run oasdiff between the vendored spec and the new tag. It would regenerate `src/generated/` and open a pull request with the drift report. The weekly `spec-watch` job, which opens a tracking issue, is the first step.
@@ -342,6 +338,10 @@ The MCP part is done. The normalizer lives in `packages/toolkit/src/workflow/jou
 The spec left an issue's `project`, `tracker`, `status`, `priority`, `author`, and `parent.id` optional, though Redmine always sends them. `@redmine-ts/sdk` 0.6.0 marked them as required through an overlay correction. The fix went upstream as d-yoshi/redmine-openapi#9 and d-yoshi/redmine-openapi#10, and shipped in the spec tags `6.1.3-r2` and `7.0.2-r2`. The corrections mechanism is gone.
 
 The `6.1.3-r2` spec also declared a wiki page's `project`, which Redmine 6.1 never renders. Once `7.0.2-r2` required it, the generator kept it optional through `overlay.optional`. The fix went upstream as d-yoshi/redmine-openapi#14 and d-yoshi/redmine-openapi#15 and shipped in `6.1.3-r3`. The SDK vendors that tag, and `overlay.optional` is gone.
+
+### Text formatting as config
+
+The API does not say whether an instance uses Textile or CommonMark, so an agent cannot know which syntax to write in notes. The `textFormatting` option of `createRedmineTools` declares the format with Redmine's own names, `common_mark`, `textile`, or `none`, and the MCP server reads it from `REDMINE_MCP_TEXT_FORMATTING`. The instructions then name the syntax to write, and the description of `attachments_upload` shows images in that syntax alone. Without the option, `attachments_upload` still tells the agent to copy the syntax of the issue's text. [Name the text format](mcp/workflow-tools.md#name-the-text-format) shows what each value changes.
 
 ## MCP server package
 

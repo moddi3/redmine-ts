@@ -26,6 +26,7 @@ import type { KeyVerdict } from "./redmine-key.ts";
 import {
   allows,
   checkResultBytes,
+  checkTextFormatting,
   DEFAULT_RESULT_BYTES,
   forLog,
   isApiPath,
@@ -34,7 +35,7 @@ import {
   redactor,
   selectedTools,
 } from "@redmine-ts/toolkit";
-import type { Observation } from "@redmine-ts/toolkit";
+import type { Observation, TextFormatting } from "@redmine-ts/toolkit";
 import { strictest } from "./access.ts";
 import { createRedmineMcpServer } from "./server.ts";
 import { withUserAgent } from "./user-agent.ts";
@@ -151,6 +152,11 @@ export interface RedmineMcpHandlerOptions extends Omit<RedmineConfig, "auth"> {
    * unknown name throws a TypeError when you create the handler.
    */
   tools?: ReadonlyArray<string>;
+  /**
+   * Redmine's Text formatting setting, as `textFormatting` of createRedmineMcpServer. An
+   * unknown value throws a TypeError when you create the handler.
+   */
+  textFormatting?: TextFormatting;
 }
 
 type RequestAuth =
@@ -221,10 +227,12 @@ export function createRedmineMcpHandler(
     bodyTimeoutMs = 300_000,
     maxResultBytes = DEFAULT_RESULT_BYTES,
     tools,
+    textFormatting,
     ...config
   } = rest;
   validateRedmineConfig(config);
   checkResultBytes(maxResultBytes);
+  checkTextFormatting(textFormatting);
   const access = config.access ?? "full";
   const selected = selectedTools(tools);
   const none = selected && noneListed(selected, access, config.version);
@@ -283,6 +291,7 @@ export function createRedmineMcpHandler(
           maxResultBytes,
           admin: redmine.admin,
           tools,
+          textFormatting,
           ...(redmine.kind === "bearer" ? { observe: redmine.observe } : {}),
         },
       );
