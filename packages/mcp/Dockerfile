@@ -9,7 +9,8 @@ LABEL org.opencontainers.image.title="redmine-mcp" \
   org.opencontainers.image.description="MCP server for Redmine, @redmine-ts/mcp" \
   org.opencontainers.image.source="https://github.com/moddi3/redmine-ts" \
   org.opencontainers.image.licenses="MIT" \
-  org.opencontainers.image.version="$VERSION"
+  org.opencontainers.image.version="$VERSION" \
+  io.modelcontextprotocol.server.name="io.github.moddi3/redmine-ts"
 COPY --from=install /opt/redmine-mcp /opt/redmine-mcp
 ENV NODE_ENV=production
 USER node

@@ -182,10 +182,10 @@ jobs:
       - name: run the pushed image
         run: docker run --rm "$IMAGE:$VERSION" --help
 
-  # The registry reads mcpName from the npm package, so this job starts once npm serves the version.
+  # The registry reads mcpName from the npm package and the server name label from the pushed image.
   registry:
-    needs: publish
-    if: ${{ !cancelled() && needs.publish.outputs.mcp-version != '' }}
+    needs: [publish, image]
+    if: ${{ !cancelled() && needs.publish.outputs.mcp-version != '' && needs.image.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -199,7 +199,9 @@ jobs:
         with:
           persist-credentials: false
       - name: check that server.json names the published version
-        run: jq -e --arg v "$VERSION" '.version == $v and all(.packages[]; .version == $v)' packages/mcp/server.json
+        run: |
+          jq -e --arg v "$VERSION" '.version == $v and all(.packages[];
+            if .registryType == "oci" then (.identifier | endswith(":" + $v)) else .version == $v end)' packages/mcp/server.json
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: download and verify mcp-publisher
         run: |
@@ -212,8 +214,5 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "$archive"
           tar -xzf "$archive" mcp-publisher
-      - name: wait until npm serves the version
-        timeout-minutes: 10
-        run: until curl -sfo /dev/null "https://registry.npmjs.org/@redmine-ts%2Fmcp/$VERSION"; do sleep 15; done
       - run: ./mcp-publisher login github-oidc
       - run: ./mcp-publisher publish packages/mcp/server.json
