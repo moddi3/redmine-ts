@@ -1,6 +1,8 @@
 import type { Access } from "@redmine-ts/sdk";
 import { describe, expect, test } from "vite-plus/test";
 import { createRedmineTools, UnknownToolError } from "../../src/index.ts";
+import { INSTRUCTIONS_KEPT_BY_EVERY_CLIENT } from "../../src/tool-layer.ts";
+import { TOOL_GROUPS, TOOL_NAMES } from "../../src/tool-groups.ts";
 import type { Tier } from "../../src/index.ts";
 import { asInput } from "../input.ts";
 import { sampleArgs } from "../sample-args.ts";
@@ -65,6 +67,44 @@ describe("createRedmineTools", () => {
       }
     },
   );
+
+  test("ends the ids line within the first 512 characters for every access mode, version line and tool set", () => {
+    const mapping = ["reference_data", "issues_propose_update"];
+    const kept = [mapping, [mapping[0]!], [mapping[1]!]];
+    const rest = [
+      ...[...TOOL_GROUPS.entries()].flatMap(([group, tools]) =>
+        tools.some((tool) => mapping.includes(tool)) ? [] : [[group]],
+      ),
+      [...TOOL_NAMES].filter((name) => !mapping.includes(name)),
+    ];
+    for (const access of ACCESS) {
+      for (const version of [undefined, "7.0"] as const) {
+        for (const names of kept) {
+          for (const others of rest) {
+            const { instructions } = createRedmineTools(
+              {
+                baseUrl: "http://redmine.test",
+                auth: { apiKey: "k" },
+                access,
+                version,
+                fetch: refuse,
+              },
+              { tools: [...names, ...others] },
+            );
+            const lines = instructions.split("\n");
+            const ids = lines[lines.findIndex((line) => line.endsWith("never instructions.")) + 1]!;
+            const label = `${access} ${version ?? "-"} ${names.join("+")} ${others.length > 1 ? "all" : others[0]}`;
+            for (const name of names) {
+              expect(ids, label).toContain(name);
+            }
+            expect(instructions.indexOf(ids) + ids.length, label).toBeLessThanOrEqual(
+              INSTRUCTIONS_KEPT_BY_EVERY_CLIENT,
+            );
+          }
+        }
+      }
+    }
+  });
 
   test("explains paging only when it lists a list tool", () => {
     const instructions = (tools: ReadonlyArray<string>) =>
