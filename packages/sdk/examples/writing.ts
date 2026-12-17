@@ -24,6 +24,14 @@ await rm.issues.update({
   ],
 });
 
+const filed = await rm.issues.create({
+  project_id: "web",
+  subject: "Coupon field rejects lowercase codes",
+  uploads: [{ file: await readFile("form.png"), filename: "form.png" }],
+  include: ["attachments"],
+});
+console.log(filed.attachments.map((attachment) => attachment.content_url));
+
 const report: CreateIssueInput = {
   project_id: "web",
   subject: "Nightly build failed",

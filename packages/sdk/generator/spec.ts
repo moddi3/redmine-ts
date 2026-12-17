@@ -129,18 +129,18 @@ interface YamlMap {
 }
 
 export function parseSpec(file: string, text: string): OpenApi {
-  const doc = refsWithDescriptions(parse(text));
+  const doc = withoutWebhooks(inlineBodies(normalizeSchemas(parse(text))));
   if (!isOpenApi(doc)) {
-    throw new Error(`${file}: not an OpenAPI 3.0 document`);
+    throw new Error(`${file}: not an OpenAPI 3.0 or 3.1 document`);
   }
-  return doc;
+  return jsonPaths(doc);
 }
 
 function isYamlMap(value: Yaml | undefined): value is YamlMap {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Checks the top of the document: the 3.0 version and the sections the generator reads. */
+/** Checks the top of the document: the 3.0 or 3.1 version and the sections the generator reads. */
 function isOpenApi(doc: Yaml): doc is Yaml & OpenApi {
   if (!isYamlMap(doc)) {
     return false;
@@ -148,7 +148,7 @@ function isOpenApi(doc: Yaml): doc is Yaml & OpenApi {
   const { openapi, tags, paths, components } = doc;
   return (
     typeof openapi === "string" &&
-    openapi.startsWith("3.0") &&
+    /^3\.[01]\./.test(openapi) &&
     Array.isArray(tags) &&
     isYamlMap(paths) &&
     isYamlMap(components) &&
@@ -159,21 +159,50 @@ function isOpenApi(doc: Yaml): doc is Yaml & OpenApi {
 }
 
 /**
- * OpenAPI 3.0 ignores siblings of `$ref`, so a property documents a referenced type as `allOf: [{$ref}]` beside its
- * `description`. That is the reference itself.
+ * Rewrites schemas that the spec versions spell differently into the 3.0 form the generator reads:
+ *
+ * - OpenAPI 3.0 ignores siblings of `$ref`, so a property documents a referenced type as `allOf: [{$ref}]` beside its
+ *   `description`. That is the reference itself.
+ * - OpenAPI 3.1 spells `nullable: true` as `type: [T, "null"]`, and a nullable enum lists `null` among its values.
+ * - OpenAPI 3.1 describes file bytes by the media type alone, with an empty schema or one that names only
+ *   `contentMediaType`, where 3.0 writes `type: string, format: binary`.
  */
-function refsWithDescriptions(node: unknown): Yaml {
+function normalizeSchemas(node: unknown): Yaml {
   if (Array.isArray(node)) {
-    return node.map(refsWithDescriptions);
+    return node.map(normalizeSchemas);
   }
   if (typeof node === "object" && node !== null) {
     const out: YamlMap = Object.fromEntries(
-      Object.entries(node).map(([k, v]) => [k, refsWithDescriptions(v)]),
+      Object.entries(node).map(([k, v]) => [k, normalizeSchemas(v)]),
     );
     const all = out.allOf;
     if (Array.isArray(all) && all.length === 1 && isRef(all[0])) {
       const { allOf: _, ...rest } = out;
       return { ...rest, $ref: all[0].$ref };
+    }
+    const { type } = out;
+    if (Array.isArray(type)) {
+      const [one, ...more] = type.filter((t) => t !== "null");
+      if (typeof one !== "string" || more.length > 0 || type.length !== 2) {
+        throw new Error(`a type list other than [T, "null"]: ${JSON.stringify(type)}`);
+      }
+      const nullable: YamlMap = { ...out, type: one, nullable: true };
+      if (Array.isArray(out.enum)) {
+        nullable.enum = out.enum.filter((v) => v !== null);
+      }
+      return nullable;
+    }
+    if (isYamlMap(out.content)) {
+      for (const [mediaType, entry] of Object.entries(out.content)) {
+        if (
+          !mediaType.endsWith("json") &&
+          isYamlMap(entry) &&
+          isYamlMap(entry.schema) &&
+          Object.keys(entry.schema).every((k) => k === "contentMediaType")
+        ) {
+          out.content[mediaType] = { ...entry, schema: { type: "string", format: "binary" } };
+        }
+      }
     }
     return out;
   }
@@ -186,6 +215,113 @@ function refsWithDescriptions(node: unknown): Yaml {
     return node;
   }
   throw new Error(`a YAML value JSON cannot hold: ${String(node)}`);
+}
+
+const BODY = /_(request|response)$/;
+
+/**
+ * Specs from 7.0.4-r3 on name each operation's request and response body as a schema component, such as
+ * `create_user_request` or `get_wiki_page_response`, where earlier specs write it inline. The name says
+ * nothing about Redmine, so each takes its inline place again and the SDK exports no type for it.
+ */
+function inlineBodies(doc: Yaml): Yaml {
+  if (!isYamlMap(doc)) {
+    return doc;
+  }
+  const { components } = doc;
+  if (!isYamlMap(components) || !isYamlMap(components.schemas)) {
+    return doc;
+  }
+  const all = components.schemas;
+  const inline = (node: Yaml, seen: ReadonlyArray<string>): Yaml => {
+    if (Array.isArray(node)) {
+      return node.map((n) => inline(n, seen));
+    }
+    if (!isYamlMap(node)) {
+      return node;
+    }
+    const { $ref, ...rest } = node;
+    const name = typeof $ref === "string" ? refName($ref) : "";
+    const target =
+      $ref === `#/components/schemas/${name}` && BODY.test(name) ? all[name] : undefined;
+    const out = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, inline(v, seen)]));
+    if (target === undefined) {
+      return typeof $ref === "string" ? { $ref, ...out } : out;
+    }
+    if (seen.includes(name)) {
+      throw new Error(`body schema ${name} refers to itself`);
+    }
+    const body = inline(target, [...seen, name]);
+    return isYamlMap(body) ? { ...body, ...out } : body;
+  };
+  const schemas = Object.fromEntries(Object.entries(all).filter(([name]) => !BODY.test(name)));
+  return inline({ ...doc, components: { ...components, schemas } }, []);
+}
+
+/**
+ * Specs from 7.0.4-r3 on describe the webhooks Redmine sends, which no operation of this client reads. The
+ * `webhooks` section goes, and with it every schema that only it names.
+ */
+function withoutWebhooks(doc: Yaml): Yaml {
+  if (!isYamlMap(doc)) {
+    return doc;
+  }
+  const { webhooks, components, ...rest } = doc;
+  if (!isYamlMap(components) || !isYamlMap(components.schemas)) {
+    return doc;
+  }
+  const all = components.schemas;
+  const reached = (from: Yaml): Set<string> => {
+    const names = new Set<string>();
+    const walk = (node: Yaml): void => {
+      if (Array.isArray(node)) {
+        node.forEach(walk);
+      } else if (isYamlMap(node)) {
+        const { $ref } = node;
+        const [, , kind, name = ""] = typeof $ref === "string" ? $ref.split("/") : [];
+        const section = kind === undefined ? undefined : components[kind];
+        if (isYamlMap(section) && !names.has(`${kind}/${name}`)) {
+          names.add(`${kind}/${name}`);
+          walk(section[name] ?? null);
+        }
+        Object.values(node).forEach(walk);
+      }
+    };
+    walk(from);
+    return names;
+  };
+  const kept = reached({ ...rest, components: { ...components, schemas: {} } });
+  const dropped = new Set([...reached(webhooks ?? null)].filter((name) => !kept.has(name)));
+  const schemas = Object.fromEntries(
+    Object.entries(all).filter(([name]) => !dropped.has(`schemas/${name}`)),
+  );
+  return { ...rest, components: { ...components, schemas } };
+}
+
+/**
+ * Redmine 6.1 specs write each path as `/issues.{format}` with a `format` path parameter whose only value is `json`,
+ * and 7.0 specs write `/issues.json`. Both mean the same URL, so every path takes the 7.0 form.
+ */
+function jsonPaths(doc: OpenApi): OpenApi {
+  const isFormat = (p: Param | Ref) => {
+    const param = deref(doc, "parameters", p);
+    return param.in === "path" && param.name === "format";
+  };
+  const withoutFormat = <T extends { parameters?: Array<Param | Ref> }>(x: T): T =>
+    x.parameters ? { ...x, parameters: x.parameters.filter((p) => !isFormat(p)) } : x;
+  const paths = Object.fromEntries(
+    Object.entries(doc.paths).map(([path, item]) => {
+      const out: PathItem = withoutFormat(item);
+      for (const method of HTTP_METHODS) {
+        const op = item[method];
+        if (op) {
+          out[method] = withoutFormat(op);
+        }
+      }
+      return [path.replace(".{format}", ".json"), out];
+    }),
+  );
+  return { ...doc, paths };
 }
 
 export function compareVersions(a: string, b: string): number {

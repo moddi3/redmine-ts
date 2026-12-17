@@ -100,7 +100,13 @@ export interface IssueSummary {
   relations?: Array<IssueRelation>;
 }
 
-export type CustomFieldRequestValueType = string | null | Array<string>;
+export type CustomFieldRequestValueType =
+  | string
+  | null
+  | Array<string>
+  | {
+      token: string;
+    };
 
 export type CustomFields = Array<{
   id: number;
@@ -110,6 +116,8 @@ export type CustomFields = Array<{
 export type CustomFieldValues = Record<string, CustomFieldRequestValueType>;
 
 /**
+ * Attach files using the tokens returned by the upload endpoint. Redmine can save the record and skip attachments that fail metadata validation. Check the record's attachment list to see which files were attached. If Redmine skips a file for invalid metadata, correct the metadata and retry the attachment with the same token.
+ *
  * To display an attached image inline, reference its filename using the server's [configured text format](https://www.redmine.org/projects/redmine/wiki/RedmineTextFormatting).
  */
 export type Uploads = Array<{
@@ -163,7 +171,7 @@ export interface Issue {
   updated_on: string;
   closed_on: string | null;
   /**
-   * Ordered by commit time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.
+   * Redmine orders changesets by commit time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.
    */
   changesets?: Array<{
     revision: string;
@@ -172,7 +180,7 @@ export interface Issue {
     committed_on: string;
   }>;
   /**
-   * Included with `include=children` when descendants exist. Contains only visible descendants; an empty array is possible when all descendants are hidden.
+   * Included with `include=children` when descendants exist. Contains only visible descendants. The array may be empty when all descendants are hidden.
    */
   children?: Array<IssueChild>;
   attachments?: Array<Attachment>;
@@ -187,7 +195,7 @@ export interface Issue {
    */
   journals?: Array<{
     /**
-     * Use this ID when updating a journal. Redmine counts hidden journals when numbering `#note-N` anchors on the issue page, so the displayed number can differ from the journal's position in this array.
+     * Use this ID when updating a journal. The `#note-N` anchor number on the issue page can differ from the journal's position in this array.
      */
     id: number;
     user: IdName;
@@ -366,6 +374,9 @@ export interface Pref {
   warn_on_leaving_unsaved?: "0" | "1";
   no_self_notified?: boolean;
   notify_about_high_priority_issues?: boolean;
+  /**
+   * Set to `null` to use the default textarea font.
+   */
   textarea_font?: "monospace" | "proportional" | null;
   recently_used_projects?: number;
   history_default_tab?:
@@ -488,7 +499,7 @@ export interface News {
   created_on: string;
   attachments?: Array<Attachment>;
   /**
-   * Ordered by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.
+   * Redmine orders comments by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.
    */
   comments?: Array<NewsComment>;
 }

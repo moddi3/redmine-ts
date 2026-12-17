@@ -332,7 +332,7 @@ describe("tools/list", () => {
     const { tools } = await client.listTools();
     const list = tools.find((tool) => tool.name === "issues_list")!.description!;
     expect(list).toContain(
-      "Without a saved query or explicit status filter, only open issues are returned.",
+      "Without `query_id` or a `status_id` filter, only open issues are returned.",
     );
     expect(list).not.toContain("Lists visible issues.");
     expect(list).toContain("fields adds any of");
@@ -368,7 +368,7 @@ describe("tools/list", () => {
     expect(describeTool(entry, undefined)).toBe(
       [
         "List issues.",
-        "Without a saved query or explicit status filter, only open issues are returned.",
+        "Without `query_id` or a `status_id` filter, only open issues are returned.",
         "Available filters depend on the project modules, enabled core fields, custom fields and the current user's permissions.",
         "Returns one page, {items, total_count, offset, limit, next_offset}. Call again with offset = next_offset until it is null.",
         "Items carry only id, project, tracker, status, assigned_to, subject, updated_on, and what include names.",

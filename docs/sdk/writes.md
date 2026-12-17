@@ -31,9 +31,21 @@ await rm.issues.update({
 });
 ```
 
+`issues.create`, `projects.create`, `users.create`, `groups.create`, and `wiki.update` take `include`, as [`get` does](queries.md#get-one-record-with-related-data). The new record then carries those associations, and the result type marks them as present:
+
+```ts
+const filed = await rm.issues.create({
+  project_id: "web",
+  subject: "Coupon field rejects lowercase codes",
+  uploads: [{ file: await readFile("form.png"), filename: "form.png" }],
+  include: ["attachments"],
+});
+console.log(filed.attachments.map((attachment) => attachment.content_url));
+```
+
 ## Clear a field
 
-To clear a field on update, set it to `null`. Redmine ignores a `null` `assigned_to_id` but clears the field for `""`, so the client sends `""` for that one field. For every other nullable field, the client sends `null` as is:
+To clear a field on update, set it to `null`. Redmine up to 6.1.6 and 7.0.3 ignores a `null` `assigned_to_id` but clears the field for `""`, so the client sends `""` for that one field. For every other nullable field, the client sends `null` as is:
 
 ```ts
 await rm.issues.update({ issue_id: created.id, assigned_to_id: null, due_date: null });
