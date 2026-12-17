@@ -18,6 +18,16 @@ A change only to tests, CI, or documentation outside the package READMEs needs n
 
 Run `vp run changeset status` to see which packages the pending changesets bump.
 
+## Which packages share a version
+
+`@redmine-ts/toolkit` and `@redmine-ts/mcp` always carry the same version. `.changeset/config.json` lists them as one `fixed` group. The MCP server is a thin server over the toolkit's tools, so one version names one set of tools in both packages. `@redmine-ts/sdk` keeps its own version, because it is a standalone REST client that people install without the other two.
+
+Changesets bumps both packages of the group together, even when a changeset names only one of them. It takes the highest bump among the changesets and applies it to the highest current version in the group. A changeset for the toolkit alone therefore releases both packages, and the MCP changelog lists the toolkit as an updated dependency. A changeset for the MCP server alone also releases the toolkit, whose changelog then says "No changes in this release". When you change both packages, write one changeset for each, or one changeset that names both.
+
+The group started with the toolkit at 0.2.0 and the MCP server at 0.13.0. On the next release that bumps the group, the toolkit jumps to the MCP server's next version, such as 0.13.1 for a patch. Its changelog goes straight from 0.2.0 to that version.
+
+A changeset for the SDK alone releases only the SDK, while the new version stays inside the toolkit's and the MCP server's `^` range. A breaking SDK change, a `minor` bump on `0.x`, leaves that range. Changesets then gives the toolkit and the MCP server a `patch` bump too, both to the same version.
+
 ## How a release happens
 
 `.github/workflows/release.yml` runs on every push to `main`:
