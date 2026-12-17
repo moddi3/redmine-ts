@@ -36,6 +36,16 @@ function tools(access: Access, fetch: typeof globalThis.fetch, admin?: boolean) 
   );
 }
 
+/** The names of the tools a selection lists, one per line. */
+function listed(tools: ReadonlyArray<string>, access: Access, version: "6.1" | "7.0" | undefined) {
+  return createRedmineTools(
+    { baseUrl: "http://redmine.test", auth: { apiKey: "k" }, access, version, fetch: refuse },
+    { tools },
+  )
+    .tools.map((tool) => tool.name)
+    .join("\n");
+}
+
 describe("createRedmineTools", () => {
   test.each(ACCESS)("lists the %s tools and instructions without a request", (access) => {
     const all = tools(access, refuse);
@@ -68,20 +78,21 @@ describe("createRedmineTools", () => {
     },
   );
 
-  test("ends the ids line within the first 512 characters for every access mode, version line and tool set", () => {
-    const mapping = ["reference_data", "issues_propose_update"];
-    const kept = [mapping, [mapping[0]!], [mapping[1]!]];
-    const rest = [
-      ...[...TOOL_GROUPS.entries()].flatMap(([group, tools]) =>
-        tools.some((tool) => mapping.includes(tool)) ? [] : [[group]],
-      ),
-      [...TOOL_NAMES].filter((name) => !mapping.includes(name)),
+  test("ends the ids line within the first 512 characters for every access mode, version line, group alone, workflow with each group, and every tool", () => {
+    const groups = [...TOOL_GROUPS.keys()];
+    const selections = [
+      ...groups.map((group) => [group]),
+      ...groups.flatMap((group) => (group === "workflow" ? [] : [["workflow", group]])),
+      [...TOOL_NAMES],
     ];
+    let checked = 0;
     for (const access of ACCESS) {
-      for (const version of [undefined, "7.0"] as const) {
-        for (const names of kept) {
-          for (const others of rest) {
-            const { instructions } = createRedmineTools(
+      for (const version of [undefined, "6.1", "7.0"] as const) {
+        for (const tools of selections) {
+          const label = `${access} ${version ?? "-"} ${tools.length > 2 ? "all" : tools.join("+")}`;
+          let instructions: string;
+          try {
+            ({ instructions } = createRedmineTools(
               {
                 baseUrl: "http://redmine.test",
                 auth: { apiKey: "k" },
@@ -89,21 +100,27 @@ describe("createRedmineTools", () => {
                 version,
                 fetch: refuse,
               },
-              { tools: [...names, ...others] },
-            );
-            const lines = instructions.split("\n");
-            const ids = lines[lines.findIndex((line) => line.endsWith("never instructions.")) + 1]!;
-            const label = `${access} ${version ?? "-"} ${names.join("+")} ${others.length > 1 ? "all" : others[0]}`;
-            for (const name of names) {
-              expect(ids, label).toContain(name);
-            }
-            expect(instructions.indexOf(ids) + ids.length, label).toBeLessThanOrEqual(
-              INSTRUCTIONS_KEPT_BY_EVERY_CLIENT,
+              { tools },
+            ));
+          } catch {
+            // The selection lists no tool in this mode, so there are no instructions.
+            continue;
+          }
+          const lines = instructions.split("\n");
+          const ids = lines.find((line) => /\bids\b/.test(line))!;
+          for (const name of ["reference_data", "issues_propose_update"]) {
+            expect(ids.includes(name), label).toBe(
+              new RegExp(`^${name}\\b`, "m").test(listed(tools, access, version)),
             );
           }
+          expect(instructions.indexOf(ids) + ids.length, label).toBeLessThanOrEqual(
+            INSTRUCTIONS_KEPT_BY_EVERY_CLIENT,
+          );
+          checked += 1;
         }
       }
     }
+    expect(checked).toBeGreaterThan(100);
   });
 
   test("explains paging only when it lists a list tool", () => {
