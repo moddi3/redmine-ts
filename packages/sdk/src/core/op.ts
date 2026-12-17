@@ -56,6 +56,7 @@ export interface Op<Id extends string = string, In = unknown, Ret = unknown> {
   readonly query: Readonly<Record<string, QueryStyle>>;
   readonly filters: Readonly<Record<string, FilterSpec>>;
   readonly customFieldFilters: boolean;
+  readonly queryIdIgnores?: ReadonlyArray<string>;
   readonly body: RequestBody;
   readonly response: ResponseShape;
   readonly includes: ReadonlyArray<string>;

@@ -1174,7 +1174,7 @@ export interface GetTimeEntriesByProjectInput extends ListInput<GetTimeEntriesBy
    */
   to?: string;
   /**
-   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` must be empty, the saved query runs inside `project_id`, and Redmine ignores `from` and `to`; `sort` can override the saved sort order.
+   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` must be empty, the saved query runs inside `project_id`, and the client refuses `from` and `to`, which Redmine ignores; `sort` can override the saved sort order.
    */
   query_id?: number;
 }
@@ -2619,6 +2619,7 @@ export const getTimeEntries: Op<"getTimeEntries", GetTimeEntriesInput, Listing<T
     hours: { ops: ["=", ">=", "<=", "><", "*", "!*"] },
   },
   customFieldFilters: true,
+  queryIdIgnores: ["from", "to"],
   body: null,
   response: { kind: "list", items: "time_entries", paged: true },
   includes: [],
@@ -2768,6 +2769,7 @@ export const getTimeEntriesByProject: Op<
     hours: { ops: ["=", ">=", "<=", "><", "*", "!*"] },
   },
   customFieldFilters: true,
+  queryIdIgnores: ["from", "to"],
   body: null,
   response: { kind: "list", items: "time_entries", paged: true },
   includes: [],

@@ -1559,7 +1559,7 @@ export interface GetTimeEntriesInput extends ListInput<GetTimeEntriesWhere> {
    */
   to?: string;
   /**
-   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only a `project_id` of one project, and Redmine ignores `from` and `to`; `sort` can override the saved sort order.
+   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only a `project_id` of one project, and the client refuses `from` and `to`, which Redmine ignores; `sort` can override the saved sort order.
    */
   query_id?: number;
 }

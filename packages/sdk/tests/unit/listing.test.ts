@@ -316,6 +316,51 @@ describe("project_id beyond one id or identifier", () => {
     expect(requests).toHaveLength(0);
   });
 
+  test.each([
+    ["from", { from: "2026-01-01" }],
+    ["to", { to: "2026-01-31" }],
+    ["from and to", { from: "2026-01-01", to: "2026-01-31" }],
+  ])(
+    "refuses %s beside a saved query, since Redmine runs the query's own period",
+    async (name, input) => {
+      const { list, requests } = testEngine(() => json({ time_entries: [], total_count: 0 }));
+      const error = await failure(list(ops.getTimeEntries, { query_id: 3, ...input }).page());
+
+      expect(error.kind).toBe("invalid_input");
+      expect(error.message).toContain(`Redmine ignores ${name}; drop ${name} or drop query_id`);
+      expect(requests).toHaveLength(0);
+    },
+  );
+
+  test("sends from and to without a saved query, and sort beside one", async () => {
+    expect(
+      await sentQuery(ops.getTimeEntries, {}, { from: "2026-01-01", to: "2026-01-31" }),
+    ).toEqual({ from: ["2026-01-01"], to: ["2026-01-31"], ...page });
+    expect(await sentQuery(ops.getTimeEntries, {}, { query_id: 3, sort: "spent_on:desc" })).toEqual(
+      { query_id: ["3"], sort: ["spent_on:desc"], ...page },
+    );
+  });
+
+  test("refuses keyset paging beside a saved query, since Redmine ignores its id bound", async () => {
+    const { list, requests } = testEngine(issueServer(5));
+    const error = await failure(list(ops.getIssues, { query_id: 3, paging: "keyset" }).all());
+
+    expect(error.kind).toBe("invalid_input");
+    expect(error.message).toBe(
+      "Invalid input on getIssues: keyset paging bounds each page with a filter on `issue_id`, and Redmine ignores filters beside query_id; drop paging or drop query_id",
+    );
+    expect(requests).toHaveLength(0);
+  });
+
+  test("keyset paging beside a null query_id sends no query_id", async () => {
+    const { list, requests } = testEngine(issueServer(0, 100, [1, 2]));
+    const all = await list(ops.getIssues, { query_id: null, paging: "keyset" }).all();
+
+    expect(all).toHaveLength(2);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.url.searchParams.has("query_id")).toBe(false);
+  });
+
   test("sends a saved query next to one project as before", async () => {
     expect(await sentQuery(ops.getIssues, { project_id: 5 }, { query_id: 3 })).toEqual({
       project_id: ["5"],

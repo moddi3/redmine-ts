@@ -99,7 +99,9 @@ export const getTimeEntries = op({
   id: "getTimeEntries",
   method: "GET",
   path: "time_entries.json",
+  query: { from: "scalar", to: "scalar", sort: "scalar", query_id: "scalar" },
   filters: { project_id: { ops: ["=", "!"] } },
+  queryIdIgnores: ["from", "to"],
   response: { kind: "list", items: "time_entries", paged: true },
 });
 

@@ -1987,7 +1987,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
         },
         paging: {
           description:
-            '"keyset" walks by ascending id, immune to inserts and deletes during the walk. It conflicts with `sort`.',
+            '"keyset" walks by ascending id, immune to inserts and deletes during the walk. It conflicts with `sort` and `query_id`.',
           enum: ["offset", "keyset"],
         },
       },
@@ -3509,7 +3509,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
         query_id: {
           type: "integer",
           description:
-            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only a `project_id` of one project, and Redmine ignores `from` and `to`; `sort` can override the saved sort order.",
+            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only a `project_id` of one project, and the client refuses `from` and `to`, which Redmine ignores; `sort` can override the saved sort order.",
         },
         where: {
           description:
