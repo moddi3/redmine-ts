@@ -1,5 +1,28 @@
 # @redmine-ts/mcp
 
+## 0.12.0
+
+### Minor Changes
+
+- 0cea989: The server installs three more ways. Each release publishes the Docker image `ghcr.io/moddi3/redmine-ts`, which runs the HTTP server as a non-root user, for `linux/amd64` and `linux/arm64`, and lists the server in the official MCP Registry as `io.github.moddi3/redmine-ts`. The README has install links for VS Code and Grok Build, formerly Cursor. The package now declares `mcpName`, which the registry checks. The docs describe the image, a Compose example, and `NODE_EXTRA_CA_CERTS` for a Redmine with a private or self-signed certificate.
+- 6be4825: The server now lists and calls the tools of `@redmine-ts/toolkit`, and its answers to `initialize`, `tools/list` and `resources/templates/list` are unchanged. Import `localFiles` from `@redmine-ts/toolkit/node` instead of `@redmine-ts/mcp/node`, and the `LocalFiles` type from `@redmine-ts/toolkit`. Add `@redmine-ts/toolkit` to your own dependencies for these imports. `RedmineMcpOptions` and `Observation` stay in the main entry, and `RedmineMcpOptions` holds the options of `createRedmineTools`.
+- f2c0959: The tools now follow the Redmine OpenAPI spec tags `6.1.7-r2` and `7.0.4-r4`.
+
+  - `issues_create`, `projects_create`, `users_create`, `groups_create`, and `wiki_update` take `include`, so the new record comes back with its attachments, watchers, trackers, enabled modules, groups, or users.
+  - `issues_create` returns the full issue, and its output schema lists the fields an included association adds.
+  - A custom field value in a create or update can be `{ "token": "..." }`, an upload token from `attachments_upload`, for a file custom field.
+  - Descriptions follow the new specs. The `query_id` description is shorter and says that a project's saved query needs `where.project_id`. `time_entries_list` says on `from` and `to` that Redmine ignores them next to `query_id`, and `issues_update` says that `null` and `""` both clear `assigned_to_id`.
+
+- b893198: `REDMINE_MCP_TOOLS=workflow,issues,time_entries` lists only the named groups and tools, so a client that loads every tool loads fewer. `--tools` and the `tools` option of `createRedmineMcpServer` and `createRedmineMcpHandler` take the same names. A group is `workflow`, for the hand-written tools, or an SDK namespace in snake case, and a tool name selects one tool. The setting only removes tools: the access mode, the declared version and the admin check still apply. With both `--tools` and `REDMINE_MCP_TOOLS`, the server lists the tools both select. An unknown name stops the server at startup and lists the groups, and so does a selection that the access mode or version leaves empty. A call to a tool the setting leaves out returns an error that names the setting and the tool's group, and sends nothing. The server instructions now leave out each sentence that names a tool the server does not list, so `read-only` instructions no longer mention `issues_transition` and `attachments_upload`. Some instruction sentences are reworded in every mode so that each names one tool.
+
+### Patch Changes
+
+- Updated dependencies [6f96959]
+- Updated dependencies [f2c0959]
+- Updated dependencies [6be4825]
+  - @redmine-ts/sdk@0.12.0
+  - @redmine-ts/toolkit@0.1.0
+
 ## 0.11.0
 
 ### Minor Changes

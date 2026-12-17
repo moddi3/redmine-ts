@@ -1,5 +1,21 @@
 # @redmine-ts/sdk
 
+## 0.12.0
+
+### Minor Changes
+
+- f2c0959: The SDK now follows the Redmine OpenAPI spec tags `6.1.7-r2` and `7.0.4-r4`.
+
+  - `issues.create`, `projects.create`, `users.create`, `groups.create`, and `wiki.update` take `include`, as `get` does, and the result type marks the included associations as present. Each create input type takes the include as a type parameter, such as `CreateIssueInput<I>`, with a new type per operation, such as `CreateIssueInclude`.
+  - `issues.create` returns `Issue` instead of `IssueSummary`, because Redmine sends the full issue.
+  - `wiki.update` without `include` returns `WikiPage | undefined` as before. The generator now keeps `undefined` on a response that Redmine can leave empty when the call also takes `include`.
+  - A custom field value in a create or update body can be `{ token }`, an upload token for a file custom field. `CustomFieldRequestValueType` gains that member.
+  - Descriptions follow the new specs. `query_id` now says that a project's saved query needs that project in `where.project_id`. `time_entries.list` says on `from` and `to` that Redmine ignores them next to `query_id`. `users.list` says that Redmine applies `name` and `group_id` next to `query_id`. `issues.update` says that `null` and `""` both clear `assigned_to_id`. Redmine 6.1.7 and 7.0.4 clear it with `null`, and the client still sends `""` for older releases.
+
+### Patch Changes
+
+- 6f96959: `RedmineError.is` now recognises an error from another copy of `@redmine-ts/sdk`, and `instanceof RedmineError` still does not. Two copies load when two packages resolve the SDK to different installs. `RedmineError.is(error)` without a kind tells whether a value is a `RedmineError` at all. An error from an earlier release is recognised only by its own copy, as before. When a custom `fetch` throws a `RedmineError` of another copy, the client now treats it as one of its own copy and no longer wraps it as a `network` error.
+
 ## 0.11.0
 
 ### Minor Changes
