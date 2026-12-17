@@ -77,7 +77,10 @@ export default defineConfig({
       // Reads every Markdown file that git lists, which the cache cannot see as inputs.
       "docs:check": { command: "node scripts/check-docs.ts", cache: false },
       // changeset version leaves trailing spaces in multi-paragraph entries, which vp check rejects.
-      "version-packages": { command: "changeset version && vp fmt", cache: false },
+      "version-packages": {
+        command: "changeset version && node scripts/sync-server-json.ts && vp fmt",
+        cache: false,
+      },
       release: { command: "vp run -r build && changeset publish", cache: false },
     },
   },

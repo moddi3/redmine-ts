@@ -23,15 +23,18 @@ Run `vp run changeset status` to see which packages the pending changesets bump.
 `.github/workflows/release.yml` runs on every push to `main`:
 
 1. The `select-mode` job reads `.changeset/`. If it finds changesets, the mode is `version`. If it finds none, it asks npm which package versions are unpublished, and the mode is `publish` when there are some. Otherwise the mode is `none` and the run stops.
-2. In `version` mode, the `version` job runs `vp run version-packages` (`changeset version`). That command deletes the changesets, bumps `package.json` versions, and writes each `CHANGELOG.md`. The job then opens a pull request named "Version Packages", or updates it if it is already open.
+2. In `version` mode, the `version` job runs `vp run version-packages` (`changeset version`). That command deletes the changesets, bumps `package.json` versions, and writes each `CHANGELOG.md`. It also gives `packages/mcp/server.json` the new MCP version. The job then opens a pull request named "Version Packages", or updates it if it is already open.
 3. A maintainer reviews and merges that pull request.
 4. The merge is another push to `main`, now with no changesets and an unpublished version, so the mode is `publish`. The `pack` job builds with `vp run -r build`, which runs publint and Are the Types Wrong. Then the job packs the tarballs. At the same time, the `ci` job runs all of `.github/workflows/ci.yml` on that commit. The `publish` job waits for both, then publishes those exact tarballs to npm, pushes a git tag such as `@redmine-ts/sdk@0.1.0`, and creates a GitHub release.
+5. When the `publish` job published `@redmine-ts/mcp`, two more jobs start. They also start when the job failed after the MCP package reached npm. Both first wait until npm serves the new version, for at most 10 minutes.
+   - `image` builds `packages/mcp/Dockerfile` for `linux/amd64` and `linux/arm64`. The Dockerfile installs that version from npm. The job pushes the image to `ghcr.io/moddi3/redmine-ts` with the version as its tag and as `latest`, then runs `--help` in the pushed image.
+   - `registry` checks that `packages/mcp/server.json` names the published version. It then publishes that file to the [MCP Registry](https://registry.modelcontextprotocol.io) with `mcp-publisher`, after it checks the tool's Sigstore signature. The registry accepts the entry only when the npm package's `mcpName` matches the entry's name, `io.github.moddi3/redmine-ts`.
 
 The workflow opens the Version Packages pull request with its own token, so GitHub holds the CI runs of that pull request until someone approves them. The pull request changes only versions and changelogs, so nobody needs to approve them. The `ci` job of the Release run is the check that counts. If it fails, nothing is published.
 
 When the `ci` job fails on a flaky test, rerun the whole Release run with `gh run rerun <run-id>`. The `select-mode` job asks npm again, and the run publishes once CI passes.
 
-The `publish` job is the only job with `id-token: write`. It sets `PNPM_CONFIG_PROVENANCE=true`, so every published version carries an npm provenance statement that links it to the workflow run.
+The `publish` job and the `registry` job are the only jobs with `id-token: write`. `registry` signs in to the MCP Registry with the job's GitHub OIDC token, which proves that the run belongs to the `moddi3` account and so owns the `io.github.moddi3/` namespace. Only the `image` job has `packages: write`. `publish` sets `PNPM_CONFIG_PROVENANCE=true`, so every published version carries an npm provenance statement that links it to the workflow run.
 
 ### See what would be published
 
@@ -50,6 +53,9 @@ Do these once, before you merge the first Version Packages pull request.
 1. In the repository settings, under **Actions** > **General** > **Workflow permissions**, turn on **Allow GitHub Actions to create and approve pull requests**. Without that setting, the `version` job fails with `GitHub Actions is not permitted to create or approve pull requests`.
 2. On npmjs.com, create the organization `redmine-ts`. The packages publish as `@redmine-ts/<name>` with public access.
 3. Give the workflow a way to publish. The `publish` job tries npm trusted publishing first and falls back to the `NPM_TOKEN` secret when the exchange fails.
+4. After the first `image` job, make the container package public. GitHub creates it as private. On github.com, open the package `redmine-ts` under the account's **Packages**, then **Package settings**, and change the visibility to public. The image's `org.opencontainers.image.source` label links the package to this repository.
+
+The MCP Registry needs no setup. The `registry` job signs in with GitHub OIDC.
 
 ### Publish with trusted publishing
 
@@ -117,12 +123,22 @@ This way needs no token in GitHub. It is one of the two ways to publish the firs
 3. Create a GitHub release for each new tag, with that version's section of the package's `CHANGELOG.md` as the notes. Run `gh release create <tag> --verify-tag --title <tag> --notes-file <section.md>`.
 4. For a package's first version, add the trusted publisher as described above.
 5. Rerun the whole failed Release run with `gh run rerun <run-id>`, not only its failed job. `select-mode` must ask npm again. It then finds nothing to publish and ends in `none` mode. `--failed` reruns `publish` with the old plan, which tries the same versions again and fails.
+6. A new MCP version published this way gets no image and no registry entry, because the `image` and `registry` jobs start only after the `publish` job published. Publish both from the same checkout, with `<version>` the new MCP version:
+
+   ```sh
+   docker buildx build --platform linux/amd64,linux/arm64 --build-arg VERSION=<version> \
+     -t ghcr.io/moddi3/redmine-ts:<version> -t ghcr.io/moddi3/redmine-ts:latest --push packages/mcp
+   mcp-publisher login github
+   mcp-publisher publish packages/mcp/server.json
+   ```
+
+   `docker login ghcr.io` needs a token with `write:packages`. `mcp-publisher login github` signs in through the browser.
 
 ### Release a new package next to published ones
 
 Use this when a Version Packages pull request holds the first version of a new package, and the other packages already publish from CI. Every package on npm stays installable at each step.
 
-1. Merge the Version Packages pull request. The `publish` job publishes in dependency order and stops at the new package, which has no trusted publisher yet. The packages before it are on npm, and the packages after it are not. In a test against a local registry, `changeset publish` still created the git tags of the packages it had published. The source of the changesets action shows that the job then pushes those tags and creates their GitHub releases, although the publish failed.
+1. Merge the Version Packages pull request. The `publish` job publishes in dependency order and stops at the new package, which has no trusted publisher yet. The packages before it are on npm, and the packages after it are not. In a test against a local registry, `changeset publish` still created the git tags of the packages it had published. The source of the changesets action shows that the job then pushes those tags and creates their GitHub releases, although the publish failed. When `@redmine-ts/mcp` comes after the new package, as it comes after `@redmine-ts/toolkit`, this run does not publish it, so `image` and `registry` do not start.
 2. Publish the new package by hand from the commit that merged the pull request. Stop when `git status --porcelain` prints anything. `git switch` keeps edited files, and `--no-git-checks` lets them into a version that npm never takes again.
 
    ```sh
@@ -139,7 +155,7 @@ Use this when a Version Packages pull request holds the first version of a new p
    Run `pnpm view @redmine-ts/<name> version` until it prints the new version. npm shows the version as **Validating** for about a minute, so the rerun in step 4 must not start before then.
 
 3. Add its trusted publisher as described above.
-4. Rerun the whole Release run. `gh run rerun` runs the same run again as a second attempt. That attempt asks npm again and plans only the versions still missing. It publishes them, and the job tags and releases them.
+4. Rerun the whole Release run. `gh run rerun` runs the same run again as a second attempt. That attempt asks npm again and plans only the versions still missing. It publishes them, and the job tags and releases them. When it publishes `@redmine-ts/mcp`, `image` and `registry` start after it.
 
    ```sh
    gh run rerun "$(gh run list --workflow release.yml --commit "$sha" --limit 1 --json databaseId --jq '.[0].databaseId')"
@@ -162,7 +178,7 @@ Two mistakes break this order:
 
 `.github/workflows/ci.yml` runs on pushes to `main`, on pull requests, and inside every Release run that publishes:
 
-- `checks` runs on Node 22 and 24. It runs `vp check`, `vp run docs:check`, the unit and generator tests, `vp run -r build`, and `vp run gen:check` in `packages/sdk`.
+- `checks` runs on Node 22, 24, and 26. It runs `vp check`, `vp run docs:check`, the unit and generator tests, `vp run -r build`, and `vp run gen:check` in `packages/sdk`.
 - `contract` starts the Docker Redmine servers from `docker/compose.yaml`, runs `vp run test:contract` against them, then runs `scripts/runtime-smoke.mjs` on the built package under Node 24 and under Bun.
 
 `.github/workflows/weekly.yml` runs every Monday at 04:23 UTC, and by hand with `gh workflow run weekly.yml`:
@@ -171,4 +187,4 @@ Two mistakes break this order:
 - `spec-watch` runs `scripts/spec-watch.ts`, which compares the tags of [d-yoshi/redmine-openapi](https://github.com/d-yoshi/redmine-openapi/tags) with the files in `spec/redmine-openapi/`. When a newer tag exists, it opens one issue labeled `spec-watch`, or rewrites the open one. When the vendored specs catch up, it closes the issue.
 - `redmine-org-canary` builds the SDK and runs `scripts/redmine-org-canary.mjs`, which sends five read-only `GET` requests to www.redmine.org. They fetch a page of three issues with relations, one issue with journals, two pages of two news items, and the issue statuses. That site is the Redmine project's production server, so the canary never writes to it. The canary also identifies itself with a `User-Agent` that links to this repo.
 
-`.github/dependabot.yml` opens a pull request each week when a pinned action has a new release.
+`.github/dependabot.yml` opens a pull request each week when a pinned action has a new release, or when the Node base image that `packages/mcp/Dockerfile` pins by digest has a new build.

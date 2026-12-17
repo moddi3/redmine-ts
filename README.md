@@ -48,8 +48,9 @@ claude mcp add redmine \
 
 Then ask Claude what is assigned to you in Redmine. `--no-delete` hides every tool that deletes.
 
-- Codex, Cursor, and other local clients connect as [Connect a client](docs/mcp/clients.md) shows.
+- VS Code and Grok Build, formerly Cursor, install the server in one click from the [MCP README](packages/mcp/README.md#quick-start). Codex and other local clients connect as [Connect a client](docs/mcp/clients.md) shows.
 - claude.ai and ChatGPT sign in with OAuth, so they need a shared server. [Run a shared server for claude.ai and ChatGPT](docs/mcp/http-and-oauth.md) walks through the setup.
+- The Docker image `ghcr.io/moddi3/redmine-ts` runs the shared server, as [Run the server in Docker](docs/mcp/docker.md) shows.
 
 ## Compatibility
 

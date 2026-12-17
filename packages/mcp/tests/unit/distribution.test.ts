@@ -1,0 +1,57 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { describe, expect, test } from "vite-plus/test";
+import pkg from "../../package.json" with { type: "json" };
+import server from "../../server.json" with { type: "json" };
+
+const stdio = {
+  command: "npx",
+  args: ["-y", pkg.name, "--no-delete"],
+  env: { REDMINE_URL: "https://tracker.example.com", REDMINE_API_KEY: "your-key" },
+};
+
+describe("MCP Registry entry", () => {
+  test("server.json names the npm package under its mcpName, at its version", () => {
+    expect(server.name).toBe(pkg.mcpName);
+    expect(server.version).toBe(pkg.version);
+    expect(server.packages).toEqual([
+      expect.objectContaining({ registryType: "npm", identifier: pkg.name, version: pkg.version }),
+    ]);
+  });
+
+  test("the sync script sets the entry and package versions and no other version key", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "server-json-")), "server.json");
+    const stale = {
+      ...server,
+      version: "0.0.1",
+      packages: server.packages.map((listed) => ({ ...listed, version: "0.0.1" })),
+      _meta: { tool: { version: "9.9.9" } },
+    };
+    writeFileSync(file, JSON.stringify(stale));
+    execFileSync(process.execPath, [
+      resolve(import.meta.dirname, "../../../../scripts/sync-server-json.ts"),
+      file,
+    ]);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+      ...stale,
+      version: pkg.version,
+      packages: server.packages,
+    });
+  });
+});
+
+describe("README install links", () => {
+  const readme = readFileSync(resolve(import.meta.dirname, "../../README.md"), "utf8");
+
+  test("the VS Code link adds the stdio config", () => {
+    const install = `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: "redmine", type: "stdio", ...stdio }))}`;
+    expect(readme).toContain(`(https://vscode.dev/redirect?url=${encodeURIComponent(install)})`);
+  });
+
+  test("the Grok Build link adds the stdio config", () => {
+    const config = encodeURIComponent(btoa(JSON.stringify(stdio)));
+    expect(readme).toContain(`(https://cursor.com/install-mcp?name=redmine&config=${config})`);
+  });
+});
