@@ -243,7 +243,18 @@ const outIssueSummary: JsonSchema = {
 };
 
 const inCustomFieldRequestValueType: JsonSchema = {
-  anyOf: [{ type: ["string", "null"] }, { type: "array", items: { type: "string" } }],
+  anyOf: [
+    { type: ["string", "null"] },
+    { type: "array", items: { type: "string" } },
+    {
+      description:
+        "Use an upload token to set an attachment-format custom field. Redmine returns a validation error for an invalid token.",
+      type: "object",
+      properties: { token: { type: "string" } },
+      required: ["token"],
+      additionalProperties: false,
+    },
+  ],
 };
 
 const inCustomFields: JsonSchema = {
@@ -263,7 +274,7 @@ const inCustomFieldValues: JsonSchema = {
 
 const inUploads: JsonSchema = {
   description:
-    "To display an attached image inline, reference its filename using the server's [configured text format](https://www.redmine.org/projects/redmine/wiki/RedmineTextFormatting).",
+    "Attach files using the tokens returned by the upload endpoint. Redmine can save the record and skip attachments that fail metadata validation. Check the record's attachment list to see which files were attached. If Redmine skips a file for invalid metadata, correct the metadata and retry the attachment with the same token.\n\nTo display an attached image inline, reference its filename using the server's [configured text format](https://www.redmine.org/projects/redmine/wiki/RedmineTextFormatting).",
   type: "array",
   items: {
     type: "object",
@@ -330,7 +341,7 @@ const outIssue: JsonSchema = {
     closed_on: { type: ["string", "null"], format: "date-time" },
     changesets: {
       description:
-        "Ordered by commit time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
+        "Redmine orders changesets by commit time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
       type: "array",
       items: {
         type: "object",
@@ -345,7 +356,7 @@ const outIssue: JsonSchema = {
     },
     children: {
       description:
-        "Included with `include=children` when descendants exist. Contains only visible descendants; an empty array is possible when all descendants are hidden.",
+        "Included with `include=children` when descendants exist. Contains only visible descendants. The array may be empty when all descendants are hidden.",
       type: "array",
       items: outIssueChild,
     },
@@ -365,7 +376,7 @@ const outIssue: JsonSchema = {
         properties: {
           id: {
             description:
-              "Use this ID when updating a journal. Redmine counts hidden journals when numbering `#note-N` anchors on the issue page, so the displayed number can differ from the journal's position in this array.",
+              "Use this ID when updating a journal. The `#note-N` anchor number on the issue page can differ from the journal's position in this array.",
             type: "integer",
           },
           user: outIdName,
@@ -591,7 +602,11 @@ const inPref: JsonSchema = {
     },
     no_self_notified: { type: "boolean" },
     notify_about_high_priority_issues: { type: "boolean" },
-    textarea_font: { type: ["string", "null"], enum: ["monospace", "proportional", null] },
+    textarea_font: {
+      description: "Set to `null` to use the default textarea font.",
+      type: ["string", "null"],
+      enum: ["monospace", "proportional", null],
+    },
     recently_used_projects: { type: "integer" },
     history_default_tab: {
       type: "string",
@@ -759,7 +774,7 @@ const outNews: JsonSchema = {
     attachments: { type: "array", items: outAttachment },
     comments: {
       description:
-        "Ordered by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
+        "Redmine orders comments by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
       type: "array",
       items: outNewsComment,
     },
@@ -1179,7 +1194,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
     verb: "list",
     title: "List issues",
     description:
-      "Lists visible issues. Without a saved query or explicit status filter, only open issues are returned. Available filters depend on the project modules, enabled core fields, custom fields and the current user's permissions.",
+      "Lists visible issues. Without `query_id` or a `status_id` filter, only open issues are returned.\nAvailable filters depend on the project modules, enabled core fields, custom fields and the current user's permissions.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Issues#Listing-issues",
     method: "GET",
     safety: "read",
@@ -1199,7 +1214,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
         query_id: {
           type: "integer",
           description:
-            "ID of a saved query to apply. When specified, the saved query's filter criteria are used.\nNext to it, `where` may hold only a `project_id` of one project.\nUse GET /queries.json to retrieve available saved queries.",
+            "ID of a saved query of this list type. Its filters and sort order apply, and `sort` overrides the order. Next to it, `where` may hold only a `project_id` of one project, which a project's saved query needs.",
         },
         where: {
           description:
@@ -2012,6 +2027,12 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
       $schema: DRAFT,
       type: "object",
       properties: {
+        include: {
+          type: "array",
+          items: { type: "string", enum: ["attachments", "watchers"] },
+          description:
+            "List of issue associations to include in the 201 response.\nUse `attachments` for the attached files and `watchers` for users watching the issue. The `watchers` field requires the View watchers list permission.",
+        },
         copy_from: {
           type: "integer",
           description:
@@ -2050,7 +2071,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
         fixed_version_id: { type: ["integer", "null"] },
         assigned_to_id: {
           description:
-            "ID of the assignee. If omitted or null, Redmine uses the first assignable default assignee, checking the category before the project.\nDefault assignees that cannot be assigned (e.g. locked users) are skipped. The value `me` selects the current user.",
+            "Assignee ID. Use `me` to assign the issue to the current user.\nIf the new issue has no assignee, Redmine checks the category default before the project default and skips unassignable defaults.\nWhen copying an issue, Redmine starts with the source assignee. Send `null` to clear that value and apply the default assignment rules.",
           anyOf: [{ type: ["integer", "null"] }, { type: "string", enum: ["me"] }],
         },
         parent_issue_id: {
@@ -2081,7 +2102,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
       additionalProperties: false,
     },
     inlineUploads: "uploads",
-    output: { kind: "item", schema: { ...outIssueSummary, $schema: DRAFT }, optional: false },
+    output: { kind: "item", schema: { ...outIssue, $schema: DRAFT }, optional: false },
   },
   {
     id: "deleteIssues",
@@ -2194,7 +2215,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
         fixed_version_id: { type: ["integer", "null"] },
         assigned_to_id: {
           description:
-            'Assignee ID. Use `me` to assign the issue to the current user or `""` to clear the assignee. `null` also clears it, because the client sends `""` in its place.',
+            'Assignee ID. Use `me` to assign the issue to the current user. Send `null` or `""` to clear it. The client sends `""` in place of `null`.',
           anyOf: [{ type: ["integer", "null"] }, { type: "string", enum: ["me", ""] }],
         },
         parent_issue_id: {
@@ -2347,12 +2368,12 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             ],
           },
           description:
-            "List of associated data to include for each project.\nValues: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)",
+            "List of associations to include for each project in the response.\nThe `trackers`, `issue_categories`, and `issue_custom_fields` fields require the View issues permission for the project.\nThe `time_entry_activities` field requires the View spent time permission for the project.",
         },
         query_id: {
           type: "integer",
           description:
-            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` must be empty; `sort` can override the saved sort order.",
+            "ID of a saved query of this list type. Its filters and sort order apply, and `sort` overrides the order. Next to it, `where` must be empty.",
         },
         where: {
           description:
@@ -2547,6 +2568,21 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
       $schema: DRAFT,
       type: "object",
       properties: {
+        include: {
+          type: "array",
+          items: {
+            type: "string",
+            enum: [
+              "trackers",
+              "issue_categories",
+              "time_entry_activities",
+              "enabled_modules",
+              "issue_custom_fields",
+            ],
+          },
+          description:
+            "List of associations to include for each project in the response.\nThe `trackers`, `issue_categories`, and `issue_custom_fields` fields require the View issues permission for the project.\nThe `time_entry_activities` field requires the View spent time permission for the project.",
+        },
         name: { type: "string" },
         identifier: {
           description:
@@ -2637,7 +2673,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             ],
           },
           description:
-            "List of associated data to include in the response.\nValues: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)",
+            "List of associations to include for each project in the response.\nThe `trackers`, `issue_categories`, and `issue_custom_fields` fields require the View issues permission for the project.\nThe `time_entry_activities` field requires the View spent time permission for the project.",
         },
       },
       required: ["project_id"],
@@ -2988,17 +3024,17 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
         name: {
           type: "string",
           description:
-            "Filter by name, login, or email (contains search).\nThe API always uses the `~` (contains) operator regardless of any operator prefix.\nExamples: `john`, `admin`",
+            "Filter by name, login, or email (contains search).\nThe API always uses the `~` (contains) operator regardless of any operator prefix.\nWith `query_id`, Redmine applies this search and replaces any saved `name` filter.\nExamples: `john`, `admin`",
         },
         group_id: {
           type: "string",
           description:
-            "Filter by group membership (legacy parameter).\nInternally converted to `is_member_of_group` filter with `=` operator.\nValue is the group ID.",
+            "Filter by group membership using one group ID. Redmine applies the ID as an `=` filter on `is_member_of_group`.\nWith `query_id`, Redmine applies this filter and replaces any saved `is_member_of_group` filter.",
         },
         query_id: {
           type: "integer",
           description:
-            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` must be empty; `sort` can override the saved sort order.",
+            "ID of a saved query of this list type. Its filters and sort order apply, and `sort` overrides the order. Next to it, `where` must be empty.",
         },
         where: {
           description:
@@ -3255,6 +3291,12 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
       $schema: DRAFT,
       type: "object",
       properties: {
+        include: {
+          type: "array",
+          items: { type: "string", enum: ["groups", "auth_source"] },
+          description:
+            "List of user associations to include in the 201 response.\nUse `groups` for group memberships and `auth_source` for an external authentication source assigned to the user.",
+        },
         login: { type: "string" },
         admin: { type: "boolean" },
         password: { type: "string" },
@@ -3498,18 +3540,18 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
           type: "string",
           format: "date",
           description:
-            "Shortcut for `spent_on` filter. When used with `to`, filters as between (`>=from` and `<=to`). When used alone, filters as `>=from`.\nFormat: `YYYY-MM-DD`",
+            "Shortcut for `spent_on` filter. When used with `to`, filters as between (`>=from` and `<=to`). When used alone, filters as `>=from`.\nRedmine ignores this parameter when `query_id` is supplied.\nFormat: `YYYY-MM-DD`",
         },
         to: {
           type: "string",
           format: "date",
           description:
-            "Shortcut for `spent_on` filter. When used with `from`, filters as between (`>=from` and `<=to`). When used alone, filters as `<=to`.\nFormat: `YYYY-MM-DD`",
+            "Shortcut for `spent_on` filter. When used with `from`, filters as between (`>=from` and `<=to`). When used alone, filters as `<=to`.\nRedmine ignores this parameter when `query_id` is supplied.\nFormat: `YYYY-MM-DD`",
         },
         query_id: {
           type: "integer",
           description:
-            "ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only a `project_id` of one project, and the client refuses `from` and `to`, which Redmine ignores; `sort` can override the saved sort order.",
+            "ID of a saved query of this list type. Its filters and sort order apply, and `sort` overrides the order. Next to it, `where` may hold only a `project_id` of one project, which a project's saved query needs, and the client refuses `from` and `to`, which Redmine ignores.",
         },
         where: {
           description:
@@ -3922,7 +3964,11 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             "Set to null to detach the entry from its issue, if the installation does not require an issue for time entries.",
           type: ["integer", "null"],
         },
-        project_id: { type: "integer" },
+        project_id: {
+          description:
+            "Moving a time entry requires the Log spent time permission in the destination project. Redmine returns 422 if the current user can edit the entry but lacks this permission in the destination.",
+          type: "integer",
+        },
         spent_on: { type: "string", format: "date" },
         hours: {
           description:
@@ -4473,7 +4519,8 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
     namespace: "wiki",
     verb: "update",
     title: "Create or update wiki page",
-    description: "",
+    description:
+      "When the requested title refers to a redirect, Redmine updates the destination page directly and returns 204 on success.",
     docsUrl:
       "https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Creating-or-updating-a-wiki-page",
     method: "PUT",
@@ -4487,6 +4534,12 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
       properties: {
         project_id: { anyOf: [{ type: "integer" }, { type: "string" }] },
         wiki_page_title: { type: "string" },
+        include: {
+          type: "array",
+          items: { type: "string", enum: ["attachments"] },
+          description:
+            "Use `attachments` to include attached files in the 201 response when creating a wiki page.",
+        },
         text: { type: "string" },
         comments: { type: "string" },
         version: {
@@ -4496,7 +4549,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
         },
         parent_title: {
           description:
-            "Title of the parent wiki page. Sets this page as a child in the page hierarchy.",
+            "Title of the parent wiki page. Send an empty string to remove the parent, or omit this field to keep the current parent. Changing the parent of an existing page requires the `rename_wiki_pages` permission.",
           type: "string",
         },
         title: {
@@ -4982,6 +5035,12 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
       $schema: DRAFT,
       type: "object",
       properties: {
+        include: {
+          type: "array",
+          items: { type: "string", enum: ["users", "memberships"] },
+          description:
+            "List of associated data to include in the response.\nUse `users` to include group members and `memberships` to include project memberships with roles. Redmine includes memberships only for projects the current user can view.",
+        },
         name: { type: "string" },
         user_ids: {
           description: "User IDs to add as members of this group.",
@@ -5022,7 +5081,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
           type: "array",
           items: { type: "string", enum: ["users", "memberships"] },
           description:
-            "List of associated data to include in the response.\nValues: `users` (list of users in the group), `memberships` (project memberships with roles, limited to projects visible to the current user)",
+            "List of associated data to include in the response.\nUse `users` to include group members and `memberships` to include project memberships with roles. Redmine includes memberships only for projects the current user can view.",
         },
       },
       required: ["group_id"],
@@ -5409,8 +5468,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
     namespace: "files",
     verb: "create",
     title: "Create file",
-    description:
-      "An invalid or unknown upload token results in 404, not 400 — the controller's 400 render references an API template that does not exist, and the MissingTemplate handler responds with 404.",
+    description: "",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Files#POST",
     method: "POST",
     safety: "write",

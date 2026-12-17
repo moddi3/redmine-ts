@@ -12,14 +12,18 @@ import type {
   ArchiveProjectInput,
   CloseProjectInput,
   CreateFileInput,
+  CreateGroupInclude,
   CreateGroupInput,
   CreateIssueCategoryInput,
+  CreateIssueInclude,
   CreateIssueInput,
   CreateIssueRelationInput,
   CreateMembershipInput,
   CreateNewsInput,
+  CreateProjectInclude,
   CreateProjectInput,
   CreateTimeEntryInput,
+  CreateUserInclude,
   CreateUserInput,
   CreateVersionInput,
   DeleteAttachmentInput,
@@ -107,6 +111,7 @@ import type {
   UpdateTimeEntryInput,
   UpdateUserInput,
   UpdateVersionInput,
+  UpdateWikiPageInclude,
   UpdateWikiPageInput,
 } from "./inputs.ts";
 import type {
@@ -152,7 +157,8 @@ export interface IssuesNamespace {
   /**
    * List issues
    *
-   * Lists visible issues. Without a saved query or explicit status filter, only open issues are returned. Available filters depend on the project modules, enabled core fields, custom fields and the current user's permissions.
+   * Lists visible issues. Without `query_id` or a `status_id` filter, only open issues are returned.
+   * Available filters depend on the project modules, enabled core fields, custom fields and the current user's permissions.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Issues#Listing-issues
    */
   list<const I extends GetIssuesInclude = never>(
@@ -166,7 +172,10 @@ export interface IssuesNamespace {
    * Create issue
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Issues#Creating-an-issue
    */
-  create(input: CreateIssueInput, options?: CallOptions): Promise<IssueSummary>;
+  create<const I extends CreateIssueInclude = never>(
+    input: CreateIssueInput<I>,
+    options?: CallOptions,
+  ): Promise<[I] extends [never] ? Issue : Included<Issue, Extract<I, "attachments" | "watchers">>>;
 
   /**
    * Delete issues
@@ -242,7 +251,10 @@ export interface ProjectsNamespace {
    * Create project
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Projects#Creating-a-project
    */
-  create(input: CreateProjectInput, options?: CallOptions): Promise<Project>;
+  create<const I extends CreateProjectInclude = never>(
+    input: CreateProjectInput<I>,
+    options?: CallOptions,
+  ): Promise<[I] extends [never] ? Project : Included<Project, Extract<I, "enabled_modules">>>;
 
   /**
    * Show project
@@ -360,7 +372,10 @@ export interface UsersNamespace {
    * Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Users#POST
    */
-  create(input: CreateUserInput, options?: CallOptions): Promise<User>;
+  create<const I extends CreateUserInclude = never>(
+    input: CreateUserInput<I>,
+    options?: CallOptions,
+  ): Promise<[I] extends [never] ? User : Included<User, Extract<I, "groups">>>;
 
   /**
    * Show user
@@ -590,10 +605,17 @@ export interface WikiNamespace {
 
   /**
    * Create or update wiki page
+   *
+   * When the requested title refers to a redirect, Redmine updates the destination page directly and returns 204 on success.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Creating-or-updating-a-wiki-page
    * @stability alpha
    */
-  update(input: UpdateWikiPageInput, options?: CallOptions): Promise<WikiPage | undefined>;
+  update<const I extends UpdateWikiPageInclude = never>(
+    input: UpdateWikiPageInput<I>,
+    options?: CallOptions,
+  ): Promise<
+    ([I] extends [never] ? WikiPage : Included<WikiPage, Extract<I, "attachments">>) | undefined
+  >;
 
   /**
    * Delete wiki page
@@ -819,7 +841,10 @@ export interface GroupsNamespace {
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Groups#POST
    * @stability alpha
    */
-  create(input: CreateGroupInput, options?: CallOptions): Promise<Group>;
+  create<const I extends CreateGroupInclude = never>(
+    input: CreateGroupInput<I>,
+    options?: CallOptions,
+  ): Promise<[I] extends [never] ? Group : Included<Group, Extract<I, "users" | "memberships">>>;
 
   /**
    * Show group
@@ -917,8 +942,6 @@ export interface FilesNamespace {
 
   /**
    * Create file
-   *
-   * An invalid or unknown upload token results in 404, not 400 — the controller's 400 render references an API template that does not exist, and the MissingTemplate handler responds with 404.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Files#POST
    * @stability alpha
    */

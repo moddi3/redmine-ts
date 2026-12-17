@@ -574,14 +574,19 @@ export interface GetIssuesInput<
    */
   include?: ReadonlyArray<I>;
   /**
-   * ID of a saved query to apply. When specified, the saved query's filter criteria are used.
-   * Next to it, `where` may hold only a `project_id` of one project.
-   * Use GET /queries.json to retrieve available saved queries.
+   * ID of a saved query of this list type. Its filters and sort order apply, and `sort` overrides the order. Next to it, `where` may hold only a `project_id` of one project, which a project's saved query needs.
    */
   query_id?: number;
 }
 
-export interface CreateIssueInput {
+export type CreateIssueInclude = "attachments" | "watchers";
+
+export interface CreateIssueInput<I extends CreateIssueInclude = CreateIssueInclude> {
+  /**
+   * List of issue associations to include in the 201 response.
+   * Use `attachments` for the attached files and `watchers` for users watching the issue. The `watchers` field requires the View watchers list permission.
+   */
+  include?: ReadonlyArray<I>;
   /**
    * ID of a visible issue to copy. The current user needs permission to copy issues.
    */
@@ -613,8 +618,9 @@ export interface CreateIssueInput {
   category_id?: number | null;
   fixed_version_id?: number | null;
   /**
-   * ID of the assignee. If omitted or null, Redmine uses the first assignable default assignee, checking the category before the project.
-   * Default assignees that cannot be assigned (e.g. locked users) are skipped. The value `me` selects the current user.
+   * Assignee ID. Use `me` to assign the issue to the current user.
+   * If the new issue has no assignee, Redmine checks the category default before the project default and skips unassignable defaults.
+   * When copying an issue, Redmine starts with the source assignee. Send `null` to clear that value and apply the default assignment rules.
    */
   assigned_to_id?: number | null | "me";
   /**
@@ -691,7 +697,7 @@ export interface UpdateIssueInput {
   category_id?: number | null;
   fixed_version_id?: number | null;
   /**
-   * Assignee ID. Use `me` to assign the issue to the current user or `""` to clear the assignee. `null` also clears it, because the client sends `""` in its place.
+   * Assignee ID. Use `me` to assign the issue to the current user. Send `null` or `""` to clear it. The client sends `""` in place of `null`.
    */
   assigned_to_id?: number | null | "me" | "";
   /**
@@ -865,17 +871,31 @@ export interface GetProjectsInput<
   I extends GetProjectsInclude = GetProjectsInclude,
 > extends ListInput<GetProjectsWhere> {
   /**
-   * List of associated data to include for each project.
-   * Values: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)
+   * List of associations to include for each project in the response.
+   * The `trackers`, `issue_categories`, and `issue_custom_fields` fields require the View issues permission for the project.
+   * The `time_entry_activities` field requires the View spent time permission for the project.
    */
   include?: ReadonlyArray<I>;
   /**
-   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` must be empty; `sort` can override the saved sort order.
+   * ID of a saved query of this list type. Its filters and sort order apply, and `sort` overrides the order. Next to it, `where` must be empty.
    */
   query_id?: number;
 }
 
-export interface CreateProjectInput {
+export type CreateProjectInclude =
+  | "trackers"
+  | "issue_categories"
+  | "time_entry_activities"
+  | "enabled_modules"
+  | "issue_custom_fields";
+
+export interface CreateProjectInput<I extends CreateProjectInclude = CreateProjectInclude> {
+  /**
+   * List of associations to include for each project in the response.
+   * The `trackers`, `issue_categories`, and `issue_custom_fields` fields require the View issues permission for the project.
+   * The `time_entry_activities` field requires the View spent time permission for the project.
+   */
+  include?: ReadonlyArray<I>;
   name: string;
   /**
    * Project identifier. If sequential project identifiers are enabled, Redmine generates an identifier when this field is omitted; otherwise this field is required.
@@ -932,8 +952,9 @@ export type GetProjectInclude =
 export interface GetProjectInput<I extends GetProjectInclude = GetProjectInclude> {
   project_id: number | string;
   /**
-   * List of associated data to include in the response.
-   * Values: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)
+   * List of associations to include for each project in the response.
+   * The `trackers`, `issue_categories`, and `issue_custom_fields` fields require the View issues permission for the project.
+   * The `time_entry_activities` field requires the View spent time permission for the project.
    */
   include?: ReadonlyArray<I>;
 }
@@ -1183,22 +1204,29 @@ export interface GetUsersInput<
   /**
    * Filter by name, login, or email (contains search).
    * The API always uses the `~` (contains) operator regardless of any operator prefix.
+   * With `query_id`, Redmine applies this search and replaces any saved `name` filter.
    * Examples: `john`, `admin`
    */
   name?: string;
   /**
-   * Filter by group membership (legacy parameter).
-   * Internally converted to `is_member_of_group` filter with `=` operator.
-   * Value is the group ID.
+   * Filter by group membership using one group ID. Redmine applies the ID as an `=` filter on `is_member_of_group`.
+   * With `query_id`, Redmine applies this filter and replaces any saved `is_member_of_group` filter.
    */
   group_id?: string;
   /**
-   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` must be empty; `sort` can override the saved sort order.
+   * ID of a saved query of this list type. Its filters and sort order apply, and `sort` overrides the order. Next to it, `where` must be empty.
    */
   query_id?: number;
 }
 
-export interface CreateUserInput {
+export type CreateUserInclude = "groups" | "auth_source";
+
+export interface CreateUserInput<I extends CreateUserInclude = CreateUserInclude> {
+  /**
+   * List of user associations to include in the 201 response.
+   * Use `groups` for group memberships and `auth_source` for an external authentication source assigned to the user.
+   */
+  include?: ReadonlyArray<I>;
   login: string;
   admin?: boolean;
   password?: string;
@@ -1550,16 +1578,18 @@ export interface GetTimeEntriesWhere {
 export interface GetTimeEntriesInput extends ListInput<GetTimeEntriesWhere> {
   /**
    * Shortcut for `spent_on` filter. When used with `to`, filters as between (`>=from` and `<=to`). When used alone, filters as `>=from`.
+   * Redmine ignores this parameter when `query_id` is supplied.
    * Format: `YYYY-MM-DD`
    */
   from?: string;
   /**
    * Shortcut for `spent_on` filter. When used with `from`, filters as between (`>=from` and `<=to`). When used alone, filters as `<=to`.
+   * Redmine ignores this parameter when `query_id` is supplied.
    * Format: `YYYY-MM-DD`
    */
   to?: string;
   /**
-   * ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Next to it, `where` may hold only a `project_id` of one project, and the client refuses `from` and `to`, which Redmine ignores; `sort` can override the saved sort order.
+   * ID of a saved query of this list type. Its filters and sort order apply, and `sort` overrides the order. Next to it, `where` may hold only a `project_id` of one project, which a project's saved query needs, and the client refuses `from` and `to`, which Redmine ignores.
    */
   query_id?: number;
 }
@@ -1589,6 +1619,9 @@ export interface UpdateTimeEntryInput {
    * Set to null to detach the entry from its issue, if the installation does not require an issue for time entries.
    */
   issue_id?: number | null;
+  /**
+   * Moving a time entry requires the Log spent time permission in the destination project. Redmine returns 422 if the current user can edit the entry but lacks this permission in the destination.
+   */
   project_id?: number;
   spent_on?: string;
   /**
@@ -1776,9 +1809,15 @@ export interface GetWikiPageInput<I extends GetWikiPageInclude = GetWikiPageIncl
   version?: number;
 }
 
-export interface UpdateWikiPageInput {
+export type UpdateWikiPageInclude = "attachments";
+
+export interface UpdateWikiPageInput<I extends UpdateWikiPageInclude = UpdateWikiPageInclude> {
   project_id: number | string;
   wiki_page_title: string;
+  /**
+   * Use `attachments` to include attached files in the 201 response when creating a wiki page.
+   */
+  include?: ReadonlyArray<I>;
   text: string;
   comments?: string;
   /**
@@ -1786,7 +1825,7 @@ export interface UpdateWikiPageInput {
    */
   version?: number;
   /**
-   * Title of the parent wiki page. Sets this page as a child in the page hierarchy.
+   * Title of the parent wiki page. Send an empty string to remove the parent, or omit this field to keep the current parent. Changing the parent of an existing page requires the `rename_wiki_pages` permission.
    */
   parent_title?: string;
   /**
@@ -1908,7 +1947,14 @@ export interface GetGroupsInput extends ListInput<never> {
   builtin?: "1";
 }
 
-export interface CreateGroupInput {
+export type CreateGroupInclude = "users" | "memberships";
+
+export interface CreateGroupInput<I extends CreateGroupInclude = CreateGroupInclude> {
+  /**
+   * List of associated data to include in the response.
+   * Use `users` to include group members and `memberships` to include project memberships with roles. Redmine includes memberships only for projects the current user can view.
+   */
+  include?: ReadonlyArray<I>;
   name: string;
   /**
    * User IDs to add as members of this group.
@@ -1928,7 +1974,7 @@ export interface GetGroupInput<I extends GetGroupInclude = GetGroupInclude> {
   group_id: number;
   /**
    * List of associated data to include in the response.
-   * Values: `users` (list of users in the group), `memberships` (project memberships with roles, limited to projects visible to the current user)
+   * Use `users` to include group members and `memberships` to include project memberships with roles. Redmine includes memberships only for projects the current user can view.
    */
   include?: ReadonlyArray<I>;
 }

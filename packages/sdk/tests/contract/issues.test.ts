@@ -69,6 +69,25 @@ describeServers("issues", (server) => {
     expect(statuses.map((s) => s.id)).toContain(issue.status.id);
   });
 
+  it("create with include returns the new issue's attachments and watchers as present, typed arrays", async () => {
+    const me = await admin.users.current();
+    const created = await admin.issues.create({
+      project_id: server.projectIdentifier,
+      subject: unique("issue"),
+      uploads: [{ file: new TextEncoder().encode("trace"), filename: "trace.txt" }],
+      include: ["attachments", "watchers"],
+    });
+    cleanup.add(() => admin.issues.delete({ issue_id: created.id }));
+
+    const attachments: NonNullable<Issue["attachments"]> = created.attachments;
+    const watchers: NonNullable<Issue["watchers"]> = created.watchers;
+    expect(attachments.map((a) => a.filename)).toEqual(["trace.txt"]);
+    expect(watchers).toEqual([{ id: me.id, name: "Redmine Admin" }]);
+    const plain = await newIssue();
+    expect(plain).not.toHaveProperty("attachments");
+    expect(plain).not.toHaveProperty("watchers");
+  });
+
   it("get and list send project, tracker, status, priority and author on every issue, and parent with its id, also after the author is deleted", async () => {
     const project = await freshProject(admin, cleanup, "always");
     const login = unique("author");
@@ -198,7 +217,7 @@ describeServers("issues", (server) => {
     expect(issue.custom_fields?.find((f) => f.id === Tags)?.value).toEqual(["b"]);
   });
 
-  it("null clears every nullable field of an update, including the assignee Redmine ignores as null", async () => {
+  it("null clears every nullable field of an update, including the assignee Redmine up to 6.1.6 and 7.0.3 ignores as null", async () => {
     const project = await freshProject(admin, cleanup, "clear");
     const jsmith = await clientFor(server, "user").users.current();
     const developer = (await admin.roles.list().all()).find((r) => r.name === "Developer");

@@ -24,9 +24,10 @@ export interface Overlay {
    */
   commaLists: ReadonlyArray<{ ops: ReadonlyArray<string>; filters: ReadonlyArray<string> }>;
   /**
-   * operationId -> nullable body fields that Redmine ignores as `null` and clears as `""`. The client sends `""`
-   * for a `null` there, and the generator rewrites the field's description to say so. Issue#safe_attributes= skips a falsy `assigned_to_id`, and every other nullable field
-   * of an update clears with `null`.
+   * operationId -> nullable body fields that some Redmine releases ignore as `null` and clear as `""`. The client
+   * sends `""` for a `null` there, and the generator rewrites the field's description to say so.
+   * Issue#safe_attributes= skips a falsy `assigned_to_id` up to 6.1.6 and 7.0.3, and the client cannot tell those
+   * from 6.1.7 and 7.0.4, which clear it with `null`. Every other nullable field of an update clears with `null`.
    */
   clearAsEmpty: Readonly<Record<string, ReadonlyArray<string>>>;
   filterSyntax: ReadonlyArray<{
@@ -63,6 +64,7 @@ export interface Overlay {
   manualRedirects: Readonly<Record<string, string>>;
   sentences: Readonly<Record<string, Replacement>>;
   descriptions: Readonly<Record<string, Replacement>>;
+  queryIdOpening: Replacement;
   /**
    * Tags whose operations are stable; the rest are alpha. The spec's tag descriptions marked these Stable
    * through 7.0.1-r1, after the status column of https://www.redmine.org/projects/redmine/wiki/Rest_api,
@@ -201,7 +203,7 @@ export const overlay: Overlay = {
           "Filter by project.\nFormat: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal)\nSpecial values: `mine` (projects where current user is a member), `bookmarks` (bookmarked projects)\nExamples: `1|2`, `mine`, `!mine`",
       },
       reason:
-        "The 6.1.6 and 7.0.3 specs describe only the short-form project_id, one project and no operator. `where` sends anything else as the long form, where IssueQuery and TimeEntryQuery read project_id as a list filter with these values: tests/contract/project-filter.test.ts.",
+        "The specs from 6.1.6 and 7.0.3 on describe only the short-form project_id, one project and no operator. `where` sends anything else as the long form, where IssueQuery and TimeEntryQuery read project_id as a list filter with these values: tests/contract/project-filter.test.ts.",
     },
     {
       ops: ["getTimeEntries", "getTimeEntriesByProject"],
@@ -210,7 +212,7 @@ export const overlay: Overlay = {
           "Filter by issue's parent.\nFormat: `[operator]value[,value2,...]`\nOperators: `=` (immediate parent), `~` (ancestor at any depth, not the issue itself), `*` (any), `!*` (none)\nExamples: `1`, `1,2`, `~1`, `*`, `!*`",
       },
       reason:
-        "The 6.1.6 and 7.0.3 specs describe the syntax in prose. TimeEntryQuery#sql_for_issue_parent_id_field on 6.1 and 7.0 splits `=` on any non-digit and matches `~` on strict descendants.",
+        "The specs from 6.1.6 and 7.0.3 on describe the syntax in prose. TimeEntryQuery#sql_for_issue_parent_id_field on 6.1 and 7.0 splits `=` on any non-digit and matches `~` on strict descendants.",
     },
     {
       ops: ["getUsers"],
@@ -219,7 +221,7 @@ export const overlay: Overlay = {
           "Filter by group membership.\nFormat: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (none)\nExamples: `1|2`, `!3`, `*`",
       },
       reason:
-        "The 6.1.6 and 7.0.3 specs name the operators in prose. UserQuery reads is_member_of_group as a list_optional filter on 6.1 and 7.0: tests/contract/users.test.ts.",
+        "The specs from 6.1.6 and 7.0.3 on name the operators in prose. UserQuery reads is_member_of_group as a list_optional filter on 6.1 and 7.0: tests/contract/users.test.ts.",
     },
   ],
   plainParams: {
@@ -234,7 +236,7 @@ export const overlay: Overlay = {
       ops: ["getTimeEntries", "getTimeEntriesByProject"],
       params: ["from", "to"],
       reason:
-        "TimeEntryQuery#build_from_params turns from and to into a spent_on filter, and retrieve_query skips it for a saved query. With query_id, from=2099-01-01 and to=2000-01-01 left the result unchanged, while alone each returned nothing, on 6.1.6 and 7.0.3.",
+        "TimeEntryQuery#build_from_params turns from and to into a spent_on filter, and retrieve_query skips it for a saved query. With query_id, from=2099-01-01 and to=2000-01-01 left the result unchanged, while alone each returned nothing, on 6.1.6 and 7.0.3. The specs from 6.1.7-r2 and 7.0.4-r4 on say so on `from` and `to`.",
     },
   ],
   filterWords: { status_id: { open: "o", closed: "c", any: "*" } },
@@ -297,21 +299,28 @@ export const overlay: Overlay = {
         reason:
           "The same fact as overlay.descriptions.updateJournal: JournalsController#update destroyed such a journal until Redmine #44258, fixed in 6.1.4 and 7.0.1, and the client cannot tell the versions apart.",
       },
-    "#/paths/~1search.{format}/get/parameters/q": NO_TOKENS,
-    "#/paths/~1projects~1{project_id}~1search.{format}/get/parameters/q": NO_TOKENS,
+    "#/paths/~1issues.json/get": {
+      replaces:
+        "Redmine returns only open issues when the request omits `query_id`, `status_id`, and `f[]`. To restrict results by status with `f[]`, include `status_id` in the filter list.",
+      text: "Without `query_id` or a `status_id` filter, only open issues are returned.",
+      reason:
+        "listing.ts#longForm adds status_id=o when it sends `f[]` without a status_id filter, so the client keeps the open default that Redmine drops for the long form: tests/contract/project-filter.test.ts.",
+    },
+    "#/paths/~1search.json/get/parameters/q": NO_TOKENS,
+    "#/paths/~1projects~1{project_id}~1search.json/get/parameters/q": NO_TOKENS,
   },
   descriptions: {
     updateMembership: {
       replaces: "",
       text: "Warning: an empty `role_ids` answers 422 but still deletes the membership. Redmine saves the role assignments at once and removes a member left without roles.",
       reason:
-        "Member#set_editable_role_ids assigns role_ids before the save that answers 422, and MemberRole#remove_member_if_empty destroys the member, on 6.1 and 7.0: tests/contract/memberships.test.ts. The 6.1.3 and 7.0.2 specs said so in the operation's description. The 6.1.6 and 7.0.3 specs moved it to membership.role_ids, where an MCP tool description does not show it.",
+        "Member#set_editable_role_ids assigns role_ids before the save that answers 422, and MemberRole#remove_member_if_empty destroys the member, on 6.1 and 7.0: tests/contract/memberships.test.ts. The 6.1.3 and 7.0.2 specs said so in the operation's description. The specs from 6.1.6 and 7.0.3 on moved it to membership.role_ids, where an MCP tool description does not show it.",
     },
     updateJournal: {
       replaces: "",
       text: "On Redmine 6.1.0 to 6.1.3 and on 7.0.0, a journal left with empty `notes` and no property changes (`details`) is deleted. On 6.1.4, 7.0.1 and later it is kept and can still be updated, but the issue's `include=journals` response leaves it out until it has notes again.",
       reason:
-        "JournalsController#update destroyed such a journal until Redmine #44258, fixed in 6.1.4 and 7.0.1. The 6.1.6 and 7.0.3 specs describe only the fixed behavior, on the `notes` field, and the client cannot tell 6.1.3 from 6.1.4.",
+        "JournalsController#update destroyed such a journal until Redmine #44258, fixed in 6.1.4 and 7.0.1. The specs from 6.1.6 and 7.0.3 on describe only the fixed behavior, on the `notes` field, and the client cannot tell 6.1.3 from 6.1.4.",
     },
     getWikiPage: {
       replaces: "",
@@ -320,15 +329,14 @@ export const overlay: Overlay = {
         "The specs give no description and list a 302. overlay.manualRedirects keeps the 302, and its Location names the current project and title, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
     },
     getWikiPageByVersion: {
-      replaces:
-        "Returns the requested content version. If the requested title is a redirect, the 302 response has a `Location` header that points to the current title and retains the requested version number.",
+      replaces: "In a 302 response, the `Location` path retains the requested version number.",
       text: "Returns the requested content version. For a title renamed or moved to another wiki with a redirect, Redmine answers 302 to the page's current address. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` to call again with.",
       reason:
         "overlay.manualRedirects keeps the 302, so it reaches the caller as a `moved` error with the project and title from the Location, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
     },
     deleteWikiPage: {
       replaces:
-        "When the requested title refers to a redirect, Redmine returns 302 without deleting the page. Send the DELETE request to the current title to delete the page.",
+        "To delete the page after a 302 response, send a DELETE request using the project and title in `Location`.",
       text: "For a title renamed or moved to another wiki with a redirect, Redmine answers 302 and deletes nothing. This call does not follow the redirect: it fails with `moved`, and its `page` holds the page's current `project_id` and `wiki_page_title`. The client never repeats the delete there, so delete by those if that is the page you mean.",
       reason:
         "overlay.manualRedirects keeps the 302, so it reaches the caller as a `moved` error with the project and title from the Location, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
@@ -339,6 +347,18 @@ export const overlay: Overlay = {
       reason:
         "The spec is silent on the 302 that WikiController#show sends when the configured start page is a redirect, on 6.1 and 7.0: measured with the start page set in the database, which project settings also allow, and with a start page moved to another project: tests/contract/wiki.test.ts.",
     },
+  },
+  queryIdOpening: {
+    replaces: [
+      "ID of a saved query for this list type. Redmine uses the saved filters and sort order. The `sort` parameter can override the saved order.",
+      "Redmine ignores request filters, including `f[]`, unless the parameter description specifies an exception.",
+      "A project-specific issue or time entry query requires the matching `project_id` in the URL path or query string.",
+      "Redmine returns 404 if no query matches the ID in the request's project context, and 403 if the authenticated user cannot view the query.",
+      "Use `GET /queries.json` with the corresponding `type` to list saved queries.",
+    ].join("\n"),
+    text: "ID of a saved query of this list type. Its filters and sort order apply, and `sort` overrides the order.",
+    reason:
+      "The spec says what Redmine reads from the URL. checkScope refuses filters beside query_id instead of letting Redmine ignore them, and a project's saved query needs `where.project_id`, so the generator says that. The MCP input schema of issues_list must stay under Codex's 5,000 bytes, which the spec's text passes.",
   },
   stableTags: ["Issues", "Projects", "Users", "Time Entries", "News"],
   resolved: {

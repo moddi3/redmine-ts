@@ -45,16 +45,15 @@ const CSV_INCLUDE = "Comma-separated list of ";
 
 const NAMES_OPERATORS = /`(?:=|!|\*|!\*|~|!~|>=|<=|><|\^|\$)`|\boperators?\b/i;
 
-const QUERY_ID_IGNORED =
-  /Other filter parameters(?:, including `f\[\]`,| in the same request) are ignored/;
-
 function queryIdNote(
   projectFilter: boolean,
   pathProject: boolean,
   ignored: ReadonlyArray<string>,
 ): string {
   const clauses = [
-    projectFilter ? "`where` may hold only a `project_id` of one project" : "`where` must be empty",
+    projectFilter
+      ? "`where` may hold only a `project_id` of one project, which a project's saved query needs"
+      : "`where` must be empty",
     ...(pathProject ? ["the saved query runs inside `project_id`"] : []),
     ...(ignored.length > 0
       ? [
@@ -63,7 +62,7 @@ function queryIdNote(
       : []),
   ];
   const last = must(clauses.pop(), "a clause");
-  return `Next to it, ${clauses.length > 0 ? `${clauses.join(", ")}, and ${last}` : last}`;
+  return `Next to it, ${clauses.length > 0 ? `${clauses.join(", ")}, and ${last}` : last}.`;
 }
 
 type Cap = "not" | "range" | "text" | "contains" | "presence";
@@ -247,11 +246,11 @@ function analyze(
       description: p.description,
     });
 
-  const pathParams = params.filter((p) => p.in === "path" && p.name !== "format");
+  const pathParams = params.filter((p) => p.in === "path");
   for (const p of pathParams) {
     field(p, p.name, tsType(p.schema));
   }
-  const path = m.path.slice(1).replace(".{format}", ".json");
+  const path = m.path.slice(1);
   const placeholders = [...path.matchAll(/\{([^}]+)\}/g)].map((x) => x[1]);
   if (placeholders.join() !== pathParams.map((p) => p.name).join()) {
     fail(`path ${path} vs params`);
@@ -316,10 +315,12 @@ function analyze(
       includes = (p.schema.items?.enum ?? []).map(String);
       query.include = "csv";
       const csv = p.description ?? "";
-      if (!csv.startsWith(CSV_INCLUDE)) {
+      if (!csv.startsWith(CSV_INCLUDE) && /comma/i.test(csv)) {
         fail(`include no longer starts "${CSV_INCLUDE}"; re-read what it says of the format`);
       }
-      const listed = { ...p, description: `List of ${csv.slice(CSV_INCLUDE.length)}` };
+      const listed = csv.startsWith(CSV_INCLUDE)
+        ? { ...p, description: `List of ${csv.slice(CSV_INCLUDE.length)}` }
+        : p;
       field(listed, "include", "ReadonlyArray<I>", {
         type: "array",
         items: { type: "string", enum: includes },
@@ -341,16 +342,17 @@ function analyze(
       params.find((q) => q.name === "query_id"),
       "the query_id parameter",
     );
-    const spec = p.description ?? "";
-    if (spec.split(QUERY_ID_IGNORED).length !== 2) {
-      fail("query_id no longer says once that Redmine ignores other filters; re-read it");
+    if ((p.description?.trim() ?? "") !== overlay.queryIdOpening.replaces) {
+      fail(
+        "the spec's query_id description is not what overlay.queryIdOpening replaces; re-read it",
+      );
     }
     const note = queryIdNote(
       where.some((f) => f.name === "project_id"),
       pathParams.some((q) => q.name === "project_id"),
       ignored,
     );
-    const description = spec.replace(QUERY_ID_IGNORED, note);
+    const description = `${overlay.queryIdOpening.text} ${note}`;
     fields[queryId] = {
       ...must(fields[queryId], "the query_id field"),
       doc: jsDoc(description, sinceTag(p["x-since"])),
@@ -512,7 +514,8 @@ function envelopeCandidates(
   return requiredReferenced.map(([k, s]) => [k, resolve(s)] as const);
 }
 
-const CLEARED_BY_NULL = '`null` also clears it, because the client sends `""` in its place.';
+const CLEARED_BY_NULL =
+  'Send `null` or `""` to clear it. The client sends `""` in place of `null`.';
 
 function clearedByNull(field: Member): Member {
   const kept = (field.description ?? "")

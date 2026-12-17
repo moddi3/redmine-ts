@@ -65,7 +65,7 @@ The packages support Redmine 6.1 and 7.0 and run on Node 22 or later. The SDK an
 
 ## Credits
 
-The SDK's types, operation registry, and namespaces are generated from [redmine-openapi](https://github.com/d-yoshi/redmine-openapi) by [d-yoshi](https://github.com/d-yoshi). That spec is an unofficial OpenAPI 3.0.3 description of the Redmine REST API, released under the MIT license. Without it, this project would have had to describe roughly 116 operations and 45 schemas by hand. The repository vendors pinned tags of the spec in [spec/](spec/README.md). Report a wrong field or operation at [d-yoshi/redmine-openapi/issues](https://github.com/d-yoshi/redmine-openapi/issues).
+The SDK's types, operation registry, and namespaces are generated from [redmine-openapi](https://github.com/d-yoshi/redmine-openapi) by [d-yoshi](https://github.com/d-yoshi). That spec is an unofficial OpenAPI description of the Redmine REST API, released under the MIT license. Without it, this project would have had to describe roughly 116 operations and 45 schemas by hand. The repository vendors pinned tags of the spec in [spec/](spec/README.md). Report a wrong field or operation at [d-yoshi/redmine-openapi/issues](https://github.com/d-yoshi/redmine-openapi/issues).
 
 ## License
 

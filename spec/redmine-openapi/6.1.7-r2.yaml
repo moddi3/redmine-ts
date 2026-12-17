@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Redmine API
   description: |-
-    This unofficial OpenAPI specification describes the Redmine 7.0.3 REST API, covering JSON requests and responses, file uploads, attachment downloads, and thumbnails.
+    This unofficial OpenAPI specification describes the Redmine 6.1.7 REST API, covering JSON requests and responses, file uploads, attachment downloads, and thumbnails.
 
     Anonymous access depends on the Redmine instance's settings, project visibility, and permissions. This specification identifies operations that require authentication or administrator privileges.
 
@@ -13,7 +13,7 @@ info:
   license:
     name: MIT
     url: https://github.com/d-yoshi/redmine-openapi/blob/main/LICENSE
-  version: 7.0.3-r7
+  version: 6.1.7-r2
 servers:
   - url: /
 security:
@@ -141,7 +141,10 @@ paths:
             type: string
         - name: project_id
           in: query
-          description: Project ID or identifier selecting the project context. Query operators and multiple IDs are not accepted here. Subprojects are included according to the installation setting unless `subproject_id` overrides it. To select multiple projects, omit this parameter and use explicit `f[]`, `op`, and `v` filters.
+          description: |-
+            A single project ID or identifier selects the project context. Subprojects are included according to the installation setting unless `subproject_id` overrides it.
+            For an explicit project filter, omit this parameter and send `f[]=project_id` with `op[project_id]` set to `=` or `!`. Supply one `v[project_id][]` per numeric project ID or special value. Use `mine` for projects where the current user is a member and `bookmarks` for the user's bookmarked projects.
+            For example, send `f[]=project_id&op[project_id]=%3D&v[project_id][]=mine`.
           schema:
             type: string
         - name: subproject_id
@@ -375,21 +378,19 @@ paths:
         - name: estimated_hours
           in: query
           description: |-
-            Filter by estimated hours.
+            Filter by estimated hours, expressed as decimal hours.
             Format: `[operator]value`
             Operators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)
-            Values can be decimal hours (`1.5`), hours and minutes (`1:30` or `1h30`), or minutes (`90m`).
-            Examples: `>=5`, `><1:30|2:30`, `!*`
+            Examples: `>=5`, `><1|10`, `!*`
           schema:
             type: string
         - name: spent_time
           in: query
           description: |-
-            Filter by total spent time.
+            Filter by total spent time, expressed as decimal hours.
             Format: `[operator]value`
             Operators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)
-            Values can be decimal hours (`1.5`), hours and minutes (`1:30` or `1h30`), or minutes (`90m`).
-            Examples: `>=5`, `><1:30|2:30`, `!*`
+            Examples: `>=5`, `><1|10`, `!*`
             Requires permission to view spent time.
           schema:
             type: string
@@ -526,14 +527,7 @@ paths:
             Examples: `~keyword`, `*~foo bar`
           schema:
             type: string
-        - name: query_id
-          in: query
-          description: |-
-            ID of a saved query to apply. When specified, the saved query's filter criteria are used.
-            Other filter parameters in the same request are ignored.
-            Use GET /queries.json to retrieve available saved queries.
-          schema:
-            type: integer
+        - $ref: '#/components/parameters/query_id'
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/filter_fields'
         - $ref: '#/components/parameters/filter_operators'
@@ -563,7 +557,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: Returned when the query_id parameter refers to a nonexistent query.
+          description: The project or saved query was not found.
         '412':
           $ref: '#/components/responses/PreconditionFailed'
         '422':
@@ -572,7 +566,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/errors'
-      description: Lists visible issues. Without a saved query or explicit status filter, only open issues are returned. Available filters depend on the project modules, enabled core fields, custom fields and the current user's permissions.
+      description: |-
+        Lists visible issues. Redmine returns only open issues when the request omits `query_id`, `status_id`, and `f[]`. To restrict results by status with `f[]`, include `status_id` in the filter list.
+        Available filters depend on the project modules, enabled core fields, custom fields and the current user's permissions.
     post:
       tags:
         - Issues
@@ -583,6 +579,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/format'
         - $ref: '#/components/parameters/x_redmine_switch_user'
+        - $ref: '#/components/parameters/issue_create_include'
         - name: copy_from
           in: query
           description: ID of a visible issue to copy. The current user needs permission to copy issues.
@@ -660,8 +657,9 @@ paths:
                       nullable: true
                     assigned_to_id:
                       description: |-
-                        ID of the assignee. If omitted or null, Redmine uses the first assignable default assignee, checking the category before the project.
-                        Default assignees that cannot be assigned (e.g. locked users) are skipped. The value `me` selects the current user.
+                        Assignee ID. Use `me` to assign the issue to the current user.
+                        If the new issue has no assignee, Redmine checks the category default before the project default and skips unassignable defaults.
+                        When copying an issue, Redmine starts with the source assignee. Send `null` to clear that value and apply the default assignment rules.
                       oneOf:
                         - type: integer
                           nullable: true
@@ -694,16 +692,7 @@ paths:
                       $ref: '#/components/schemas/uploads'
       responses:
         '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - issue
-                properties:
-                  issue:
-                    $ref: '#/components/schemas/issue.summary'
+          $ref: '#/components/responses/IssueCreated'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -711,7 +700,7 @@ paths:
         '412':
           $ref: '#/components/responses/PreconditionFailed'
         '422':
-          description: ''
+          description: The issue failed validation, or an upload token is invalid.
           content:
             application/json:
               schema:
@@ -1143,21 +1132,19 @@ paths:
         - name: estimated_hours
           in: query
           description: |-
-            Filter by estimated hours.
+            Filter by estimated hours, expressed as decimal hours.
             Format: `[operator]value`
             Operators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)
-            Values can be decimal hours (`1.5`), hours and minutes (`1:30` or `1h30`), or minutes (`90m`).
-            Examples: `>=5`, `><1:30|2:30`, `!*`
+            Examples: `>=5`, `><1|10`, `!*`
           schema:
             type: string
         - name: spent_time
           in: query
           description: |-
-            Filter by total spent time.
+            Filter by total spent time, expressed as decimal hours.
             Format: `[operator]value`
             Operators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)
-            Values can be decimal hours (`1.5`), hours and minutes (`1:30` or `1h30`), or minutes (`90m`).
-            Examples: `>=5`, `><1:30|2:30`, `!*`
+            Examples: `>=5`, `><1|10`, `!*`
             Requires permission to view spent time.
           schema:
             type: string
@@ -1294,14 +1281,7 @@ paths:
             Examples: `~keyword`, `*~foo bar`
           schema:
             type: string
-        - name: query_id
-          in: query
-          description: |-
-            ID of a saved query to apply. When specified, the saved query's filter criteria are used.
-            Other filter parameters in the same request are ignored.
-            Use GET /queries.json to retrieve available saved queries.
-          schema:
-            type: integer
+        - $ref: '#/components/parameters/query_id'
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/filter_fields'
         - $ref: '#/components/parameters/filter_operators'
@@ -1331,7 +1311,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: ''
+          description: The project or saved query was not found.
         '412':
           $ref: '#/components/responses/PreconditionFailed'
         '422':
@@ -1340,7 +1320,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/errors'
-      description: Lists visible issues. Without a saved query or explicit status filter, only open issues are returned. Available filters depend on the project modules, enabled core fields, custom fields and the current user's permissions.
+      description: |-
+        Lists visible issues. Redmine returns only open issues when the request omits `query_id`, `status_id`, and `f[]`. To restrict results by status with `f[]`, include `status_id` in the filter list.
+        Available filters depend on the project modules, enabled core fields, custom fields and the current user's permissions.
     post:
       tags:
         - Issues
@@ -1352,6 +1334,7 @@ paths:
         - $ref: '#/components/parameters/format'
         - $ref: '#/components/parameters/project_id'
         - $ref: '#/components/parameters/x_redmine_switch_user'
+        - $ref: '#/components/parameters/issue_create_include'
         - name: copy_from
           in: query
           description: ID of a visible issue to copy. The current user needs permission to copy issues.
@@ -1423,8 +1406,9 @@ paths:
                       nullable: true
                     assigned_to_id:
                       description: |-
-                        ID of the assignee. If omitted or null, Redmine uses the first assignable default assignee, checking the category before the project.
-                        Default assignees that cannot be assigned (e.g. locked users) are skipped. The value `me` selects the current user.
+                        Assignee ID. Use `me` to assign the issue to the current user.
+                        If the new issue has no assignee, Redmine checks the category default before the project default and skips unassignable defaults.
+                        When copying an issue, Redmine starts with the source assignee. Send `null` to clear that value and apply the default assignment rules.
                       oneOf:
                         - type: integer
                           nullable: true
@@ -1457,16 +1441,7 @@ paths:
                       $ref: '#/components/schemas/uploads'
       responses:
         '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - issue
-                properties:
-                  issue:
-                    $ref: '#/components/schemas/issue.summary'
+          $ref: '#/components/responses/IssueCreated'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1476,7 +1451,7 @@ paths:
         '412':
           $ref: '#/components/responses/PreconditionFailed'
         '422':
-          description: ''
+          description: The issue failed validation, or an upload token is invalid.
           content:
             application/json:
               schema:
@@ -1498,7 +1473,31 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/add_watcher'
+              type: object
+              properties:
+                user_id:
+                  type: integer
+                  description: User or regular group ID. Ignored when `watcher` is present.
+                watcher:
+                  type: object
+                  properties:
+                    user_id:
+                      type: integer
+                    user_ids:
+                      type: array
+                      items:
+                        type: integer
+                  description: Provide `user_id` for one user or regular group, or `user_ids` for several.
+              allOf:
+                - anyOf:
+                    - required:
+                        - user_id
+                      properties:
+                        user_id: {}
+                    - required:
+                        - watcher
+                      properties:
+                        watcher: {}
       responses:
         '204':
           description: ''
@@ -1548,22 +1547,7 @@ paths:
         - $ref: '#/components/parameters/nometa'
         - $ref: '#/components/parameters/x_redmine_switch_user'
         - $ref: '#/components/parameters/x_redmine_nometa'
-        - name: include
-          in: query
-          description: |-
-            Comma-separated list of associated data to include for each project.
-            Values: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)
-          schema:
-            type: array
-            items:
-              type: string
-              enum:
-                - trackers
-                - issue_categories
-                - time_entry_activities
-                - enabled_modules
-                - issue_custom_fields
-          explode: false
+        - $ref: '#/components/parameters/project_include'
         - name: status
           in: query
           description: |-
@@ -1699,6 +1683,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/format'
         - $ref: '#/components/parameters/x_redmine_switch_user'
+        - $ref: '#/components/parameters/project_include'
       requestBody:
         required: true
         content:
@@ -1731,7 +1716,7 @@ paths:
                       type: integer
                       nullable: true
                     inherit_members:
-                      description: Inherit members from the parent project. Applies only to subprojects (`parent_id` is set). Non-administrators can set this field only when the default role for new projects grants the Manage members permission.
+                      description: Inherit members from the parent project. Only effective for subprojects (parent_id is set). For non-admin users, the default role for new projects must grant the Manage members permission.
                       type: boolean
                     default_assigned_to_id:
                       description: Default assignee for new issues in this project. Set to null to clear.
@@ -1809,22 +1794,7 @@ paths:
       summary: Show project
       operationId: getProject
       parameters:
-        - name: include
-          in: query
-          description: |-
-            Comma-separated list of associated data to include in the response.
-            Values: `trackers` (available issue trackers), `issue_categories` (issue categories), `time_entry_activities` (time entry activity types), `enabled_modules` (enabled modules/features), `issue_custom_fields` (custom fields for issues)
-          schema:
-            type: array
-            items:
-              type: string
-              enum:
-                - trackers
-                - issue_categories
-                - time_entry_activities
-                - enabled_modules
-                - issue_custom_fields
-          explode: false
+        - $ref: '#/components/parameters/project_include'
       responses:
         '200':
           description: ''
@@ -2085,7 +2055,26 @@ paths:
                 - membership
               properties:
                 membership:
-                  $ref: '#/components/schemas/create_membership'
+                  type: object
+                  required:
+                    - role_ids
+                  properties:
+                    user_id:
+                      type: integer
+                    role_ids:
+                      type: array
+                      items:
+                        type: integer
+                    user_ids:
+                      type: array
+                      items:
+                        type: integer
+                  description: Provide `user_id` for one user or group, or `user_ids` for several users or groups. Batch creation returns the first membership. If creating another membership fails, memberships already created can remain.
+                  anyOf:
+                    - required:
+                        - user_id
+                    - required:
+                        - user_ids
       responses:
         '201':
           description: ''
@@ -2327,15 +2316,15 @@ paths:
           description: |-
             Filter by name, login, or email (contains search).
             The API always uses the `~` (contains) operator regardless of any operator prefix.
+            With `query_id`, Redmine applies this search and replaces any saved `name` filter.
             Examples: `john`, `admin`
           schema:
             type: string
         - name: group_id
           in: query
           description: |-
-            Filter by group membership (legacy parameter).
-            Internally converted to `is_member_of_group` filter with `=` operator.
-            Value is the group ID.
+            Filter by group membership using one group ID. Redmine applies the ID as an `=` filter on `is_member_of_group`.
+            With `query_id`, Redmine applies this filter and replaces any saved `is_member_of_group` filter.
           schema:
             type: string
         - name: auth_source_id
@@ -2497,6 +2486,19 @@ paths:
       parameters:
         - $ref: '#/components/parameters/format'
         - $ref: '#/components/parameters/x_redmine_switch_user'
+        - name: include
+          in: query
+          description: |-
+            Comma-separated list of user associations to include in the 201 response.
+            Use `groups` for group memberships and `auth_source` for an external authentication source assigned to the user.
+          schema:
+            type: array
+            items:
+              type: string
+              enum:
+                - groups
+                - auth_source
+          explode: false
       requestBody:
         required: true
         content:
@@ -2535,7 +2537,7 @@ paths:
                     mail_notification:
                       description: |-
                         Email notification preference.
-                        Values: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things the user watches or is involved in), `only_assigned` (only for things assigned to the user), `only_owner` (only for things owned by the user), `only_my_watches` (only for issues the user watches), `none` (no events)
+                        Values: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things I watch or am involved in), `only_assigned` (only for things I am assigned to), `only_owner` (only for things I am the owner of), `none` (no events)
                       type: string
                       enum:
                         - all
@@ -2543,7 +2545,6 @@ paths:
                         - only_my_events
                         - only_assigned
                         - only_owner
-                        - only_my_watches
                         - none
                     notified_project_ids:
                       description: Project IDs for which to receive email notifications. Only effective when mail_notification is set to `selected`.
@@ -2802,7 +2803,10 @@ paths:
             type: string
         - name: project_id
           in: query
-          description: Project ID or identifier that scopes results to a project. Use `subproject_id` to control which subprojects to include. To filter by multiple project IDs or use an operator, omit this parameter and use `f[]`, `op`, and `v`.
+          description: |-
+            A single project ID or identifier selects the project context. Use `subproject_id` to control which subprojects to include.
+            For an explicit project filter, omit this parameter and send `f[]=project_id` with `op[project_id]` set to `=` or `!`. Supply one `v[project_id][]` per numeric project ID or special value. Use `mine` for projects where the current user is a member and `bookmarks` for the user's bookmarked projects.
+            For example, send `f[]=project_id&op[project_id]=%3D&v[project_id][]=mine`.
           schema:
             type: string
         - name: spent_on
@@ -2818,6 +2822,7 @@ paths:
           in: query
           description: |-
             Shortcut for `spent_on` filter. When used with `to`, filters as between (`>=from` and `<=to`). When used alone, filters as `>=from`.
+            Redmine ignores this parameter when `query_id` is supplied.
             Format: `YYYY-MM-DD`
           schema:
             type: string
@@ -2826,6 +2831,7 @@ paths:
           in: query
           description: |-
             Shortcut for `spent_on` filter. When used with `from`, filters as between (`>=from` and `<=to`). When used alone, filters as `<=to`.
+            Redmine ignores this parameter when `query_id` is supplied.
             Format: `YYYY-MM-DD`
           schema:
             type: string
@@ -2964,11 +2970,10 @@ paths:
         - name: hours
           in: query
           description: |-
-            Filter by hours.
+            Filter by hours, expressed as decimal hours.
             Format: `[operator]value`
             Operators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)
-            Values can be decimal hours (`1.5`), hours and minutes (`1:30` or `1h30`), or minutes (`90m`).
-            Examples: `=1:30`, `>=4`, `><1|8`
+            Examples: `=8`, `>=4`, `><1|8`
           schema:
             type: string
         - name: sort
@@ -3010,7 +3015,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: Not found. The body is empty for an unknown project, or contains a framework error object for an unknown saved query.
+          description: The body is empty for an unknown project and contains a framework error object when no saved query matches the ID in the request's project context.
           content:
             application/json:
               schema:
@@ -3238,6 +3243,7 @@ paths:
           in: query
           description: |-
             Shortcut for `spent_on` filter. When used with `to`, filters as between (`>=from` and `<=to`). When used alone, filters as `>=from`.
+            Redmine ignores this parameter when `query_id` is supplied.
             Format: `YYYY-MM-DD`
           schema:
             type: string
@@ -3246,6 +3252,7 @@ paths:
           in: query
           description: |-
             Shortcut for `spent_on` filter. When used with `from`, filters as between (`>=from` and `<=to`). When used alone, filters as `<=to`.
+            Redmine ignores this parameter when `query_id` is supplied.
             Format: `YYYY-MM-DD`
           schema:
             type: string
@@ -3383,11 +3390,10 @@ paths:
         - name: hours
           in: query
           description: |-
-            Filter by hours.
+            Filter by hours, expressed as decimal hours.
             Format: `[operator]value`
             Operators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)
-            Values can be decimal hours (`1.5`), hours and minutes (`1:30` or `1h30`), or minutes (`90m`).
-            Examples: `=1:30`, `>=4`, `><1|8`
+            Examples: `=8`, `>=4`, `><1|8`
           schema:
             type: string
         - name: sort
@@ -3429,7 +3435,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: Not found. The body is empty for an unknown project, or contains a framework error object for an unknown saved query.
+          description: The body is empty for an unknown project and contains a framework error object when no saved query matches the ID in the request's project context.
           content:
             application/json:
               schema:
@@ -3471,6 +3477,7 @@ paths:
                     - hours
                   properties:
                     issue_id:
+                      description: When `issue_id` is supplied, Redmine records time in the issue's project, even if the URL names a different project. An entry without an issue uses the project in the URL.
                       type: integer
                     spent_on:
                       type: string
@@ -3544,6 +3551,7 @@ paths:
                     - hours
                   properties:
                     project_id:
+                      description: If supplied, this ID must identify the project that contains the issue in the URL.
                       type: integer
                     spent_on:
                       type: string
@@ -3854,7 +3862,7 @@ paths:
         '412':
           $ref: '#/components/responses/PreconditionFailed'
         '422':
-          description: ''
+          description: The news item failed validation, or an upload token is invalid.
           content:
             application/json:
               schema:
@@ -3867,6 +3875,7 @@ paths:
       externalDocs:
         url: https://www.redmine.org/projects/redmine/wiki/Rest_IssueRelations#GET
       summary: List issue relations
+      description: Requires the Manage issue relations permission. The source issue must be visible to the current user. Relations to issues the current user cannot see are omitted.
       operationId: getIssueRelations
       parameters:
         - $ref: '#/components/parameters/format'
@@ -3900,6 +3909,7 @@ paths:
       externalDocs:
         url: https://www.redmine.org/projects/redmine/wiki/Rest_IssueRelations#POST
       summary: Create issue relation
+      description: Requires the Manage issue relations permission. The source issue must be visible to the current user.
       operationId: createIssueRelation
       parameters:
         - $ref: '#/components/parameters/format'
@@ -4348,6 +4358,8 @@ paths:
         url: https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Creating-or-updating-a-wiki-page
       summary: Create or update wiki page
       operationId: updateWikiPage
+      parameters:
+        - $ref: '#/components/parameters/wiki_create_include'
       requestBody:
         $ref: '#/components/requestBodies/update_wiki_page'
       responses:
@@ -4367,6 +4379,7 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         '422':
           $ref: '#/components/responses/ValidationErrors'
+      description: When the requested title refers to a redirect, Redmine updates the destination page directly and returns 204 on success.
     delete:
       tags:
         - Wiki Pages
@@ -4387,7 +4400,7 @@ paths:
           description: ''
         '412':
           $ref: '#/components/responses/PreconditionFailed'
-      description: When the requested title refers to a redirect, Redmine returns 302 without deleting the page. Send the DELETE request to the current title to delete the page.
+      description: To delete the page after a 302 response, send a DELETE request using the project and title in `Location`.
     patch:
       tags:
         - Wiki Pages
@@ -4395,6 +4408,8 @@ paths:
         url: https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Creating-or-updating-a-wiki-page
       summary: Create or update wiki page (PATCH)
       operationId: updateWikiPageViaPatch
+      parameters:
+        - $ref: '#/components/parameters/wiki_create_include'
       requestBody:
         $ref: '#/components/requestBodies/update_wiki_page'
       responses:
@@ -4414,7 +4429,7 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         '422':
           $ref: '#/components/responses/ValidationErrors'
-      description: Equivalent to PUT on this path, including its permission requirements and request/response behavior.
+      description: Equivalent to PUT on this path, including updates to the destination page when the requested title refers to a redirect.
   /projects/{project_id}/wiki/{wiki_page_title}/{version_id}.{format}:
     get:
       tags:
@@ -4463,7 +4478,7 @@ paths:
           description: ''
         '412':
           $ref: '#/components/responses/PreconditionFailed'
-      description: Returns the requested content version. If the requested title is a redirect, the 302 response has a `Location` header that points to the current title and retains the requested version number.
+      description: In a 302 response, the `Location` path retains the requested version number.
   /queries.{format}:
     get:
       tags:
@@ -4693,9 +4708,9 @@ paths:
         '200':
           description: |-
             Redmine selects the thumbnail's `Content-Type` from the attachment's `content_type`, inferring the media type from the filename when `content_type` is empty or `application/octet-stream`.
-            The response uses `image/png` for non-image media types.
+            The response uses `image/png` for `application/pdf` and preserves other media types.
           content:
-            image/*:
+            '*/*':
               schema:
                 type: string
                 format: binary
@@ -4810,6 +4825,7 @@ paths:
       externalDocs:
         url: https://www.redmine.org/projects/redmine/wiki/Rest_IssueCategories#GET
       summary: List issue categories
+      description: Reading issue categories is allowed with the View issues permission; the Manage issue categories permission is not required.
       operationId: getIssueCategories
       parameters:
         - $ref: '#/components/parameters/format'
@@ -5003,6 +5019,7 @@ paths:
       externalDocs:
         url: https://www.redmine.org/projects/redmine/wiki/Rest_IssueCategories#GET-2
       summary: Show issue category
+      description: Reading issue categories is allowed with the View issues permission; the Manage issue categories permission is not required.
       operationId: getIssueCategory
       responses:
         '200':
@@ -5214,6 +5231,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/format'
         - $ref: '#/components/parameters/x_redmine_switch_user'
+        - $ref: '#/components/parameters/group_include'
       requestBody:
         required: true
         content:
@@ -5285,19 +5303,7 @@ paths:
       summary: Show group
       operationId: getGroup
       parameters:
-        - name: include
-          in: query
-          description: |-
-            Comma-separated list of associated data to include in the response.
-            Values: `users` (list of users in the group), `memberships` (project memberships with roles, limited to projects visible to the current user)
-          schema:
-            type: array
-            items:
-              type: string
-              enum:
-                - users
-                - memberships
-          explode: false
+        - $ref: '#/components/parameters/group_include'
       responses:
         '200':
           description: ''
@@ -5446,41 +5452,6 @@ paths:
         - ApiKeyInQuery: []
         - OAuth2: []
       description: Requires an administrator.
-    delete:
-      tags:
-        - Groups
-      externalDocs:
-        url: https://www.redmine.org/projects/redmine/wiki/Rest_Groups
-      summary: Remove users from group
-      operationId: removeUsersFromGroup
-      parameters:
-        - $ref: '#/components/parameters/format'
-        - $ref: '#/components/parameters/group_id'
-        - $ref: '#/components/parameters/x_redmine_switch_user'
-        - name: user_ids[]
-          in: query
-          required: true
-          schema:
-            type: array
-            items:
-              type: integer
-      responses:
-        '204':
-          description: ''
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          description: Group not found, or none of the given users are members of the group.
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-      security:
-        - Basic: []
-        - ApiKey: []
-        - ApiKeyInQuery: []
-        - OAuth2: []
-      description: Requires an administrator.
   /groups/{group_id}/users/{user_id}.{format}:
     delete:
       tags:
@@ -5510,7 +5481,7 @@ paths:
         - ApiKey: []
         - ApiKeyInQuery: []
         - OAuth2: []
-      description: Requires an administrator.
+      description: Requires an administrator. Removing an existing user who is not a member also succeeds. An unknown user or group returns 404.
   /custom_fields.{format}:
     get:
       tags:
@@ -5896,7 +5867,6 @@ paths:
       externalDocs:
         url: https://www.redmine.org/projects/redmine/wiki/Rest_Files#POST
       summary: Create file
-      description: An invalid or unknown upload token results in 404, not 400 — the controller's 400 render references an API template that does not exist, and the MissingTemplate handler responds with 404.
       operationId: createFile
       parameters:
         - $ref: '#/components/parameters/format'
@@ -5934,7 +5904,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: ''
+          description: The project was not found, or Redmine could not attach the upload because of an invalid token or attachment metadata.
         '412':
           $ref: '#/components/responses/PreconditionFailed'
   /my/account.{format}:
@@ -6012,7 +5982,6 @@ paths:
                         - only_my_events
                         - only_assigned
                         - only_owner
-                        - only_my_watches
                         - none
                     notified_project_ids:
                       type: array
@@ -6160,6 +6129,7 @@ paths:
                       id:
                         type: integer
                       token:
+                        description: Token for attaching the uploaded file. Redmine treats the token as invalid once the file has been attached.
                         type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -6496,6 +6466,17 @@ components:
           scopes: {}
       description: Authorization-code OAuth token with scopes permitting the requested action. `PUT /my/account.json` is not available through OAuth.
   responses:
+    IssueCreated:
+      description: The created issue.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - issue
+            properties:
+              issue:
+                $ref: '#/components/schemas/issue'
     NoContent:
       description: The request was completed successfully; no response body is returned.
     ResourceNotFound:
@@ -6507,10 +6488,10 @@ components:
           schema:
             $ref: '#/components/schemas/errors'
     WikiRedirect:
-      description: Redmine redirects requests for an old wiki page title to the page's current title after a rename or move. This also applies when the configured start-page title points to that redirect.
+      description: Redirect from a wiki page's former URL after a rename or move. Redmine can also return this response when the configured start-page title points to a redirect.
       headers:
         Location:
-          description: Target page URL. The URL may omit the `.json` suffix; the response format at that URL can depend on the client's Accept header.
+          description: The URL points to the page's current project and title. Redmine omits the `.json` suffix and original query string. Requests to this URL can use the `Accept` header to select the response format.
           schema:
             type: string
     WikiPageCreated:
@@ -6565,7 +6546,9 @@ components:
             properties:
               issue:
                 type: object
-                description: Accepted fields depend on the tracker, workflow, and current user's permissions. Redmine ignores fields that the current user cannot edit, including fields calculated from subtasks or issue status.
+                description: |-
+                  Accepted fields depend on the tracker, workflow, and current user's permissions. Redmine ignores fields that the current user cannot edit, including fields calculated from subtasks or issue status.
+                  Redmine processes `uploads` only if the current user can add attachments to the issue. If a processed upload token is invalid, Redmine returns 422.
                 properties:
                   project_id:
                     oneOf:
@@ -6601,7 +6584,7 @@ components:
                     type: integer
                     nullable: true
                   assigned_to_id:
-                    description: Assignee ID. Use `me` to assign the issue to the current user or `""` to clear the assignee. The value `null` leaves the assignee unchanged.
+                    description: Assignee ID. Use `me` to assign the issue to the current user. Send `null` or an empty string to clear the assignee.
                     oneOf:
                       - type: integer
                         nullable: true
@@ -6750,7 +6733,7 @@ components:
                   mail_notification:
                     description: |-
                       Email notification preference.
-                      Values: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things the user watches or is involved in), `only_assigned` (only for things assigned to the user), `only_owner` (only for things owned by the user), `only_my_watches` (only for issues the user watches), `none` (no events)
+                      Values: `all` (for any event on all projects), `selected` (for any event on selected projects only), `only_my_events` (only for things the user watches or is involved in), `only_assigned` (only for things assigned to the user), `only_owner` (only for things owned by the user), `none` (no events)
                     type: string
                     enum:
                       - all
@@ -6758,7 +6741,6 @@ components:
                       - only_my_events
                       - only_assigned
                       - only_owner
-                      - only_my_watches
                       - none
                   notified_project_ids:
                     description: Project IDs for which to receive email notifications. Only effective when mail_notification is set to `selected`.
@@ -6803,6 +6785,7 @@ components:
                     description: Set to null to detach the entry from its issue, if the installation does not require an issue for time entries.
                   project_id:
                     type: integer
+                    description: Moving a time entry requires the Log spent time permission in the destination project. Redmine returns 422 if the current user can edit the entry but lacks this permission in the destination.
                   spent_on:
                     type: string
                     format: date
@@ -6830,6 +6813,7 @@ components:
             properties:
               news:
                 type: object
+                description: An invalid token in `uploads` causes a 422 response.
                 properties:
                   title:
                     type: string
@@ -6898,6 +6882,7 @@ components:
             properties:
               wiki_page:
                 type: object
+                description: Redmine can save the wiki page even when an invalid upload token leaves a file unattached.
                 required:
                   - text
                 properties:
@@ -6909,7 +6894,7 @@ components:
                     description: Content version for optimistic locking. When `text` changes, a supplied version that differs from the current content version causes a 409 Conflict response. Unchanged text does not cause a version conflict.
                     type: integer
                   parent_title:
-                    description: Title of the parent wiki page. Sets this page as a child in the page hierarchy.
+                    description: Title of the parent wiki page. Send an empty string to remove the parent, or omit this field to keep the current parent. Changing the parent of an existing page requires the `rename_wiki_pages` permission.
                     type: string
                   title:
                     description: New title for the page (rename). Requires the rename_wiki_pages permission.
@@ -7046,13 +7031,26 @@ components:
       description: |-
         Custom-field filters, using actual field names as keys.
         Use `cf_12` for custom field 12 on the listed records. Issue lists also support `project.cf_12`, `author.cf_12`, `assigned_to.cf_12` and `fixed_version.cf_12`; time-entry lists support `project.cf_12`, `user.cf_12` and `issue.cf_12`.
-        Reference fields can expose chained names such as `cf_12.cf_34`, or version attributes `cf_12.due_date` and `cf_12.status`. Only registered, visible fields enabled as filters are available. Operators and values depend on the field type. Use explicit `f[]`, `op` and `v` for repeated values without shortcut parsing.
+        Reference fields can expose chained names such as `cf_12.cf_34`, or version attributes `cf_12.due_date` and `cf_12.status`.
+        Only registered, visible fields enabled as filters are available. For chained filters, Redmine checks each field's project-dependent visibility in the project of the record that owns it.
+        Operators and values depend on the field type. Use explicit `f[]`, `op` and `v` for repeated values without shortcut parsing.
       schema:
         type: object
         additionalProperties:
           type: string
       style: form
       explode: true
+    query_id:
+      name: query_id
+      in: query
+      description: |-
+        ID of a saved query for this list type. Redmine uses the saved filters and sort order. The `sort` parameter can override the saved order.
+        Redmine ignores request filters, including `f[]`, unless the parameter description specifies an exception.
+        A project-specific issue or time entry query requires the matching `project_id` in the URL path or query string.
+        Redmine returns 404 if no query matches the ID in the request's project context, and 403 if the authenticated user cannot view the query.
+        Use `GET /queries.json` with the corresponding `type` to list saved queries.
+      schema:
+        type: integer
     page:
       name: page
       in: query
@@ -7093,6 +7091,20 @@ components:
             type: string
       style: deepObject
       explode: true
+    issue_create_include:
+      name: include
+      in: query
+      description: |-
+        Comma-separated list of issue associations to include in the 201 response.
+        Use `attachments` for the attached files and `watchers` for users watching the issue. The `watchers` field requires the View watchers list permission.
+      schema:
+        type: array
+        items:
+          type: string
+          enum:
+            - attachments
+            - watchers
+      explode: false
     issue_delete_todo:
       name: todo
       in: query
@@ -7129,12 +7141,24 @@ components:
       required: true
       schema:
         type: integer
-    query_id:
-      name: query_id
+    project_include:
+      name: include
       in: query
-      description: ID of a visible saved query for this list type. Redmine applies the saved query's filters and sort order. Other filter parameters, including `f[]`, are ignored; `sort` can override the saved sort order.
+      description: |-
+        Comma-separated list of associations to include for each project in the response.
+        The `trackers`, `issue_categories`, and `issue_custom_fields` fields require the View issues permission for the project.
+        The `time_entry_activities` field requires the View spent time permission for the project.
       schema:
-        type: integer
+        type: array
+        items:
+          type: string
+          enum:
+            - trackers
+            - issue_categories
+            - time_entry_activities
+            - enabled_modules
+            - issue_custom_fields
+      explode: false
     membership_id:
       name: membership_id
       in: path
@@ -7171,6 +7195,17 @@ components:
       required: true
       schema:
         type: string
+    wiki_create_include:
+      name: include
+      in: query
+      description: Use `attachments` to include attached files in the 201 response when creating a wiki page.
+      schema:
+        type: array
+        items:
+          type: string
+          enum:
+            - attachments
+      explode: false
     attachment_id:
       name: attachment_id
       in: path
@@ -7195,6 +7230,20 @@ components:
       required: true
       schema:
         type: integer
+    group_include:
+      name: include
+      in: query
+      description: |-
+        Comma-separated list of associated data to include in the response.
+        Use `users` to include group members and `memberships` to include project memberships with roles. Redmine includes memberships only for projects the current user can view.
+      schema:
+        type: array
+        items:
+          type: string
+          enum:
+            - users
+            - memberships
+      explode: false
     group_id:
       name: group_id
       in: path
@@ -7252,13 +7301,6 @@ components:
           type: string
         is_closed:
           type: boolean
-    custom_field_response_value_type:
-      oneOf:
-        - type: string
-          nullable: true
-        - type: array
-          items:
-            type: string
     custom_field_value:
       type: object
       required:
@@ -7273,7 +7315,12 @@ components:
         multiple:
           type: boolean
         value:
-          $ref: '#/components/schemas/custom_field_response_value_type'
+          oneOf:
+            - type: string
+              nullable: true
+            - type: array
+              items:
+                type: string
     attachment:
       type: object
       required:
@@ -7454,6 +7501,13 @@ components:
         - type: array
           items:
             type: string
+        - type: object
+          description: Use an upload token to set an attachment-format custom field. Redmine returns a validation error for an invalid token.
+          required:
+            - token
+          properties:
+            token:
+              type: string
     custom_fields:
       type: array
       items:
@@ -7471,7 +7525,10 @@ components:
         $ref: '#/components/schemas/custom_field_request_value_type'
     uploads:
       type: array
-      description: To display an attached image inline, reference its filename using the server's [configured text format](https://www.redmine.org/projects/redmine/wiki/RedmineTextFormatting).
+      description: |-
+        Attach files using the tokens returned by the upload endpoint. Redmine can save the record and skip attachments that fail metadata validation. Check the record's attachment list to see which files were attached. If Redmine skips a file for invalid metadata, correct the metadata and retry the attachment with the same token.
+
+        To display an attached image inline, reference its filename using the server's [configured text format](https://www.redmine.org/projects/redmine/wiki/RedmineTextFormatting).
       items:
         type: object
         properties:
@@ -7700,32 +7757,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/issue_status.summary'
-    add_watcher:
-      type: object
-      properties:
-        user_id:
-          type: integer
-          description: User or regular group ID. Ignored when `watcher` is present.
-        watcher:
-          type: object
-          properties:
-            user_id:
-              type: integer
-            user_ids:
-              type: array
-              items:
-                type: integer
-          description: Provide `user_id` for one user or regular group, or `user_ids` for several.
-      allOf:
-        - anyOf:
-            - required:
-                - user_id
-              properties:
-                user_id: {}
-            - required:
-                - watcher
-              properties:
-                watcher: {}
     project.summary:
       type: object
       required:
@@ -7913,27 +7944,6 @@ components:
           description: Logged-in users who are not project members, represented by the built-in Non member group.
           allOf:
             - $ref: '#/components/schemas/id_name'
-    create_membership:
-      type: object
-      required:
-        - role_ids
-      properties:
-        user_id:
-          type: integer
-        role_ids:
-          type: array
-          items:
-            type: integer
-        user_ids:
-          type: array
-          items:
-            type: integer
-      description: Provide `user_id` for one user or group, or `user_ids` for several users or groups. Batch creation returns the first membership. If creating another membership fails, memberships already created can remain.
-      anyOf:
-        - required:
-            - user_id
-        - required:
-            - user_ids
     user.summary:
       type: object
       required:
@@ -8048,7 +8058,6 @@ components:
             enum:
               - issue_created
               - issue_contributed_to
-              - issue_assigned_to_me
     user:
       type: object
       required:
@@ -8117,7 +8126,6 @@ components:
             $ref: '#/components/schemas/id_name'
           description: Included for administrators when requested.
         memberships:
-          description: Project memberships visible to the current user. Memberships in archived projects are excluded.
           type: array
           items:
             type: object
@@ -8386,7 +8394,6 @@ components:
       required:
         - title
         - version
-        - project
         - created_on
         - updated_on
       properties:
@@ -8401,8 +8408,6 @@ components:
               type: string
         version:
           type: integer
-        project:
-          $ref: '#/components/schemas/id_name'
         created_on:
           type: string
           format: date-time
@@ -8417,7 +8422,6 @@ components:
         - version
         - author
         - comments
-        - project
         - created_on
         - updated_on
       properties:
@@ -8439,8 +8443,6 @@ components:
         comments:
           type: string
           nullable: true
-        project:
-          $ref: '#/components/schemas/id_name'
         created_on:
           type: string
           format: date-time
@@ -8652,7 +8654,6 @@ components:
             $ref: '#/components/schemas/id_name'
           description: Included when requested, except for the built-in Anonymous and Non member groups.
         memberships:
-          description: Project memberships visible to the current user. Memberships in archived projects are excluded.
           type: array
           items:
             type: object
@@ -8681,7 +8682,6 @@ components:
         - min_length
         - max_length
         - is_required
-        - is_for_all
         - is_filter
         - searchable
         - multiple
@@ -8735,8 +8735,6 @@ components:
           nullable: true
         is_required:
           type: boolean
-        is_for_all:
-          type: boolean
         is_filter:
           type: boolean
         searchable:
@@ -8746,21 +8744,10 @@ components:
         default_value:
           type: string
           nullable: true
-        default_value_mode:
-          type: string
-          enum:
-            - fixed_date
-            - date_offset
-          description: Only returned for date custom fields. When date_offset, default_value holds the offset in days from the current date.
         visible:
           type: boolean
         editable:
           type: boolean
-        projects:
-          type: array
-          items:
-            $ref: '#/components/schemas/id_name'
-          description: Returned for issue custom fields.
         trackers:
           type: array
           items:
@@ -8770,7 +8757,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/id_name'
-          description: Returned for issue, time-entry, project and version custom fields.
+          description: Returned for issue custom fields.
         possible_values:
           type: array
           items:
