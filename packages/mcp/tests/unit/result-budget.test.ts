@@ -204,7 +204,9 @@ describe("anthropic/maxResultSizeChars", () => {
   it("is left out while Claude Code keeps a result at the budget inline anyway", async () => {
     for (const maxResultBytes of [undefined, 32_000, 49_000]) {
       const { tools } = await meta(maxResultBytes);
-      expect(tools.filter((tool) => tool._meta !== undefined)).toEqual([]);
+      expect(
+        tools.filter((tool) => tool._meta?.["anthropic/maxResultSizeChars"] !== undefined),
+      ).toEqual([]);
     }
   });
 
@@ -226,8 +228,8 @@ describe("anthropic/maxResultSizeChars", () => {
         ]),
       );
       for (const tool of tools) {
-        expect(tool._meta, tool.name).toEqual(
-          budgeted.includes(tool) ? { "anthropic/maxResultSizeChars": chars } : undefined,
+        expect(tool._meta?.["anthropic/maxResultSizeChars"], tool.name).toBe(
+          budgeted.includes(tool) ? chars : undefined,
         );
       }
     }

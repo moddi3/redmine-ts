@@ -84,6 +84,45 @@ Ask the agent to call the `users_current` tool. Its result holds your Redmine lo
 
 The server name, `redmine` above, is the prefix that clients put in front of the tool names, so the tools themselves carry no `redmine_` prefix.
 
+## Choose which tools Claude Code loads upfront
+
+Claude Code keeps MCP tools behind its tool search by default. Claude sees the name of each tool, and loads a tool's schema only after it searches for that tool. The server marks two tools with `"anthropic/alwaysLoad": true` in their `_meta`, so Claude Code loads them upfront:
+
+- `issue_context`, which the server instructions name as the first call for any issue.
+- `reference_data`, which the server instructions name for mapping names to ids.
+
+Their definitions add about 17,700 bytes to each session. Every other tool stays behind the search.
+
+The person who adds the server can change that with `alwaysLoad` on the server's entry, such as in `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "redmine": {
+      "command": "npx",
+      "args": ["-y", "@redmine-ts/mcp", "--no-delete"],
+      "env": {
+        "REDMINE_URL": "https://tracker.example.com",
+        "REDMINE_API_KEY": "your-key"
+      },
+      "alwaysLoad": false
+    }
+  }
+}
+```
+
+| `alwaysLoad` on the entry | What Claude Code loads upfront                                                                                               |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| left out                  | `issue_context` and `reference_data`.                                                                                        |
+| `true`                    | Every tool the server lists. With `--no-delete`, as above, the 79 definitions take about 248,000 bytes.                      |
+| `false`                   | No tool. `issue_context` and `reference_data` stay behind the search with the rest. This needs Claude Code 2.1.287 or later. |
+
+[Scale with MCP tool search](https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search) in Claude Code's docs describes both settings and `ENABLE_TOOL_SEARCH`, which turns the tool search off for every server.
+
+On 2026-12-17, we checked this by hand with Claude Code 2.1.351 over stdio. With `alwaysLoad` left out, Claude Code deferred two tools fewer than with `false`, and Claude named `issue_context` and `reference_data` as the Redmine tools whose schemas it had.
+
+As of 2026-12-17, Codex, Grok Build, VS Code, OpenCode, and Gemini CLI document no tool key of their own for this. Codex has a setting for a whole server instead. `omit_tools_from` on the server's entry removes its tools from the initial tools, from the tool search, or from Code Mode, as the [Codex configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference) describes.
+
 ## Connect to a shared server with your key
 
 A [shared HTTP server](http-and-oauth.md#start-the-server) serves many people, and each request carries its own API key. Clients that can send a header connect with the server's URL and your key.

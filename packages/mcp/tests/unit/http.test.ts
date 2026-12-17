@@ -458,6 +458,7 @@ describe("createRedmineMcpHandler", () => {
     const client = await connect(handle, "alice-key");
     const { tools } = await client.listTools();
     expect(tools.find((tool) => tool.name === "issue_context")?._meta).toEqual({
+      "anthropic/alwaysLoad": true,
       "anthropic/maxResultSizeChars": 61_000,
     });
     expect(client.getInstructions()).toContain("would pass 60,000 bytes");

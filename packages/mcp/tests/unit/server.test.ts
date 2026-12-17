@@ -15,7 +15,7 @@ import { createRedmineTools } from "@redmine-ts/toolkit";
 import { INSTRUCTIONS_KEPT_BY_EVERY_CLIENT } from "../../../toolkit/src/tool-layer.ts";
 import { connect, lastJson, texts } from "../connect.ts";
 import type { Json, JsonObject } from "../connect.ts";
-import { outputOf } from "./harness.ts";
+import { outputOf, serve } from "./harness.ts";
 import { sampleArgs } from "../../../toolkit/tests/sample-args.ts";
 import { toolCount } from "../../../toolkit/tests/tool-counts.ts";
 
@@ -233,6 +233,26 @@ describe("tools/list", () => {
     expect(tools.map((tool) => tool.name)).not.toContain("issues_create");
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === true)).toBe(true);
   });
+
+  it.each(["full", "no-delete", "read-only"] as const)(
+    "asks Claude Code to load issue_context and reference_data upfront, and no other tool, in %s access",
+    async (access) => {
+      for (const [tools, expected] of [
+        [undefined, ["issue_context", "reference_data"]],
+        [["issue_context", "issues"], ["issue_context"]],
+        [["issues"], []],
+      ] as const) {
+        const { client } = await serve({}, { access }, { tools });
+        const listed = (await client.listTools()).tools;
+        expect(
+          listed
+            .filter((tool) => tool._meta?.["anthropic/alwaysLoad"] === true)
+            .map((tool) => tool.name),
+          `${tools}`,
+        ).toEqual(expected);
+      }
+    },
+  );
 
   it("hides groups_remove_users when the server is declared 6.1", async () => {
     expect(await toolNames("full", "6.1")).not.toContain("groups_remove_users");

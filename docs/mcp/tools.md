@@ -39,6 +39,8 @@ Four settings decide which tools `tools/list` returns: the [tools setting](#choo
 
 The counts on this page are for an admin's key, Redmine 7.0 or no declared version, and no files directory.
 
+Wherever the server lists `issue_context` and `reference_data`, they carry `_meta["anthropic/alwaysLoad"]`, so Claude Code loads them without a tool search. [Choose which tools Claude Code loads upfront](clients.md#choose-which-tools-claude-code-loads-upfront) describes the key and the client's settings.
+
 ### Access modes
 
 The access mode decides which tools the server lists and which requests the SDK sends. When you set the mode in more than one way, such as `REDMINE_MCP_ACCESS=no-delete` and `--read-only`, the strictest one wins.

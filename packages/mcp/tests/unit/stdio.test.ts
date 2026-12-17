@@ -59,6 +59,7 @@ describe("the stdio server", () => {
     });
     const { tools } = await client.listTools();
     expect(tools.find((tool) => tool.name === "issue_context")?._meta).toEqual({
+      "anthropic/alwaysLoad": true,
       "anthropic/maxResultSizeChars": 61_000,
     });
     expect(tools.map((tool) => tool.name)).toContain("attachments_save");
@@ -90,7 +91,9 @@ describe("the stdio server", () => {
   it("keeps the defaults without them", async () => {
     const client = await connect([], {});
     const { tools } = await client.listTools();
-    expect(tools.find((tool) => tool.name === "issue_context")?._meta).toBeUndefined();
+    expect(tools.find((tool) => tool.name === "issue_context")?._meta).toEqual({
+      "anthropic/alwaysLoad": true,
+    });
     expect(tools.map((tool) => tool.name)).not.toContain("attachments_save");
     const me = await client.callTool({
       name: "raw_request",

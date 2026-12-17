@@ -128,6 +128,28 @@ describe("createRedmineTools", () => {
     });
   });
 
+  test.each(ACCESS)(
+    "asks Claude Code to load issue_context and reference_data upfront, and no other tool, in %s access",
+    (access) => {
+      const both = ["issue_context", "reference_data"];
+      for (const [selection, expected] of [
+        [undefined, both],
+        [["workflow"], both],
+        [["reference_data", "issues"], ["reference_data"]],
+        [["issues"], []],
+      ] as const) {
+        const redmine = createRedmineTools(
+          { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" }, access, fetch: refuse },
+          { tools: selection },
+        );
+        const upfront = redmine.tools
+          .filter((tool) => tool._meta?.["anthropic/alwaysLoad"] === true)
+          .map((tool) => tool.name);
+        expect(upfront, `${selection}`).toEqual(expected);
+      }
+    },
+  );
+
   test("lists only the tools that tools selects, and refuses the others without a request", async () => {
     const redmine = createRedmineTools(
       { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" }, fetch: refuse },

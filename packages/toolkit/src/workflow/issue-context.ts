@@ -260,6 +260,7 @@ export const issueContextTool: ToolSpec = defineTool({
   output: IssueContextSchema,
   ...BY_METHOD.GET,
   budgeted: true,
+  alwaysLoad: true,
   run: async (rm, input, { lookups, budget }) => ({
     structured: await issueContext(rm, lookups, input, budget),
   }),
