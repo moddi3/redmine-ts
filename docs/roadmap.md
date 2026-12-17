@@ -25,14 +25,13 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Limitation                              | [Per-client revocation](#per-client-revocation)                                                     | MCP          |                                                            |
 | Limitation                              | [A list of connected clients](#a-list-of-connected-clients)                                         | MCP          |                                                            |
 | Limitation                              | [The CLI forgets used tokens on restart](#the-cli-forgets-used-tokens-on-restart)                   | MCP          |                                                            |
-| Limitation                              | [No deployment image](#no-deployment-image)                                                         | MCP          |                                                            |
 | Limitation                              | [Workers outside CI](#workers-outside-ci)                                                           | MCP          |                                                            |
 | Limitation                              | [No measure of agent success](#no-measure-of-agent-success)                                         | MCP          |                                                            |
 | Later                                   | [After OAuth](#after-oauth)                                                                         | MCP          |                                                            |
 | Later                                   | [A stale key set while the fetch slots are full](#a-stale-key-set-while-the-fetch-slots-are-full)   | MCP          |                                                            |
 | Later                                   | [Remove Dynamic Client Registration](#remove-dynamic-client-registration)                           | MCP          | #196                                                       |
 | Later                                   | [Evals](#evals)                                                                                     | MCP          |                                                            |
-| Later                                   | [Write allowlists and MCP Registry listing](#write-allowlists-and-mcp-registry-listing)             | MCP          |                                                            |
+| Later                                   | [Write allowlists](#write-allowlists)                                                               | MCP          |                                                            |
 | Later                                   | [Redmine plugin: MCP at the tracker's own address](#redmine-plugin-mcp-at-the-trackers-own-address) | Plugin       |                                                            |
 | Later                                   | [Webhook verification for Redmine 7.0](#webhook-verification-for-redmine-70)                        | SDK          |                                                            |
 | Later                                   | [Redmine 7.1](#redmine-71)                                                                          | SDK          |                                                            |
@@ -47,6 +46,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Done                                    | [Phase 3: workflow tools](#phase-3-workflow-tools)                                                  | MCP          |                                                            |
 | Done                                    | [Phase 4: Streamable HTTP](#phase-4-streamable-http)                                                | MCP          |                                                            |
 | Done                                    | [Phase 5: public package](#phase-5-public-package)                                                  | MCP          |                                                            |
+| Done                                    | [Docker image and MCP Registry listing](#docker-image-and-mcp-registry-listing)                     | MCP          | #193                                                       |
 | Done                                    | [CORS](#cors)                                                                                       | MCP          |                                                            |
 | Done                                    | [Portable schemas](#portable-schemas)                                                               | MCP          |                                                            |
 | Done                                    | [OAuth](#oauth)                                                                                     | MCP          |                                                            |
@@ -124,10 +124,6 @@ Neither the person who signed in nor an admin can see which MCP clients hold tok
 
 The CLI keeps its grant store in memory. So after a restart, the CLI no longer knows which codes and refresh tokens were used and which sign-ins ended. [Grant store](mcp/authentication.md#grant-store) explains the effect. An embedded server can pass a shared store. The CLI has no option for one, and none is planned.
 
-### No deployment image
-
-`docker/compose.yaml` runs Redmine servers for the contract tests, with known passwords and keys. The repository has no container image or Compose file that deploys the MCP server. [Redmine plugin: MCP at the tracker's own address](#redmine-plugin-mcp-at-the-trackers-own-address) lists the deployment recipes that are still open.
-
 ### Workers outside CI
 
 `createRedmineMcpHandler` was checked by hand in workerd. CI runs it only on Node and Bun. [After OAuth](#after-oauth) lists a Workers run in CI.
@@ -171,9 +167,9 @@ The 2026-07-28 MCP specification deprecates Dynamic Client Registration and name
 
 A private TypeScript runner in `packages/evals`, without a framework, would grade about 24 tasks on Redmine's final state and on forbidden calls. It would run several trials per task, and it would report tool choice without gating on it. Nobody has built the runner yet. It would run locally, with `claude -p` and the MCP server configured. That setup also measures a real client with its own tool search. The first experiment compares filtering with the table in `where` against filtering with the schema for each filter (see [loose `where`](#loose-where)).
 
-### Write allowlists and MCP Registry listing
+### Write allowlists
 
-This item covers prompts and project, tracker, and field allowlists for writes, and a listing in the official MCP Registry. The listing needs `mcpName` in `package.json` and a `server.json`.
+This item covers prompts and project, tracker, and field allowlists for writes.
 
 ### Redmine plugin: MCP at the tracker's own address
 
@@ -258,6 +254,10 @@ Phase 4 added Streamable HTTP. By default, `redmine-mcp --http` serves `/mcp` on
 ### Phase 5: public package
 
 The package is public, with the `redmine-mcp` command and the Node-only `@redmine-ts/mcp/node` entry. Its first release is 0.1.0. npm/cli#9969 blocked trusted publishing for the SDK through 0.3.0, so we published those SDK releases locally. CI published `@redmine-ts/mcp@0.2.0` and `@redmine-ts/sdk@0.3.1` with provenance (`docs/releasing.md`).
+
+### Docker image and MCP Registry listing
+
+Each release of `@redmine-ts/mcp` publishes the image `ghcr.io/moddi3/redmine-ts` and the registry entry `io.github.moddi3/redmine-ts` from `.github/workflows/release.yml`. The image installs the release from npm and runs the HTTP server, and `packages/mcp/examples/compose.yaml` starts it. The README has install links for VS Code and Cursor. [Run the server in Docker](mcp/docker.md) is the guide, and [Releasing](releasing.md#how-a-release-happens) describes the jobs. Other Redmine MCP servers' users asked for an image and for `NODE_EXTRA_CA_CERTS` (runekaagaard/mcp-redmine#45, runekaagaard/mcp-redmine#37, and jztan/redmine-mcp-server#141).
 
 ### CORS
 

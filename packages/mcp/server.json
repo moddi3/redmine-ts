@@ -1,0 +1,47 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.moddi3/redmine-ts",
+  "title": "Redmine",
+  "description": "Work in Redmine as yourself: issues, time entries, wiki, and every REST operation as typed tools",
+  "repository": {
+    "url": "https://github.com/moddi3/redmine-ts",
+    "source": "github",
+    "subfolder": "packages/mcp"
+  },
+  "websiteUrl": "https://github.com/moddi3/redmine-ts/tree/main/packages/mcp#readme",
+  "version": "0.10.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@redmine-ts/mcp",
+      "version": "0.10.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "REDMINE_URL",
+          "description": "Redmine's base URL, subpath included, such as https://tracker.example.com",
+          "isRequired": true,
+          "format": "string"
+        },
+        {
+          "name": "REDMINE_API_KEY",
+          "description": "Your API key, from My account, API access key",
+          "isRequired": true,
+          "isSecret": true,
+          "format": "string"
+        },
+        {
+          "name": "REDMINE_MCP_ACCESS",
+          "description": "full, no-delete, or read-only. no-delete hides every tool that deletes",
+          "default": "full",
+          "choices": ["full", "no-delete", "read-only"],
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}

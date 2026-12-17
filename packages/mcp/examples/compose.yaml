@@ -1,0 +1,13 @@
+# The MCP server over HTTP at http://127.0.0.1:3737/mcp. Each request sends its own API key in
+# the X-Redmine-API-Key header. https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/docker.md
+#
+#   REDMINE_URL=https://tracker.example.com docker compose -f compose.yaml up -d
+services:
+  redmine-mcp:
+    image: ghcr.io/moddi3/redmine-ts:latest
+    environment:
+      REDMINE_URL: ${REDMINE_URL:?set REDMINE_URL to the base URL of your Redmine}
+      REDMINE_MCP_ACCESS: ${REDMINE_MCP_ACCESS:-no-delete}
+    ports:
+      - "127.0.0.1:3737:3737"
+    restart: unless-stopped

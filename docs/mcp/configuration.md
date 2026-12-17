@@ -12,6 +12,7 @@ The server reads its settings once at startup. A missing or invalid value stops 
 | `REDMINE_MCP_ACCESS`           | No       | `full` (the default), `no-delete`, or `read-only`.                                                                                                                                                                                       |
 | `REDMINE_MCP_FILES_DIR`        | No       | A directory the server may read uploads from and save attachments to. It must exist. Without it, no tool touches local files. The server ignores it with `--http`. See [Attach and save files](workflow-tools.md#attach-and-save-files). |
 | `REDMINE_MCP_MAX_RESULT_BYTES` | No       | Bytes of JSON at which list tools, `issue_context`, `reference_data`, `issues_get`, and `raw_request` stop filling a result. The default is 32,000, and the range is 1,000 to 499,000. See [Result size](tools.md#result-size).          |
+| `NODE_EXTRA_CA_CERTS`          | No       | A PEM file of extra certificate authorities, for a Redmine with a private or self-signed certificate. Node reads it, not the server. See [Trust a private certificate authority](docker.md#trust-a-private-certificate-authority).       |
 
 ## Flags
 

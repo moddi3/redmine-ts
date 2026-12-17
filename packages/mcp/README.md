@@ -17,6 +17,23 @@ claude mcp add redmine \
 
 Then ask Claude what is assigned to you in Redmine. `--no-delete` hides every tool that deletes. Remove the flag only when the agent needs to delete.
 
+VS Code and Cursor add the same server in one click. Each client shows the config before it saves it, so replace `https://tracker.example.com` and `your-key` there:
+
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_server-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522redmine%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522%2540redmine-ts%252Fmcp%2522%252C%2522--no-delete%2522%255D%252C%2522env%2522%253A%257B%2522REDMINE_URL%2522%253A%2522https%253A%252F%252Ftracker.example.com%2522%252C%2522REDMINE_API_KEY%2522%253A%2522your-key%2522%257D%257D) [![Install in Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=redmine&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkByZWRtaW5lLXRzL21jcCIsIi0tbm8tZGVsZXRlIl0sImVudiI6eyJSRURNSU5FX1VSTCI6Imh0dHBzOi8vdHJhY2tlci5leGFtcGxlLmNvbSIsIlJFRE1JTkVfQVBJX0tFWSI6InlvdXIta2V5In19)
+
+## Run it in Docker
+
+The image `ghcr.io/moddi3/redmine-ts` serves the server over HTTP. Each request sends its own API key in the `X-Redmine-API-Key` header:
+
+```sh
+docker run --rm -p 127.0.0.1:3737:3737 \
+  -e REDMINE_URL=https://tracker.example.com \
+  -e REDMINE_MCP_ACCESS=no-delete \
+  ghcr.io/moddi3/redmine-ts
+```
+
+[Run the server in Docker](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/docker.md) covers Compose, flags, and a Redmine with a private or self-signed certificate.
+
 ## Connect other clients
 
 - Codex, Cursor, and other local clients connect as [Connect a client](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/clients.md) shows.
@@ -35,10 +52,11 @@ Then ask Claude what is assigned to you in Redmine. `--no-delete` hides every to
 
 | Task                                                        | Page                                                                                                  |
 | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Connect Claude Code, Codex, or Cursor                       | [Connect a client](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/clients.md)                |
+| Connect Claude Code, Codex, Cursor, or VS Code              | [Connect a client](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/clients.md)                |
 | Run a shared server for claude.ai and ChatGPT               | [Run a shared server](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/http-and-oauth.md)      |
 | Look up the tools, filters, pages, results, and errors      | [MCP tools](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/tools.md)                         |
 | Page through journals, find people, and attach files        | [Workflow tools in detail](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/workflow-tools.md) |
+| Run the server in Docker or Compose                         | [Run the server in Docker](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/docker.md)         |
 | Set flags and environment variables                         | [MCP server settings](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/configuration.md)       |
 | Understand scopes, revocation, and the grant store          | [OAuth sign-in](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/authentication.md)            |
 | Look up HTTP answers, limits, and CORS                      | [HTTP server reference](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/http-server.md)       |
