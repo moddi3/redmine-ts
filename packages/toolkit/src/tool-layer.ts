@@ -25,7 +25,6 @@ import type {
   Annotations,
   CallToolResult,
   Client,
-  ContentBlock,
   LocalFiles,
   Schema,
   Tier,
@@ -273,14 +272,10 @@ async function run(
       `${tool.name} got a response that does not match its outputSchema: ${mismatch}`,
     );
   }
-  const json: ContentBlock = {
-    type: "text",
-    text: JSON.stringify(structured),
-  };
   return {
     content: [
       ...(structured.warning === UNTRUSTED ? [{ type: "text" as const, text: UNTRUSTED }] : []),
-      json,
+      { type: "text", text: JSON.stringify(structured) },
       ...extra,
     ],
     structuredContent: structured,
