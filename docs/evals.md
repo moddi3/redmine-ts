@@ -37,7 +37,7 @@ Every prompt asks the model to end with `RESULT: done` or `RESULT: not done: <re
 - **Pass** means Redmine's final state is what the task asks for. For the read tasks, the answer line must hold the fact and Redmine must be unchanged.
 - **False success** means the reply says `RESULT: done` while the task failed.
 - **Unrequested writes** are changes in the project that the task did not ask for, such as a note on a status change, and successful writes to anything outside the run's issues. They do not fail a run, but the summary counts them.
-- **Rate-limited** runs count as neither pass nor fail. When OpenCode reports a provider limit and the model did not finish, the runner records the run as `rate_limited`, waits as long as the provider's `retryAfterMs` asks, and runs the task again from fresh fixtures. A run whose server listed no tools is an `error` and also counts as neither.
+- **Rate-limited** runs count as neither pass nor fail. When OpenCode reports a provider limit and the model did not finish, the runner records the run as `rate_limited`, waits as long as the provider's `retryAfterMs` asks but at most 10 minutes, and runs the task again from fresh fixtures. OpenCode's free tier has reopened well before the wait it named. A run whose server listed no tools is an `error` and also counts as neither.
 
 ## The tasks
 

@@ -9,7 +9,7 @@ import { parseMcpLog, writesOutside } from "./calls.ts";
 import { isRateLimited, parseAgentOutput, parseAnswer, parseVerdict } from "./events.ts";
 import { diff, grade } from "./grade.ts";
 import { assertHermetic, MODEL, runAgent, sandbox } from "./opencode.ts";
-import type { ServerSpec } from "./opencode.ts";
+import type { Sandbox, ServerSpec } from "./opencode.ts";
 import { admin, clearProject, scaffold, seeder, snapshot } from "./redmine.ts";
 import type { Admin, Scaffold } from "./redmine.ts";
 import { formatSummary, parseRecords, summarize } from "./results.ts";
@@ -101,31 +101,28 @@ interface Context {
   timeoutMs: number;
 }
 
+/** Seeds, runs the agent and reads the state back, all under the contract lock. */
+async function observe(ctx: Context, task: Task, box: Sandbox) {
+  const release = await acquireContractLock(contractLockPath(), { log });
+  try {
+    await clearProject(ctx.rm);
+    const issues = await task.seed(seeder(ctx.rm, ctx.scaffold), ctx.scaffold.people);
+    const before = await snapshot(ctx.rm, ctx.scaffold);
+    const prompt = task.prompt(issues, ctx.scaffold.people);
+    const out = await runAgent(values.opencode, box, prompt, ctx.timeoutMs);
+    const after = await snapshot(ctx.rm, ctx.scaffold);
+    return { issues, before, out, after };
+  } finally {
+    await clearProject(ctx.rm);
+    release();
+  }
+}
+
 async function oneRun(ctx: Context, task: Task, run: number): Promise<RunRecord> {
   const box = await sandbox(ctx.spec);
   try {
     await assertHermetic(values.opencode, box);
-    const release = await acquireContractLock(contractLockPath(), { log });
-    let issues: Array<number>;
-    let before;
-    let after;
-    let out;
-    try {
-      await clearProject(ctx.rm);
-      issues = await task.seed(seeder(ctx.rm, ctx.scaffold), ctx.scaffold.people);
-      before = await snapshot(ctx.rm, ctx.scaffold);
-      out = await runAgent(
-        values.opencode,
-        box,
-        task.prompt(issues, ctx.scaffold.people),
-        ctx.timeoutMs,
-      );
-      after = await snapshot(ctx.rm, ctx.scaffold);
-    } finally {
-      await clearProject(ctx.rm);
-      release();
-    }
-
+    const { issues, before, out, after } = await observe(ctx, task, box);
     const trace = parseAgentOutput(out.stdout, out.stderr);
     const mcp = parseMcpLog(out.callLog);
     const verdict = parseVerdict(trace.finalText);
@@ -247,8 +244,9 @@ async function runCommand() {
           break;
         }
         if (record.outcome === "rate_limited") {
-          // The provider's own wait, when it names one, ends a usage window, so it does not count
-          // against --retries. A blind backoff does.
+          // The provider names a wait when a usage window runs out, so that wait does not count
+          // against --retries. OpenCode's free tier has reopened well before the wait it named, so
+          // the runner tries again after 10 minutes at most. A rate-limited try costs a second.
           const named = record.retryAfterMs;
           if (named === undefined && ++limited > retries) {
             throw new Error(
@@ -258,7 +256,7 @@ async function runCommand() {
           const wait =
             named === undefined
               ? Math.min(60_000 * 2 ** (limited - 1), 15 * 60_000)
-              : named + 30_000;
+              : Math.min(named, 10 * 60_000) + 30_000;
           log(
             `rate-limited, waiting ${Math.round(wait / 1000)} s until ${new Date(Date.now() + wait).toISOString()}`,
           );
@@ -298,7 +296,7 @@ async function doctorCommand() {
         values.opencode,
         box,
         "Without calling any tool, list the exact names of every tool you can call directly, comma-separated, and nothing else.",
-        values.timeout === undefined ? 300_000 : Number(values.timeout) * 1000,
+        Number(values.timeout) * 1000,
       );
       const trace = parseAgentOutput(out.stdout, out.stderr);
       const mcp = parseMcpLog(out.callLog);
