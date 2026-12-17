@@ -63,6 +63,7 @@ export function uploadTool(dir: string | undefined): ToolSpec {
       `Uploads a file to Redmine, the first step of attaching it. Give filename and ${sources}, at most ${humanSize(MAX_UPLOAD_BYTES)}.`,
       "Returns the upload reference {token, filename, content_type, description}.",
       `Next: attach it by passing the reference in the uploads array of ${ATTACH_TOOLS}, such as issues_update with {issue_id: 7, notes: "Log attached", uploads: [reference]}.`,
+      "To show an image in notes, write ![](shot.png) where Redmine renders CommonMark or !shot.png! where it renders Textile. Copy the syntax that the issue's notes or description use, and use CommonMark when they have no formatting. In a filename, write a space as %20, ( as %28 and ) as %29.",
       "Redmine keeps an unattached upload until an admin prunes it, so upload only what you attach.",
     ].join(" "),
     input: z.strictObject({
