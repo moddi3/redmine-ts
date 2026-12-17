@@ -7,7 +7,14 @@ import type { IssueUpdateByName } from "../../src/workflows.ts";
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-const PEOPLE = [
+interface Person {
+  id: number;
+  name: string;
+  login: string;
+  locked?: boolean;
+}
+
+const PEOPLE: Array<Person> = [
   { id: 10, name: "Ivan Petrov", login: "ipetrov" },
   { id: 11, name: "Ivan Sidorov", login: "isidorov" },
   { id: 12, name: "Anna Smith", login: "asmith" },
@@ -72,7 +79,34 @@ const values = (...labels: Array<string>) => labels.map((label) => ({ value: lab
 
 type Route = (url: URL) => Response;
 
-function routes(admin: boolean, members = PEOPLE): Map<string, Route> {
+/** "Anna" and Bob Kay, whose login is "anna". */
+const ANNAS: Array<Person> = [
+  { id: 20, name: "Anna", login: "anna1" },
+  { id: 21, name: "Bob Kay", login: "anna" },
+];
+
+/** A member whose login, "ivan", sorts after the logins of `others`, which hold "ivan" too. */
+const BOB_IVAN: Person = { id: 30, name: "Bob Kay", login: "ivan" };
+
+const filler = (count: number): Array<Person> =>
+  Array.from({ length: count }, (_, at) => ({
+    id: 200 + at,
+    name: `Member ${at}`,
+    login: `m${at}`,
+  }));
+
+const others = (count: number): Array<Person> =>
+  Array.from({ length: count }, (_, at) => ({
+    id: 1000 + at,
+    name: `Other ${at}`,
+    login: `aivan${String(at).padStart(3, "0")}`,
+  }));
+
+function routes(
+  admin: boolean,
+  members: Array<Person>,
+  everyone: Array<Person>,
+): Map<string, Route> {
   const me = { id: 12, login: "asmith", firstname: "Anna", lastname: "Smith", admin };
   return new Map<string, Route>(
     Object.entries({
@@ -141,11 +175,23 @@ function routes(admin: boolean, members = PEOPLE): Map<string, Route> {
         if (!admin) {
           return json({}, 403);
         }
-        const name = url.searchParams.get("name") ?? "";
-        const users = members
-          .filter((person) => person.login.includes(name) || person.name.includes(name))
-          .map(user);
-        return json({ users, total_count: users.length, offset: 0, limit: 100 });
+        // As Redmine does: active users whose login or name holds name, by login, at most 100 a page.
+        const name = (url.searchParams.get("name") ?? "").toLowerCase();
+        const offset = Number(url.searchParams.get("offset") ?? 0);
+        const limit = Math.min(100, Number(url.searchParams.get("limit") ?? 25));
+        const users = everyone
+          .filter(
+            (person) =>
+              !person.locked &&
+              [person.login, person.name].some((text) => text.toLowerCase().includes(name)),
+          )
+          .sort((a, b) => a.login.localeCompare(b.login));
+        return json({
+          users: users.slice(offset, offset + limit).map(user),
+          total_count: users.length,
+          offset,
+          limit,
+        });
       },
       "/custom_fields.json": () =>
         admin
@@ -166,13 +212,15 @@ function routes(admin: boolean, members = PEOPLE): Map<string, Route> {
   );
 }
 
-function user({ id, name, login }: { id: number; name: string; login: string }) {
+function user({ id, name, login, locked }: Person) {
   const [firstname = "", lastname = ""] = name.split(" ");
-  return { id, login, firstname, lastname };
+  return { id, login, firstname, lastname, status: locked ? 3 : 1 };
 }
 
-function setup(admin = false, members = PEOPLE) {
-  const table = routes(admin, members);
+/** `others` are users outside the project. */
+function setup(admin = false, members = PEOPLE, others: Array<Person> = []) {
+  const everyone = [...members, ...others];
+  const table = routes(admin, members, everyone);
   const sent: Array<string> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
@@ -180,8 +228,11 @@ function setup(admin = false, members = PEOPLE) {
     sent.push(`${request.method} ${url.pathname}`);
     const person = /^\/users\/(\d+)\.json$/.exec(url.pathname);
     if (person !== null) {
-      const found = members.find(({ id }) => id === Number(person[1]));
-      return found === undefined ? json({}, 404) : json({ user: user(found) });
+      const found = everyone.find(({ id }) => id === Number(person[1]));
+      // A key without admin rights gets 404 for a locked user.
+      return found === undefined || (found.locked && !admin)
+        ? json({}, 404)
+        : json({ user: user(found) });
     }
     return table.get(url.pathname)?.(url) ?? json({}, 404);
   };
@@ -218,7 +269,6 @@ describe("people", () => {
         to: { id: 11, name: "Ivan Sidorov", login: "isidorov" },
       },
     ]);
-    expect(resolved).not.toHaveProperty("logins_checked");
   });
 
   test("takes an exact login through the user list with an admin key", async () => {
@@ -345,20 +395,91 @@ describe("people", () => {
     expect(resolved).toMatchObject({ picks: [], changes: {} });
   });
 
-  test("checks no login of a non-admin key in a project with more members than it looks up", async () => {
-    const many = [
-      ...PEOPLE,
-      ...Array.from({ length: MAX_LOGIN_LOOKUPS }, (_, at) => ({
-        id: 200 + at,
-        name: `Member ${at}`,
-        login: `m${at}`,
-      })),
-    ];
-    const { resolve, sent } = setup(false, many);
-    const resolved = await resolve({ assignee: "isidorov" });
-    expect(resolved.refusals[0]).toMatchObject({ kind: "unknown", more: many.length - 25 });
-    expect(resolved.logins_checked).toBe(false);
-    expect(sent.filter((line) => /^GET \/users\/\d+\.json$/.test(line))).toEqual([]);
+  test("with a member key, reads every login in a project of 25 members", async () => {
+    const { resolve } = setup(false, [...ANNAS, ...filler(MAX_LOGIN_LOOKUPS - ANNAS.length)]);
+    const resolved = await resolve({ assignee: "anna" });
+    expect(resolved.refusals).toEqual([
+      {
+        field: "assignee",
+        given: "anna",
+        kind: "ambiguous",
+        candidates: [
+          { id: 20, name: "Anna", login: "anna1" },
+          { id: 21, name: "Bob Kay", login: "anna" },
+        ],
+      },
+    ]);
+  });
+
+  test("with a member key, refuses a one-word name in a project of 26 members and takes a full name", async () => {
+    const { resolve, sent } = setup(false, [
+      ...ANNAS,
+      ...filler(MAX_LOGIN_LOOKUPS + 1 - ANNAS.length),
+    ]);
+    const resolved = await resolve({ assignee: "anna" });
+    expect(resolved.refusals).toEqual([
+      {
+        field: "assignee",
+        given: "anna",
+        kind: "login_unchecked",
+        candidates: [{ id: 20, name: "Anna", login: "anna1" }],
+      },
+    ]);
+    expect(resolved.picks).toEqual([]);
+    expect(sent.filter((line) => /^GET \/users\/\d+\.json$/.test(line))).toEqual([
+      "GET /users/20.json",
+    ]);
+    const full = await resolve({ assignee: "Bob Kay" });
+    expect(full.picks[0]).toMatchObject({ id: 21, login: "anna", by: "name" });
+  });
+
+  test("with an admin key, pages through the users that match until the exact login", async () => {
+    const { resolve, sent } = setup(true, [...PEOPLE, BOB_IVAN], others(150));
+    const resolved = await resolve({ assignee: "ivan" });
+    expect(resolved.refusals).toEqual([]);
+    expect(resolved.picks[0]).toMatchObject({ id: 30, login: "ivan", by: "login" });
+    expect(sent.filter((line) => line === "GET /users.json")).toHaveLength(2);
+  });
+
+  test("with an admin key, refuses a one-word name when more than 500 users match before the login", async () => {
+    const { resolve, sent } = setup(true, [...PEOPLE, BOB_IVAN], others(600));
+    const resolved = await resolve({ assignee: "ivan" });
+    expect(resolved.refusals).toEqual([
+      {
+        field: "assignee",
+        given: "ivan",
+        kind: "login_unchecked",
+        candidates: expect.arrayContaining([
+          { id: 10, name: "Ivan Petrov", login: "ipetrov" },
+          { id: 11, name: "Ivan Sidorov", login: "isidorov" },
+        ]),
+      },
+    ]);
+    expect(sent.filter((line) => line === "GET /users.json")).toHaveLength(5);
+  });
+
+  test.each([false, true])(
+    "skips a locked member, so a locked exact name gives way to a partial match (admin key: %s)",
+    async (admin) => {
+      const { resolve } = setup(admin, [
+        ...PEOPLE,
+        { id: 20, name: "Anna", login: "anna1", locked: true },
+      ]);
+      const resolved = await resolve({ assignee: "Anna" });
+      expect(resolved.refusals).toEqual([]);
+      expect(resolved.picks[0]).toMatchObject({ id: 12, name: "Anna Smith", by: "partial" });
+    },
+  );
+
+  test('takes "me" when the project has more members than it searches', async () => {
+    const { resolve } = setup(false, filler(501));
+    const resolved = await resolve({ assignee: "me" });
+    expect(resolved).toMatchObject({
+      more_members: true,
+      refusals: [],
+      picks: [{ id: 12, login: "asmith", by: "me" }],
+      changes: { assigned_to_id: 12 },
+    });
   });
 
   test("null unassigns", async () => {

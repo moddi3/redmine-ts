@@ -142,7 +142,6 @@ The result holds:
 | `changes`            | The fields that change, as `issues_update` takes them, such as `{status_id: 2, assigned_to_id: 10}`. Send them only when `refusals` is empty.                                                                                                                                       |
 | `custom_fields_from` | `definitions` or `issue`, when the update names a custom field. The next section explains both.                                                                                                                                                                                     |
 | `more_members`       | `true` when the project has more than 500 members. Only the first 500 were searched.                                                                                                                                                                                                |
-| `logins_checked`     | `false` when a key without admin rights skipped the logins of a project with more than 25 members. A name refused as `unknown` may then be a member's login.                                                                                                                        |
 
 A diff entry for the assignee names who was picked:
 
@@ -178,12 +177,13 @@ Each name is matched among the values the issue can take. The tracker comes from
 
 The assignee and the values of user custom fields are people. `issues_propose_update` searches the users among the first 500 members of the issue's project, which it reads as `reference_data` does:
 
-1. `me` is the key's user. When that user is not a member of the project, `me` is refused with kind `not_member`.
-2. An exact full name or an exact login is taken when it names one member. An admin key finds logins through `users_list`. Another key reads each member's login with `users_get`, so it checks logins only in a project of up to 25 members. In a larger project, the result has `logins_checked: false`.
-3. When the exact matches name two or more members, the name is refused with kind `ambiguous` and every candidate, each with name and login. Two members with the same full name are refused this way. So is a full name that is another member's login.
-4. Without an exact match, the only member whose name matches in part is taken.
-5. Several partial matches are refused with every candidate, each with name and login.
-6. No match is refused with up to 25 members by name, and `more` counts the rest.
+1. `me` is the key's user. When that user is not a member of the project, `me` is refused with kind `not_member`. In a project of more than 500 members, `me` is taken even when the user is not among the members searched, and the result has `more_members: true`. Redmine then answers 422 if the user is not a member.
+2. An exact full name or an exact login is taken when it names one member. An admin key finds logins through `users_list`, and reads up to 500 users whose login, name, or email holds the given word. Another key reads each member's login with `users_get`, so it reads logins only in a project of up to 25 members.
+3. When the logins could not all be read, a one-word name could be another member's login. So it is refused with kind `login_unchecked`, which lists the members whose name matches. That happens in a project of more than 25 members with a key that is not an admin's, and with an admin key when more than 500 users match before the login. A name with a space resolves as usual, because a login holds no space.
+4. When the exact matches name two or more members, the name is refused with kind `ambiguous` and every candidate, each with name and login. Two members with the same full name are refused this way. So is a full name that is another member's login.
+5. Without an exact match, the only member whose name matches in part is taken.
+6. Several partial matches are refused with every candidate, each with name and login.
+7. No match is refused with up to 25 members by name, and `more` counts the rest.
 
 ```json
 {
@@ -197,7 +197,7 @@ The assignee and the values of user custom fields are people. `issues_propose_up
 }
 ```
 
-Groups are not matched. A login is checked only when the given name has no space.
+Groups are not matched. Locked users are skipped, because Redmine refuses them as assignees. An admin key sees that a user is locked, and Redmine hides locked users from another key, so the tool skips them too. So a locked "Anna" gives way to an active "Anna Smith". A login is checked only when the given name has no space.
 
 ### Custom fields with and without an admin key
 

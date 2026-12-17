@@ -48,6 +48,11 @@ const Refusal = z.discriminatedUnion("kind", [
   z.object({ ...About, kind: z.literal("transition_not_allowed"), allowed: z.array(Candidate) }),
   z.object({ ...About, kind: z.literal("not_multiple") }),
   z
+    .object({ ...About, kind: z.literal("login_unchecked"), candidates: z.array(Candidate) })
+    .describe(
+      "A one-word name while the members' logins could not all be read, so it may be another member's login. candidates match it by name. Pass a full name.",
+    ),
+  z
     .object({ ...About, kind: z.literal("not_member") })
     .describe('"me" names the key\'s user, who is not a member of the project.'),
   z
@@ -63,12 +68,12 @@ export const proposeUpdateTool: ToolSpec = defineTool({
   name: "issues_propose_update",
   title: "Propose an issue update by name",
   description: [
-    "Checks an issue update given by names, and writes nothing.",
+    "Checks an issue update given by names. Writes nothing.",
     "Maps to ids the status, checked against the statuses the workflow allows; the tracker, open target version, category and assignee of the issue's project; the priority; and custom fields and their values by name.",
-    'An exact name is taken, ignoring case and accents, and so is the only partial match. For a person, an exact login counts as an exact name, and "me" is the key\'s user.',
+    'An exact name is taken, ignoring case and accents, and so is the only partial match. For a person, an exact login counts as an exact name, "me" is the key\'s user, and locked users are skipped.',
     `Several matches are refused with every candidate, people with logins; no match, with the valid names (at most ${MAX_LISTED_PEOPLE} members); a status outside the workflow, with the allowed ones.`,
-    `It searches the first ${MAX_MEMBERS} members. Without an admin key, it matches logins only in projects of up to ${MAX_LOGIN_LOOKUPS} members and passes custom field values on unchecked.`,
-    "Returns {issue, diff, picks, refusals, changes, custom_fields_from, more_members, logins_checked}; changes holds the fields issues_update takes; send them only when refusals is empty.",
+    `It searches the first ${MAX_MEMBERS} members. Without an admin key, it reads logins only in projects of up to ${MAX_LOGIN_LOOKUPS} members, refuses one-word names in larger ones, and passes custom field values unchecked.`,
+    "Returns {issue, diff, picks, refusals, changes, custom_fields_from, more_members}; changes holds the fields issues_update takes; send them only when refusals is empty.",
   ].join(" "),
   input: z.strictObject({
     issue_id: z.int().positive(),
@@ -144,12 +149,6 @@ export const proposeUpdateTool: ToolSpec = defineTool({
       .optional()
       .describe(
         `The project has more than ${MAX_MEMBERS} members, and only the first were searched.`,
-      ),
-    logins_checked: z
-      .literal(false)
-      .optional()
-      .describe(
-        `Without an admin key, names were not compared with logins in a project of more than ${MAX_LOGIN_LOOKUPS} members. A name refused as unknown may be a login.`,
       ),
   }),
   ...BY_METHOD.GET,

@@ -1,7 +1,7 @@
 import { RedmineError } from "@redmine-ts/sdk";
 import type { CustomField, CustomFieldValue, IdName, User } from "@redmine-ts/sdk";
 import type { Client } from "../tools.ts";
-import { projectMembers } from "./lookups.ts";
+import { MAX_MEMBERS, projectMembers } from "./lookups.ts";
 import type { Lookups } from "./lookups.ts";
 import { nameMatch, nameWords, RANK } from "./names.ts";
 import type { Rank } from "./names.ts";
@@ -79,6 +79,11 @@ export type Refusal = {
     }
   | { readonly kind: "transition_not_allowed"; readonly allowed: Array<Candidate> }
   | { readonly kind: "not_multiple" }
+  /**
+   * A one-word name, while the logins of the members were not all read, so it may be another member's
+   * login. `candidates` are the members whose name matches it.
+   */
+  | { readonly kind: "login_unchecked"; readonly candidates: Array<Candidate> }
   /** "me" names the key's user, who is not a member of the issue's project. */
   | { readonly kind: "not_member" }
   /** `given` names the same custom field as `same_as`, another name in the update. */
@@ -111,14 +116,12 @@ export interface ResolvedIssueUpdate {
   readonly custom_fields_from?: "definitions" | "issue";
   /** The project has more than `MAX_MEMBERS` members, and only the first were searched. */
   readonly more_members?: true;
-  /**
-   * A key without admin rights did not compare a name with logins, because the project has more than
-   * `MAX_LOGIN_LOOKUPS` members. A name refused as unknown may still be a member's login.
-   */
-  readonly logins_checked?: false;
 }
 
-/** A non-admin key can read logins only one user at a time, so it checks logins in projects up to this size. */
+/**
+ * A non-admin key can read logins only one user at a time, so it checks logins in projects up to this size.
+ * An admin key searches logins, and reads up to `MAX_MEMBERS` users that match.
+ */
 export const MAX_LOGIN_LOOKUPS = 25;
 
 /** The most people an unknown-person refusal lists. */
@@ -151,7 +154,6 @@ export async function resolveIssueUpdate(
     definitions: once(() => customFieldDefinitions(lookups)),
   };
   let moreMembers = false;
-  let loginsChecked = true;
   const users = once(async () => {
     const { members, more } = await read.members();
     moreMembers = more;
@@ -163,23 +165,28 @@ export async function resolveIssueUpdate(
     }
     return [...byId.values()];
   });
-  const logins = new Map<number, Promise<string | null>>();
-  const loginOf = (id: number): Promise<string | null> => {
-    let login = logins.get(id);
-    if (login === undefined) {
-      login = rm.users.get({ user_id: id }).then(
-        (user) => user.login || null,
+  const accounts = new Map<number, Promise<Account>>();
+  const accountOf = (id: number): Promise<Account> => {
+    let account = accounts.get(id);
+    if (account === undefined) {
+      account = rm.users.get({ user_id: id }).then(
+        (user) => ({ login: user.login || null, locked: user.status === USER_STATUS_LOCKED }),
         (error: unknown) => {
+          // Redmine answers 404 to a key without admin rights for a locked user.
+          if (RedmineError.is(error, "not_found")) {
+            return { login: null, locked: true };
+          }
           if (RedmineError.is(error)) {
-            return null;
+            return { login: null, locked: false };
           }
           throw error;
         },
       );
-      logins.set(id, login);
+      accounts.set(id, account);
     }
-    return login;
+    return account;
   };
+  const loginOf = async (id: number): Promise<string | null> => (await accountOf(id)).login;
   const withLogins = (people: ReadonlyArray<IdName>): Promise<Array<Candidate>> =>
     Promise.all(
       people.map(async ({ id, name }, at) => ({
@@ -204,70 +211,79 @@ export async function resolveIssueUpdate(
       }
       return { ...about, id: me.id, name: member?.name ?? fullName(me), login: me.login, by: "me" };
     }
-    const picked = pickNamed(given, people);
-    const byName =
-      picked.kind === "one" && picked.exact
-        ? [picked.option]
-        : picked.kind === "ambiguous" && picked.exact
-          ? picked.candidates
-          : [];
-    const exact = new Map<number, PersonPick>();
-    for (const person of byName) {
-      exact.set(person.id, { ...about, ...person, login: null, by: "name" });
+    const logins = await loginMatches(given, people);
+    // Redmine refuses a locked user as assignee, so a locked candidate drops out and the name is matched again.
+    const locked = new Set<number>();
+    for (;;) {
+      const found = choose(
+        given,
+        people.filter(({ id }) => !locked.has(id)),
+        logins,
+      );
+      const ids = (
+        "kind" in found
+          ? "candidates" in found
+            ? found.candidates.map(({ id }) => id)
+            : []
+          : [found.id]
+      ).slice(0, MAX_LOGIN_LOOKUPS);
+      const accounts = await Promise.all(ids.map(accountOf));
+      const newlyLocked = ids.filter((_, at) => accounts[at]?.locked === true);
+      if (newlyLocked.length === 0) {
+        return "kind" in found
+          ? found.kind === "ambiguous" || found.kind === "login_unchecked"
+            ? { ...about, ...found, candidates: await withLogins(found.candidates) }
+            : { ...about, ...found }
+          : { ...about, ...found, login: found.login ?? (await loginOf(found.id)) };
+      }
+      for (const id of newlyLocked) {
+        locked.add(id);
+      }
     }
-    for (const person of await loginMatches(given, people)) {
-      exact.set(person.id, { ...about, ...person, by: exact.has(person.id) ? "name" : "login" });
-    }
-    const [only, ...others] = exact.values();
-    if (only !== undefined && others.length === 0) {
-      return { ...only, login: only.login ?? (await loginOf(only.id)) };
-    }
-    if (only !== undefined) {
-      return { ...about, kind: "ambiguous", candidates: await withLogins([...exact.values()]) };
-    }
-    if (picked.kind === "one") {
-      return { ...about, ...picked.option, login: await loginOf(picked.option.id), by: "partial" };
-    }
-    if (picked.kind === "ambiguous") {
-      return { ...about, kind: "ambiguous", candidates: await withLogins(picked.candidates) };
-    }
-    const sorted = [...people].sort((a, b) => a.name.localeCompare(b.name));
-    return {
-      ...about,
-      kind: "unknown",
-      valid: sorted.slice(0, MAX_LISTED_PEOPLE).map(({ id, name }) => ({ id, name })),
-      ...(sorted.length > MAX_LISTED_PEOPLE && { more: sorted.length - MAX_LISTED_PEOPLE }),
-    };
   };
 
-  /** The members whose login is `given`. Logins never hold spaces. */
+  /**
+   * The members whose login is `given`, or `undefined` when the logins were not all read. A login holds
+   * no space, so a name with one matches none.
+   */
   const loginMatches = async (
     given: string,
     people: ReadonlyArray<IdName>,
-  ): Promise<Array<IdName & { login: string }>> => {
+  ): Promise<Array<IdName & { login: string }> | undefined> => {
     const login = given.trim().toLowerCase();
     if (login === "" || /\s/.test(login)) {
       return [];
     }
-    let found: Array<{ id: number; login: string }>;
+    const members = new Map(people.map((person) => [person.id, person]));
+    const matching = (users: ReadonlyArray<{ id: number; login: string | null }>) =>
+      users.flatMap((user) => {
+        const person = members.get(user.id);
+        return person !== undefined && user.login?.toLowerCase() === login
+          ? [{ ...person, login: user.login }]
+          : [];
+      });
     if ((await lookups.currentUser()).admin === true) {
-      const page = await rm.users.list({ name: given.trim() }).page({ limit: 100 });
-      found = page.items.map(({ id, login }) => ({ id, login }));
-    } else if (people.length <= MAX_LOGIN_LOOKUPS) {
-      found = await Promise.all(
-        people.map(async ({ id }) => ({ id, login: (await loginOf(id)) ?? "" })),
-      );
-    } else {
-      loginsChecked = false;
+      // Redmine matches name in part against logins, names and emails, so the login may sit on a later page.
+      let read = 0;
+      for await (const page of rm.users.list({ name: given.trim(), pageSize: 100 }).pages()) {
+        const exact = page.items.find((user) => user.login.toLowerCase() === login);
+        if (exact !== undefined) {
+          return matching([exact]);
+        }
+        read += page.items.length;
+        if (read >= MAX_MEMBERS && read < (page.total_count ?? Infinity)) {
+          return undefined;
+        }
+      }
       return [];
     }
-    const members = new Map(people.map((person) => [person.id, person]));
-    return found.flatMap((user) => {
-      const person = members.get(user.id);
-      return person !== undefined && user.login.toLowerCase() === login
-        ? [{ ...person, login: user.login }]
-        : [];
-    });
+    if (people.length > MAX_LOGIN_LOOKUPS) {
+      return undefined;
+    }
+    const read = await Promise.all(
+      people.map(async ({ id }) => ({ id, ...(await accountOf(id)) })),
+    );
+    return read.some(({ login, locked }) => login === null && !locked) ? undefined : matching(read);
   };
 
   const status = async (given: string): Promise<Outcome> => {
@@ -467,7 +483,6 @@ export async function resolveIssueUpdate(
       custom_fields_from: definitions === undefined ? ("issue" as const) : ("definitions" as const),
     }),
     ...(moreMembers ? { more_members: true as const } : {}),
-    ...(loginsChecked ? {} : { logins_checked: false as const }),
   };
 }
 
@@ -490,6 +505,70 @@ async function named(
   return id === current?.id
     ? {}
     : { change: { field, from: current ? value(current) : null, to: { id, name } }, builtInId: id };
+}
+
+const USER_STATUS_LOCKED = 3;
+
+interface Account {
+  readonly login: string | null;
+  /** Locked, or hidden from the key, which Redmine does to locked users. */
+  readonly locked: boolean;
+}
+
+type Found =
+  | (IdName & { login: string | null; by: "login" | "name" | "partial" })
+  | { kind: "ambiguous" | "login_unchecked"; candidates: Array<IdName> }
+  | { kind: "unknown"; valid: Array<Candidate>; more?: number };
+
+/**
+ * Picks a person among `people`: one exact name or login, then the one partial match. `logins` holds the
+ * members whose login is `given`, or is `undefined` when the logins were not all read.
+ */
+function choose(
+  given: string,
+  people: ReadonlyArray<IdName>,
+  logins: ReadonlyArray<IdName & { login: string }> | undefined,
+): Found {
+  const picked = pickNamed(given, people);
+  const named =
+    picked.kind === "unknown" ? [] : picked.kind === "one" ? [picked.option] : picked.candidates;
+  if (logins === undefined && !/\s/.test(given.trim())) {
+    return { kind: "login_unchecked", candidates: named };
+  }
+  const listed = new Set(people.map(({ id }) => id));
+  const exact = new Map<number, IdName & { login: string | null; by: "login" | "name" }>();
+  if (picked.kind !== "unknown" && picked.exact) {
+    for (const person of named) {
+      exact.set(person.id, { ...person, login: null, by: "name" });
+    }
+  }
+  for (const person of logins ?? []) {
+    if (listed.has(person.id)) {
+      exact.set(person.id, { ...person, by: exact.has(person.id) ? "name" : "login" });
+    }
+  }
+  const [only, ...others] = exact.values();
+  if (only !== undefined && others.length === 0) {
+    return only;
+  }
+  if (only !== undefined) {
+    return {
+      kind: "ambiguous",
+      candidates: [...exact.values()].map(({ id, name }) => ({ id, name })),
+    };
+  }
+  if (picked.kind === "one") {
+    return { ...picked.option, login: null, by: "partial" };
+  }
+  if (picked.kind === "ambiguous") {
+    return { kind: "ambiguous", candidates: picked.candidates };
+  }
+  const sorted = [...people].sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    kind: "unknown",
+    valid: sorted.slice(0, MAX_LISTED_PEOPLE).map(({ id, name }) => ({ id, name })),
+    ...(sorted.length > MAX_LISTED_PEOPLE && { more: sorted.length - MAX_LISTED_PEOPLE }),
+  };
 }
 
 interface Outcome {
