@@ -206,8 +206,18 @@ describe("REDMINE_MCP_TOOLS and --tools", () => {
     expect(parseCli([], { ...env, REDMINE_MCP_TOOLS: "attachments_save" })).toEqual({
       kind: "error",
       message:
-        "REDMINE_MCP_TOOLS selects no tool that is listed without a files directory. attachments_save needs one, which REDMINE_MCP_FILES_DIR or the files option sets.",
+        "REDMINE_MCP_TOOLS selects no tool that is listed without a files directory, which attachments_save needs. Set one with REDMINE_MCP_FILES_DIR.",
     });
+    expect(parseCli(["--http"], { ...env, REDMINE_MCP_TOOLS: "attachments_save" })).toEqual({
+      kind: "error",
+      message:
+        "REDMINE_MCP_TOOLS selects no tool that is listed without a files directory, which attachments_save needs. Over HTTP the server serves no local files.",
+    });
+    expect(() =>
+      createRedmineMcpHandler({ baseUrl: "http://redmine.test", tools: ["attachments_save"] }),
+    ).toThrow(
+      "tools selects no tool that is listed without a files directory, which attachments_save needs. Over HTTP the server serves no local files.",
+    );
     expect(
       parseCli(["--read-only"], { ...env, REDMINE_MCP_TOOLS: "attachments_save,issues_delete" }),
     ).toMatchObject({ kind: "error", message: expect.stringContaining("REDMINE_MCP_FILES_DIR") });

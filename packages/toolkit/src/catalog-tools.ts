@@ -249,6 +249,12 @@ export const catalogTools: ReadonlyArray<ToolSpec> = catalog
     };
   });
 
+export const LIST_TOOLS: ReadonlySet<string> = new Set(
+  catalog
+    .filter((entry) => !HAND_WRITTEN.has(entry.id) && entry.output.kind === "list")
+    .map(toolName),
+);
+
 function toolFor(entry: CatalogEntry): ToolSpec {
   const { tier, annotations } = BY_METHOD[entry.method];
   const operation = `${entry.namespace}.${entry.verb}`;

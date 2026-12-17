@@ -97,7 +97,7 @@ When Redmine does not answer or refuses the key, the server lists every tool. It
 - An unknown name stops the server at startup, and the message lists the groups. For a name that starts with a group, such as `issues_lst`, it also lists the tools of that group. The `tools` option throws a `TypeError` instead.
 - A selection that the access mode or the declared version leaves empty also stops the server at startup, such as `issues_delete` with `read-only`, and so does `attachments_save` without a files directory. `createRedmineMcpHandler` throws a `TypeError` for it. The admin check does not, because it depends on each key.
 - A call to a tool that the setting leaves out returns an error result that names the setting and the tool's group, and the server sends nothing to Redmine. Its JSON has the kind `not_listed`.
-- The server leaves out of its instructions each sentence that names a tool it does not list. Tool descriptions stay the same, so `issue_context` still names `issues_get`.
+- The server leaves out of its instructions each sentence that names a tool it does not list, and the paragraph on paging when it lists no list tool. Tool descriptions stay the same, so `issue_context` still names `issues_get`.
 - `raw_request` is listed only when the setting names `workflow` or `raw_request`. It reaches every REST path, plugins included, so it covers the operations the chosen groups leave out. Keep it unless the agent must stay with the typed tools. [Safety checklist](security.md#safety-checklist) says what it can reach.
 
 The `workflow` group holds the hand-written tools, `issues_transition` and the attachment file tools included. Each other group is an SDK namespace in snake case, with the generated tools of that namespace:

@@ -13,6 +13,7 @@ import type { RedmineOAuthOptions } from "./oauth/server.ts";
 import { memoryGrantStore } from "./oauth/store.ts";
 import { publicFetch } from "./public-fetch.ts";
 import { hasControlCharacter } from "./redmine-key.ts";
+import { SERVES_NO_FILES, withFilesHint } from "./files-hint.ts";
 import {
   DEFAULT_RESULT_BYTES,
   MAX_RESULT_BYTES,
@@ -416,7 +417,12 @@ export function parseCli(
   if (!parsed.success) {
     return invalid(parsed.error);
   }
-  const tools = requestedTools(parsed.data, flags, parsed.data.REDMINE_MCP_FILES_DIR);
+  const tools = requestedTools(
+    parsed.data,
+    flags,
+    "Set one with REDMINE_MCP_FILES_DIR.",
+    parsed.data.REDMINE_MCP_FILES_DIR,
+  );
   if ("problem" in tools) {
     return { kind: "error", message: tools.problem };
   }
@@ -467,7 +473,7 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
     return invalid(parsed.error);
   }
   const settings = parsed.data;
-  const tools = requestedTools(settings, flags);
+  const tools = requestedTools(settings, flags, SERVES_NO_FILES);
   if ("problem" in tools) {
     return { kind: "error", message: tools.problem };
   }
@@ -543,6 +549,7 @@ function requestedTools(
     "REDMINE_MCP_TOOLS" | "--tools" | "REDMINE_MCP_ACCESS" | "REDMINE_VERSION"
   >,
   flags: Flags,
+  filesHint: string,
   dir?: string,
 ): { readonly tools?: ReadonlyArray<string> } | { readonly problem: string } {
   const { REDMINE_MCP_TOOLS: fromEnv, "--tools": fromFlag } = settings;
@@ -562,7 +569,11 @@ function requestedTools(
         ? "REDMINE_MCP_TOOLS selects"
         : "REDMINE_MCP_TOOLS and --tools select";
   const access = requestedAccess(settings.REDMINE_MCP_ACCESS, flags);
-  const none = noneListed(tools, access, settings.REDMINE_VERSION, dir);
+  const none = withFilesHint(
+    tools,
+    noneListed(tools, access, settings.REDMINE_VERSION, dir),
+    filesHint,
+  );
   return none === undefined ? { tools: [...tools] } : { problem: `${setting} ${none}` };
 }
 

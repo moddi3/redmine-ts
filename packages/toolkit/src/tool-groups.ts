@@ -61,7 +61,7 @@ export function noneListed(
     return undefined;
   }
   if (dir === undefined && tools.has(saveTool.name) && isListed(saveTool, access, version)) {
-    return `no tool that is listed without a files directory. ${saveTool.name} needs one, which REDMINE_MCP_FILES_DIR or the files option sets.`;
+    return `no tool that is listed without a files directory, which ${saveTool.name} needs.`;
   }
   return `no tool that the "${access}" access mode lists${version ? ` for Redmine ${version}` : ""}`;
 }
