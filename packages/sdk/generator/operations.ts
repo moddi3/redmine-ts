@@ -342,15 +342,17 @@ function analyze(
       params.find((q) => q.name === "query_id"),
       "the query_id parameter",
     );
-    if ((p.description?.trim() ?? "") !== overlay.queryId.replaces) {
-      fail("the spec's query_id description is not what overlay.queryId replaces; re-read it");
+    if ((p.description?.trim() ?? "") !== overlay.queryIdOpening.replaces) {
+      fail(
+        "the spec's query_id description is not what overlay.queryIdOpening replaces; re-read it",
+      );
     }
     const note = queryIdNote(
       where.some((f) => f.name === "project_id"),
       pathParams.some((q) => q.name === "project_id"),
       ignored,
     );
-    const description = `${overlay.queryId.text} ${note}`;
+    const description = `${overlay.queryIdOpening.text} ${note}`;
     fields[queryId] = {
       ...must(fields[queryId], "the query_id field"),
       doc: jsDoc(description, sinceTag(p["x-since"])),

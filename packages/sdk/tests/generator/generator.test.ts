@@ -917,7 +917,7 @@ describe("operation descriptors", () => {
       v["7.0"]!.components.parameters.query_id!.description = "ID of a saved query.";
     });
     await expect(generate(fixed)).rejects.toThrow(
-      "getIssues: the spec's query_id description is not what overlay.queryId replaces",
+      "getIssues: the spec's query_id description is not what overlay.queryIdOpening replaces",
     );
     const queryIdIgnores = [{ ops: ["getUsers"], params: ["from"], reason: "" }];
     await expect(generate(specs, { ...overlay, queryIdIgnores })).rejects.toThrow(

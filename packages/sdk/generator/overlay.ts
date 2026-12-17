@@ -64,8 +64,7 @@ export interface Overlay {
   manualRedirects: Readonly<Record<string, string>>;
   sentences: Readonly<Record<string, Replacement>>;
   descriptions: Readonly<Record<string, Replacement>>;
-  /** The opening of every `query_id` description. The generator adds what the client lets through beside it. */
-  queryId: Replacement;
+  queryIdOpening: Replacement;
   /**
    * Tags whose operations are stable; the rest are alpha. The spec's tag descriptions marked these Stable
    * through 7.0.1-r1, after the status column of https://www.redmine.org/projects/redmine/wiki/Rest_api,
@@ -349,7 +348,7 @@ export const overlay: Overlay = {
         "The spec is silent on the 302 that WikiController#show sends when the configured start page is a redirect, on 6.1 and 7.0: measured with the start page set in the database, which project settings also allow, and with a start page moved to another project: tests/contract/wiki.test.ts.",
     },
   },
-  queryId: {
+  queryIdOpening: {
     replaces: [
       "ID of a saved query for this list type. Redmine uses the saved filters and sort order. The `sort` parameter can override the saved order.",
       "Redmine ignores request filters, including `f[]`, unless the parameter description specifies an exception.",

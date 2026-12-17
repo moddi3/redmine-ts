@@ -140,7 +140,6 @@ function isYamlMap(value: Yaml | undefined): value is YamlMap {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Checks the top of the document: the 3.0 or 3.1 version and the sections the generator reads. */
 function isOpenApi(doc: Yaml): doc is Yaml & OpenApi {
   if (!isYamlMap(doc)) {
     return false;
@@ -258,10 +257,6 @@ function inlineBodies(doc: Yaml): Yaml {
   return inline({ ...doc, components: { ...components, schemas } }, []);
 }
 
-/**
- * Specs from 7.0.4-r3 on describe the webhooks Redmine sends, which no operation of this client reads. The
- * `webhooks` section goes, and with it every schema that only it names.
- */
 function withoutWebhooks(doc: Yaml): Yaml {
   if (!isYamlMap(doc)) {
     return doc;
