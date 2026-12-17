@@ -791,7 +791,7 @@ describe("createRedmineMcpHandler with a verifier", () => {
     const listed = await call({ Authorization: "Bearer alice" });
     expect((await listed.text()).match(/"name":"/g)).toHaveLength(toolCount("no-delete"));
     const called = await call({ Authorization: "Bearer alice" }, "tools/call");
-    expect(await called.text()).toContain("New for Bearer [hidden by @redmine-ts/mcp]");
+    expect(await called.text()).toContain("New for Bearer [hidden by @redmine-ts/toolkit]");
     expect(seen).toEqual(["Bearer redmine-token-of-alice"]);
   });
 

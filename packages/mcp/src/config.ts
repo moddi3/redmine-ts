@@ -96,7 +96,7 @@ Flags:
                        Return API keys as Redmine sends them. Without it, each
                        api_key value, and REDMINE_API_KEY in JSON string values
                        and in text that is not JSON, reads
-                       [hidden by @redmine-ts/mcp]. Not accepted with --http
+                       [hidden by @redmine-ts/toolkit]. Not accepted with --http
   --http               Serve Streamable HTTP instead of stdio
   --port <n>           HTTP port, default ${DEFAULT_PORT}; 0 picks a free one
   --host <addr>        Address to listen on, default 127.0.0.1

@@ -3249,7 +3249,7 @@ describe("credentials in onError", () => {
     });
     expect(answer.status).toBe(503);
     expect(errors).toHaveLength(1);
-    expect(shown(errors)).toContain("[hidden by @redmine-ts/mcp]");
+    expect(shown(errors)).toContain("[hidden by @redmine-ts/toolkit]");
     expect(shown(errors)).not.toContain(MARKER);
   });
 

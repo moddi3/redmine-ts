@@ -10,7 +10,7 @@ import { z } from "zod";
 
 const ErrorBody = z.object({ body: z.string() });
 
-const HIDDEN = "[hidden by @redmine-ts/mcp]";
+const HIDDEN = "[hidden by @redmine-ts/toolkit]";
 const KEY = "4f1c9e0b7a2d6e8f3b5c1a9d0e7f2b4c6a8d0e1f";
 const OTHER_KEY = "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b";
 const CREDENTIAL = "0d1e2a3d4b5e6e7f8a9b0c1d2e3f4a5b6c7d8e9f";

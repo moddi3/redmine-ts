@@ -8,7 +8,7 @@ import { checkedOutput, createAjv } from "../output.ts";
 import { connectTo } from "./servers.ts";
 import { describeServers } from "../../../toolkit/tests/contract/env.ts";
 
-const HIDDEN = "[hidden by @redmine-ts/mcp]";
+const HIDDEN = "[hidden by @redmine-ts/toolkit]";
 
 function apiKeyValues(value: unknown): Array<unknown> {
   if (Array.isArray(value)) {

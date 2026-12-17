@@ -136,8 +136,8 @@ describe("a list page under the result budget", () => {
     const page = (await callOk<Page>(client, "issues_list", {})).structuredContent;
     expect(page.items).toHaveLength(5);
     expect(page.next_offset).toBeNull();
-    expect(page.items[0]!.subject).toBe("Pasted [hidden by @redmine-ts/mcp] by mistake");
-    const revealed = JSON.stringify(page).replaceAll("[hidden by @redmine-ts/mcp]", key);
+    expect(page.items[0]!.subject).toBe("Pasted [hidden by @redmine-ts/toolkit] by mistake");
+    const revealed = JSON.stringify(page).replaceAll("[hidden by @redmine-ts/toolkit]", key);
     expect(new TextEncoder().encode(revealed).length).toBeGreaterThan(3000);
   });
 
@@ -340,12 +340,12 @@ describe("raw_request under the result budget", () => {
         message: string;
       }>(client, "raw_request", request)
     ).structuredContent;
-    const whole = JSON.stringify({ user: { ...user, api_key: "[hidden by @redmine-ts/mcp]" } });
+    const whole = JSON.stringify({ user: { ...user, api_key: "[hidden by @redmine-ts/toolkit]" } });
     expect(result).toMatchObject({ truncated: true, bytes: bytes(JSON.parse(whole)) });
     expect(result).not.toHaveProperty("response");
     expect(result.message).toContain("limit and offset");
     expect(whole.startsWith(result.response_text)).toBe(true);
-    expect(result.response_text).toContain('"api_key":"[hidden by @redmine-ts/mcp]"');
+    expect(result.response_text).toContain('"api_key":"[hidden by @redmine-ts/toolkit]"');
     expect(result.response_text.at(-1)).toBe("😀".at(-1));
     expect(bytes(result)).toBeLessThanOrEqual(1000);
     const grown = {
@@ -482,7 +482,7 @@ describe("raw_request under the result budget", () => {
     const { client } = await serve(routes, {}, { maxResultBytes: 10_000 });
     const result = (await callOk(client, "raw_request", request)).structuredContent;
     expect(result).toEqual({
-      response: { user: { ...user, api_key: "[hidden by @redmine-ts/mcp]" } },
+      response: { user: { ...user, api_key: "[hidden by @redmine-ts/toolkit]" } },
     });
   });
 });

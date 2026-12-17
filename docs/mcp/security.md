@@ -27,7 +27,7 @@ Three separate controls decide what a tool call can do. Each one covers a differ
 
 ## API keys
 
-Redmine sends a working API key as `api_key` in `users/current.json`, `users/:id.json`, and `my/account.json`, and in the user that `users_create` makes. A user gets their own key, and an admin gets the key of any user. The server replaces each `api_key` value, at any depth, with `[hidden by @redmine-ts/mcp]`. The field stays, so a record without `api_key` still means that Redmine sent none.
+Redmine sends a working API key as `api_key` in `users/current.json`, `users/:id.json`, and `my/account.json`, and in the user that `users_create` makes. A user gets their own key, and an admin gets the key of any user. The server replaces each `api_key` value, at any depth, with `[hidden by @redmine-ts/toolkit]`. The field stays, so a record without `api_key` still means that Redmine sent none.
 
 The rule covers tool results, error results, and the `redmine://issues/{id}` resource. Tool results include those of `raw_request`. The server also replaces the credential it sends to Redmine, the API key or the OAuth access token, where a response repeats it whole. It replaces the credential in each string value of a JSON body and anywhere in a body that is not JSON. For example, a proxy may echo `X-Redmine-API-Key` in an error. A credential shorter than 20 characters stays, so that it cannot replace ordinary words. Redmine's own API keys have 40. A record read this way and sent back carries the placeholder instead of the key, and Redmine would store the placeholder. A plugin's settings sent back through `raw_request` are one such record.
 
