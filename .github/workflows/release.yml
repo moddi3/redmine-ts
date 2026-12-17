@@ -183,7 +183,6 @@ jobs:
         run: docker run --rm "$IMAGE:$VERSION" --help
 
   # The registry reads mcpName from the npm package and the server name label from the pushed image.
-  # The image job waits until npm serves the version, so this job starts once that image is pushed.
   registry:
     needs: [publish, image]
     if: ${{ !cancelled() && needs.publish.outputs.mcp-version != '' && needs.image.result == 'success' }}
