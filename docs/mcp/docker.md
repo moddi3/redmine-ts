@@ -85,7 +85,7 @@ docker run -i --rm --entrypoint /opt/redmine-mcp/bin/redmine-mcp \
   ghcr.io/moddi3/redmine-ts:<version>
 ```
 
-`--entrypoint` drops the image's `--http --host 0.0.0.0`, so the server speaks stdio. The client asks for the variables and sets them. On 2026-12-17, this command answered `initialize`, `tools/list`, and a tool call against Redmine 7.0.
+`--entrypoint` drops the image's `--http --host 0.0.0.0`, so the server speaks stdio. The client asks for the variables and sets them.
 
 ## Trust a private certificate authority
 

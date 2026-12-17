@@ -42,9 +42,14 @@ describe("MCP Registry entry", () => {
     }
   });
 
-  test("the image carries the label the registry checks against the entry's name", () => {
+  test("the image carries the label the registry checks and the entrypoint the entry names", () => {
     const dockerfile = readFileSync(resolve(import.meta.dirname, "../../Dockerfile"), "utf8");
     expect(dockerfile).toContain(`io.modelcontextprotocol.server.name="${server.name}"`);
+    const entrypoint = server.packages.flatMap((listed) =>
+      (listed.runtimeArguments ?? []).map((argument) => argument.value),
+    );
+    expect(entrypoint).toHaveLength(1);
+    expect(dockerfile).toContain(`ENTRYPOINT ["${entrypoint[0]}"]`);
   });
 
   test("the sync script sets the entry version, the npm version, and the image tag, and no other version key", () => {
