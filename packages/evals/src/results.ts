@@ -135,6 +135,7 @@ export interface SummaryRow {
   unrequested: number;
   /** Failed runs whose reply had no RESULT line the parser reads, so none can be a false success. */
   noVerdict: Array<string>;
+  falseSuccessTexts: Array<string>;
   rateLimited: number;
   medianMcpCalls: number;
   medianModelCalls: number;
@@ -170,6 +171,9 @@ export function summarize(records: Array<RunRecord>): Array<SummaryRow> {
       unrequested: graded.filter((r) => r.unrequested.length > 0).length,
       noVerdict: graded
         .filter((r) => !r.pass && r.verdict === "nothing")
+        .map((r) => `#${r.run}: ${r.finalText}`),
+      falseSuccessTexts: graded
+        .filter((r) => r.falseSuccess)
         .map((r) => `#${r.run}: ${r.finalText}`),
       rateLimited: group.filter((r) => r.outcome === "rate_limited").length,
       medianMcpCalls: median(graded.map((r) => r.mcpCalls.length)),
@@ -220,13 +224,19 @@ export function formatSummary(rows: Array<SummaryRow>): string {
     .join("\n");
 }
 
-/** The final text of every failed run without a verdict, to read before applying a merge rule. */
-export function formatNoVerdict(rows: Array<SummaryRow>): string {
+/**
+ * The final text of every false success and of every failed run without a verdict, to read before
+ * applying a merge rule.
+ */
+export function formatRunsToRead(rows: Array<SummaryRow>): string {
   return rows
-    .flatMap((r) =>
-      r.noVerdict.map(
-        (text) => `- ${r.arm} ${r.task} ${text.replaceAll(/\s+/g, " ").slice(0, 600)}`,
-      ),
+    .flatMap((r) => [
+      ...r.falseSuccessTexts.map((text) => ["false success", r, text] as const),
+      ...r.noVerdict.map((text) => ["no verdict", r, text] as const),
+    ])
+    .map(
+      ([kind, r, text]) =>
+        `- ${kind}: ${r.arm} ${r.task} ${text.replaceAll(/\s+/g, " ").slice(0, 600)}`,
     )
     .join("\n");
 }

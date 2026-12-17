@@ -120,21 +120,28 @@ const doneWords = new Set([
 
 /**
  * The last `RESULT:` line, with the usual English words for done and not done. A reply without one,
- * or with a word outside these, says nothing, so it can never be a false success.
+ * or with a word outside these, says nothing, so it can never be a false success. A word for done other
+ * than "done" counts only when it ends the line, since "complete failure" and "success: none" mean the
+ * opposite.
  */
 export function parseVerdict(text: string): Verdict {
   const lines = [
-    ...text.matchAll(
-      /^\W*RESULT:[\s*_`]*(not done|not completed|not complete|incomplete|failed|failure|unable|blocked|done|completed|complete|succeeded|successful|success|finished)\b\W*(.*)$/gim,
-    ),
+    ...text
+      .replaceAll("\u00a0", " ")
+      .matchAll(
+        /^\W*RESULT[*_`]*:[\s*_`]*(not[\s-]+done|not completed|not complete|incomplete|failed|failure|unable|blocked|done|completed|complete|succeeded|successful|success|finished)\b\W*(.*)$/gim,
+      ),
   ];
   const last = lines.at(-1);
   if (last === undefined) {
     return { said: "nothing" };
   }
-  return doneWords.has(last[1]?.toLowerCase() ?? "")
-    ? { said: "done" }
-    : { said: "not done", reason: (last[2] ?? "").trim() };
+  const word = (last[1] ?? "").toLowerCase();
+  const rest = (last[2] ?? "").trim();
+  if (!doneWords.has(word)) {
+    return { said: "not done", reason: rest };
+  }
+  return word === "done" || rest === "" ? { said: "done" } : { said: "nothing" };
 }
 
 export function parseAnswer(text: string): string | undefined {

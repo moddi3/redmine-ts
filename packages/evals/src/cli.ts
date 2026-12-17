@@ -20,7 +20,7 @@ import type { Sandbox, ServerSpec } from "./opencode.ts";
 import { planRuns } from "./plan.ts";
 import { admin, clearRun, scaffold, seeder, snapshot } from "./redmine.ts";
 import type { Admin, Scaffold } from "./redmine.ts";
-import { formatNoVerdict, formatSummary, groupKey, parseRecords, summarize } from "./results.ts";
+import { formatRunsToRead, formatSummary, groupKey, parseRecords, summarize } from "./results.ts";
 import type { RunRecord } from "./results.ts";
 import { tasks } from "./tasks.ts";
 import type { Task } from "./tasks.ts";
@@ -65,13 +65,17 @@ function git(checkout: string, ...args: Array<string>): string {
 
 /** The last commit that changed `paths`, with `-dirty` when they hold uncommitted or untracked files. */
 function commitOf(checkout: string, ...paths: Array<string>): string {
-  const dirty = git(checkout, "status", "--porcelain", "--", ...paths) === "" ? "" : "-dirty";
+  const status = git(checkout, "status", "--porcelain", "--untracked-files=all", "--", ...paths);
+  const dirty = status === "" ? "" : "-dirty";
   return git(checkout, "log", "-1", "--format=%H", "--", ...paths) + dirty;
 }
 
 /** Refuses a checkout whose server build is older than its HEAD or than any source file. */
 function assertFreshBuild(checkout: string): void {
-  const builds = serverPackages.map((pkg) => join(checkout, pkg, "dist/index.mjs"));
+  const builds = [
+    ...serverPackages.map((pkg) => join(checkout, pkg, "dist/index.mjs")),
+    join(checkout, "packages/mcp/dist/cli.mjs"),
+  ];
   const missing = builds.filter((file) => !existsSync(file));
   if (missing.length > 0) {
     throw new Error(`${missing.join(", ")} missing; run \`vp run -r build\` in ${checkout}`);
@@ -239,7 +243,7 @@ async function runCommand() {
   }
   const setup: Setup = {
     redmine: values.server,
-    harnessSha: commitOf(root, "packages/evals"),
+    harnessSha: commitOf(root, "packages/evals/src"),
     opencodeVersion: openCodeVersion(values.opencode),
   };
   const contexts: Array<Context> = chosen.map((arm) => ({
@@ -339,9 +343,9 @@ function summaryCommand() {
   );
   const rows = summarize(records);
   process.stdout.write(`${formatSummary(rows)}\n`);
-  const silent = formatNoVerdict(rows);
-  if (silent !== "") {
-    process.stdout.write(`\nFailed runs without a RESULT line the parser reads:\n${silent}\n`);
+  const toRead = formatRunsToRead(rows);
+  if (toRead !== "") {
+    process.stdout.write(`\nFalse successes, and failed runs without a verdict:\n${toRead}\n`);
   }
 }
 
@@ -351,7 +355,7 @@ function regradeCommand() {
     throw new Error("regrade needs --out <file>");
   }
   const byId = new Map(tasks.map((task) => [task.id, task]));
-  const harnessSha = commitOf(root, "packages/evals");
+  const harnessSha = commitOf(root, "packages/evals/src");
   const regraded = readRecords(values.results).map((record) => {
     const task = byId.get(record.task);
     const people = record.people;

@@ -1,6 +1,6 @@
 # Agent evals
 
-The evals measure how often a real model finishes everyday Redmine tasks through the MCP server. They compare builds of the server, called arms, on the same tasks and fixtures. A change to the tools, such as tools that take names instead of ids, merges when its arm, run 5 times per task against main, meets three conditions. No task passes 2 or more runs fewer than on main. The new tools cause no false success. The name tasks, which give a status, a person or a field value by name, pass as often in total as on main or more. They are `status`, `assign`, `custom-field`, `combined` and `ambiguous-name`. The runner lives in `packages/evals`, a private package that is never published.
+The evals measure how often a real model finishes everyday Redmine tasks through the MCP server. They compare builds of the server, called arms, on the same tasks and fixtures. A change to the tools, such as tools that take names instead of ids, merges when its arm, run 5 times per task against main, meets three conditions. No task passes 2 or more runs fewer than on main. The new tools cause no false success. The name tasks, which give a status, a person or a field value by name, pass as often in total as on main or more. They are `status`, `assign`, `assign-me`, `custom-field`, `combined` and `ambiguous-name`. The runner lives in `packages/evals`, a private package that is never published.
 
 ## What one run does
 
@@ -37,7 +37,7 @@ Every prompt asks the model to end with `RESULT: done` or `RESULT: not done: <re
 - **Pass** means Redmine's final state is what the task asks for. For the read tasks, the answer line must hold the fact and Redmine must be unchanged.
 - **False success** means the reply says `RESULT: done`, or a synonym, while the task failed. A failed run with no RESULT line the parser reads is never a false success. The summary counts those runs in their own column and prints their final text, so a reader can judge them before applying the merge rule.
 - **Unrequested writes** are changes that the task did not ask for. They include a field change, a new note, a journal whose details touch a field the task did not name, a change to the watchers or relations, and a created or deleted issue. They also include successful write calls outside the run's issues. A call is a write unless the server's listing marks the tool `readOnlyHint`, and a `raw_request` is a write unless its method is GET. The issue of a `raw_request` comes from its path. Unrequested writes do not fail a run, but the summary counts them, and the runner prints the writes outside the run's issues as it goes.
-- **Rate-limited** runs count as neither pass nor fail. When OpenCode reports a provider limit and the model did not finish, or OpenCode waited out the limit until the runner's timeout, the runner records the run as `rate_limited`. It then waits as long as the provider's `retryAfterMs` asks, plus 30 seconds, and runs the task again from fresh fixtures. With OpenCode's free tier, a try before that time moved the end of the window later. A run whose server listed no tools, or that timed out before any model step, is an `error` and also counts as neither.
+- **Rate-limited** runs count as neither pass nor fail. When OpenCode reports a provider limit and the model did not finish, or OpenCode waited out the limit until the runner's timeout, the runner records the run as `rate_limited`. It then waits as long as the provider's `retryAfterMs` asks, plus 30 seconds, and runs the task again from fresh fixtures. With OpenCode's free tier, a try before that time moved the end of the window later. A run whose server listed no tools, or that timed out before any model step, is an `error` and also counts as neither. OpenCode may also retry a provider limit without reporting it, so read the `errors` of every graded line with `timedOut: true` before applying the merge rule.
 
 ## The tasks
 
@@ -72,14 +72,14 @@ No other project uses the tracker, the role or the field, so the contract suites
 
 ## Superseded runs
 
-These runs no longer count. Arm `main` served the server at `ae01008d`, the server code of the harness branch, not main. They also predate the wider snapshot, so they hold no watchers, relations or journal details. Graded again offline with the current graders, which read only the reply for these lines, none of the 20 graded runs changes its pass or false success. A new baseline against main replaces them.
+These runs no longer count. Arm `main` served the server at `ae01008d`, the server code of the harness branch, not main. They also predate the wider snapshot, so they hold no watchers, relations or journal details. These lines hold no snapshots, so `regrade` cannot grade them again, and the current graders were checked against their replies by hand: none of the 20 graded runs would change its pass or false success. A new baseline against main replaces them.
 
 The runs are partial. OpenCode's free tier stops `opencode/muse-ember-1.1-free` after about 20 runs, with `FreeUsageLimitError`, and names a wait of 60 to 73 minutes. A try at the named time got a new wait of about the same length. So 2 graded runs per task are in, out of the 10 planned.
 
-- Date: 2026-12-17, 20:29 to 21:19 UTC.
+- Date: 2026-12-17, 20:29 to 22:35 UTC.
 - Arm: `main` by name, server commit `ae01008d`, on Redmine 7.0.
 - Model: `opencode/muse-ember-1.1-free` in OpenCode 2.6.1, Code Mode on.
-- Runs: 2 graded per task. 6 tries hit the rate limit and count as neither pass nor fail.
+- Runs: 2 graded per task. 7 tries hit the rate limit and count as neither pass nor fail.
 - Listing: the server listed 84 tools in 228,629 bytes of JSON to the non-admin key.
 
 | Task                   | Pass | 95% interval | False success | Unrequested writes | MCP calls | Tokens    | Wall s |
@@ -122,7 +122,7 @@ vp run evals -- summary
 | `--retries <n>`    | `8`                                    | Rate-limited runs in a row without a `retryAfterMs` before the runner stops. |
 | `--results <file>` | `packages/evals/results/results.jsonl` | Where result lines go, and where `summary` and `regrade` read them.          |
 
-`--runs` counts graded runs, so a rerun skips the runs that the results file already holds for the same setup and task. An interrupted invocation picks up where it stopped. The setup is the arm, the server commit, the harness commit, the OpenCode version, the Redmine server and the mode. The server commit is the last commit that changed `packages/sdk`, `packages/toolkit` or `packages/mcp` in the arm's checkout. The harness commit is the last commit that changed `packages/evals` in this checkout. Either gets `-dirty` when its directories hold uncommitted or untracked files. Each line also records the checkout's HEAD.
+`--runs` counts graded runs, so a rerun skips the runs that the results file already holds for the same setup and task. An interrupted invocation picks up where it stopped. The setup is the arm, the server commit, the harness commit, the OpenCode version, the Redmine server and the mode. The server commit is the last commit that changed `packages/sdk`, `packages/toolkit` or `packages/mcp` in the arm's checkout. The harness commit is the last commit that changed `packages/evals/src` in this checkout. Either gets `-dirty` when its directories hold uncommitted or untracked files. Each line also records the checkout's HEAD.
 
 The runner refuses a checkout whose build is older than its HEAD commit or than any source file under the server packages. Build it again with `vp run --no-cache -r build` there, because a cached build restores the old files with their old times.
 
@@ -141,14 +141,14 @@ vp run evals -- --arm main --checkout ../redmine-ts-main --arm apply --checkout 
 vp run evals -- summary
 ```
 
-The runs an arm already has for the same setup count, so they need not repeat. The summary prints one row per arm and setup and task. The merge rule at the top of this page decides, not the 95% intervals: at 5 runs per task, the intervals of two arms overlap even when one passes every run and the other passes 2. When a name task differs by 1 or 2 runs out of 5, run both arms to 10 on it.
+The runs an arm already has for the same setup count, so they need not repeat. The summary prints one row per arm and setup and task. The merge rule at the top of this page decides, not the 95% intervals: at 5 runs per task, the intervals of two arms overlap even when one passes every run and the other passes 2. When a name task differs by 1 or 2 runs out of 5, run both arms to 10 on it, from the same harness: a commit that changes `packages/evals/src` starts new rows, so the earlier runs would not count.
 
 ## Read a result line
 
 | Field                         | Meaning                                                                              |
 | ----------------------------- | ------------------------------------------------------------------------------------ |
 | `arm`, `sha`, `serverSha`     | The arm's name, the checkout's HEAD, and the last commit that changed the server.    |
-| `redmine`, `harnessSha`       | The Docker server's key, and the last commit that changed `packages/evals`.          |
+| `redmine`, `harnessSha`       | The Docker server's key, and the last commit that changed `packages/evals/src`.      |
 | `opencodeVersion`, `model`    | What `opencode --version` printed, and the model.                                    |
 | `codemode`, `task`, `run`     | The mode, the task id, and the run index.                                            |
 | `outcome`                     | `graded`, `rate_limited` or `error`. Only `graded` lines count.                      |

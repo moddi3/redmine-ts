@@ -8,7 +8,7 @@ import { parseAgentOutput } from "../src/events.ts";
 import { classify } from "../src/judge.ts";
 import { openCodeConfig, openCodeEnv } from "../src/opencode.ts";
 import {
-  formatNoVerdict,
+  formatRunsToRead,
   formatSummary,
   groupKey,
   median,
@@ -301,13 +301,16 @@ describe("summarize", () => {
     expect(parseRecords(old)[0]?.harnessSha).toBe("unknown");
   });
 
-  it("lists failed runs without a verdict with their final text", () => {
+  it("lists false successes and failed runs without a verdict with their final text", () => {
     const rows = summarize([
       record({ pass: false, verdict: "nothing", finalText: "Assigned it." }),
       record({ run: 1, pass: false, verdict: "not done: x" }),
+      record({ run: 2, pass: false, verdict: "done", falseSuccess: true, finalText: "Closed." }),
     ]);
     expect(rows[0]?.noVerdict).toEqual(["#0: Assigned it."]);
-    expect(formatNoVerdict(rows)).toBe("- main status #0: Assigned it.");
+    expect(formatRunsToRead(rows)).toBe(
+      "- false success: main status #2: Closed.\n- no verdict: main status #0: Assigned it.",
+    );
   });
 
   it("refuses a line that is not a result", () => {

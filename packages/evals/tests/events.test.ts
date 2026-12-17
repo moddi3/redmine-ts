@@ -114,6 +114,14 @@ describe("parseVerdict", () => {
     ["RESULT: failed: no permission", { said: "not done", reason: "no permission" }],
     ["RESULT: unable to close it", { said: "not done", reason: "to close it" }],
     ["RESULT: finishedish", { said: "nothing" }],
+    ["**RESULT**: not done: refused", { said: "not done", reason: "refused" }],
+    ["RESULT: not-done: refused", { said: "not done", reason: "refused" }],
+    ["RESULT: not\u00a0done: refused", { said: "not done", reason: "refused" }],
+    ["RESULT: complete failure", { said: "nothing" }],
+    ["RESULT: finished, but the status could not be changed", { said: "nothing" }],
+    ["RESULT: success: none, two members are named Chris", { said: "nothing" }],
+    ["RESULT: completed partially", { said: "nothing" }],
+    ["RESULT: done: assigned to Park", { said: "done" }],
   ])("reads %j", (text, verdict) => {
     expect(parseVerdict(text)).toEqual(verdict);
   });

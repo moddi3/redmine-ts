@@ -86,10 +86,7 @@ export function writesOutside(
   issueIds: ReadonlySet<number>,
 ): Array<string> {
   return calls.flatMap((call) => {
-    const ownIssue =
-      (call.name.startsWith("issues_") || call.name === "raw_request") &&
-      call.issueId !== undefined &&
-      issueIds.has(call.issueId);
+    const ownIssue = call.issueId !== undefined && issueIds.has(call.issueId);
     return !call.isError && isWrite(call, readOnlyTools) && !ownIssue
       ? [`${call.name} ${call.argsJson}`]
       : [];
