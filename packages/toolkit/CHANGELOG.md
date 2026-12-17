@@ -1,5 +1,17 @@
 # @redmine-ts/toolkit
 
+## 0.2.0
+
+### Minor Changes
+
+- b4df862: The `textFormatting` option of `createRedmineTools` declares Redmine's Text formatting setting: `common_mark`, `textile`, or `none`. `instructions` then tell the model which syntax to write, and the description of `attachments_upload` shows images in that syntax alone. Another value throws a `TypeError`. Without the option, the tools stay the same. The main entry exports `TEXT_FORMATTINGS`, `checkTextFormatting`, and the `TextFormatting` type.
+
+### Patch Changes
+
+- 73ec0cf: A tools selection that lists nothing because `attachments_save` has no files directory now says so. Before, the error blamed the access mode. Over stdio the error names `REDMINE_MCP_FILES_DIR`. Over HTTP it says that the server serves no local files.
+- 94ff9ec: Each sentence of the server instructions now reads correctly when the server leaves out the tool that a neighbouring sentence names. In `read-only` access the instructions said "attachments_download carries one back" after leaving out `attachments_upload`. They now say "attachments_download carries a file from Redmine." The sentence on heavy list fields no longer reads "other lists" when `issues_list` is not listed. The paragraph on paging appears only when the server lists a list tool.
+- 0292b76: Hidden credentials now read `[hidden by @redmine-ts/toolkit]` instead of `[hidden by @redmine-ts/mcp]`, because the toolkit hides them.
+
 ## 0.1.0
 
 ### Minor Changes

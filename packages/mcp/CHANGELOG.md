@@ -1,5 +1,23 @@
 # @redmine-ts/mcp
 
+## 0.13.0
+
+### Minor Changes
+
+- 7c61513: `REDMINE_MCP_TEXT_FORMATTING` declares Redmine's Text formatting setting: `common_mark`, `textile`, or `none`. The server then names only that syntax. The instructions tell the agent which syntax to write, and the description of `attachments_upload` shows images in that syntax alone, without the advice to copy the syntax of the issue's text. `none` says that no syntax shows an image in notes. The `textFormatting` option of `createRedmineMcpServer` and `createRedmineMcpHandler` takes the same values. An unknown value stops the server at startup and lists the valid values, and the options throw a `TypeError` for one. Without the setting, the server's answers stay the same.
+
+### Patch Changes
+
+- 73ec0cf: A tools selection that lists nothing because `attachments_save` has no files directory now says so. Before, the error blamed the access mode. Over stdio the error names `REDMINE_MCP_FILES_DIR`. Over HTTP it says that the server serves no local files.
+- 94ff9ec: Each sentence of the server instructions now reads correctly when the server leaves out the tool that a neighbouring sentence names. In `read-only` access the instructions said "attachments_download carries one back" after leaving out `attachments_upload`. They now say "attachments_download carries a file from Redmine." The sentence on heavy list fields no longer reads "other lists" when `issues_list` is not listed. The paragraph on paging appears only when the server lists a list tool.
+- 6c5713d: The MCP Registry entry lists the image `ghcr.io/moddi3/redmine-ts` next to the npm package, so registry clients can start the server with `docker run`. The image carries the `io.modelcontextprotocol.server.name` label that the registry checks. The entry's title is now `redmine-ts`, with a new description.
+- 0292b76: Hidden credentials now read `[hidden by @redmine-ts/toolkit]` instead of `[hidden by @redmine-ts/mcp]`, because the toolkit hides them.
+- Updated dependencies [73ec0cf]
+- Updated dependencies [94ff9ec]
+- Updated dependencies [0292b76]
+- Updated dependencies [b4df862]
+  - @redmine-ts/toolkit@0.2.0
+
 ## 0.12.0
 
 ### Minor Changes
