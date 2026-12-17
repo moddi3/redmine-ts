@@ -98,7 +98,7 @@ export interface RedmineMcpOptions {
    * Group and tool names the server lists, such as `["workflow", "issues", "time_entries"]`, as
    * REDMINE_MCP_TOOLS sets them. A group is `workflow`, for the hand-written tools, or an SDK namespace
    * in snake case. It only removes tools: the access mode, the version and `admin` still apply. A call
-   * to a tool it leaves out is refused, and so is an unknown name, with a TypeError. Default: every tool.
+   * to a tool it leaves out is refused. An unknown name throws a TypeError. Default: every tool.
    */
   tools?: ReadonlyArray<string>;
 }

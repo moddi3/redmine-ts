@@ -533,11 +533,13 @@ function oauthOptions(settings: z.infer<typeof HttpSettings>): RedmineOAuthOptio
 }
 
 /** The tools both REDMINE_MCP_TOOLS and --tools select, or why none are left. */
-function requestedTools(settings: {
-  REDMINE_MCP_TOOLS?: ReadonlySet<string> | undefined;
-  "--tools"?: ReadonlySet<string> | undefined;
-}): ReadonlyArray<string> | undefined | string {
-  const { REDMINE_MCP_TOOLS: fromEnv, "--tools": fromFlag } = settings;
+function requestedTools({
+  REDMINE_MCP_TOOLS: fromEnv,
+  "--tools": fromFlag,
+}: Pick<z.infer<typeof Env>, "REDMINE_MCP_TOOLS" | "--tools">):
+  | ReadonlyArray<string>
+  | undefined
+  | string {
   if (fromEnv === undefined || fromFlag === undefined) {
     const selected = fromEnv ?? fromFlag;
     return selected && [...selected];
