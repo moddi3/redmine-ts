@@ -9,6 +9,7 @@ export {
   MIN_RESULT_BYTES,
 } from "./result-budget.ts";
 export { allows, isApiPath } from "./tools.ts";
+export { noneListed, selectedTools, selectTools, TOOL_GROUPS } from "./tool-groups.ts";
 export { UnknownToolError } from "./unknown-tool.ts";
 export { DEFAULT_JOURNALS } from "./workflow/issue-context.ts";
 export type { Annotations, CallToolResult, ContentBlock, LocalFiles, Tier } from "./tools.ts";

@@ -74,6 +74,34 @@ describe("createRedmineTools", () => {
     });
   });
 
+  test("lists only the tools that tools selects, and refuses the others without a request", async () => {
+    const redmine = createRedmineTools(
+      { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" }, fetch: refuse },
+      { tools: ["workflow", "issues_get"] },
+    );
+    const names = redmine.tools.map((tool) => tool.name);
+    expect(names).toContain("issue_context");
+    expect(names).toContain("issues_get");
+    expect(names).not.toContain("issues_list");
+    expect(redmine.instructions).not.toMatch(/issues_list/);
+    const result = await redmine.call("issues_list", {});
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(result.content[1]?.type === "text" ? result.content[1].text : "")).toEqual({
+      kind: "not_listed",
+      tool: "issues_list",
+      group: "issues",
+    });
+  });
+
+  test.each([[["nope"]], [[]]])("throws a TypeError for tools %j", (names) => {
+    expect(() =>
+      createRedmineTools(
+        { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" }, fetch: refuse },
+        { tools: names },
+      ),
+    ).toThrow(TypeError);
+  });
+
   test("throws an UnknownToolError for a name that is not a tool", async () => {
     const thrown = await tools("full", refuse)
       .call("issues_fly", {})

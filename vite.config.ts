@@ -30,6 +30,7 @@ export default defineConfig({
       {
         files: [
           "scripts/**",
+          "packages/*/scripts/**",
           "packages/sdk/generator/**",
           "packages/*/examples/**",
           "packages/mcp/src/cli.ts",

@@ -30,7 +30,9 @@ import {
   forLog,
   isApiPath,
   MAX_UPLOAD_BYTES,
+  noneListed,
   redactor,
+  selectedTools,
 } from "@redmine-ts/toolkit";
 import type { Observation } from "@redmine-ts/toolkit";
 import { strictest } from "./access.ts";
@@ -144,6 +146,11 @@ export interface RedmineMcpHandlerOptions extends Omit<RedmineConfig, "auth"> {
   bodyTimeoutMs?: number;
   /** The result budget of every request's server, as `maxResultBytes` of createRedmineMcpServer. */
   maxResultBytes?: number;
+  /**
+   * The groups and tools every request's server lists, as `tools` of createRedmineMcpServer. An
+   * unknown name throws a TypeError when you create the handler.
+   */
+  tools?: ReadonlyArray<string>;
 }
 
 type RequestAuth =
@@ -213,11 +220,17 @@ export function createRedmineMcpHandler(
     maxBodyBytesInFlight = 32 * 1024 * 1024,
     bodyTimeoutMs = 300_000,
     maxResultBytes = DEFAULT_RESULT_BYTES,
+    tools,
     ...config
   } = rest;
   validateRedmineConfig(config);
   checkResultBytes(maxResultBytes);
   const access = config.access ?? "full";
+  const selected = selectedTools(tools);
+  const none = selected && noneListed(selected, access, config.version);
+  if (none !== undefined) {
+    throw new TypeError(`tools selects ${none}`);
+  }
   if (oauth !== undefined && external !== undefined) {
     throw new TypeError("oauth and verifier exclude each other: use one authorization server");
   }
@@ -269,6 +282,7 @@ export function createRedmineMcpHandler(
         {
           maxResultBytes,
           admin: redmine.admin,
+          tools,
           ...(redmine.kind === "bearer" ? { observe: redmine.observe } : {}),
         },
       );

@@ -464,6 +464,21 @@ describe("createRedmineMcpHandler", () => {
     }
   });
 
+  it("builds every request's server with the handler's tools, and refuses an unknown name when created", async () => {
+    const { handle, keys } = handler({ tools: ["workflow", "issues_get"] });
+    const client = await connect(handle, "alice-key");
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name)).toContain("issue_context");
+    expect(tools.map((tool) => tool.name)).toContain("issues_get");
+    expect(tools.map((tool) => tool.name)).not.toContain("issues_list");
+    const refused = await client.callTool({ name: "issues_list", arguments: {} });
+    expect(texts(refused)[0]).toContain("REDMINE_MCP_TOOLS");
+    expect(keys).toEqual([]);
+    expect(() => handler({ tools: ["issue"] })).toThrow(
+      'tools names "issue", which is neither a group nor a tool.',
+    );
+  });
+
   it.each(["legacy", "modern"] as const)(
     "serves a %s-era client the tools of its access mode",
     async (era) => {

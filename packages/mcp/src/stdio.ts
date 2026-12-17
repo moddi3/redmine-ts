@@ -8,7 +8,7 @@ export function stdioServer(
   command: Extract<CliCommand, { kind: "serve" }>,
   onError: (error: Error) => void,
 ): () => Promise<Server> {
-  const { config, filesDir, dangerouslyRevealApiKeys, maxResultBytes } = command;
+  const { config, filesDir, dangerouslyRevealApiKeys, maxResultBytes, tools } = command;
   const files = filesDir === undefined ? undefined : localFiles(filesDir);
   const admin = checkCredential(config, { onError }).then((verdict) =>
     verdict.kind === "ok" ? verdict.admin : undefined,
@@ -19,5 +19,6 @@ export function stdioServer(
       dangerouslyRevealApiKeys,
       maxResultBytes,
       admin: await admin,
+      tools,
     });
 }

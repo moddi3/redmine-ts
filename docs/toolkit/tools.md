@@ -6,7 +6,7 @@ Use [`createRedmineMcpServer` or the CLI](../mcp/embedding.md) when your client 
 
 ## Register and call the tools
 
-`createRedmineTools(config, options)` takes the Redmine config of [`createRedmine`](../sdk/configuration.md) and the options that [`createRedmineMcpServer`](../mcp/embedding.md#serve-one-user-over-any-transport) lists. `access` and `version` choose the tools, and `admin: false` leaves out the tools that need an admin key. The tools keep the client's `normalize` on, whatever the config says, because they rely on the SDK's response fixes. Building the tools sends no request to Redmine. This program marks each tool that writes for a person to approve, and calls one tool:
+`createRedmineTools(config, options)` takes the Redmine config of [`createRedmine`](../sdk/configuration.md) and the options that [`createRedmineMcpServer`](../mcp/embedding.md#serve-one-user-over-any-transport) lists. `access` and `version` choose the tools, `tools` keeps only the [groups and tools](../mcp/tools.md#choose-tools-by-group) it names, and `admin: false` leaves out the tools that need an admin key. The tools keep the client's `normalize` on, whatever the config says, because they rely on the SDK's response fixes. Building the tools sends no request to Redmine. This program marks each tool that writes for a person to approve, and calls one tool:
 
 ```ts
 import { createRedmineTools } from "@redmine-ts/toolkit";
@@ -68,7 +68,7 @@ A definition leaves out the Redmine versions that a tool supports and whether it
 
 The package checks inputs with the same JSON Schema validator as the MCP SDK, so a refusal reads the same. On Node and Bun that validator is Ajv. On Cloudflare Workers and in browsers, where Ajv cannot compile code, it is `@cfworker/json-schema`, which the package picks through the `workerd` and `browser` conditions of its `#validator` import.
 
-`call` runs any tool of the package, listed or not. A tool that the access mode hides comes back refused, and nothing is sent. A tool that needs an admin key answers Redmine's 403 to another key.
+`call` runs any tool of the package, listed or not. A tool that the access mode hides comes back refused, and nothing is sent. So does a tool that `tools` leaves out, with `kind` `not_listed`, the tool and its group in the error's JSON. A tool that needs an admin key answers Redmine's 403 to another key.
 
 `call(name, args, { signal })` rejects with the signal's reason in place of a result when `signal` aborts before or during the call. It rejects once the step in progress settles. The call aborts its requests to Redmine and sends no more, so a request settles at once. The abort does not stop a step in your own code. An `open()`, `bytes()` or `save()` of your `LocalFiles` that never settles keeps the call pending. When `open()` or `bytes()` never settles, no upload reaches Redmine. A write that Redmine took before the abort stays, although the call rejects, as [Cancel a call](../mcp/tools.md#cancel-a-call) describes. The tools share the cached lists of statuses, trackers, priorities, time entry activities and custom fields, and the key's own user. An aborted call stops waiting for such a list, and the request for it stops only when no other call waits for it. `readIssue` takes no signal.
 
@@ -86,16 +86,20 @@ Pass `files` to let `attachments_upload` read a local `path` and to offer `attac
 
 The main entry also exports the limits and rules that the tools apply, so a host can check its own settings first:
 
-| Export                 | What it is                                                                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `DEFAULT_RESULT_BYTES` | The default of `maxResultBytes`: 32,000.                                                                                                                                                   |
-| `MIN_RESULT_BYTES`     | The smallest `maxResultBytes` the tools take: 1,000.                                                                                                                                       |
-| `MAX_RESULT_BYTES`     | The largest `maxResultBytes` the tools take: 499,000.                                                                                                                                      |
-| `checkResultBytes(n)`  | Throws the `TypeError` that `createRedmineTools` throws when `maxResultBytes` is outside those limits or not an integer.                                                                   |
-| `MAX_UPLOAD_BYTES`     | The largest file `attachments_upload` sends: 5 MiB, 5,242,880 bytes.                                                                                                                       |
-| `DEFAULT_JOURNALS`     | How many of the newest journals `issue_context` and `readIssue` include by default: 20.                                                                                                    |
-| `allows(access, tier)` | Whether the access mode `access` lists and runs the tools of `tier`, as the `tier` row in [What a definition holds](#what-a-definition-holds) describes.                                   |
-| `isApiPath(url)`       | Whether `url`, absolute or relative to `baseUrl`, ends in Redmine's REST formats, a lower-case `.json` or `.xml`. Redmine answers 401 to a valid key on other paths, such as `my/page.js`. |
+| Export                                     | What it is                                                                                                                                                                                 |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DEFAULT_RESULT_BYTES`                     | The default of `maxResultBytes`: 32,000.                                                                                                                                                   |
+| `MIN_RESULT_BYTES`                         | The smallest `maxResultBytes` the tools take: 1,000.                                                                                                                                       |
+| `MAX_RESULT_BYTES`                         | The largest `maxResultBytes` the tools take: 499,000.                                                                                                                                      |
+| `checkResultBytes(n)`                      | Throws the `TypeError` that `createRedmineTools` throws when `maxResultBytes` is outside those limits or not an integer.                                                                   |
+| `MAX_UPLOAD_BYTES`                         | The largest file `attachments_upload` sends: 5 MiB, 5,242,880 bytes.                                                                                                                       |
+| `DEFAULT_JOURNALS`                         | How many of the newest journals `issue_context` and `readIssue` include by default: 20.                                                                                                    |
+| `allows(access, tier)`                     | Whether the access mode `access` lists and runs the tools of `tier`, as the `tier` row in [What a definition holds](#what-a-definition-holds) describes.                                   |
+| `TOOL_GROUPS`                              | Each group name, `workflow` or an SDK namespace in snake case, with the names of its tools.                                                                                                |
+| `selectTools(names)`                       | The tools that group and tool names select, as `{ tools }`, or `{ problem }` with the reason when a name is unknown or `names` is empty.                                                   |
+| `selectedTools(names)`                     | The tools that `tools` selects, or `undefined` for `undefined`. Throws the `TypeError` that `createRedmineTools` throws for an unknown name or an empty array.                             |
+| `noneListed(tools, access, version, dir?)` | Says why none of `tools` would be listed under `access` and `version`, or returns `undefined` when one would. Pass the files directory as `dir` when `files` is set.                       |
+| `isApiPath(url)`                           | Whether `url`, absolute or relative to `baseUrl`, ends in Redmine's REST formats, a lower-case `.json` or `.xml`. Redmine answers 401 to a valid key on other paths, such as `my/page.js`. |
 
 ## Hide credentials in your own log
 

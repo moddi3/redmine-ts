@@ -30,6 +30,8 @@ The lint rules come from [`@cloudflare/oxlint-config`](https://github.com/cloudf
 
 `vp run` caches results by input files. To force a rerun, as CI does, add `--no-cache`, for example `vp run --no-cache -r test`.
 
+To measure the MCP tool listing, run `vp run listing-size [selection...]` in `packages/mcp`. It prints the bytes of `tools/list` for each access mode, in total and for output schemas, input schemas, and descriptions. Each selection is a `REDMINE_MCP_TOOLS` value, such as `issues,wiki`. Without one, it measures every tool and a few default selections. It pins Redmine 7.0, an admin key, and no files directory.
+
 ## Run the contract tests
 
 Contract tests run the packages against real Redmine servers in Docker: Redmine 7.0, Redmine 6.1, and Redmine 7.0 under a `/redmine` subpath. Pull the images once with `docker compose -f docker/compose.yaml pull`, as CI does.
