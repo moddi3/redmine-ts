@@ -120,7 +120,7 @@ A key whose role may not view watchers gets no watchers, and `unavailable` says 
 
 ## Propose an issue update by name
 
-`issues_propose_update` takes an update to one issue by names and returns what it would change. It sends no write, so every access mode lists it. It takes `issue_id` and any of `status`, `tracker`, `priority`, `assignee`, `target_version`, `category`, and `custom_fields`, which maps field names to values. `assignee`, `target_version`, and `category` take `null` to clear them, and a custom field takes `null` or `""`. An array sets a field that takes several values. `subject` and `notes` pass through to `update` as given.
+`issues_propose_update` takes an update to one issue by names and returns what it would change. It sends no write, so every access mode lists it. It takes `issue_id` and any of `status`, `tracker`, `priority`, `assignee`, `target_version`, `category`, and `custom_fields`, which maps field names to values. `assignee`, `target_version`, and `category` take `null` to clear them, and a custom field takes `null` or `""`. An array sets a field that takes several values. `subject` and `notes` pass through to `changes` as given, and a new `subject` also shows in `diff`.
 
 ```json
 {
@@ -133,15 +133,16 @@ A key whose role may not view watchers gets no watchers, and `unavailable` says 
 
 The result holds:
 
-| Field                | What it holds                                                                                                                                                                                             |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `issue`              | `{id, subject, project}`.                                                                                                                                                                                 |
-| `diff`               | One `{field, from, to}` for each field that changes. Each value is `{id, name}`, and a person also has `login`. A custom field adds `custom_field: {id, name}`. A field that keeps its value is left out. |
-| `picks`              | The person picked for each user field, with `id`, `name`, `login`, and `by`: `me`, `login`, `name`, or `partial`.                                                                                         |
-| `refusals`           | The names that could not be resolved. Empty when every name was.                                                                                                                                          |
-| `update`             | The fields that change, as `issues_update` takes them, such as `{status_id: 2, assigned_to_id: 10}`. Send it only when `refusals` is empty.                                                               |
-| `custom_fields_from` | `definitions` or `issue`, when the update names a custom field. The next section explains both.                                                                                                           |
-| `more_members`       | `true` when the project has more than 500 members. Only the first 500 were searched.                                                                                                                      |
+| Field                | What it holds                                                                                                                                                                                                                                                                       |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `issue`              | `{id, subject, project}`.                                                                                                                                                                                                                                                           |
+| `diff`               | One `{field, from, to}` for each field that changes. Each value is `{id, name}`, and a person also has `login`. A custom field adds `custom_field: {id, name}`. A new subject shows as `{field: "subject", from, to}` with the two texts. A field that keeps its value is left out. |
+| `picks`              | The person picked for each user field, with `id`, `name`, `login`, and `by`: `me`, `login`, `name`, or `partial`.                                                                                                                                                                   |
+| `refusals`           | The names that could not be resolved. Empty when every name was.                                                                                                                                                                                                                    |
+| `changes`            | The fields that change, as `issues_update` takes them, such as `{status_id: 2, assigned_to_id: 10}`. Send them only when `refusals` is empty.                                                                                                                                       |
+| `custom_fields_from` | `definitions` or `issue`, when the update names a custom field. The next section explains both.                                                                                                                                                                                     |
+| `more_members`       | `true` when the project has more than 500 members. Only the first 500 were searched.                                                                                                                                                                                                |
+| `logins_checked`     | `false` when a key without admin rights skipped the logins of a project with more than 25 members. A name refused as `unknown` may then be a member's login.                                                                                                                        |
 
 A diff entry for the assignee names who was picked:
 
@@ -177,11 +178,11 @@ Each name is matched among the values the issue can take. The tracker comes from
 
 The assignee and the values of user custom fields are people. `issues_propose_update` searches the users among the first 500 members of the issue's project, which it reads as `reference_data` does:
 
-1. `me` is the key's user.
-2. An exact full name is taken.
-3. An exact login is taken. An admin key finds it through `users_list`. Another key reads each member's login with `users_get`, so it checks logins only in a project of up to 25 members.
-4. The only member whose name matches in part is taken.
-5. Several matches are refused with every candidate, each with name and login. Two exact full names are refused the same way.
+1. `me` is the key's user. When that user is not a member of the project, `me` is refused with kind `not_member`.
+2. An exact full name or an exact login is taken when it names one member. An admin key finds logins through `users_list`. Another key reads each member's login with `users_get`, so it checks logins only in a project of up to 25 members. In a larger project, the result has `logins_checked: false`.
+3. When the exact matches name two or more members, the name is refused with kind `ambiguous` and every candidate, each with name and login. Two members with the same full name are refused this way. So is a full name that is another member's login.
+4. Without an exact match, the only member whose name matches in part is taken.
+5. Several partial matches are refused with every candidate, each with name and login.
 6. No match is refused with up to 25 members by name, and `more` counts the rest.
 
 ```json
@@ -207,7 +208,7 @@ Redmine lists custom field definitions only to an admin key. So the tool reads c
 | `definitions`        | An admin's | Matched against the issue's own `custom_fields`. | Matched by name against the field's possible values, its project's versions, or its project's members, by the field's format. Others pass as given. |
 | `issue`              | Any other  | Matched against the issue's own `custom_fields`. | Passed as given, with `name: null` in the diff. Redmine answers 422 to a wrong value on the write.                                                  |
 
-A field the issue does not show, such as one its tracker lacks, is refused with kind `unknown` and the issue's fields. Several values for a field that takes one are refused with kind `not_multiple`.
+A field the issue does not show, such as one its tracker lacks, is refused with kind `unknown` and the issue's fields. Several values for a field that takes one are refused with kind `not_multiple`. Two names for the same field, such as `Severity` and `severity`, are refused with kind `duplicate`, and `same_as` holds the name given first.
 
 ## Attach and save files
 

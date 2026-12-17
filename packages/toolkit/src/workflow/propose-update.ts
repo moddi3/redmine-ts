@@ -47,6 +47,12 @@ const Refusal = z.discriminatedUnion("kind", [
   }),
   z.object({ ...About, kind: z.literal("transition_not_allowed"), allowed: z.array(Candidate) }),
   z.object({ ...About, kind: z.literal("not_multiple") }),
+  z
+    .object({ ...About, kind: z.literal("not_member") })
+    .describe('"me" names the key\'s user, who is not a member of the project.'),
+  z
+    .object({ ...About, kind: z.literal("duplicate"), same_as: z.string() })
+    .describe("given names the same custom field as same_as."),
 ]);
 
 const Name = z.string().min(1);
@@ -59,10 +65,10 @@ export const proposeUpdateTool: ToolSpec = defineTool({
   description: [
     "Checks an issue update given by names, and writes nothing.",
     "Maps to ids the status, checked against the statuses the workflow allows; the tracker, open target version, category and assignee of the issue's project; the priority; and custom fields and their values by name.",
-    'An exact name is taken, ignoring case and accents, and so is the only partial match. For a person, so are an exact login and "me", the key\'s user.',
+    'An exact name is taken, ignoring case and accents, and so is the only partial match. For a person, an exact login counts as an exact name, and "me" is the key\'s user.',
     `Several matches are refused with every candidate, people with logins; no match, with the valid names (at most ${MAX_LISTED_PEOPLE} members); a status outside the workflow, with the allowed ones.`,
     `It searches the first ${MAX_MEMBERS} members. Without an admin key, it matches logins only in projects of up to ${MAX_LOGIN_LOOKUPS} members and passes custom field values on unchecked.`,
-    "Returns {issue, diff, picks, refusals, update, custom_fields_from, more_members}; update holds the fields issues_update takes; send it only when refusals is empty.",
+    "Returns {issue, diff, picks, refusals, changes, custom_fields_from, more_members, logins_checked}; changes holds the fields issues_update takes; send them only when refusals is empty.",
   ].join(" "),
   input: z.strictObject({
     issue_id: z.int().positive(),
@@ -86,12 +92,15 @@ export const proposeUpdateTool: ToolSpec = defineTool({
   output: z.object({
     issue: z.object({ id: z.int(), subject: z.string(), project: IdName }),
     diff: z.array(
-      z.object({
-        field: FIELD,
-        custom_field: IdName.optional(),
-        from: z.union([Value, z.array(Value), z.null()]),
-        to: z.union([Value, z.array(Value), z.null()]),
-      }),
+      z.union([
+        z.object({ field: z.literal("subject"), from: z.string(), to: z.string() }),
+        z.object({
+          field: FIELD,
+          custom_field: IdName.optional(),
+          from: z.union([Value, z.array(Value), z.null()]),
+          to: z.union([Value, z.array(Value), z.null()]),
+        }),
+      ]),
     ),
     picks: z
       .array(
@@ -109,7 +118,7 @@ export const proposeUpdateTool: ToolSpec = defineTool({
       )
       .describe("The person picked for each user field."),
     refusals: z.array(Refusal).describe("Empty when every name was resolved."),
-    update: z
+    changes: z
       .object({
         status_id: z.int().optional(),
         tracker_id: z.int().optional(),
@@ -136,24 +145,30 @@ export const proposeUpdateTool: ToolSpec = defineTool({
       .describe(
         `The project has more than ${MAX_MEMBERS} members, and only the first were searched.`,
       ),
+    logins_checked: z
+      .literal(false)
+      .optional()
+      .describe(
+        `Without an admin key, names were not compared with logins in a project of more than ${MAX_LOGIN_LOOKUPS} members. A name refused as unknown may be a login.`,
+      ),
   }),
   ...BY_METHOD.GET,
   run: async (rm, { subject, notes, ...byName }, { lookups }) => {
-    const resolved = await resolveIssueUpdate(rm, lookups, byName);
-    const { issue, changes, diff, picks, refusals, custom_fields_from, more_members } = resolved;
+    const { issue, changes, diff, ...rest } = await resolveIssueUpdate(rm, lookups, byName);
+    const newSubject = subject !== undefined && subject !== issue.subject;
     return {
       structured: {
         issue,
-        diff,
-        picks,
-        refusals,
-        update: {
+        diff: [
+          ...(newSubject ? [{ field: "subject" as const, from: issue.subject, to: subject }] : []),
+          ...diff,
+        ],
+        ...rest,
+        changes: {
           ...changes,
-          ...(subject !== undefined && subject !== issue.subject && { subject }),
+          ...(newSubject && { subject }),
           ...(notes !== undefined && notes !== "" && { notes }),
         },
-        ...(custom_fields_from && { custom_fields_from }),
-        ...(more_members && { more_members }),
       },
     };
   },

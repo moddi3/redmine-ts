@@ -218,6 +218,7 @@ describe("people", () => {
         to: { id: 11, name: "Ivan Sidorov", login: "isidorov" },
       },
     ]);
+    expect(resolved).not.toHaveProperty("logins_checked");
   });
 
   test("takes an exact login through the user list with an admin key", async () => {
@@ -239,6 +240,51 @@ describe("people", () => {
     const resolved = await resolve({ assignee: "Sidorov" });
     expect(resolved.picks[0]).toMatchObject({ id: 11, login: "isidorov", by: "partial" });
   });
+
+  test.each([false, true])(
+    "refuses two members with the same full name and lists both logins (admin key: %s)",
+    async (admin) => {
+      const twins = [...PEOPLE, { id: 14, name: "Ivan Petrov", login: "ipetrov2" }];
+      const { resolve } = setup(admin, twins);
+      const resolved = await resolve({ assignee: "Ivan Petrov" });
+      expect(resolved.refusals).toEqual([
+        {
+          field: "assignee",
+          given: "Ivan Petrov",
+          kind: "ambiguous",
+          candidates: [
+            { id: 10, name: "Ivan Petrov", login: "ipetrov" },
+            { id: 14, name: "Ivan Petrov", login: "ipetrov2" },
+          ],
+        },
+      ]);
+      expect(resolved).toMatchObject({ picks: [], changes: {}, diff: [] });
+    },
+  );
+
+  test.each([false, true])(
+    "refuses a full name that is another member's login (admin key: %s)",
+    async (admin) => {
+      const members = [
+        { id: 20, name: "Anna", login: "anna1" },
+        { id: 21, name: "Bob Kay", login: "anna" },
+      ];
+      const { resolve } = setup(admin, members);
+      const resolved = await resolve({ assignee: "anna" });
+      expect(resolved.refusals).toEqual([
+        {
+          field: "assignee",
+          given: "anna",
+          kind: "ambiguous",
+          candidates: [
+            { id: 20, name: "Anna", login: "anna1" },
+            { id: 21, name: "Bob Kay", login: "anna" },
+          ],
+        },
+      ]);
+      expect(resolved.changes).toEqual({});
+    },
+  );
 
   test("refuses several matches and lists every candidate with name and login", async () => {
     const { resolve } = setup();
@@ -289,6 +335,16 @@ describe("people", () => {
     expect(resolved.changes).toEqual({ assigned_to_id: 12 });
   });
 
+  test('refuses "me" when the key\'s user is not a member', async () => {
+    const { resolve } = setup(
+      false,
+      PEOPLE.filter(({ id }) => id !== 12),
+    );
+    const resolved = await resolve({ assignee: "me" });
+    expect(resolved.refusals).toEqual([{ field: "assignee", given: "me", kind: "not_member" }]);
+    expect(resolved).toMatchObject({ picks: [], changes: {} });
+  });
+
   test("checks no login of a non-admin key in a project with more members than it looks up", async () => {
     const many = [
       ...PEOPLE,
@@ -301,6 +357,7 @@ describe("people", () => {
     const { resolve, sent } = setup(false, many);
     const resolved = await resolve({ assignee: "isidorov" });
     expect(resolved.refusals[0]).toMatchObject({ kind: "unknown", more: many.length - 25 });
+    expect(resolved.logins_checked).toBe(false);
     expect(sent.filter((line) => /^GET \/users\/\d+\.json$/.test(line))).toEqual([]);
   });
 
@@ -513,6 +570,21 @@ describe("custom fields", () => {
     expect(sent).not.toContain("GET /custom_fields.json");
   });
 
+  test("refuse two names for the same field", async () => {
+    const { resolve } = setup(true);
+    const resolved = await resolve({ custom_fields: { Severity: "Major", severity: "Critical" } });
+    expect(resolved.refusals).toEqual([
+      {
+        field: "custom_field",
+        custom_field: { id: 5, name: "Severity" },
+        given: "severity",
+        kind: "duplicate",
+        same_as: "Severity",
+      },
+    ]);
+    expect(resolved.changes.custom_fields).toEqual([{ id: 5, value: "Major" }]);
+  });
+
   test('null or "" clears a field', async () => {
     const { resolve } = setup(true);
     const resolved = await resolve({ custom_fields: { Severity: "", Labels: null } });
@@ -538,7 +610,7 @@ test("sends only GET requests", async () => {
 });
 
 describe("issues_propose_update", () => {
-  test("is listed in read-only mode and returns the update issues_update takes", async () => {
+  test("is listed in read-only mode and returns the changes issues_update takes", async () => {
     const { config } = setup();
     const tools = createRedmineTools({ ...config, access: "read-only" });
     expect(tools.tools.map(({ name }) => name)).toContain("issues_propose_update");
@@ -552,8 +624,13 @@ describe("issues_propose_update", () => {
     expect(result.isError).toBeUndefined();
     expect(result.structuredContent).toMatchObject({
       issue: { id: 7, subject: "Login fails", project: { id: 1, name: "Web" } },
+      diff: [
+        { field: "subject", from: "Login fails", to: "Login fails on Safari" },
+        { field: "status", from: { id: 1, name: "New" }, to: { id: 2, name: "In Progress" } },
+        expect.objectContaining({ field: "assignee" }),
+      ],
       refusals: [],
-      update: {
+      changes: {
         status_id: 2,
         assigned_to_id: 11,
         subject: "Login fails on Safari",
@@ -569,7 +646,7 @@ describe("issues_propose_update", () => {
     expect(result.isError).toBeUndefined();
     expect(result.structuredContent).toMatchObject({
       refusals: [{ field: "status", kind: "transition_not_allowed" }],
-      update: {},
+      changes: {},
     });
   });
 });

@@ -79,6 +79,10 @@ export type Refusal = {
     }
   | { readonly kind: "transition_not_allowed"; readonly allowed: Array<Candidate> }
   | { readonly kind: "not_multiple" }
+  /** "me" names the key's user, who is not a member of the issue's project. */
+  | { readonly kind: "not_member" }
+  /** `given` names the same custom field as `same_as`, another name in the update. */
+  | { readonly kind: "duplicate"; readonly same_as: string }
 );
 
 /** The ids that `rm.issues.update` takes. */
@@ -107,6 +111,11 @@ export interface ResolvedIssueUpdate {
   readonly custom_fields_from?: "definitions" | "issue";
   /** The project has more than `MAX_MEMBERS` members, and only the first were searched. */
   readonly more_members?: true;
+  /**
+   * A key without admin rights did not compare a name with logins, because the project has more than
+   * `MAX_LOGIN_LOOKUPS` members. A name refused as unknown may still be a member's login.
+   */
+  readonly logins_checked?: false;
 }
 
 /** A non-admin key can read logins only one user at a time, so it checks logins in projects up to this size. */
@@ -118,8 +127,8 @@ export const MAX_LISTED_PEOPLE = 25;
 /**
  * Maps the names in an issue update to ids and checks them: against the issue's allowed statuses,
  * the project's trackers, open versions, categories and members, and the custom fields. Sends no write.
- * A name that matches exactly is taken, then one that alone matches in part. Several matches, or none,
- * are refusals.
+ * A name that matches exactly is taken, then one that alone matches in part. For a person, an exact
+ * login counts as an exact match too. Several matches, or none, are refusals.
  */
 export async function resolveIssueUpdate(
   rm: Client,
@@ -142,6 +151,7 @@ export async function resolveIssueUpdate(
     definitions: once(() => customFieldDefinitions(lookups)),
   };
   let moreMembers = false;
+  let loginsChecked = true;
   const users = once(async () => {
     const { members, more } = await read.members();
     moreMembers = more;
@@ -185,22 +195,35 @@ export async function resolveIssueUpdate(
     custom_field: IdName | undefined,
   ): Promise<PersonPick | Refusal> => {
     const about = { field, ...(custom_field && { custom_field }), given };
+    const people = await users();
     if (given.trim().toLowerCase() === "me") {
       const me = await lookups.currentUser();
-      const member = (await users()).find(({ id }) => id === me.id);
+      const member = people.find(({ id }) => id === me.id);
+      if (member === undefined && !moreMembers) {
+        return { ...about, kind: "not_member" };
+      }
       return { ...about, id: me.id, name: member?.name ?? fullName(me), login: me.login, by: "me" };
     }
-    const people = await users();
     const picked = pickNamed(given, people);
-    if (picked.kind === "one" && picked.exact) {
-      return { ...about, ...picked.option, login: await loginOf(picked.option.id), by: "name" };
+    const byName =
+      picked.kind === "one" && picked.exact
+        ? [picked.option]
+        : picked.kind === "ambiguous" && picked.exact
+          ? picked.candidates
+          : [];
+    const exact = new Map<number, PersonPick>();
+    for (const person of byName) {
+      exact.set(person.id, { ...about, ...person, login: null, by: "name" });
     }
-    const severalExact = picked.kind === "ambiguous" && picked.exact;
-    if (!severalExact) {
-      const login = await withLogin(given, people);
-      if (login !== undefined) {
-        return { ...about, ...login, by: "login" };
-      }
+    for (const person of await loginMatches(given, people)) {
+      exact.set(person.id, { ...about, ...person, by: exact.has(person.id) ? "name" : "login" });
+    }
+    const [only, ...others] = exact.values();
+    if (only !== undefined && others.length === 0) {
+      return { ...only, login: only.login ?? (await loginOf(only.id)) };
+    }
+    if (only !== undefined) {
+      return { ...about, kind: "ambiguous", candidates: await withLogins([...exact.values()]) };
     }
     if (picked.kind === "one") {
       return { ...about, ...picked.option, login: await loginOf(picked.option.id), by: "partial" };
@@ -217,13 +240,14 @@ export async function resolveIssueUpdate(
     };
   };
 
-  const withLogin = async (
+  /** The members whose login is `given`. Logins never hold spaces. */
+  const loginMatches = async (
     given: string,
     people: ReadonlyArray<IdName>,
-  ): Promise<(IdName & { login: string }) | undefined> => {
+  ): Promise<Array<IdName & { login: string }>> => {
     const login = given.trim().toLowerCase();
     if (login === "" || /\s/.test(login)) {
-      return undefined;
+      return [];
     }
     let found: Array<{ id: number; login: string }>;
     if ((await lookups.currentUser()).admin === true) {
@@ -234,16 +258,16 @@ export async function resolveIssueUpdate(
         people.map(async ({ id }) => ({ id, login: (await loginOf(id)) ?? "" })),
       );
     } else {
-      return undefined;
+      loginsChecked = false;
+      return [];
     }
     const members = new Map(people.map((person) => [person.id, person]));
-    const matches = found.flatMap((user) => {
+    return found.flatMap((user) => {
       const person = members.get(user.id);
       return person !== undefined && user.login.toLowerCase() === login
         ? [{ ...person, login: user.login }]
         : [];
     });
-    return matches.length === 1 ? matches[0] : undefined;
   };
 
   const status = async (given: string): Promise<Outcome> => {
@@ -288,15 +312,9 @@ export async function resolveIssueUpdate(
   };
 
   const customField = async (
-    given: string,
+    field: CustomFieldValue,
     wanted: string | ReadonlyArray<string> | null,
   ): Promise<Outcome> => {
-    const onIssue = issue.custom_fields ?? [];
-    const pickedField = pickNamed(given, onIssue);
-    if (pickedField.kind !== "one") {
-      return { refusal: refusalOf("custom_field", given, pickedField, onIssue) };
-    }
-    const field = pickedField.option;
     const custom_field = { id: field.id, name: field.name };
     const definition = (await read.definitions())?.find(({ id }) => id === field.id);
     const multiple = definition?.multiple ?? field.multiple ?? false;
@@ -391,6 +409,24 @@ export async function resolveIssueUpdate(
   };
 
   const fields = update.custom_fields ?? {};
+  const onIssue = issue.custom_fields ?? [];
+  const namedBy = new Map<number, string>();
+  const customFields = Object.entries(fields).map(([given, wanted]): Outcome | Promise<Outcome> => {
+    const picked = pickNamed(given, onIssue);
+    if (picked.kind !== "one") {
+      return { refusal: refusalOf("custom_field", given, picked, onIssue) };
+    }
+    const { id, name } = picked.option;
+    const same_as = namedBy.get(id);
+    if (same_as !== undefined) {
+      const custom_field = { id, name };
+      return {
+        refusal: { field: "custom_field", custom_field, given, kind: "duplicate", same_as },
+      };
+    }
+    namedBy.set(id, given);
+    return customField(picked.option, wanted);
+  });
   const outcomes: ReadonlyArray<Outcome> = await Promise.all([
     update.status === undefined ? {} : status(update.status),
     update.tracker === undefined
@@ -408,7 +444,7 @@ export async function resolveIssueUpdate(
     update.category === undefined
       ? {}
       : named("category", update.category, issue.category, read.categories),
-    ...Object.entries(fields).map(([name, wanted]) => customField(name, wanted)),
+    ...customFields,
   ]);
 
   const changes: IssueChanges = {};
@@ -431,6 +467,7 @@ export async function resolveIssueUpdate(
       custom_fields_from: definitions === undefined ? ("issue" as const) : ("definitions" as const),
     }),
     ...(moreMembers ? { more_members: true as const } : {}),
+    ...(loginsChecked ? {} : { logins_checked: false as const }),
   };
 }
 

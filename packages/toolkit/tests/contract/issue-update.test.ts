@@ -9,11 +9,13 @@ import { describeServers } from "./env.ts";
 describeServers("resolveIssueUpdate", (server) => {
   const marker = `iu${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const sharedFirstName = `Ivan${marker}`;
+  const sharedFullName = `Olga${marker} Shevchenko`;
   const admin = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });
   const member = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.jsmithKey } });
   const cleanup: Array<() => Promise<void>> = [];
   let kovalenko: User;
   let morozov: User;
+  let twins: Array<User>;
   let issueId: number;
   let updatedOn: string;
   let versionId: number;
@@ -27,11 +29,11 @@ describeServers("resolveIssueUpdate", (server) => {
   const asAdmin = resolverFor(admin);
   const asMember = resolverFor(member);
 
-  async function person(key: string, lastname: string): Promise<User> {
+  async function person(key: string, lastname: string, firstname = sharedFirstName): Promise<User> {
     const login = `${key}-${marker}`;
     const created = await admin.users.create({
       login,
-      firstname: sharedFirstName,
+      firstname,
       lastname,
       mail: `${login}@example.net`,
       password: "issue-update-pass-1",
@@ -45,7 +47,9 @@ describeServers("resolveIssueUpdate", (server) => {
     const developer = roles.find((role) => role.name === "Developer")!.id;
     kovalenko = await person("ik", "Kovalenko");
     morozov = await person("im", "Morozov");
-    for (const user of [kovalenko, morozov]) {
+    const [firstname = "", lastname = ""] = sharedFullName.split(" ");
+    twins = [await person("os1", lastname, firstname), await person("os2", lastname, firstname)];
+    for (const user of [kovalenko, morozov, ...twins]) {
       await admin.memberships.create({
         project_id: server.projectIdentifier,
         user_id: user.id,
@@ -102,6 +106,28 @@ describeServers("resolveIssueUpdate", (server) => {
             { id: kovalenko.id, name: `${sharedFirstName} Kovalenko`, login: kovalenko.login },
             { id: morozov.id, name: `${sharedFirstName} Morozov`, login: morozov.login },
           ]),
+        },
+      ]);
+      expect(resolved.refusals[0]).toMatchObject({ candidates: { length: 2 } });
+      expect(resolved.changes).toEqual({});
+    },
+  );
+
+  it.each([
+    ["an admin key", asAdmin],
+    ["a member key", asMember],
+  ])(
+    "with %s, refuses two members with the same full name and lists both logins",
+    async (_, resolve) => {
+      const resolved = await resolve({ assignee: sharedFullName });
+      expect(resolved.refusals).toEqual([
+        {
+          field: "assignee",
+          given: sharedFullName,
+          kind: "ambiguous",
+          candidates: expect.arrayContaining(
+            twins.map(({ id, login }) => ({ id, name: sharedFullName, login })),
+          ),
         },
       ]);
       expect(resolved.refusals[0]).toMatchObject({ candidates: { length: 2 } });
@@ -209,7 +235,7 @@ describeServers("resolveIssueUpdate", (server) => {
     expect(resolved.diff[0]).toMatchObject({ from: { id: "S1", name: null } });
   });
 
-  it("issues_propose_update returns the update in read-only mode and changes nothing", async () => {
+  it("issues_propose_update returns the changes in read-only mode and changes nothing", async () => {
     const tools = createRedmineTools({
       baseUrl: server.baseUrl,
       auth: { apiKey: server.jsmithKey },
@@ -225,7 +251,7 @@ describeServers("resolveIssueUpdate", (server) => {
     expect(result.isError, JSON.stringify(result.content)).toBeUndefined();
     expect(result.structuredContent).toMatchObject({
       refusals: [],
-      update: {
+      changes: {
         assigned_to_id: morozov.id,
         custom_fields: [{ id: server.customFields.Severity, value: "S3" }],
         notes: "Taking this.",
