@@ -7,7 +7,7 @@ import {
   ProtocolErrorCode,
   Server,
 } from "@modelcontextprotocol/server";
-import type { CallToolResult, JsonSchemaType, Tool } from "@modelcontextprotocol/server";
+import type { CacheHint, CallToolResult, JsonSchemaType, Tool } from "@modelcontextprotocol/server";
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig, RedmineErrorData, RedmineVersion } from "@redmine-ts/sdk";
 import pkg from "../package.json" with { type: "json" };
@@ -45,6 +45,8 @@ import { invalidInput, ToolError } from "./workflow/define.ts";
 import { workflowTools } from "./workflow/index.ts";
 import { createLookups } from "./workflow/lookups.ts";
 import type { JsonObject } from "./json.ts";
+
+const LIST_CACHE_HINT: CacheHint = { ttlMs: 5 * 60_000, cacheScope: "private" };
 
 /**
  * What a server saw: a request to Redmine, reported as it is sent, whose `status` is set once Redmine
@@ -137,12 +139,8 @@ export function createRedmineMcpServer(
     normalize: true,
     fetch: reveal ? send : hidingKeys(send, redact),
   });
-  const context: ToolContext = {
-    access,
-    lookups: createLookups(rm),
-    files,
-    budget: resultBudget(maxResultBytes),
-  };
+  const lookups = createLookups(rm);
+  const budget = resultBudget(maxResultBytes);
   const tools = [...workflowTools(access, files?.dir), ...catalogTools];
   const byName = new Map(tools.map((tool) => [tool.name, tool]));
   const chars = inlineChars(maxResultBytes);
@@ -157,10 +155,11 @@ export function createRedmineMcpServer(
     {
       capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
       instructions: instructions(access, config.version, maxResultBytes, admin),
+      cacheHints: { "tools/list": LIST_CACHE_HINT, "resources/templates/list": LIST_CACHE_HINT },
     },
   );
   server.setRequestHandler("tools/list", () => ({ tools: listed }));
-  server.setRequestHandler("tools/call", async (request) => {
+  server.setRequestHandler("tools/call", async (request, { mcpReq: { signal } }) => {
     const { name, arguments: args = {} } = request.params;
     const tool = byName.get(name);
     if (tool === undefined) {
@@ -174,14 +173,15 @@ export function createRedmineMcpServer(
         invalid;
       return redmineFailure(tool, invalidInput(reason), redact);
     }
-    return call(tool, rm, args, context, observe, redact);
+    const context: ToolContext = { access, lookups: lookups(signal), files, budget };
+    return call(tool, rm.with({ signal }), args, context, observe, redact, signal);
   });
   server.setRequestHandler("resources/list", () => ({ resources: [] }));
   server.setRequestHandler("resources/templates/list", () => ({
     resourceTemplates: [ISSUE_TEMPLATE],
   }));
   server.setRequestHandler("resources/read", (request) =>
-    readIssue(rm, context.lookups, request.params.uri, redact),
+    readIssue(rm, lookups(), request.params.uri, redact),
   );
   return server;
 }
@@ -208,11 +208,13 @@ async function call(
   context: ToolContext,
   observe: RedmineMcpOptions["observe"],
   redact: Redact,
+  signal: AbortSignal,
 ): Promise<CallToolResult> {
   let result: ToolResult;
   try {
     result = await tool.run(rm, args, context);
   } catch (error) {
+    signal.throwIfAborted();
     if (RedmineError.is(error, "access_denied")) {
       const { method, deletes } = error.data;
       observe?.({
@@ -340,6 +342,15 @@ function redmineFailure<D extends RedmineErrorData>(
           : `The "${data.access}" access mode refused ${tool.name}, because ${data.deletes}. Nothing was changed.`;
       case "unsupported_version":
         return `${tool.name} needs Redmine ${data.since}${data.until ? ` to ${data.until}` : " or newer"}, and this server is configured for ${data.declared}. Nothing was sent.`;
+      case "moved": {
+        if (data.page === undefined) {
+          return `Redmine answered ${data.status} for ${tool.name}, a redirect to ${data.location}. ${tool.name} does not follow redirects, so nothing was sent there.`;
+        }
+        const { project_id, wiki_page_title } = data.page;
+        const call = tool.name === "wiki_get_start_page" ? "wiki_get" : `${tool.name} again`;
+        const keep = tool.name === "wiki_get_version" ? " and the same version_id" : "";
+        return `This wiki page moved to "${wiki_page_title}" in project "${project_id}". Nothing was sent there. Call ${call} with project_id "${project_id}" and wiki_page_title "${wiki_page_title}"${keep} if that is the page you mean.`;
+      }
       case "conflict":
         return `Someone changed this record since it was read (${data.status}). Read it again, merge, and retry.`;
       case "unauthorized":

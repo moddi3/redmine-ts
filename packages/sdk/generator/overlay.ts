@@ -20,14 +20,13 @@ export interface Overlay {
   /**
    * Filters whose `=` and `!` read only the first value and split it on commas, where Redmine's short syntax
    * splits on "|". A list sent as `a|b` matches `a` alone. Grouped by query class: Redmine builds every
-   * operation of a group from the same query, so each filter is named once. Observed on Redmine 6.1 and 7.0:
-   * .audit/probes/id-list-filters.out.txt.
+   * operation of a group from the same query, so each filter is named once. Observed on Redmine 6.1 and 7.0.
    */
   commaLists: ReadonlyArray<{ ops: ReadonlyArray<string>; filters: ReadonlyArray<string> }>;
   /**
    * operationId -> nullable body fields that Redmine ignores as `null` and clears as `""`. The client sends `""`
    * for a `null` there, and the generator rewrites the field's description to say so. Issue#safe_attributes= skips a falsy `assigned_to_id`, and every other nullable field
-   * of an update clears with `null`: .audit/probes/clear-fields.out.txt.
+   * of an update clears with `null`.
    */
   clearAsEmpty: Readonly<Record<string, ReadonlyArray<string>>>;
   filterSyntax: ReadonlyArray<{
@@ -57,11 +56,11 @@ export interface Overlay {
   projectScoped: ReadonlyArray<{ ops: ReadonlyArray<string>; filters: ReadonlyArray<string> }>;
   /**
    * Include values whose key the server leaves out when the collection is empty, so they must stay
-   * optional instead of narrowing to required. Observed on Redmine 6.1 and 7.0:
-   * .audit/probes/includes.out.txt and .audit/probes/redmine-behavior.out.txt.
+   * optional instead of narrowing to required. Observed on Redmine 6.1 and 7.0.
    */
   sparseIncludes: ReadonlyArray<string>;
   safety: Readonly<Record<string, Safety>>;
+  manualRedirects: Readonly<Record<string, string>>;
   sentences: Readonly<Record<string, Replacement>>;
   descriptions: Readonly<Record<string, Replacement>>;
   /**
@@ -235,7 +234,7 @@ export const overlay: Overlay = {
       ops: ["getTimeEntries", "getTimeEntriesByProject"],
       params: ["from", "to"],
       reason:
-        "TimeEntryQuery#build_from_params turns from and to into a spent_on filter, and retrieve_query skips it for a saved query. With query_id, from=2099-01-01 and to=2000-01-01 left the result unchanged, while alone each returned nothing, on 6.1.6 and 7.0.3: .audit/probes/query-id-inputs.out.txt.",
+        "TimeEntryQuery#build_from_params turns from and to into a spent_on filter, and retrieve_query skips it for a saved query. With query_id, from=2099-01-01 and to=2000-01-01 left the result unchanged, while alone each returned nothing, on 6.1.6 and 7.0.3.",
     },
   ],
   filterWords: { status_id: { open: "o", closed: "c", any: "*" } },
@@ -276,6 +275,16 @@ export const overlay: Overlay = {
     "auth_source",
   ],
   safety: {},
+  manualRedirects: {
+    getWikiPage:
+      "A title renamed with a redirect answers 302 to the current title. Followed, it ends on a page that is not JSON and loses the title.",
+    getWikiPageByVersion:
+      "A title renamed with a redirect answers 302 to the current title and version. Followed, it ends on a page that is not JSON and loses the title.",
+    deleteWikiPage:
+      "A title renamed with a redirect answers 302 and deletes nothing. Followed, fetch sends the DELETE again to the current title.",
+    getWikiStartPage:
+      "A start page that is a title renamed with a redirect answers 302 to the current title, on 6.1 and 7.0.",
+  },
   sentences: {
     "#/components/schemas/issue/properties/journals": OLDEST_FIRST,
     "#/components/schemas/issue/properties/changesets": OLDEST_FIRST,
@@ -306,23 +315,29 @@ export const overlay: Overlay = {
     },
     getWikiPage: {
       replaces: "",
-      text: "For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.",
+      text: "For a title renamed or moved to another wiki with a redirect, Redmine answers 302 to the page's current address. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` to call again with.",
       reason:
-        "The specs give no description and list a 302, which this client never returns: fetch follows the Location, which has no .json, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
+        "The specs give no description and list a 302. overlay.manualRedirects keeps the 302, and its Location names the current project and title, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
     },
     getWikiPageByVersion: {
       replaces:
         "Returns the requested content version. If the requested title is a redirect, the 302 response has a `Location` header that points to the current title and retains the requested version number.",
-      text: "Returns the requested content version. For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.",
+      text: "Returns the requested content version. For a title renamed or moved to another wiki with a redirect, Redmine answers 302 to the page's current address. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` to call again with.",
       reason:
-        "This client never returns the 302 the spec describes: fetch follows the Location, which has no .json, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
+        "overlay.manualRedirects keeps the 302, so it reaches the caller as a `moved` error with the project and title from the Location, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
     },
     deleteWikiPage: {
       replaces:
         "When the requested title refers to a redirect, Redmine returns 302 without deleting the page. Send the DELETE request to the current title to delete the page.",
-      text: "For a title renamed with a redirect, Redmine answers 302 and deletes nothing. This client follows the redirect, so the call fails with an `http` error, status 422, and the page stays. Delete the page by its current title.",
+      text: "For a title renamed or moved to another wiki with a redirect, Redmine answers 302 and deletes nothing. This call does not follow the redirect: it fails with `moved`, and its `page` holds the page's current `project_id` and `wiki_page_title`. The client never repeats the delete there, so delete by those if that is the page you mean.",
       reason:
-        "This client never returns the 302 the spec describes: fetch repeats the DELETE at the Location, which has no .json, and Redmine refuses it with 422, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
+        "overlay.manualRedirects keeps the 302, so it reaches the caller as a `moved` error with the project and title from the Location, on 6.1 and 7.0: tests/contract/wiki.test.ts.",
+    },
+    getWikiStartPage: {
+      replaces: "Returns the configured start page of the project wiki.",
+      text: "Returns the configured start page of the project wiki. When the start page is a title renamed or moved to another wiki with a redirect, Redmine answers 302. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` that read the page by title.",
+      reason:
+        "The spec is silent on the 302 that WikiController#show sends when the configured start page is a redirect, on 6.1 and 7.0: measured with the start page set in the database, which project settings also allow, and with a start page moved to another project: tests/contract/wiki.test.ts.",
     },
   },
   stableTags: ["Issues", "Projects", "Users", "Time Entries", "News"],
