@@ -164,7 +164,7 @@ if (resolved.refusals.length > 0) {
 }
 ```
 
-The result holds `issue`, `diff`, `picks`, `refusals`, `custom_fields_from`, and `more_members`, as the tool returns them. `changes` holds the ids that `rm.issues.update` takes for each field that changes. A refused field is left out of it. Send it only when `refusals` is empty. The entry also exports `MAX_MEMBERS` (500), `MAX_LOGIN_LOOKUPS` (25), `MAX_LISTED_PEOPLE` (25), and `LOOKUP_TTL_MS`, the 5 minutes that `createLookups` keeps a list.
+The result holds `issue`, `diff`, `picks`, `refusals`, `custom_fields_from`, `more_members`, and `logins_checked`, as the tool returns them. The tool also adds a new subject to `diff`. `changes` holds the ids that `rm.issues.update` takes for each field that changes. A refused field is left out of it. Send it only when `refusals` is empty. The entry also exports `MAX_MEMBERS` (500), `MAX_LOGIN_LOOKUPS` (25), `MAX_LISTED_PEOPLE` (25), and `LOOKUP_TTL_MS`, the 5 minutes that `createLookups` keeps a list.
 
 ## What stays behind MCP
 
