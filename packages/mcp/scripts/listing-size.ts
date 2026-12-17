@@ -1,10 +1,3 @@
-// Prints the size of tools/list in UTF-8 bytes of JSON.stringify(tools), for each access mode and a
-// few tool selections. Settings that change the listing are pinned: Redmine 7.0, an admin key, no
-// files directory, the default result budget.
-//
-//   vp run listing-size                       the default selections
-//   vp run listing-size issues,wiki search    one selection per argument
-
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import type { Access } from "@redmine-ts/sdk";
 import { createRedmineMcpServer } from "../src/index.ts";

@@ -128,7 +128,6 @@ function wrap(text: string, indent: number): string {
 const blankToUndefined = <T>(value: T): T | undefined =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
 
-/** The tools named in a comma-separated list, or undefined when it is blank. */
 const toolList = z.preprocess(
   blankToUndefined,
   z
@@ -412,8 +411,8 @@ export function parseCli(
     return invalid(parsed.error);
   }
   const tools = requestedTools(parsed.data);
-  if (typeof tools === "string") {
-    return { kind: "error", message: tools };
+  if ("problem" in tools) {
+    return { kind: "error", message: tools.problem };
   }
   const {
     REDMINE_URL,
@@ -436,7 +435,7 @@ export function parseCli(
     ...(REDMINE_MCP_MAX_RESULT_BYTES === undefined
       ? {}
       : { maxResultBytes: REDMINE_MCP_MAX_RESULT_BYTES }),
-    ...(tools === undefined ? {} : { tools }),
+    ...tools,
   };
 }
 
@@ -463,8 +462,8 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
   }
   const settings = parsed.data;
   const tools = requestedTools(settings);
-  if (typeof tools === "string") {
-    return { kind: "error", message: tools };
+  if ("problem" in tools) {
+    return { kind: "error", message: tools.problem };
   }
   const { REDMINE_URL, REDMINE_VERSION, REDMINE_MCP_ACCESS, REDMINE_MCP_PUBLIC_URL } = settings;
   const { REDMINE_MCP_MAX_RESULT_BYTES } = settings;
@@ -499,7 +498,7 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
       ...(REDMINE_MCP_MAX_RESULT_BYTES === undefined
         ? {}
         : { maxResultBytes: REDMINE_MCP_MAX_RESULT_BYTES }),
-      ...(tools === undefined ? {} : { tools }),
+      ...tools,
     },
     warnings: Object.entries(NOT_READ_OVER_HTTP)
       .filter(([name]) => blankToUndefined(env[name]) !== undefined)
@@ -532,20 +531,20 @@ function oauthOptions(settings: z.infer<typeof HttpSettings>): RedmineOAuthOptio
     : { ...shared, apiKeyLogin: true };
 }
 
-/** The tools both REDMINE_MCP_TOOLS and --tools select, or why none are left. */
 function requestedTools({
   REDMINE_MCP_TOOLS: fromEnv,
   "--tools": fromFlag,
 }: Pick<z.infer<typeof Env>, "REDMINE_MCP_TOOLS" | "--tools">):
-  | ReadonlyArray<string>
-  | undefined
-  | string {
+  | { readonly tools?: ReadonlyArray<string> }
+  | { readonly problem: string } {
   if (fromEnv === undefined || fromFlag === undefined) {
     const selected = fromEnv ?? fromFlag;
-    return selected && [...selected];
+    return selected === undefined ? {} : { tools: [...selected] };
   }
   const both = [...fromEnv].filter((name) => fromFlag.has(name));
-  return both.length > 0 ? both : "REDMINE_MCP_TOOLS and --tools have no tool in common";
+  return both.length > 0
+    ? { tools: both }
+    : { problem: "REDMINE_MCP_TOOLS and --tools have no tool in common" };
 }
 
 function requestedAccess(fromEnv: Access | undefined, flags: Flags): Access {

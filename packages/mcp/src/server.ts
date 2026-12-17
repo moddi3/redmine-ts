@@ -386,7 +386,6 @@ function redmineFailure<D extends RedmineErrorData>(
 
 export const INSTRUCTIONS_KEPT_BY_EVERY_CLIENT = 512;
 
-/** Each line is a list of sentences. A sentence that names a tool the server does not list is left out. */
 function instructions(
   access: Access,
   version: RedmineVersion | undefined,

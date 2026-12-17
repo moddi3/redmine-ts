@@ -7,7 +7,7 @@ import { rawRequestTool } from "./raw-request.ts";
 import { referenceDataTool } from "./reference-data.ts";
 import { transitionTool } from "./transition.ts";
 
-function build(access: Access, dir: string | undefined): ReadonlyArray<ToolSpec> {
+function build(access: Access, dir: string | undefined, saves: boolean): ReadonlyArray<ToolSpec> {
   return [
     issueContextTool,
     referenceDataTool,
@@ -15,13 +15,12 @@ function build(access: Access, dir: string | undefined): ReadonlyArray<ToolSpec>
     transitionTool(access),
     uploadTool(dir),
     downloadTool(dir !== undefined),
-    ...(dir === undefined ? [] : [saveTool]),
+    ...(saves ? [saveTool] : []),
     rawRequestTool(access),
   ];
 }
 
-/** Every workflow tool a server can list, attachments_save included. */
-export const WORKFLOW_TOOL_NAMES: ReadonlyArray<string> = build("full", "").map(
+export const WORKFLOW_TOOL_NAMES: ReadonlyArray<string> = build("full", undefined, true).map(
   (tool) => tool.name,
 );
 
@@ -32,7 +31,7 @@ export function workflowTools(access: Access, dir: string | undefined): Readonly
   const key = `${access} ${dir}`;
   let tools = toolsSharingSchemas.get(key);
   if (tools === undefined) {
-    tools = build(access, dir);
+    tools = build(access, dir, dir !== undefined);
     for (const oldest of toolsSharingSchemas.keys()) {
       if (toolsSharingSchemas.size < KINDS_SHARING_SCHEMAS) {
         break;

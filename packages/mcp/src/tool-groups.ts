@@ -2,10 +2,6 @@ import { catalogTools } from "./catalog-tools.ts";
 import { WORKFLOW_GROUP } from "./workflow/define.ts";
 import { WORKFLOW_TOOL_NAMES } from "./workflow/index.ts";
 
-/**
- * The groups a tools setting can name, each with its tools: workflow, then each SDK namespace in snake
- * case, in catalog order.
- */
 export const TOOL_GROUPS: ReadonlyMap<string, ReadonlyArray<string>> = new Map(
   [
     ...Map.groupBy(
@@ -15,10 +11,8 @@ export const TOOL_GROUPS: ReadonlyMap<string, ReadonlyArray<string>> = new Map(
   ].map(([group, tools]) => [group, tools.map((tool) => tool.name)]),
 );
 
-/** Every tool a server can list, before the access mode, version, admin check and files directory. */
 export const TOOL_NAMES: ReadonlySet<string> = new Set([...TOOL_GROUPS.values()].flat());
 
-/** The tools that group and tool names select, or what is wrong with the names. */
 export function selectTools(
   names: ReadonlyArray<string>,
 ): { readonly tools: ReadonlySet<string> } | { readonly problem: string } {
@@ -38,7 +32,6 @@ export function selectTools(
   return { tools };
 }
 
-/** The tools that `tools` of createRedmineMcpServer or createRedmineMcpHandler selects; throws for a bad name. */
 export function selectedTools(
   names: ReadonlyArray<string> | undefined,
 ): ReadonlySet<string> | undefined {
