@@ -97,6 +97,16 @@ The main entry also exports the limits and rules that the tools apply, so a host
 | `allows(access, tier)` | Whether the access mode `access` lists and runs the tools of `tier`, as the `tier` row in [What a definition holds](#what-a-definition-holds) describes.                                   |
 | `isApiPath(url)`       | Whether `url`, absolute or relative to `baseUrl`, ends in Redmine's REST formats, a lower-case `.json` or `.xml`. Redmine answers 401 to a valid key on other paths, such as `my/page.js`. |
 
+## Hide credentials in your own log
+
+The main entry exports the functions that hide credentials in tool results and in the MCP server's log, for a host that logs what the tools or the client see:
+
+| Export                      | What it does                                                                                                                                                                                                                                                                                                          |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `redactor(...auths)`        | Returns a `Redact` function. It replaces each string `apiKey` or `bearer` credential of 20 or more characters in `auths` with `[hidden by @redmine-ts/mcp]`, in a string and in each string of an array or object, and it replaces the value of every `api_key` field. It turns a `RedmineError` into its JSON first. |
+| `hidingKeys(fetch, redact)` | Wraps `fetch` so that each response body passes through `redact`, with `"api_key"` values hidden in a body that is not JSON. A successful download that the SDK requests passes through unread.                                                                                                                       |
+| `forLog(error, redact)`     | Returns a copy of `error` for a log, with `redact` applied to its message, name, stack, fields, causes and inner errors. [Which credentials the server hides](../mcp/security.md#which-credentials-the-server-hides) describes the copy and its limits.                                                               |
+
 ## What stays behind MCP
 
 The [`redmine://issues/{id}` resource](../mcp/workflow-tools.md#read-an-issue-as-a-resource) and the [HTTP handler](../mcp/embedding.md#serve-many-users-over-http) with its OAuth sign-in come only with the MCP server. `issue_context` returns the same issue data as the resource, and `readIssue` returns the resource's text.

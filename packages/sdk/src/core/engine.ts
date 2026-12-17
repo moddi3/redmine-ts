@@ -7,7 +7,7 @@ import type { Download } from "./files.ts";
 import { createAdminGuard } from "./impersonation.ts";
 import type { JsonValue } from "./json.ts";
 import { createListing } from "./listing.ts";
-import type { FetchPage, Listing, ListInput, Page } from "./listing.ts";
+import type { FetchPage, Listing, ListControls, Page } from "./listing.ts";
 import type { Op, InputOf, ReturnOf } from "./op.ts";
 import { invalidInput, isRecord } from "./util.ts";
 import { isAvailable } from "./version.ts";
@@ -60,7 +60,13 @@ function listControls(input: Readonly<RawRecord>) {
   if (paging !== undefined && paging !== "offset" && paging !== "keyset") {
     throw invalidInput('paging must be "offset" or "keyset"');
   }
-  const controls: ListInput<unknown> = { where: request.where, sort, pageSize, paging };
+  const controls: ListControls = {
+    where: request.where,
+    query_id: request.query_id,
+    sort,
+    pageSize,
+    paging,
+  };
   return { controls, request };
 }
 
@@ -142,47 +148,63 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     });
     try {
       sent = { ...sent, ...(await untilAborted(credentials, signal)) };
-      emit({
-        type: "request",
-        op: op.id,
-        method: plan.method,
-        url: plan.url.href,
-        attempt: attemptNo,
-      });
-      const started = Date.now();
       const init: RequestInit & { duplex?: "half" } = {
         method: plan.method,
         headers: sent,
         signal,
+        ...(op.redirect === undefined ? {} : { redirect: op.redirect }),
         ...(plan.body === undefined ? {} : { body: plan.body }),
         ...(plan.body instanceof ReadableStream ? { duplex: "half" } : {}),
       };
-      singleUseStreams.markSent(plan.body);
-      const response = await config.fetch(plan.url.href, init);
-      emit({
-        type: "response",
-        op: op.id,
-        status: response.status,
-        ms: Date.now() - started,
-        attempt: attemptNo,
-      });
-      notifyObserver(() => options.onResponse?.({ status: response.status }));
-      const ok = response.status >= 200 && response.status < 300;
-      if (body === "unread" && ok) {
-        return { body, response };
+      const exchange = async (request: RequestInit): Promise<Delivered | Failed> => {
+        emit({
+          type: "request",
+          op: op.id,
+          method: plan.method,
+          url: plan.url.href,
+          attempt: attemptNo,
+        });
+        const started = Date.now();
+        singleUseStreams.markSent(plan.body);
+        const response = await config.fetch(plan.url.href, request);
+        emit({
+          type: "response",
+          op: op.id,
+          status: response.status,
+          ms: Date.now() - started,
+          attempt: attemptNo,
+        });
+        notifyObserver(() => options.onResponse?.({ status: response.status }));
+        const ok = response.status >= 200 && response.status < 300;
+        if (body === "unread" && ok) {
+          return { body, response };
+        }
+        const outcome = interpret(op, {
+          status: response.status,
+          contentType: response.headers.get("content-type"),
+          text: await response.text(),
+          location: response.headers.get("location"),
+          url: plan.url,
+          base: config.base,
+          requestId: response.headers.get("x-request-id"),
+          switchUser: options.as,
+          lockVersion: plan.lockVersion,
+        });
+        if (outcome.type === "ok") {
+          return { body: "parsed", value: outcome.value };
+        }
+        return { error: outcome.error, sent, retryAfterMs: retryAfter(response) };
+      };
+      const result = await exchange(init);
+      if (
+        "error" in result &&
+        plan.method === "GET" &&
+        RedmineError.is(result.error, "moved") &&
+        result.error.data.page === undefined
+      ) {
+        return await exchange({ ...init, redirect: "follow" });
       }
-      const outcome = interpret(op, {
-        status: response.status,
-        contentType: response.headers.get("content-type"),
-        text: await response.text(),
-        requestId: response.headers.get("x-request-id"),
-        switchUser: options.as,
-        lockVersion: plan.lockVersion,
-      });
-      if (outcome.type === "ok") {
-        return { body: "parsed", value: outcome.value };
-      }
-      return { error: outcome.error, sent, retryAfterMs: retryAfter(response) };
+      return result;
     } catch (error) {
       return {
         error: classify(op, error, options.signal, timeout.signal, timeoutMs),
@@ -335,7 +357,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     };
     const response = op.response;
     if (response.kind === "list") {
-      let controls: ListInput<unknown> = {};
+      let controls: ListControls = {};
       let request: Readonly<RawRecord> = {};
       let problem = refused;
       try {

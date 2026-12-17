@@ -27,8 +27,10 @@ import {
   allows,
   checkResultBytes,
   DEFAULT_RESULT_BYTES,
+  forLog,
   isApiPath,
   MAX_UPLOAD_BYTES,
+  redactor,
 } from "@redmine-ts/toolkit";
 import type { Observation } from "@redmine-ts/toolkit";
 import { strictest } from "./access.ts";
@@ -94,7 +96,10 @@ export interface RedmineMcpHandlerOptions extends Omit<RedmineConfig, "auth"> {
    * `*` throws when the handler is created, as `--allow-host` refuses it.
    */
   allowedHosts?: ReadonlyArray<string>;
-  /** Requests the MCP SDK rejects and failures outside a tool result. None of them carries the key. */
+  /**
+   * Requests the MCP SDK rejects and failures outside a tool result. A failure arrives with the
+   * credential of its request replaced when that credential has 20 characters or more.
+   */
   onError?: (error: Error) => void;
   /**
    * The public URL of the MCP endpoint, such as `https://mcp.example.com/mcp` or
@@ -288,10 +293,11 @@ export function createRedmineMcpHandler(
     }
     const body = await bodies.read(request.headers, request.body);
     if (body.kind === "json") {
-      return mcp.fetch(request, {
-        authInfo: await withAdmin(authInfo, body.value),
-        parsedBody: body.value,
-      });
+      const admitted = await withAdmin(authInfo, body.value);
+      if (request.signal.aborted) {
+        return new Response(null, { status: 499 });
+      }
+      return mcp.fetch(request, { authInfo: admitted, parsedBody: body.value });
     }
     if (body.kind === "other") {
       const { url, method, headers, signal } = request;
@@ -469,7 +475,7 @@ function bearerGate(
       if (error instanceof OAuthError) {
         return bearerAuthChallengeResponse(error, challenge);
       }
-      onError?.(error instanceof Error ? error : new Error(String(error)));
+      onError?.(forLog(error, redactor({ bearer: token })));
       return Response.json(
         {
           error: "temporarily_unavailable",
@@ -510,7 +516,7 @@ function bearerGate(
           await dispatch(withRequestAuth(bearer.authInfo, redmine)),
         );
       } catch (error) {
-        onError?.(error instanceof Error ? error : new Error(String(error)));
+        onError?.(forLog(error, redactor(bearer.auth, { bearer: bearer.authInfo.token })));
         return new Response(null, { status: 500 });
       }
       const outcome = verdict(seen, access);

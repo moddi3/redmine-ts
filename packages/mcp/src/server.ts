@@ -2,7 +2,7 @@
 // answering calls for the rest.
 
 import { ProtocolError, ProtocolErrorCode, Server } from "@modelcontextprotocol/server";
-import type { Tool } from "@modelcontextprotocol/server";
+import type { CacheHint, Tool } from "@modelcontextprotocol/server";
 import type { RedmineConfig } from "@redmine-ts/sdk";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { createRedmineTools, UnknownToolError } from "@redmine-ts/toolkit";
@@ -12,6 +12,8 @@ import { ISSUE_TEMPLATE, readIssue } from "./resources.ts";
 import { withUserAgent } from "./user-agent.ts";
 
 export type RedmineMcpOptions = RedmineToolsOptions;
+
+const LIST_CACHE_HINT: CacheHint = { ttlMs: 5 * 60_000, cacheScope: "private" };
 
 /**
  * An MCP server for one Redmine instance. It lists and calls the tools of `createRedmineTools` from
@@ -32,6 +34,7 @@ export function createRedmineMcpServer(
     {
       capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
       instructions: redmine.instructions,
+      cacheHints: { "tools/list": LIST_CACHE_HINT, "resources/templates/list": LIST_CACHE_HINT },
     },
   );
   server.setRequestHandler("tools/list", () => ({ tools: listed }));

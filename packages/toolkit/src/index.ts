@@ -1,3 +1,5 @@
+export { forLog, hidingKeys, redactor } from "./api-keys.ts";
+export type { Redact } from "./api-keys.ts";
 export { createRedmineTools } from "./tool-layer.ts";
 export type { Observation, RedmineTool, RedmineTools, RedmineToolsOptions } from "./tool-layer.ts";
 export {

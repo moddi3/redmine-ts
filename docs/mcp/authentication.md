@@ -8,7 +8,7 @@ This page explains how a sign-in works and what it guarantees. [Run a shared ser
 
 A sign-in goes like this:
 
-1. The MCP client finds the server's metadata from the 401. It identifies itself with a Client ID Metadata Document. A client without a document registers instead.
+1. The MCP client finds the server's metadata from the 401. It identifies itself with a Client ID Metadata Document. A client without a document registers once, then presents the client ID that registration returned.
 2. The server shows its own consent page. The page names the client and its host, where the client sends the person back, and the access the client asks for. A malformed request gets an error page instead, never a redirect. So nobody can use the server's URL to send people to a site of their choosing.
 3. When the person allows the client, the browser goes to Redmine's `/oauth/authorize`. The person signs in to Redmine, with two-factor authentication if Redmine asks for it, and approves Redmine's own consent page.
 4. Redmine sends the browser back to the server, and the server gives the client a code. The client exchanges the code for the server's own access and refresh tokens.

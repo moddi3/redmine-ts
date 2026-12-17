@@ -57,7 +57,9 @@ function queryIdNote(
     projectFilter ? "`where` may hold only a `project_id` of one project" : "`where` must be empty",
     ...(pathProject ? ["the saved query runs inside `project_id`"] : []),
     ...(ignored.length > 0
-      ? [`Redmine ignores ${ignored.map((name) => `\`${name}\``).join(" and ")}`]
+      ? [
+          `the client refuses ${ignored.map((name) => `\`${name}\``).join(" and ")}, which Redmine ignores`,
+        ]
       : []),
   ];
   const last = must(clauses.pop(), "a clause");
@@ -104,6 +106,7 @@ export interface Descriptor {
   query: Record<string, QueryStyle>;
   filters: Record<string, FilterSpec>;
   customFieldFilters: boolean;
+  queryIdIgnores?: Array<string>;
   body: RequestBody;
   response: ResponseShape;
   includes: Array<string>;
@@ -111,6 +114,7 @@ export interface Descriptor {
   until: string | null;
   safety: Safety;
   stability: Stability;
+  redirect?: "manual";
 }
 
 export type OpModel = OpDetails & ({ verb: string; hidden: null } | { verb: null; hidden: string });
@@ -330,6 +334,7 @@ function analyze(
     }
   }
 
+  const ignored = overlay.queryIdIgnores.find((g) => g.ops.includes(id))?.params ?? [];
   const queryId = fields.findIndex((f) => f.key === "query_id");
   if (queryId !== -1) {
     const p = must(
@@ -340,7 +345,6 @@ function analyze(
     if (spec.split(QUERY_ID_IGNORED).length !== 2) {
       fail("query_id no longer says once that Redmine ignores other filters; re-read it");
     }
-    const ignored = overlay.queryIdIgnores.find((g) => g.ops.includes(id))?.params ?? [];
     const note = queryIdNote(
       where.some((f) => f.name === "project_id"),
       pathParams.some((q) => q.name === "project_id"),
@@ -456,6 +460,7 @@ function analyze(
       query,
       filters: Object.fromEntries(where.map((f) => [f.name, f.spec])),
       customFieldFilters,
+      ...(ignored.length > 0 ? { queryIdIgnores: [...ignored] } : {}),
       body,
       response,
       includes,
@@ -465,6 +470,7 @@ function analyze(
         overlay.safety[id] ??
         (method === "GET" ? "read" : method === "DELETE" ? "idempotent" : "write"),
       stability: overlay.stableTags.includes(tag.name) ? "stable" : "alpha",
+      ...(overlay.manualRedirects[id] === undefined ? {} : { redirect: "manual" }),
     },
     tag: tag.name,
     namespace,
@@ -826,6 +832,9 @@ function checkOverlay(ops: Array<OpModel>, doc: OpenApi, overlay: Overlay): void
   }
   for (const id of Object.keys(overlay.safety)) {
     need("safety", id);
+  }
+  for (const id of Object.keys(overlay.manualRedirects)) {
+    need("manualRedirects", id);
   }
   for (const id of Object.keys(overlay.descriptions)) {
     need("descriptions", id);
