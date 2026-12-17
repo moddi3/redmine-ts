@@ -1,4 +1,5 @@
 import type { Access } from "@redmine-ts/sdk";
+import type { TextFormatting } from "../text-formatting.ts";
 import type { ToolSpec } from "../tools.ts";
 import { downloadTool, saveTool, uploadTool } from "./attachments.ts";
 import { issueContextTool } from "./issue-context.ts";
@@ -7,13 +8,18 @@ import { rawRequestTool } from "./raw-request.ts";
 import { referenceDataTool } from "./reference-data.ts";
 import { transitionTool } from "./transition.ts";
 
-function build(access: Access, dir: string | undefined, saves: boolean): ReadonlyArray<ToolSpec> {
+function build(
+  access: Access,
+  dir: string | undefined,
+  saves: boolean,
+  textFormatting?: TextFormatting,
+): ReadonlyArray<ToolSpec> {
   return [
     issueContextTool,
     referenceDataTool,
     peopleFindTool,
     transitionTool(access),
-    uploadTool(dir),
+    uploadTool(dir, textFormatting),
     downloadTool(dir !== undefined),
     ...(saves ? [saveTool] : []),
     rawRequestTool(access),
@@ -27,11 +33,15 @@ export const WORKFLOW_TOOL_NAMES: ReadonlyArray<string> = build("full", undefine
 const toolsSharingSchemas = new Map<string, ReadonlyArray<ToolSpec>>();
 const KINDS_SHARING_SCHEMAS = 8;
 
-export function workflowTools(access: Access, dir: string | undefined): ReadonlyArray<ToolSpec> {
-  const key = `${access} ${dir}`;
+export function workflowTools(
+  access: Access,
+  dir: string | undefined,
+  textFormatting?: TextFormatting,
+): ReadonlyArray<ToolSpec> {
+  const key = `${access} ${dir} ${textFormatting}`;
   let tools = toolsSharingSchemas.get(key);
   if (tools === undefined) {
-    tools = build(access, dir, dir !== undefined);
+    tools = build(access, dir, dir !== undefined, textFormatting);
     for (const oldest of toolsSharingSchemas.keys()) {
       if (toolsSharingSchemas.size < KINDS_SHARING_SCHEMAS) {
         break;
