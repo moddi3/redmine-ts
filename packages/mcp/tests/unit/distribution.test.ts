@@ -46,7 +46,9 @@ describe("MCP Registry entry", () => {
     const dockerfile = readFileSync(resolve(import.meta.dirname, "../../Dockerfile"), "utf8");
     expect(dockerfile).toContain(`io.modelcontextprotocol.server.name="${server.name}"`);
     const entrypoint = server.packages.flatMap((listed) =>
-      (listed.runtimeArguments ?? []).map((argument) => argument.value),
+      (listed.runtimeArguments ?? [])
+        .filter((argument) => argument.name === "--entrypoint")
+        .map((argument) => argument.value),
     );
     expect(entrypoint).toHaveLength(1);
     expect(dockerfile).toContain(`ENTRYPOINT ["${entrypoint[0]}"]`);
