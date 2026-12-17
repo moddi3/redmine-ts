@@ -160,8 +160,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # npm can serve the mcp version before a dependency published just before it, so this waits until
-      # the install that the Dockerfile runs resolves. --prefer-online skips npm's cached package metadata.
+      # npm can serve the mcp version before a dependency that the same run published.
+      # --prefer-online makes each retry revalidate the metadata that npm cached on the last try.
+      # A dry run installs nothing and runs no package scripts.
+      # jactionlint ignore=adhoc-packages
       - name: wait until npm resolves the version and its dependencies
         timeout-minutes: 10
         run: |
