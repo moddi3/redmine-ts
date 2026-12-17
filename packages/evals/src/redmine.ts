@@ -69,6 +69,11 @@ area.tracker_ids = [tracker.id]
 area.project_ids = [project.id]
 area.save!
 
+# scripts/redmine-env.ts enables every tracker on sdk-test and every field on every tracker, which
+# would show Severity and Tags on eval issues. Take Eval Task back out of both.
+Project.where.not(id: project.id).each { |p| p.trackers.delete(tracker) }
+IssueCustomField.where.not(id: area.id).each { |f| f.trackers.delete(tracker) }
+
 def eval_member(project, role, login, first, last)
   user = User.find_by(login: login) || User.new(login: login)
   user.assign_attributes(firstname: first, lastname: last, mail: "#{login}@example.net", admin: false, status: User::STATUS_ACTIVE, language: 'en')
