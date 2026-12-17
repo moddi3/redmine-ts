@@ -1,6 +1,6 @@
 # MCP tools
 
-The server lists seven hand-written workflow tools for the common jobs, or eight with a files directory, and one generated tool for each SDK method. This page covers which tools a server lists, how to filter and page a list, and what a tool returns. [Workflow tools in detail](workflow-tools.md) covers how `issue_context`, `reference_data`, `people_find`, and the file tools work.
+The server lists seven hand-written workflow tools for the common jobs, or eight with a files directory, and one generated tool for each SDK method. A deployment can [list fewer by group](#choose-tools-by-group). This page covers which tools a server lists, how to filter and page a list, and what a tool returns. [Workflow tools in detail](workflow-tools.md) covers how `issue_context`, `reference_data`, `people_find`, and the file tools work.
 
 ## Workflow tools
 
@@ -14,7 +14,7 @@ Seven hand-written tools cover what an agent does most, in fewer calls than the 
 | `issues_transition`                                                        | write | Changes the status by id or by name, after it checks the workflow. A refusal lists the allowed statuses by id and name. With `notes`, it returns the journal that holds the notes, as `issues_update` does.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | [`attachments_upload`](workflow-tools.md#attach-and-save-files)            | write | Uploads a file from `content_text`, `content_base64`, or, with a files directory, `path`. Returns the reference to pass in `uploads` of `issues_create`, `issues_update`, `news_create`, `news_update`, or `wiki_update`. The file can be at most 5 MB, Redmine's default limit. Over HTTP, a `content_text` near 5 MB can exceed the request limit once JSON escapes its line breaks, quotes, and control characters. Send such a file as `content_base64`. The description also says how to [show an image in notes](workflow-tools.md#attach-and-save-files).                                                                              |
 | `attachments_download`                                                     | read  | Returns an image up to 1 MB as image content, a text file up to 100 KB as text, or a thumbnail. Any other file returns its metadata and a note.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `raw_request`                                                              | read  | Sends one request to any REST path, for plugin endpoints and fields the typed tools miss. Every mode lists it. The access mode decides which methods it sends, and its hints and description say so. Its `body` schema lists the six JSON types, because Claude Code 2.1.212 sends an argument with no type as a JSON string ([anthropics/claude-code#82652](https://github.com/anthropics/claude-code/issues/82652)). With an untyped `body`, an object would reach Redmine as text.                                                                                                                                                         |
+| `raw_request`                                                              | read  | Sends one request to any REST path, for plugin endpoints and fields the typed tools miss. Every access mode lists it. The access mode decides which methods it sends, and its hints and description say so. Its `body` schema lists the six JSON types, because Claude Code 2.1.212 sends an argument with no type as a JSON string ([anthropics/claude-code#82652](https://github.com/anthropics/claude-code/issues/82652)). With an untyped `body`, an object would reach Redmine as text.                                                                                                                                                  |
 
 ## Generated tools
 
@@ -35,7 +35,7 @@ Inputs take ids, not names. `reference_data` maps the common names to ids in one
 
 ## Which tools the server lists
 
-Three settings decide which tools `tools/list` returns: the access mode, the declared Redmine version, and whether the key belongs to an admin. A files directory adds `attachments_save`. Over OAuth, a request uses the stricter of the server's mode and the mode of the token's [scope](authentication.md#scopes-and-access-modes).
+Four settings decide which tools `tools/list` returns: the [tools setting](#choose-tools-by-group), the access mode, the declared Redmine version, and whether the key belongs to an admin. A files directory adds `attachments_save`. Over OAuth, a request uses the stricter of the server's mode and the mode of the token's [scope](authentication.md#scopes-and-access-modes).
 
 The counts on this page are for an admin's key, Redmine 7.0 or no declared version, and no files directory.
 
@@ -87,11 +87,54 @@ When the key's user is not an admin, the server leaves these tools out of `tools
 
 When Redmine does not answer or refuses the key, the server lists every tool. It also lists every tool for a token issued before version 0.6.
 
+### Choose tools by group
+
+`REDMINE_MCP_TOOLS`, `--tools`, or the `tools` option when you [embed the server](embedding.md) names the groups and tools the server lists, such as `REDMINE_MCP_TOOLS=workflow,issues,time_entries`. A client that loads every tool's schema in each session then loads fewer. With `full` access, an admin key, and Redmine 7.0, every tool takes 251,301 bytes of JSON in `tools/list`, and `workflow,issues,time_entries` takes 83,564 (measured with `vp run listing-size` in `packages/mcp` on 2026-12-17). Without the setting, the server lists every tool.
+
+- The setting only removes tools. The access mode, the declared version, and the admin check still apply to the tools it names. `REDMINE_MCP_TOOLS=issues` with `read-only` lists `issues_list` and `issues_get`.
+- A tool name selects one tool, so `workflow,issues_get` lists the workflow tools and `issues_get`.
+- When `--tools` and `REDMINE_MCP_TOOLS` are both set, the server lists only the tools that both select.
+- An unknown name stops the server at startup, and the message lists the groups. For a name that starts with a group, such as `issues_lst`, it also lists the tools of that group. The `tools` option throws a `TypeError` instead.
+- A selection that the access mode or the declared version leaves empty also stops the server at startup, such as `issues_delete` with `read-only`, and so does `attachments_save` without a files directory. `createRedmineMcpHandler` throws a `TypeError` for it. The admin check does not, because it depends on each key.
+- A call to a tool that the setting leaves out returns an error result that names the setting and the tool's group, and the server sends nothing to Redmine. Its JSON has the kind `not_listed`.
+- The server leaves out of its instructions each sentence that names a tool it does not list. Tool descriptions stay the same, so `issue_context` still names `issues_get`.
+- `raw_request` is listed only when the setting names `workflow` or `raw_request`. It reaches every REST path, plugins included, so it covers the operations the chosen groups leave out. Keep it unless the agent must stay with the typed tools. [Safety checklist](security.md#safety-checklist) says what it can reach.
+
+The `workflow` group holds the hand-written tools, `issues_transition` and the attachment file tools included. Each other group is an SDK namespace in snake case, with the generated tools of that namespace:
+
+| Group              | Tools                                                                                                                                                                   |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workflow`         | `issue_context`, `reference_data`, `people_find`, `issues_transition`, `attachments_upload`, `attachments_download`, `attachments_save`, `raw_request`                  |
+| `issues`           | `issues_list`, `issues_create`, `issues_delete_many`, `issues_get`, `issues_update`, `issues_delete`, `issues_add_watcher`, `issues_remove_watcher`                     |
+| `projects`         | `projects_list`, `projects_create`, `projects_get`, `projects_update`, `projects_delete`, `projects_archive`, `projects_unarchive`, `projects_close`, `projects_reopen` |
+| `memberships`      | `memberships_list`, `memberships_create`, `memberships_get`, `memberships_update`, `memberships_delete`                                                                 |
+| `users`            | `users_list`, `users_create`, `users_get`, `users_update`, `users_delete`, `users_current`                                                                              |
+| `time_entries`     | `time_entries_list`, `time_entries_create`, `time_entries_get`, `time_entries_update`, `time_entries_delete`, `time_entries_delete_many`                                |
+| `news`             | `news_list`, `news_get`, `news_update`, `news_delete`, `news_list_by_project`, `news_create`                                                                            |
+| `relations`        | `relations_list`, `relations_create`, `relations_get`, `relations_delete`                                                                                               |
+| `versions`         | `versions_list`, `versions_create`, `versions_get`, `versions_update`, `versions_delete`                                                                                |
+| `wiki`             | `wiki_list`, `wiki_get`, `wiki_update`, `wiki_delete`, `wiki_get_version`, `wiki_get_start_page`                                                                        |
+| `queries`          | `queries_list`                                                                                                                                                          |
+| `attachments`      | `attachments_get`, `attachments_update`, `attachments_delete`                                                                                                           |
+| `issue_statuses`   | `issue_statuses_list`                                                                                                                                                   |
+| `trackers`         | `trackers_list`                                                                                                                                                         |
+| `issue_categories` | `issue_categories_list`, `issue_categories_create`, `issue_categories_get`, `issue_categories_update`, `issue_categories_delete`                                        |
+| `enumerations`     | `enumerations_list_issue_priorities`, `enumerations_list_time_entry_activities`, `enumerations_list_document_categories`                                                |
+| `roles`            | `roles_list`, `roles_get`                                                                                                                                               |
+| `groups`           | `groups_list`, `groups_create`, `groups_get`, `groups_update`, `groups_delete`, `groups_add_user`, `groups_remove_users`, `groups_remove_user`                          |
+| `custom_fields`    | `custom_fields_list`                                                                                                                                                    |
+| `search`           | `search_list`, `search_list_by_project`                                                                                                                                 |
+| `files`            | `files_list`, `files_create`                                                                                                                                            |
+| `my_account`       | `my_account_get`, `my_account_update`                                                                                                                                   |
+| `journals`         | `journals_update`                                                                                                                                                       |
+| `repositories`     | `repositories_add_related_issue`, `repositories_remove_related_issue`                                                                                                   |
+| `watchers`         | `watchers_add`, `watchers_remove`                                                                                                                                       |
+
 ### How long a client may keep the list
 
 To a client on the 2026-07-28 protocol, `tools/list` and `resources/templates/list` answer with `ttlMs: 300000` and `cacheScope: "private"`. The client may reuse either list for 5 minutes, for the credential that fetched it only. A shared gateway must not give the list to another credential, because the access mode, the declared Redmine version, and the key's admin rights decide what it holds. A client on a 2025 revision gets neither field, because those revisions define none.
 
-One server object never changes its list. The list for one credential can still change between requests when an admin grants or removes admin rights, or when the deployment restarts with another access mode or Redmine version. Over HTTP with the key header, it also changes when Redmine does not answer the key check. That `tools/list` lists every tool, as [Tools that need an admin key](#tools-that-need-an-admin-key) says. A client may then keep the longer list for 5 minutes, while the next request would get the shorter one. A tool listed this way still answers a call with Redmine's 403. A client that keeps the old list misses a tool the credential just gained, or calls a tool that now fails, for at most 5 minutes. Over stdio, and in a server from `createRedmineMcpServer`, one MCP server already keeps Redmine's global lists, such as statuses and trackers, for the same 5 minutes. Over HTTP, the handler builds an MCP server for each request, so it keeps nothing between requests. Over HTTP with the key header, a client that keeps the list also saves the request to Redmine that each `tools/list` makes to check admin rights.
+One server object never changes its list. The list for one credential can still change between requests when an admin grants or removes admin rights, or when the deployment restarts with another access mode, Redmine version, or tools setting. Over HTTP with the key header, it also changes when Redmine does not answer the key check. That `tools/list` lists every tool, as [Tools that need an admin key](#tools-that-need-an-admin-key) says. A client may then keep the longer list for 5 minutes, while the next request would get the shorter one. A tool listed this way still answers a call with Redmine's 403. A client that keeps the old list misses a tool the credential just gained, or calls a tool that now fails, for at most 5 minutes. Over stdio, and in a server from `createRedmineMcpServer`, one MCP server already keeps Redmine's global lists, such as statuses and trackers, for the same 5 minutes. Over HTTP, the handler builds an MCP server for each request, so it keeps nothing between requests. Over HTTP with the key header, a client that keeps the list also saves the request to Redmine that each `tools/list` makes to check admin rights.
 
 As of 2026-12-04, we found no client that uses the value:
 

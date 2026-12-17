@@ -15,7 +15,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Next                                    | [Read the method list of a metadata document](#read-the-method-list-of-a-metadata-document)         | MCP          |                                                            |
 | Next                                    | [A stricter `aud`](#a-stricter-aud)                                                                 | MCP          |                                                            |
 | Next                                    | [Big single results](#big-single-results)                                                           | MCP          | #78                                                        |
-| Next                                    | [Smaller tool schemas](#smaller-tool-schemas)                                                       | MCP          |                                                            |
+| Next, partly done                       | [Smaller tool schemas](#smaller-tool-schemas)                                                       | MCP          |                                                            |
 | Next                                    | [Spec gaps the generator covers](#spec-gaps-the-generator-covers)                                   | SDK, MCP     |                                                            |
 | Next, partly done in MCP                | [Curated triage toolset](#curated-triage-toolset)                                                   | Toolkit      |                                                            |
 | Next                                    | [`gen` CLI for an instance config](#gen-cli-for-an-instance-config)                                 | SDK          |                                                            |
@@ -83,7 +83,11 @@ The [result budget](#result-budget) trims list pages, `issues_get` journals, and
 
 ### Smaller tool schemas
 
-In a full-access listing of 200K characters, output schemas take 80K and descriptions take 27K. Clients without tool search pay that cost in every session. A tool profile would help clients that load every tool. One profile could hold the workflow tools and the REST tools that agents use most. The evals below would then check that tool choice does not get worse.
+On 2026-12-17, `vp run listing-size` in `packages/mcp` measured `tools/list` with Redmine 7.0, an admin key, and no files directory. In `full` mode, 98 tools take 251,301 bytes of JSON. Output schemas take 104,252 of them, input schemas 88,710, and descriptions 35,578. `no-delete` lists 79 tools in 234,140 bytes, and `read-only` lists 45 tools in 154,651. A client that loads every tool pays that cost in every session.
+
+Done: `REDMINE_MCP_TOOLS` lists only the groups and tools a deployment names (#194). `workflow,issues,time_entries` lists 21 tools in 83,564 bytes, a third of the full listing, and `issues,time_entries` lists 14 tools in 52,258. [Choose tools by group](mcp/tools.md#choose-tools-by-group) describes the setting.
+
+Open: a default profile with the workflow tools and the REST tools that agents use most, chosen from real sessions. The evals below would then check that tool choice does not get worse.
 
 ### Spec gaps the generator covers
 

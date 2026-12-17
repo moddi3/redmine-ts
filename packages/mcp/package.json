@@ -43,6 +43,7 @@
     "dev": "vp pack --watch",
     "test": "vp test",
     "check": "vp check",
+    "listing-size": "vpx ./scripts/listing-size.ts",
     "prepublishOnly": "vp run build",
     "test:contract": "REDMINE_CONTRACT=1 vp test --project contract"
   },
