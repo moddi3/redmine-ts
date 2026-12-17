@@ -40,9 +40,9 @@ describe.each(ENTRIES)("the entry %s", (_name, built) => {
   });
 });
 
-test("the entry ./node reaches no zod", () => {
+test.each(["./node", "./workflows"] as const)("the entry %s reaches no zod", (entry) => {
   const seen = new Map<string, string>();
-  imports(source(pkg.exports["./node"]), seen);
+  imports(source(pkg.exports[entry]), seen);
   expect([...seen.keys()].filter((specifier) => specifier === "zod")).toEqual([]);
   expect(seen.size).toBeGreaterThan(0);
 });

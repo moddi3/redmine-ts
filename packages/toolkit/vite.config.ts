@@ -11,6 +11,7 @@ export default defineConfig({
     entry: {
       index: "src/index.ts",
       node: "src/node.ts",
+      workflows: "src/workflows.ts",
       "validator/ajv": "src/validator/ajv.ts",
       "validator/cfworker": "src/validator/cfworker.ts",
     },

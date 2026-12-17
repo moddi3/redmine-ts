@@ -4,6 +4,7 @@ import type { ToolSpec } from "../tools.ts";
 import { downloadTool, saveTool, uploadTool } from "./attachments.ts";
 import { issueContextTool } from "./issue-context.ts";
 import { peopleFindTool } from "./people.ts";
+import { proposeUpdateTool } from "./propose-update.ts";
 import { rawRequestTool } from "./raw-request.ts";
 import { referenceDataTool } from "./reference-data.ts";
 import { transitionTool } from "./transition.ts";
@@ -19,6 +20,7 @@ function build(
     referenceDataTool,
     peopleFindTool,
     transitionTool(access),
+    proposeUpdateTool,
     uploadTool(dir, textFormatting),
     downloadTool(dir !== undefined),
     ...(saves ? [saveTool] : []),

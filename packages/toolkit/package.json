@@ -35,6 +35,7 @@
   "exports": {
     ".": "./dist/index.mjs",
     "./node": "./dist/node.mjs",
+    "./workflows": "./dist/workflows.mjs",
     "./package.json": "./package.json"
   },
   "publishConfig": {
