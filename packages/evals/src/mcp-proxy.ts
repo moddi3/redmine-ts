@@ -1,8 +1,6 @@
 // Sits between OpenCode and the MCP server over stdio and passes every byte through unchanged. It
 // appends one JSON line per tools/list answer and per tools/call to the log file, so the harness
 // counts the MCP calls the same way whether the model calls tools directly or from Code Mode.
-//
-// Usage: node mcp-proxy.ts <log file> -- <server command...>
 import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";

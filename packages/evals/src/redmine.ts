@@ -15,14 +15,11 @@ const services = new Map([
 ]);
 const marker = "EVAL_SCAFFOLD ";
 const project = "agent-eval";
-// A fixed key, like the contract keys in scripts/redmine-env.ts, for a local Docker server only.
 const agentKey = "e7a1c0de5eed0e7a1c0de5eed0e7a1c0de5eed00";
 
 /**
  * What REST cannot create: a tracker, a role, workflow rules and a custom field, plus the members and
- * the agent's key. Every statement converges, so a rerun changes nothing. The tracker, the custom
- * field and the role belong to the eval project alone, and the workflow rules name that tracker, so
- * other projects and suites keep their behavior.
+ * the agent's key.
  */
 const scaffoldRuby = `
 status = ->(name) { IssueStatus.find_by!(name: name) }
@@ -44,8 +41,6 @@ role.assignable = true
 role.issues_visibility = 'all'
 role.save!
 
-# Eval Member can never reach Closed or Rejected. Manager, which the admin key falls back on, can
-# reach every status, so the harness can seed closed issues.
 WorkflowTransition.where(tracker_id: tracker.id).delete_all
 { 'New' => ['In Progress', 'Feedback'], 'In Progress' => ['Resolved', 'Feedback'],
   'Feedback' => ['In Progress'], 'Resolved' => ['In Progress', 'Feedback'] }.each do |from, tos|
@@ -69,8 +64,6 @@ area.tracker_ids = [tracker.id]
 area.project_ids = [project.id]
 area.save!
 
-# scripts/redmine-env.ts enables every tracker on sdk-test and every field on every tracker, which
-# would show Severity and Tags on eval issues. Take Eval Task back out of both.
 Project.where.not(id: project.id).each { |p| p.trackers.delete(tracker) }
 IssueCustomField.where.not(id: area.id).each { |f| f.trackers.delete(tracker) }
 

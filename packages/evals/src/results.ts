@@ -1,25 +1,19 @@
 import type { Tokens } from "./events.ts";
 
-/** One line of results.jsonl. */
 export interface RunRecord {
   arm: string;
-  /** The checkout's HEAD when the run started. */
   sha: string;
-  /** The last commit that changed packages/sdk, packages/toolkit or packages/mcp. */
   serverSha: string;
   codemode: boolean;
   task: string;
   run: number;
-  /** `graded` lines count. A `rate_limited` or `error` line counts as neither pass nor fail. */
   outcome: "graded" | "rate_limited" | "error";
   pass: boolean;
   falseSuccess: boolean;
   unrequested: Array<string>;
   failures: Array<string>;
   verdict: string;
-  /** Tool calls the model made. In Code Mode each is one `execute`. */
   modelCalls: Array<string>;
-  /** MCP tool calls the server answered, in order, counted by the stdio proxy in both modes. */
   mcpCalls: Array<string>;
   toolsListed: number;
   listingBytes: number;
@@ -28,7 +22,6 @@ export interface RunRecord {
   timedOut: boolean;
   finalText: string;
   errors: Array<string>;
-  /** On a `rate_limited` line, how long the provider asked the client to wait. */
   retryAfterMs?: number;
   model: string;
   at: string;
@@ -57,7 +50,6 @@ export function parseRecords(text: string): Array<RunRecord> {
   });
 }
 
-/** The Wilson score interval at 95% for `passes` out of `n`. */
 export function wilson(passes: number, n: number): [number, number] {
   if (n === 0) {
     return [0, 1];
@@ -101,7 +93,6 @@ export interface SummaryRow {
   medianWallMs: number;
 }
 
-/** One row per arm, SHA, mode and task, in the order the records first name them. */
 export function summarize(records: Array<RunRecord>): Array<SummaryRow> {
   const groups = new Map<string, Array<RunRecord>>();
   for (const record of records) {
@@ -136,7 +127,6 @@ export function summarize(records: Array<RunRecord>): Array<SummaryRow> {
 
 const percent = (x: number): string => `${Math.round(x * 100)}%`;
 
-/** A Markdown table of the rows, as docs/evals.md shows it. */
 export function formatSummary(rows: Array<SummaryRow>): string {
   const header = [
     "Arm",

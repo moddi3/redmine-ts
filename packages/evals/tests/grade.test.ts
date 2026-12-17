@@ -24,7 +24,6 @@ function issue(
   };
 }
 
-/** Grades a task the way the harness does, from the snapshots and the final text. */
 function gradeTask(
   taskId: string,
   before: Snapshot,

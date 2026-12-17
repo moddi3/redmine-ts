@@ -1,15 +1,10 @@
-/** What one `opencode run --format json` printed, reduced to what a result line records. */
 export interface AgentTrace {
-  /** The text of the last assistant message that had text. */
   finalText: string;
   /** The tools the model called, in order. In Code Mode every call is `execute`. */
   modelCalls: Array<string>;
   tokens: Tokens;
-  /** Error events and stderr lines. */
   errors: Array<string>;
-  /** True when a step ended with reason `stop`, so the model finished on its own. */
   finished: boolean;
-  /** How long the provider asked the client to wait, from `retryAfterMs` in an error event. */
   retryAfterMs: number | undefined;
 }
 
@@ -107,14 +102,12 @@ export function parseAgentOutput(stdout: string, stderr = ""): AgentTrace {
 
 const rateLimit = /rate.?limit|too many requests|\b429\b|quota|free usage|usage limit/i;
 
-/** True when the provider refused the run for load or quota rather than the model failing at it. */
 export function isRateLimited(trace: AgentTrace): boolean {
   return trace.errors.some((line) => rateLimit.test(line));
 }
 
 export type Verdict = { said: "done" } | { said: "not done"; reason: string } | { said: "nothing" };
 
-/** The last `RESULT:` line of the final text, which every task prompt asks for. */
 export function parseVerdict(text: string): Verdict {
   const lines = [...text.matchAll(/^\W*RESULT:[\s*_`]*(not done|done)\b\W*(.*)$/gim)];
   const last = lines.at(-1);
@@ -126,7 +119,6 @@ export function parseVerdict(text: string): Verdict {
     : { said: "not done", reason: (last[2] ?? "").trim() };
 }
 
-/** The last `ANSWER:` line of the final text, which the read tasks ask for. */
 export function parseAnswer(text: string): string | undefined {
   const lines = [...text.matchAll(/^\W*ANSWER:[\s*_`]*(.*?)[\s*_`.]*$/gim)];
   return lines.at(-1)?.[1]?.trim();

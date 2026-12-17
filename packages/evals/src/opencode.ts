@@ -8,27 +8,19 @@ export const MODEL = "opencode/muse-ember-1.1-free";
 const proxy = resolve(import.meta.dirname, "mcp-proxy.ts");
 
 export interface Sandbox {
-  /** The project directory OpenCode runs in. It holds only opencode.json. */
   project: string;
   home: string;
-  /** Where the proxy logs the MCP calls. */
   callLog: string;
   remove(): Promise<void>;
 }
 
 export interface ServerSpec {
-  /** The command that starts the arm's MCP server over stdio, such as node and its cli.mjs. */
   command: Array<string>;
   url: string;
   apiKey: string;
   codemode: boolean;
 }
 
-/**
- * The run's whole OpenCode config. Every permission is denied except our server's tools, and in Code
- * Mode the `execute` tool that calls them, so the model has no shell, files, web or subagents. The
- * server gets only its URL and key, so every server setting keeps its default.
- */
 export function openCodeConfig(server: ServerSpec, callLog: string) {
   return {
     $schema: "https://opencode.ai/config.json",
@@ -50,11 +42,6 @@ export function openCodeConfig(server: ServerSpec, callLog: string) {
   };
 }
 
-/**
- * The only environment OpenCode sees. Home and the XDG directories point into the sandbox, so the
- * user's config, data, plugins, skills and AGENTS.md stay out, and `OPENCODE_DISABLE_CLAUDE_CODE`
- * keeps ~/.claude out.
- */
 export function openCodeEnv(home: string) {
   return {
     PATH: "/usr/bin:/bin",
@@ -117,10 +104,6 @@ function exec(bin: string, args: Array<string>, box: Sandbox, timeoutMs: number)
   });
 }
 
-/**
- * Fails unless OpenCode reads its config only from the sandbox: the empty global config directory
- * and the generated opencode.json.
- */
 export async function assertHermetic(bin: string, box: Sandbox): Promise<void> {
   const { stdout, stderr, code } = await exec(
     bin,

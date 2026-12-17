@@ -51,11 +51,6 @@ const sleep = (ms: number) =>
 
 const serverPackages = ["packages/sdk", "packages/toolkit", "packages/mcp"];
 
-/**
- * The checkout's HEAD, and the last commit that changed the server's packages. Results key on the
- * second, so a commit that touches only the harness keeps a baseline together. Either one ends in
- * `-dirty` when its files have uncommitted changes.
- */
 function gitShas(checkout: string) {
   const git = (...args: Array<string>) =>
     execFileSync("git", ["-C", checkout, ...args], { encoding: "utf8" }).trim();
@@ -102,7 +97,6 @@ interface Context {
   timeoutMs: number;
 }
 
-/** Seeds, runs the agent and reads the state back, all under the contract lock. */
 async function observe(ctx: Context, task: Task, box: Sandbox) {
   const release = await acquireContractLock(contractLockPath(), { log });
   try {
@@ -177,7 +171,6 @@ async function oneRun(ctx: Context, task: Task, run: number): Promise<RunRecord>
   }
 }
 
-/** The arms from `--arm` and `--checkout`, which pair up in order. */
 function arms(): Array<{ name: string; checkout: string; cli: string }> {
   if (values.arm.length !== values.checkout.length) {
     throw new Error(

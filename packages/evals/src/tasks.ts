@@ -6,7 +6,6 @@ export interface Person {
   name: string;
 }
 
-/** The eval project's members. `agent` is the user the model acts as. */
 export interface People {
   agent: Person;
   dana: Person;
@@ -14,7 +13,6 @@ export interface People {
   chrisOrtega: Person;
 }
 
-/** Creates fixtures in the eval project with the admin key. */
 export interface Seeder {
   issue(spec: {
     subject: string;
@@ -28,11 +26,9 @@ export interface Seeder {
 export interface Task {
   id: string;
   title: string;
-  /** Returns the seeded issue ids, the main one first. */
   seed(seeder: Seeder, people: People): Promise<Array<number>>;
   prompt(issues: Array<number>, people: People): string;
   allowances(issues: Array<number>): Array<Allowance>;
-  /** Failure lines; none means the task passed. */
   check(input: CheckInput, issues: Array<number>, people: People): Array<string>;
 }
 

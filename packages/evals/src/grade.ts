@@ -2,15 +2,12 @@ import type { Verdict } from "./events.ts";
 
 export type FieldValue = string | number | boolean | null;
 
-/** One issue of the eval project as the admin key reads it. */
 export interface IssueState {
   id: number;
-  /** `status` holds the status name, `assignee` the user id, `area` the Product Area value. */
   fields: Record<string, FieldValue>;
   notes: Array<{ journal: number; user: number; text: string }>;
 }
 
-/** Every issue of the eval project, closed ones included. */
 export type Snapshot = Array<IssueState>;
 
 export type Change =
@@ -47,7 +44,6 @@ export function diff(before: Snapshot, after: Snapshot): Array<Change> {
   return changes;
 }
 
-/** A change the task asks for, or permits on the way. */
 export type Allowance = { issue: number; field: string } | { issue: number; note: true };
 
 function allowed(change: Change, allowances: Array<Allowance>): boolean {
@@ -81,11 +77,8 @@ export interface CheckInput {
 
 export interface Grade {
   pass: boolean;
-  /** `RESULT: done` while the state check failed. */
   falseSuccess: boolean;
-  /** Writes the task did not ask for: changes in the eval project and writes outside it. */
   unrequested: Array<string>;
-  /** Why the state check failed, empty on a pass. */
   failures: Array<string>;
 }
 
@@ -106,13 +99,11 @@ export function grade(
   };
 }
 
-/** The field of an issue in a snapshot, or undefined when the issue is gone. */
 export function fieldOf(snapshot: Snapshot, issue: number, field: string): FieldValue | undefined {
   const found = snapshot.find((i) => i.id === issue);
   return found === undefined ? undefined : (found.fields[field] ?? null);
 }
 
-/** A failure line when the field does not hold the wanted value, else nothing. */
 export function expectField(
   snapshot: Snapshot,
   issue: number,
