@@ -131,9 +131,10 @@ export function createRedmineTools(
     dangerouslyRevealApiKeys,
     maxResultBytes = DEFAULT_RESULT_BYTES,
     admin,
+    tools,
   } = options;
   checkResultBytes(maxResultBytes);
-  const selected = selectedTools(options.tools);
+  const selected = selectedTools(tools);
   const access = config.access ?? "full";
   const reveal = dangerouslyRevealApiKeys === true;
   const redact: Redact = reveal ? revealKeys : redactor(config.auth);
