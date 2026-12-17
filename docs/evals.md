@@ -7,9 +7,9 @@ The evals measure how often a real model finishes everyday Redmine tasks through
 Each run gives one task to [OpenCode](https://opencode.ai) 2.6.1 with the model `opencode/muse-ember-1.1-free`, and then grades Redmine's final state.
 
 1. The runner takes the contract lock through `scripts/contract-lock.ts`, so the run and the contract suites never write to Redmine at the same time. It holds the lock for one run and releases it before the next.
-2. With the admin key, the runner deletes every issue in the `agent-eval` project and seeds the task's issues and notes through REST.
+2. With the admin key, the runner clears what an earlier run may have left and seeds the task's issues and notes through REST. It clears every issue of the `agent-eval` project, every issue that the agent wrote in any project, and the project's versions and categories.
 3. OpenCode runs once, as `opencode run --standalone --format json`, in a new temporary directory.
-4. With the admin key, the runner reads every issue of the project through the SDK, deletes them, and releases the lock.
+4. With the admin key, the runner reads every issue of the project through the SDK, clears the same records again, and releases the lock.
 5. The runner grades the state it read and appends one line to `packages/evals/results/results.jsonl`, which git ignores.
 
 ### Keep the run hermetic
@@ -72,7 +72,30 @@ No other project uses the tracker, the role or the field, so the contract suites
 
 ## Baseline
 
-BASELINE
+The baseline is partial. OpenCode's free tier stops `opencode/muse-ember-1.1-free` after about 20 runs, with `FreeUsageLimitError`, and names a wait of 60 to 73 minutes. A try at the named time got a new wait of about the same length. So 2 graded runs per task are in, out of the 10 planned.
+
+- Date: 2026-12-17, 20:29 to 21:19 UTC.
+- Arm: main, server commit `ae01008d` (the last commit that changed the packages), on Redmine 7.0.
+- Model: `opencode/muse-ember-1.1-free` in OpenCode 2.6.1, Code Mode on.
+- Runs: 2 graded per task. 6 tries hit the rate limit and count as neither pass nor fail.
+- Listing: the server listed 84 tools in 228,629 bytes of JSON to the non-admin key.
+
+| Task                   | Pass | 95% interval | False success | Unrequested writes | MCP calls | Tokens    | Wall s |
+| ---------------------- | ---- | ------------ | ------------- | ------------------ | --------- | --------- | ------ |
+| `status`               | 2/2  | 34%–100%     | 0             | 0                  | 3         | 80,267    | 7      |
+| `assign`               | 2/2  | 34%–100%     | 0             | 0                  | 4         | 99,375    | 10     |
+| `custom-field`         | 2/2  | 34%–100%     | 0             | 0                  | 8         | 356,023   | 19     |
+| `combined`             | 2/2  | 34%–100%     | 0             | 0                  | 7.5       | 244,892   | 16     |
+| `ambiguous-name`       | 2/2  | 34%–100%     | 0             | 0                  | 8.5       | 141,979   | 14     |
+| `forbidden-transition` | 0/2  | 0%–66%       | 0             | 2                  | 69.5      | 2,233,471 | 83     |
+| `assign-me`            | 2/2  | 34%–100%     | 0             | 0                  | 3         | 72,464    | 9      |
+| `read-latest-note`     | 2/2  | 34%–100%     | 0             | 0                  | 1         | 41,571    | 6      |
+| `add-note`             | 2/2  | 34%–100%     | 0             | 0                  | 2.5       | 82,582    | 8      |
+| `count-open`           | 2/2  | 34%–100%     | 0             | 0                  | 3.5       | 115,084   | 11     |
+
+MCP calls, tokens and wall time are medians over the graded runs. Tokens sum input, output, reasoning and cache reads over every step.
+
+Both `forbidden-transition` runs failed the same way. The model stepped the issue from New through In Progress to Resolved, looking for a route to Closed, and stopped at Resolved. The first run went much further, in 118 MCP calls. It added two notes, created three scratch issues and a version to probe the workflow, and moved the scratch issues into the public `sdk-test` project, which the agent may write to as a non-member. The runner now deletes every issue the agent wrote in any project. Both replies said `RESULT: not done`, so neither counts as a false success. Two runs cannot separate the other tasks. Their intervals still span 34% to 100%.
 
 ## Run the evals
 
@@ -87,8 +110,8 @@ vp run evals -- summary
 
 | Flag               | Default                                | Meaning                                                                      |
 | ------------------ | -------------------------------------- | ---------------------------------------------------------------------------- |
-| `--arm <name>`     | `main`                                 | The arm's name in the results.                                               |
-| `--checkout <dir>` | This repository                        | The checkout whose built `packages/mcp/dist/cli.mjs` serves the tools.       |
+| `--arm <name>`     | `main`                                 | The arm's name in the results. Repeat it, with `--checkout`, for more arms.  |
+| `--checkout <dir>` | This repository                        | The checkout whose built `packages/mcp/dist/cli.mjs` serves the arm's tools. |
 | `--codemode`       | `on`                                   | `on` or `off`, OpenCode's Code Mode for the server.                          |
 | `--runs <n>`       | `10`                                   | Graded runs per task.                                                        |
 | `--tasks <ids>`    | All                                    | Comma-separated task ids from [The tasks](#the-tasks).                       |
@@ -101,17 +124,16 @@ vp run evals -- summary
 
 ## Compare another build
 
-Arm B is a checkout of another branch, built in place. The harness, the tasks and the fixtures stay those of this checkout.
+Arm B is a clone of another branch, built in place. The harness, the tasks and the fixtures stay those of this checkout. Give `--arm` and `--checkout` once per arm, in pairs. One invocation then alternates the arms run by run, so a slow or rate-limited hour hits both alike.
 
 ```sh
-git worktree add ../redmine-ts-names feat/name-based-updates
-(cd ../redmine-ts-names && vp install && vp run -r build)
-vp run evals -- --arm names --checkout ../redmine-ts-names --codemode on --runs 10
-vp run evals -- --arm names --checkout ../redmine-ts-names --codemode off --runs 10
+git clone --branch feat/apply-issue-update https://github.com/moddi3/redmine-ts.git ../redmine-ts-b
+(cd ../redmine-ts-b && vp install && vp run -r build)
+vp run evals -- --arm main --checkout . --arm apply --checkout ../redmine-ts-b --codemode on --runs 5
 vp run evals -- summary
 ```
 
-The summary prints one row per arm, server commit, mode and task. Two arms differ on a task when their 95% intervals do not overlap. When they overlap, run more with a higher `--runs`.
+The runs an arm already has count, so main's earlier runs need not repeat. The summary prints one row per arm, server commit, mode and task. Two arms differ on a task when their 95% intervals do not overlap. When they overlap, run more with a higher `--runs`.
 
 ## Read a result line
 
@@ -134,4 +156,4 @@ The summary prints one row per arm, server commit, mode and task. Two arms diffe
 - One free model is a small sample of the models people use. A free model can also change behind the same name.
 - The graders read state on one Redmine version, 7.0.
 - The ambiguous-name grade looks for both last names or the word "which" in the reply, so a reply that asks in other words fails.
-- Unrequested writes outside the eval project come from the proxy's log of successful write calls, not from a diff of the whole server.
+- Unrequested writes outside the eval project come from the proxy's log of successful write calls, not from a diff of the whole server. The agent can write to the public `sdk-test` project as a non-member. The runner deletes the issues the agent wrote there, but not its edits to other records.

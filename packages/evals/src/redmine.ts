@@ -237,9 +237,21 @@ export async function snapshot(rm: Admin, s: Scaffold): Promise<Snapshot> {
   );
 }
 
-/** Deletes every issue of the eval project, so a run starts and ends with none. */
-export async function clearProject(rm: Admin): Promise<void> {
-  for (const id of await projectIssues(rm)) {
+/**
+ * Deletes what a run may leave: every issue of the eval project, every issue the agent wrote in any
+ * project, and the eval project's versions and categories. A run starts and ends with none.
+ */
+export async function clearRun(rm: Admin, s: Scaffold): Promise<void> {
+  const authored = await rm.issues
+    .list({ where: { author_id: s.people.agent.id, status_id: "any" } })
+    .all();
+  for (const id of new Set([...(await projectIssues(rm)), ...authored.map((i) => i.id)])) {
     await rm.issues.delete({ issue_id: id });
+  }
+  for (const version of await rm.versions.list({ project_id: project }).all()) {
+    await rm.versions.delete({ version_id: version.id });
+  }
+  for (const category of await rm.issueCategories.list({ project_id: project }).all()) {
+    await rm.issueCategories.delete({ issue_category_id: category.id });
   }
 }

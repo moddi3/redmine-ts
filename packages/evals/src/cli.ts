@@ -10,8 +10,9 @@ import { isRateLimited, parseAgentOutput, parseAnswer, parseVerdict } from "./ev
 import { diff, grade } from "./grade.ts";
 import { assertHermetic, MODEL, runAgent, sandbox } from "./opencode.ts";
 import type { Sandbox, ServerSpec } from "./opencode.ts";
-import { admin, clearProject, scaffold, seeder, snapshot } from "./redmine.ts";
+import { admin, clearRun, scaffold, seeder, snapshot } from "./redmine.ts";
 import type { Admin, Scaffold } from "./redmine.ts";
+import { planRuns } from "./plan.ts";
 import { formatSummary, parseRecords, summarize } from "./results.ts";
 import type { RunRecord } from "./results.ts";
 import { tasks } from "./tasks.ts";
@@ -26,8 +27,8 @@ const { positionals, values } = parseArgs({
   args: argv[0] === "--" ? argv.slice(1) : argv,
   allowPositionals: true,
   options: {
-    arm: { type: "string", default: "main" },
-    checkout: { type: "string", default: root },
+    arm: { type: "string", multiple: true, default: ["main"] },
+    checkout: { type: "string", multiple: true, default: [root] },
     codemode: { type: "string", default: "on" },
     runs: { type: "string", default: "10" },
     tasks: { type: "string" },
@@ -105,7 +106,7 @@ interface Context {
 async function observe(ctx: Context, task: Task, box: Sandbox) {
   const release = await acquireContractLock(contractLockPath(), { log });
   try {
-    await clearProject(ctx.rm);
+    await clearRun(ctx.rm, ctx.scaffold);
     const issues = await task.seed(seeder(ctx.rm, ctx.scaffold), ctx.scaffold.people);
     const before = await snapshot(ctx.rm, ctx.scaffold);
     const prompt = task.prompt(issues, ctx.scaffold.people);
@@ -113,7 +114,7 @@ async function observe(ctx: Context, task: Task, box: Sandbox) {
     const after = await snapshot(ctx.rm, ctx.scaffold);
     return { issues, before, out, after };
   } finally {
-    await clearProject(ctx.rm);
+    await clearRun(ctx.rm, ctx.scaffold);
     release();
   }
 }
@@ -176,12 +177,24 @@ async function oneRun(ctx: Context, task: Task, run: number): Promise<RunRecord>
   }
 }
 
-async function runCommand() {
-  const checkout = resolve(values.checkout);
-  const cli = join(checkout, "packages/mcp/dist/cli.mjs");
-  if (!existsSync(cli)) {
-    throw new Error(`${cli} is missing; run \`vp run -r build\` in ${checkout} first`);
+/** The arms from `--arm` and `--checkout`, which pair up in order. */
+function arms(): Array<{ name: string; checkout: string; cli: string }> {
+  if (values.arm.length !== values.checkout.length) {
+    throw new Error(
+      `give one --checkout per --arm: ${values.arm.length} arms, ${values.checkout.length} checkouts`,
+    );
   }
+  return values.arm.map((name, i) => {
+    const checkout = resolve(values.checkout[i] ?? root);
+    const cli = join(checkout, "packages/mcp/dist/cli.mjs");
+    if (!existsSync(cli)) {
+      throw new Error(`${cli} is missing; run \`vp run -r build\` in ${checkout} first`);
+    }
+    return { name, checkout, cli };
+  });
+}
+
+async function runCommand() {
   const env = parseEnvFile(readFileSync(join(root, ".redmine/env.json"), "utf8")).get(
     values.server,
   );
@@ -196,11 +209,11 @@ async function runCommand() {
   } finally {
     release();
   }
-  const ctx: Context = {
-    arm: values.arm,
-    ...gitShas(checkout),
+  const contexts: Array<Context> = arms().map((arm) => ({
+    arm: arm.name,
+    ...gitShas(arm.checkout),
     spec: {
-      command: [process.execPath, cli],
+      command: [process.execPath, arm.cli],
       url: env.baseUrl,
       apiKey: built.agentKey,
       codemode: codemode(),
@@ -208,59 +221,65 @@ async function runCommand() {
     rm,
     scaffold: built,
     timeoutMs: Number(values.timeout) * 1000,
-  };
+  }));
   const runs = Number(values.runs);
   const retries = Number(values.retries);
   mkdirSync(dirname(values.results), { recursive: true });
+  const key = (ctx: Context, task: string, run: number) =>
+    JSON.stringify([ctx.arm, ctx.serverSha, ctx.spec.codemode, task, run]);
   const done = new Set(
     readRecords(values.results)
       .filter((r) => r.outcome === "graded")
       .map((r) => JSON.stringify([r.arm, r.serverSha, r.codemode, r.task, r.run])),
   );
-  log(
-    `arm ${ctx.arm}, server at ${ctx.serverSha}, checkout at ${ctx.sha}, Code Mode ${ctx.spec.codemode ? "on" : "off"}, ${runs} runs per task`,
-  );
+  for (const ctx of contexts) {
+    log(
+      `arm ${ctx.arm}, server at ${ctx.serverSha}, checkout at ${ctx.sha}, Code Mode ${ctx.spec.codemode ? "on" : "off"}, ${runs} runs per task`,
+    );
+  }
 
-  // Run-major order spreads a slow or rate-limited hour across every task instead of one.
-  for (let run = 0; run < runs; run++) {
-    for (const task of selectedTasks()) {
-      if (done.has(JSON.stringify([ctx.arm, ctx.serverSha, ctx.spec.codemode, task.id, run]))) {
-        continue;
+  const byId = new Map(selectedTasks().map((task) => [task.id, task]));
+  const plan = planRuns(contexts.length, [...byId.keys()], runs, (arm, task, run) => {
+    const ctx = contexts[arm];
+    return ctx !== undefined && done.has(key(ctx, task, run));
+  });
+  for (const slot of plan) {
+    const ctx = contexts[slot.arm];
+    const task = byId.get(slot.task);
+    if (ctx === undefined || task === undefined) {
+      continue;
+    }
+    let limited = 0;
+    let errors = 0;
+    for (;;) {
+      const record = await oneRun(ctx, task, slot.run);
+      appendFileSync(values.results, JSON.stringify(record) + "\n");
+      log(
+        `${ctx.arm} ${task.id} #${slot.run}: ${record.outcome === "graded" ? (record.pass ? "pass" : "fail") : record.outcome}` +
+          ` (${record.mcpCalls.length} MCP calls, ${(record.wallMs / 1000).toFixed(0)} s)`,
+      );
+      if (record.outcome === "graded") {
+        break;
       }
-      let limited = 0;
-      let errors = 0;
-      for (;;) {
-        const record = await oneRun(ctx, task, run);
-        appendFileSync(values.results, JSON.stringify(record) + "\n");
-        log(
-          `${task.id} #${run}: ${record.outcome === "graded" ? (record.pass ? "pass" : "fail") : record.outcome}` +
-            ` (${record.mcpCalls.length} MCP calls, ${(record.wallMs / 1000).toFixed(0)} s)`,
-        );
-        if (record.outcome === "graded") {
-          break;
-        }
-        if (record.outcome === "error" && ++errors >= 3) {
-          log(`${task.id} #${run}: 3 errors in a row, skipping`);
-          break;
-        }
-        if (record.outcome === "rate_limited") {
-          // The provider names a wait when a usage window runs out, so that wait does not count
-          // against --retries. With OpenCode's free tier, a try inside the window moved its end later.
-          const named = record.retryAfterMs;
-          if (named === undefined && ++limited > retries) {
-            throw new Error(
-              `rate-limited ${limited} times in a row on ${task.id} #${run}; stopping`,
-            );
-          }
-          const wait =
-            named === undefined
-              ? Math.min(60_000 * 2 ** (limited - 1), 15 * 60_000)
-              : named + 30_000;
-          log(
-            `rate-limited, waiting ${Math.round(wait / 1000)} s until ${new Date(Date.now() + wait).toISOString()}`,
+      if (record.outcome === "error" && ++errors >= 3) {
+        log(`${ctx.arm} ${task.id} #${slot.run}: 3 errors in a row, skipping`);
+        break;
+      }
+      if (record.outcome === "rate_limited") {
+        // The provider names a wait when a usage window runs out, so that wait does not count
+        // against --retries. With OpenCode's free tier, a try inside the window moved its end later.
+        const named = record.retryAfterMs;
+        if (named === undefined && ++limited > retries) {
+          throw new Error(
+            `rate-limited ${limited} times in a row on ${ctx.arm} ${task.id} #${slot.run}; stopping`,
           );
-          await sleep(wait);
         }
+        const wait =
+          named === undefined ? Math.min(60_000 * 2 ** (limited - 1), 15 * 60_000) : named + 30_000;
+        log(
+          `rate-limited, waiting ${Math.round(wait / 1000)} s until ${new Date(Date.now() + wait).toISOString()}`,
+        );
+        await sleep(wait);
       }
     }
   }
