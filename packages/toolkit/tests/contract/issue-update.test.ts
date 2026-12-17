@@ -8,8 +8,7 @@ import { describeServers } from "./env.ts";
 
 describeServers("resolveIssueUpdate", (server) => {
   const marker = `iu${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  // Both people share this first name, which no one else in the project has.
-  const first = `Ivan${marker}`;
+  const sharedFirstName = `Ivan${marker}`;
   const admin = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });
   const member = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.jsmithKey } });
   const cleanup: Array<() => Promise<void>> = [];
@@ -32,7 +31,7 @@ describeServers("resolveIssueUpdate", (server) => {
     const login = `${key}-${marker}`;
     const created = await admin.users.create({
       login,
-      firstname: first,
+      firstname: sharedFirstName,
       lastname,
       mail: `${login}@example.net`,
       password: "issue-update-pass-1",
@@ -93,15 +92,15 @@ describeServers("resolveIssueUpdate", (server) => {
   ])(
     "with %s, refuses a shared first name and lists both people with logins",
     async (_, resolve) => {
-      const resolved = await resolve({ assignee: first });
+      const resolved = await resolve({ assignee: sharedFirstName });
       expect(resolved.refusals).toEqual([
         {
           field: "assignee",
-          given: first,
+          given: sharedFirstName,
           kind: "ambiguous",
           candidates: expect.arrayContaining([
-            { id: kovalenko.id, name: `${first} Kovalenko`, login: kovalenko.login },
-            { id: morozov.id, name: `${first} Morozov`, login: morozov.login },
+            { id: kovalenko.id, name: `${sharedFirstName} Kovalenko`, login: kovalenko.login },
+            { id: morozov.id, name: `${sharedFirstName} Morozov`, login: morozov.login },
           ]),
         },
       ]);
@@ -119,7 +118,7 @@ describeServers("resolveIssueUpdate", (server) => {
       const byLogin = await resolve({ assignee: morozov.login });
       expect(byLogin.picks[0]).toMatchObject({ id: morozov.id, login: morozov.login, by: "login" });
       expect(byLogin.changes).toEqual({ assigned_to_id: morozov.id });
-      const byName = await resolve({ assignee: `${first} Kovalenko` });
+      const byName = await resolve({ assignee: `${sharedFirstName} Kovalenko` });
       expect(byName.picks[0]).toMatchObject({
         id: kovalenko.id,
         login: kovalenko.login,
@@ -131,7 +130,7 @@ describeServers("resolveIssueUpdate", (server) => {
         {
           field: "assignee",
           from: null,
-          to: { id: kovalenko.id, name: `${first} Kovalenko`, login: kovalenko.login },
+          to: { id: kovalenko.id, name: `${sharedFirstName} Kovalenko`, login: kovalenko.login },
         },
       ]);
     },

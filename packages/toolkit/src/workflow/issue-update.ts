@@ -263,7 +263,7 @@ export async function resolveIssueUpdate(
     if (allowed !== undefined && !allowed.some((status) => status.id === id)) {
       return { refusal: { field: "status", given, kind: "transition_not_allowed", allowed } };
     }
-    return { change: { field: "status", from: value(current), to: { id, name } }, id };
+    return { change: { field: "status", from: value(current), to: { id, name } }, builtInId: id };
   };
 
   const assignee = async (given: string | null): Promise<Outcome> => {
@@ -271,7 +271,7 @@ export async function resolveIssueUpdate(
     if (given === null) {
       return current === undefined
         ? {}
-        : { change: { field: "assignee", from: value(current), to: null }, id: null };
+        : { change: { field: "assignee", from: value(current), to: null }, builtInId: null };
     }
     const found = await findPerson(given, "assignee", undefined);
     if ("kind" in found) {
@@ -282,7 +282,7 @@ export async function resolveIssueUpdate(
       picks: [found],
       ...(found.id !== current?.id && {
         change: { field: "assignee", from: current ? value(current) : null, to },
-        id: found.id,
+        builtInId: found.id,
       }),
     };
   };
@@ -412,11 +412,11 @@ export async function resolveIssueUpdate(
   ]);
 
   const changes: IssueChanges = {};
-  for (const { change, id, custom } of outcomes) {
+  for (const { change, builtInId, custom } of outcomes) {
     if (custom !== undefined) {
       (changes.custom_fields ??= []).push(custom);
-    } else if (change !== undefined && id !== undefined) {
-      setId(changes, change.field, id);
+    } else if (change !== undefined && builtInId !== undefined) {
+      setId(changes, change.field, builtInId);
     }
   }
   const namesCustomFields = Object.keys(fields).length > 0;
@@ -443,7 +443,7 @@ async function named(
   if (given === null) {
     return current === undefined
       ? {}
-      : { change: { field, from: value(current), to: null }, id: null };
+      : { change: { field, from: value(current), to: null }, builtInId: null };
   }
   const picked = pickNamed(given, await options());
   if (picked.kind !== "one") {
@@ -452,13 +452,12 @@ async function named(
   const { id, name } = picked.option;
   return id === current?.id
     ? {}
-    : { change: { field, from: current ? value(current) : null, to: { id, name } }, id };
+    : { change: { field, from: current ? value(current) : null, to: { id, name } }, builtInId: id };
 }
 
 interface Outcome {
   change?: FieldChange;
-  /** The id a built-in field changes to. */
-  id?: number | null;
+  builtInId?: number | null;
   custom?: { id: number; value: string | Array<string> };
   picks?: ReadonlyArray<PersonPick>;
   refusal?: Refusal;
@@ -525,10 +524,6 @@ export type Picked<T> =
   | { kind: "ambiguous"; candidates: Array<T>; exact: boolean }
   | { kind: "unknown" };
 
-/**
- * A name equal to the given one, ignoring case, accents and word order, is exact. Without exactly one,
- * the names whose words the given words start, as people_find matches them, are candidates.
- */
 export function pickNamed<T extends { name: string }>(
   given: string,
   options: ReadonlyArray<T>,
