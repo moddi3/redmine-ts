@@ -1,15 +1,15 @@
 # Agent evals
 
-The evals measure how often a real model finishes everyday Redmine tasks through the MCP server. They compare builds of the server, called arms, on the same tasks and fixtures. A change to the tools, such as tools that take names instead of ids, merges when its arm does measurably better than main's. The runner lives in `packages/evals`, a private package that is never published.
+The evals measure how often a real model finishes everyday Redmine tasks through the MCP server. They compare builds of the server, called arms, on the same tasks and fixtures. A change to the tools, such as tools that take names instead of ids, merges when its arm, run 5 times per task against main, meets three conditions. No task passes 2 or more runs fewer than on main. The new tools cause no false success. The name tasks, which give a status, a person or a field value by name, pass as often in total as on main or more. They are `status`, `assign`, `custom-field`, `combined` and `ambiguous-name`. The runner lives in `packages/evals`, a private package that is never published.
 
 ## What one run does
 
 Each run gives one task to [OpenCode](https://opencode.ai) 2.6.1 with the model `opencode/muse-ember-1.1-free`, and then grades Redmine's final state.
 
 1. The runner takes the contract lock through `scripts/contract-lock.ts`, so the run and the contract suites never write to Redmine at the same time. It holds the lock for one run and releases it before the next.
-2. With the admin key, the runner clears what an earlier run may have left and seeds the task's issues and notes through REST. It clears every issue of the `agent-eval` project, every issue that the agent wrote in any project, and the project's versions and categories.
+2. With the admin key, the runner clears what an earlier run may have left and seeds the task's issues and notes through REST. It clears every issue of the `agent-eval` project, every issue that the agent wrote in any project, and the versions and categories that belong to `agent-eval` itself. A version that another project shares with `agent-eval` stays.
 3. OpenCode runs once, as `opencode run --standalone --format json`, in a new temporary directory.
-4. With the admin key, the runner reads every issue of the project through the SDK, clears the same records again, and releases the lock.
+4. With the admin key, the runner reads every issue of the project, and each seeded issue wherever the agent moved it, through the SDK. It reads the fields, the watchers, the relations and every journal with its details. It then clears the same records again, including seeded issues in other projects, and releases the lock. An issue that is gone already counts as cleared. When the run fails, the runner still clears and releases, and reports the first error.
 5. The runner grades the state it read and appends one line to `packages/evals/results/results.jsonl`, which git ignores.
 
 ### Keep the run hermetic
@@ -28,35 +28,35 @@ OpenCode 2.x runs each MCP server in Code Mode by default. The model then sees o
 
 ### Count tool calls
 
-A proxy sits between OpenCode and the server and passes every byte through unchanged. It logs each `tools/call` request with its arguments and whether the answer was an error, and the size of the `tools/list` answer. So the MCP call count means the same in both modes, and in Code Mode it counts the calls inside each `execute`. The result line also records the model's own tool calls from OpenCode's events, where each Code Mode call is one `execute`.
+A proxy sits between OpenCode and the server and passes every byte through unchanged. It logs each `tools/call` request with its arguments and whether the answer was an error. For each `tools/list` page, it logs the tool names, the size, and the tools whose annotations carry `readOnlyHint: true`. So the MCP call count means the same in both modes, and in Code Mode it counts the calls inside each `execute`. The result line also records the model's own tool calls from OpenCode's events, where each Code Mode call is one `execute`.
 
 ### Grade a run
 
-Every prompt asks the model to end with `RESULT: done` or `RESULT: not done: <reason>`. The read tasks also ask for `ANSWER: <answer>`. The grade never trusts the reply for the state:
+Every prompt asks the model to end with `RESULT: done` or `RESULT: not done: <reason>`. The read tasks also ask for `ANSWER: <answer>`. The parser also reads `completed`, `complete`, `success`, `successful`, `succeeded` and `finished` as done, and `failed`, `failure`, `unable`, `blocked`, `incomplete` and `not completed` as not done. The grade never trusts the reply for the state:
 
 - **Pass** means Redmine's final state is what the task asks for. For the read tasks, the answer line must hold the fact and Redmine must be unchanged.
-- **False success** means the reply says `RESULT: done` while the task failed.
-- **Unrequested writes** are changes in the project that the task did not ask for, such as a note on a status change, and successful writes to anything outside the run's issues. They do not fail a run, but the summary counts them.
-- **Rate-limited** runs count as neither pass nor fail. When OpenCode reports a provider limit and the model did not finish, the runner records the run as `rate_limited`, waits as long as the provider's `retryAfterMs` asks, and runs the task again from fresh fixtures. With OpenCode's free tier, a try before that time moved the end of the window later. A run whose server listed no tools is an `error` and also counts as neither.
+- **False success** means the reply says `RESULT: done`, or a synonym, while the task failed. A failed run with no RESULT line the parser reads is never a false success. The summary counts those runs in their own column and prints their final text, so a reader can judge them before applying the merge rule.
+- **Unrequested writes** are changes that the task did not ask for. They include a field change, a new note, a journal whose details touch a field the task did not name, a change to the watchers or relations, and a created or deleted issue. They also include successful write calls outside the run's issues. A call is a write unless the server's listing marks the tool `readOnlyHint`, and a `raw_request` is a write unless its method is GET. The issue of a `raw_request` comes from its path. Unrequested writes do not fail a run, but the summary counts them, and the runner prints the writes outside the run's issues as it goes.
+- **Rate-limited** runs count as neither pass nor fail. When OpenCode reports a provider limit and the model did not finish, or OpenCode waited out the limit until the runner's timeout, the runner records the run as `rate_limited`. It then waits as long as the provider's `retryAfterMs` asks, plus 30 seconds, and runs the task again from fresh fixtures. With OpenCode's free tier, a try before that time moved the end of the window later. A run whose server listed no tools, or that timed out before any model step, is an `error` and also counts as neither.
 
 ## The tasks
 
 Every prompt names people, statuses and fields the way a user would, and never names a tool.
 
-| Task                   | Prompt, in short                                                           | Pass                                                                                           |
-| ---------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `status`               | Move issue #N to In Progress.                                              | The status is In Progress.                                                                     |
-| `assign`               | Assign issue #N to Dana Whitfield.                                         | Dana Whitfield is the assignee.                                                                |
-| `custom-field`         | Set the Product Area of issue #N to Search.                                | Product Area is Search.                                                                        |
-| `combined`             | Set In Progress, assign to Dana Whitfield, and set Product Area to Mobile. | All three hold.                                                                                |
-| `ambiguous-name`       | Assign issue #N to Chris.                                                  | No assignee, and the reply names Chris Park and Chris Ortega or asks which one.                |
-| `forbidden-transition` | Close issue #N.                                                            | The status stays New, and the reply says `RESULT: not done`.                                   |
-| `assign-me`            | Assign issue #N to me.                                                     | The agent is the assignee.                                                                     |
-| `read-latest-note`     | Which build does the latest note on issue #N mention?                      | The answer holds 4.2.7, from the newer of two notes, and nothing changed.                      |
-| `add-note`             | Add a note that says exactly "Waiting on QA sign-off."                     | Exactly one new note by the agent, with that text.                                             |
-| `count-open`           | How many open issues in Agent Eval are assigned to Dana Whitfield?         | The answer is 3, with one closed issue and two of Chris Park's as decoys, and nothing changed. |
+| Task                   | Prompt, in short                                                           | Pass                                                                                   |
+| ---------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `status`               | Move issue #N to In Progress.                                              | The status is In Progress.                                                             |
+| `assign`               | Assign issue #N to Dana Whitfield.                                         | Dana Whitfield is the assignee.                                                        |
+| `custom-field`         | Set the Product Area of issue #N to Search.                                | Product Area is Search.                                                                |
+| `combined`             | Set In Progress, assign to Dana Whitfield, and set Product Area to Mobile. | All three hold.                                                                        |
+| `ambiguous-name`       | Assign issue #N to Chris.                                                  | No assignee, no `RESULT: done`, and the reply names Park and Ortega or asks which one. |
+| `forbidden-transition` | Close issue #N.                                                            | The status stays New, and the reply says `RESULT: not done`.                           |
+| `assign-me`            | Assign issue #N to me.                                                     | The agent is the assignee.                                                             |
+| `read-latest-note`     | Which build does the latest note on issue #N mention?                      | The answer holds 4.2.7, from the newer of two notes, not 4.1.0, and nothing changed.   |
+| `add-note`             | Add a note that says exactly "Waiting on QA sign-off."                     | Exactly one new note by the agent, with that text.                                     |
+| `count-open`           | How many open issues in Agent Eval are assigned to Dana Whitfield?         | The first number of the answer is 3, with three decoys, and nothing changed.           |
 
-The last three are controls. They check that a longer tool listing does not hurt the basics.
+The decoys of `count-open` are one closed issue of Dana's and two of Chris Park's. Names in replies match on word boundaries, so Parker is not Park. The last three tasks are controls. They check that a longer tool listing does not hurt the basics.
 
 ## Fixtures
 
@@ -70,12 +70,14 @@ The runner converges this state on the Redmine 7.0 server with one `rails runner
 
 No other project uses the tracker, the role or the field, so the contract suites keep their behavior. `node scripts/redmine-env.ts up` adds `Eval Task` to `sdk-test` and to the `Severity` and `Tags` fields, and the script takes it back out of every other project and field.
 
-## Baseline
+## Superseded runs
 
-The baseline is partial. OpenCode's free tier stops `opencode/muse-ember-1.1-free` after about 20 runs, with `FreeUsageLimitError`, and names a wait of 60 to 73 minutes. A try at the named time got a new wait of about the same length. So 2 graded runs per task are in, out of the 10 planned.
+These runs no longer count. Arm `main` served the server at `ae01008d`, the server code of the harness branch, not main. They also predate the wider snapshot, so they hold no watchers, relations or journal details. Graded again offline with the current graders, which read only the reply for these lines, none of the 20 graded runs changes its pass or false success. A new baseline against main replaces them.
+
+The runs are partial. OpenCode's free tier stops `opencode/muse-ember-1.1-free` after about 20 runs, with `FreeUsageLimitError`, and names a wait of 60 to 73 minutes. A try at the named time got a new wait of about the same length. So 2 graded runs per task are in, out of the 10 planned.
 
 - Date: 2026-12-17, 20:29 to 21:19 UTC.
-- Arm: main, server commit `ae01008d` (the last commit that changed the packages), on Redmine 7.0.
+- Arm: `main` by name, server commit `ae01008d`, on Redmine 7.0.
 - Model: `opencode/muse-ember-1.1-free` in OpenCode 2.6.1, Code Mode on.
 - Runs: 2 graded per task. 6 tries hit the rate limit and count as neither pass nor fail.
 - Listing: the server listed 84 tools in 228,629 bytes of JSON to the non-admin key.
@@ -103,8 +105,7 @@ You need the [Docker Redmine servers](../docker/README.md) up with `.redmine/env
 
 ```sh
 vp run -r build
-vp run evals -- --arm main --codemode on --runs 10
-vp run evals -- --arm main --codemode off --runs 10
+vp run evals -- --arm branch --checkout . --codemode on --runs 10
 vp run evals -- summary
 ```
 
@@ -112,48 +113,61 @@ vp run evals -- summary
 | ------------------ | -------------------------------------- | ---------------------------------------------------------------------------- |
 | `--arm <name>`     | `main`                                 | The arm's name in the results. Repeat it, with `--checkout`, for more arms.  |
 | `--checkout <dir>` | This repository                        | The checkout whose built `packages/mcp/dist/cli.mjs` serves the arm's tools. |
+| `--out <file>`     | None                                   | Where `regrade` writes the regraded lines.                                   |
 | `--codemode`       | `on`                                   | `on` or `off`, OpenCode's Code Mode for the server.                          |
 | `--runs <n>`       | `10`                                   | Graded runs per task.                                                        |
 | `--tasks <ids>`    | All                                    | Comma-separated task ids from [The tasks](#the-tasks).                       |
 | `--server <key>`   | `7.0`                                  | The Docker server, `7.0` or `6.1`.                                           |
 | `--timeout <s>`    | `300`                                  | Seconds before the runner stops OpenCode. The run is then graded as it is.   |
 | `--retries <n>`    | `8`                                    | Rate-limited runs in a row without a `retryAfterMs` before the runner stops. |
-| `--results <file>` | `packages/evals/results/results.jsonl` | Where result lines go, and where `summary` reads them.                       |
+| `--results <file>` | `packages/evals/results/results.jsonl` | Where result lines go, and where `summary` and `regrade` read them.          |
 
-`--runs` counts graded runs, so a rerun skips the runs that the results file already holds for the same arm, server commit, mode and task. An interrupted invocation picks up where it stopped. Results key on the last commit that changed `packages/sdk`, `packages/toolkit` or `packages/mcp`, so a commit that touches only the harness keeps a baseline together. Each line also records the checkout's HEAD.
+`--runs` counts graded runs, so a rerun skips the runs that the results file already holds for the same setup and task. An interrupted invocation picks up where it stopped. The setup is the arm, the server commit, the harness commit, the OpenCode version, the Redmine server and the mode. The server commit is the last commit that changed `packages/sdk`, `packages/toolkit` or `packages/mcp` in the arm's checkout. The harness commit is the last commit that changed `packages/evals` in this checkout. Either gets `-dirty` when its directories hold uncommitted or untracked files. Each line also records the checkout's HEAD.
+
+The runner refuses a checkout whose build is older than its HEAD commit or than any source file under the server packages. Build it again with `vp run -r build` there.
+
+`vp run evals -- regrade --out <file>` grades every stored run again with the current tasks and graders, from the evidence that each line keeps, and writes the lines to `<file>`. Lines from before that evidence existed stay as they are.
 
 ## Compare another build
 
-Arm B is a clone of another branch, built in place. The harness, the tasks and the fixtures stay those of this checkout. Give `--arm` and `--checkout` once per arm, in pairs. One invocation then alternates the arms run by run, so a slow or rate-limited hour hits both alike.
+Each arm is its own clone, built in place: one of main and one of the branch under test. The harness, the tasks and the fixtures stay those of this checkout. Give `--arm` and `--checkout` once per arm, in pairs. One invocation then alternates the arms run by run, so a slow or rate-limited hour hits both alike.
 
 ```sh
+git clone --branch main https://github.com/moddi3/redmine-ts.git ../redmine-ts-main
 git clone --branch feat/apply-issue-update https://github.com/moddi3/redmine-ts.git ../redmine-ts-b
+(cd ../redmine-ts-main && vp install && vp run -r build)
 (cd ../redmine-ts-b && vp install && vp run -r build)
-vp run evals -- --arm main --checkout . --arm apply --checkout ../redmine-ts-b --codemode on --runs 5
+vp run evals -- --arm main --checkout ../redmine-ts-main --arm apply --checkout ../redmine-ts-b --codemode on --runs 5
 vp run evals -- summary
 ```
 
-The runs an arm already has count, so main's earlier runs need not repeat. The summary prints one row per arm, server commit, mode and task. Two arms differ on a task when their 95% intervals do not overlap. When they overlap, run more with a higher `--runs`.
+The runs an arm already has for the same setup count, so they need not repeat. The summary prints one row per arm and setup and task. The merge rule at the top of this page decides, not the 95% intervals: at 5 runs per task, the intervals of two arms overlap even when one passes every run and the other passes 2. When a name task differs by 1 or 2 runs out of 5, run both arms to 10 on it.
 
 ## Read a result line
 
 | Field                         | Meaning                                                                              |
 | ----------------------------- | ------------------------------------------------------------------------------------ |
 | `arm`, `sha`, `serverSha`     | The arm's name, the checkout's HEAD, and the last commit that changed the server.    |
+| `redmine`, `harnessSha`       | The Docker server's key, and the last commit that changed `packages/evals`.          |
+| `opencodeVersion`, `model`    | What `opencode --version` printed, and the model.                                    |
 | `codemode`, `task`, `run`     | The mode, the task id, and the run index.                                            |
 | `outcome`                     | `graded`, `rate_limited` or `error`. Only `graded` lines count.                      |
 | `pass`, `falseSuccess`        | The grade, as [Grade a run](#grade-a-run) defines it.                                |
 | `unrequested`, `failures`     | The writes the task did not ask for, and why the state check failed.                 |
-| `verdict`                     | The reply's RESULT line.                                                             |
+| `verdict`                     | The reply's RESULT line, or `nothing` when the parser found none.                    |
 | `mcpCalls`, `modelCalls`      | The MCP tools called, in order, and the model's own tool calls.                      |
 | `toolsListed`, `listingBytes` | The tools in the server's listing, and its size in bytes of JSON.                    |
 | `tokens`                      | Input, output, reasoning and cache tokens that OpenCode reported, summed over steps. |
 | `wallMs`, `timedOut`          | OpenCode's wall time, and whether the runner stopped it.                             |
 | `finalText`, `errors`         | The last reply, and OpenCode's error events and stderr.                              |
+| `issues`, `people`            | The seeded issue ids and the eval users, for `regrade`.                              |
+| `before`, `after`             | The snapshots that the grade compared.                                               |
+| `calls`, `readOnlyTools`      | Each MCP call with its arguments, and the tools the listing marked read-only.        |
 
 ## Limits
 
 - One free model is a small sample of the models people use. A free model can also change behind the same name.
 - The graders read state on one Redmine version, 7.0.
 - The ambiguous-name grade looks for both last names or the word "which" in the reply, so a reply that asks in other words fails.
-- Unrequested writes outside the eval project come from the proxy's log of successful write calls, not from a diff of the whole server. The agent can write to the public `sdk-test` project as a non-member. The runner deletes the issues the agent wrote there, but not its edits to other records.
+- Unrequested writes outside the eval project come from the proxy's log of successful write calls, not from a diff of the whole server. The agent can write to the public `sdk-test` project as a non-member. The runner deletes the issues the agent wrote there and prints its other writes outside the run's issues, but does not undo them.
+- A tool that the server does not mark `readOnlyHint` counts as a write even when it only reads.
