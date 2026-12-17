@@ -165,7 +165,7 @@ A signed-in user can name 4 slow key set URLs and take every key set fetch slot.
 The 2026-07-28 MCP specification deprecates Dynamic Client Registration and names Client ID Metadata Documents as its replacement. The server still accepts registrations at `/mcp/oauth/register` and still advertises `registration_endpoint`, because a client without a metadata document has no other way to sign in. Remove registration when both of these hold:
 
 - The specification removes it. Its [deprecated features](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/deprecated.mdx) table puts the earliest removal at the first revision released on or after 2027-07-28.
-- The clients that people use with this server support metadata documents. Check Cursor and Gemini CLI first.
+- The clients that people use with this server support metadata documents. Check the Grok Build desktop app and Gemini CLI first.
 
 ### Evals
 

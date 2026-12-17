@@ -39,9 +39,9 @@ args = ["-y", "@redmine-ts/mcp", "--no-delete"]
 env = { REDMINE_URL = "https://tracker.example.com", REDMINE_API_KEY = "your-key" }
 ```
 
-## Add the server to Cursor
+## Add the server to Grok Build
 
-In `.cursor/mcp.json` or `~/.cursor/mcp.json`:
+Grok Build, formerly Cursor, reads `.cursor/mcp.json` or `~/.cursor/mcp.json`:
 
 ```json
 {
@@ -95,7 +95,7 @@ claude mcp add --transport http redmine http://127.0.0.1:3737/mcp \
   --header "X-Redmine-API-Key: your-key"
 ```
 
-Cursor, in `.cursor/mcp.json` or `~/.cursor/mcp.json`, with the key read from the environment:
+Grok Build, in `.cursor/mcp.json` or `~/.cursor/mcp.json`, with the key read from the environment:
 
 ```json
 {
