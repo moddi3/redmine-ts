@@ -1,11 +1,13 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { runChild } from "./child.ts";
+import type { Exit } from "./child.ts";
 
 export const MODEL = "opencode/muse-ember-1.1-free";
 
-const proxy = resolve(import.meta.dirname, "mcp-proxy.ts");
+export const proxy = resolve(import.meta.dirname, "mcp-proxy.ts");
 
 export interface Sandbox {
   project: string;
@@ -71,37 +73,8 @@ export async function sandbox(server: ServerSpec): Promise<Sandbox> {
   return { project, home, callLog, remove: () => rm(dir, { recursive: true, force: true }) };
 }
 
-interface Exit {
-  stdout: string;
-  stderr: string;
-  code: number | null;
-  timedOut: boolean;
-  ms: number;
-}
-
 function exec(bin: string, args: Array<string>, box: Sandbox, timeoutMs: number): Promise<Exit> {
-  const started = performance.now();
-  return new Promise((done, fail) => {
-    const child = spawn(bin, args, {
-      cwd: box.project,
-      env: openCodeEnv(box.home),
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
-    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill("SIGKILL");
-    }, timeoutMs);
-    child.on("error", fail);
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      done({ stdout, stderr, code, timedOut, ms: Math.round(performance.now() - started) });
-    });
-  });
+  return runChild(bin, args, { cwd: box.project, env: openCodeEnv(box.home), timeoutMs });
 }
 
 export async function assertHermetic(bin: string, box: Sandbox): Promise<void> {

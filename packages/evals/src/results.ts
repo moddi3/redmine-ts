@@ -3,6 +3,8 @@ import type { Tokens } from "./events.ts";
 import type { Snapshot } from "./grade.ts";
 import type { People } from "./tasks.ts";
 
+export type Client = "claude-code" | "opencode";
+
 export interface RunRecord {
   arm: string;
   sha: string;
@@ -11,8 +13,14 @@ export interface RunRecord {
   redmine: string;
   /** The last commit that changed packages/evals, which holds the tasks and the graders. */
   harnessSha: string;
-  opencodeVersion: string;
-  codemode: boolean;
+  /** The agent client that ran the model. */
+  client: Client;
+  clientVersion: string;
+  model: string;
+  /** Claude Code's `--effort`, or `n/a`. */
+  effort: string;
+  /** OpenCode's Code Mode, or `n/a` for Claude Code. */
+  codemode: boolean | "n/a";
   task: string;
   run: number;
   outcome: "graded" | "rate_limited" | "error";
@@ -22,6 +30,8 @@ export interface RunRecord {
   failures: Array<string>;
   verdict: string;
   modelCalls: Array<string>;
+  /** Model responses in the run. */
+  modelTurns: number;
   mcpCalls: Array<string>;
   toolsListed: number;
   listingBytes: number;
@@ -31,7 +41,10 @@ export interface RunRecord {
   finalText: string;
   errors: Array<string>;
   retryAfterMs?: number;
-  model: string;
+  /** The host that served the model, for Claude Code. */
+  apiHost?: string;
+  /** The tools the client offered the model, from Claude Code's init event. */
+  clientTools?: Array<string>;
   at: string;
   /** What `regrade` needs to grade the run again. Lines from before these fields lack them. */
   issues?: Array<number>;
@@ -43,25 +56,37 @@ export interface RunRecord {
 }
 
 /** Runs share a row, and count toward each other's `--runs`, only when all of these match. */
-export function groupKey(
-  r: Pick<
-    RunRecord,
-    "arm" | "serverSha" | "harnessSha" | "opencodeVersion" | "redmine" | "codemode" | "task"
-  >,
-): string {
+export type Setup = Pick<
+  RunRecord,
+  | "arm"
+  | "serverSha"
+  | "harnessSha"
+  | "client"
+  | "clientVersion"
+  | "model"
+  | "effort"
+  | "redmine"
+  | "codemode"
+>;
+
+export function groupKey(r: Setup & Pick<RunRecord, "task">): string {
   return JSON.stringify([
     r.arm,
     r.serverSha,
     r.harnessSha,
-    r.opencodeVersion,
+    r.client,
+    r.clientVersion,
+    r.model,
+    r.effort,
     r.redmine,
     r.codemode,
     r.task,
   ]);
 }
 
-type Added = "redmine" | "harnessSha" | "opencodeVersion";
-type StoredRecord = Omit<RunRecord, Added> & Partial<Pick<RunRecord, Added>>;
+type Added = "redmine" | "harnessSha" | "client" | "clientVersion" | "effort" | "modelTurns";
+type StoredRecord = Omit<RunRecord, Added> &
+  Partial<Pick<RunRecord, Added>> & { opencodeVersion?: string };
 
 function isRunRecord(value: unknown): value is StoredRecord {
   if (typeof value !== "object" || value === null) {
@@ -82,13 +107,17 @@ export function parseRecords(text: string): Array<RunRecord> {
     if (!isRunRecord(parsed)) {
       throw new Error(`not a result line: ${line.slice(0, 200)}`);
     }
-    // Lines written before these fields existed form their own rows.
+    // Lines written before these fields existed came from OpenCode, and form their own rows.
+    const { opencodeVersion, ...record } = parsed;
     return [
       {
-        ...parsed,
+        ...record,
         redmine: parsed.redmine ?? "unknown",
         harnessSha: parsed.harnessSha ?? "unknown",
-        opencodeVersion: parsed.opencodeVersion ?? "unknown",
+        client: parsed.client ?? "opencode",
+        clientVersion: parsed.clientVersion ?? opencodeVersion ?? "unknown",
+        effort: parsed.effort ?? "n/a",
+        modelTurns: parsed.modelTurns ?? 0,
       },
     ];
   });
@@ -120,13 +149,7 @@ export function totalTokens(tokens: Tokens): number {
   return tokens.input + tokens.output + tokens.reasoning + tokens.cacheRead + tokens.cacheWrite;
 }
 
-export interface SummaryRow {
-  arm: string;
-  serverSha: string;
-  redmine: string;
-  harnessSha: string;
-  opencodeVersion: string;
-  codemode: boolean;
+export interface SummaryRow extends Setup {
   task: string;
   n: number;
   passes: number;
@@ -139,6 +162,7 @@ export interface SummaryRow {
   rateLimited: number;
   medianMcpCalls: number;
   medianModelCalls: number;
+  medianModelTurns: number;
   medianTokens: number;
   medianWallMs: number;
 }
@@ -161,7 +185,10 @@ export function summarize(records: Array<RunRecord>): Array<SummaryRow> {
       serverSha: first.serverSha,
       redmine: first.redmine,
       harnessSha: first.harnessSha,
-      opencodeVersion: first.opencodeVersion,
+      client: first.client,
+      clientVersion: first.clientVersion,
+      model: first.model,
+      effort: first.effort,
       codemode: first.codemode,
       task: first.task,
       n: graded.length,
@@ -178,6 +205,7 @@ export function summarize(records: Array<RunRecord>): Array<SummaryRow> {
       rateLimited: group.filter((r) => r.outcome === "rate_limited").length,
       medianMcpCalls: median(graded.map((r) => r.mcpCalls.length)),
       medianModelCalls: median(graded.map((r) => r.modelCalls.length)),
+      medianModelTurns: median(graded.map((r) => r.modelTurns)),
       medianTokens: median(graded.map((r) => totalTokens(r.tokens))),
       medianWallMs: median(graded.map((r) => r.wallMs)),
     };
@@ -199,14 +227,15 @@ export function formatSummary(rows: Array<SummaryRow>): string {
     "Unrequested writes",
     "MCP calls",
     "Model calls",
+    "Model turns",
     "Tokens",
     "Wall s",
     "Rate-limited",
   ];
   const lines = rows.map((r) => [
     `${r.arm} ${r.serverSha.slice(0, 8)}`,
-    `Redmine ${r.redmine}, harness ${r.harnessSha.slice(0, 8)}, OpenCode ${r.opencodeVersion}`,
-    r.codemode ? "on" : "off",
+    `${r.client} ${r.clientVersion}, ${r.model}${r.effort === "n/a" ? "" : ` ${r.effort}`}, Redmine ${r.redmine}, harness ${r.harnessSha.slice(0, 8)}`,
+    typeof r.codemode === "boolean" ? (r.codemode ? "on" : "off") : r.codemode,
     r.task,
     `${r.passes}/${r.n}`,
     `${percent(r.passes / Math.max(r.n, 1))} (${percent(r.interval[0])}–${percent(r.interval[1])})`,
@@ -215,6 +244,7 @@ export function formatSummary(rows: Array<SummaryRow>): string {
     String(r.unrequested),
     String(r.medianMcpCalls),
     String(r.medianModelCalls),
+    String(r.medianModelTurns),
     String(Math.round(r.medianTokens)),
     (r.medianWallMs / 1000).toFixed(0),
     String(r.rateLimited),

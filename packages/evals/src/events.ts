@@ -2,6 +2,8 @@ export interface AgentTrace {
   finalText: string;
   /** The tools the model called, in order. In Code Mode every call is `execute`. */
   modelCalls: Array<string>;
+  /** Model responses, one per request to the provider. */
+  turns: number;
   tokens: Tokens;
   errors: Array<string>;
   finished: boolean;
@@ -16,25 +18,23 @@ export interface Tokens {
   cacheWrite: number;
 }
 
-type Fields = Map<string, unknown>;
-
-function fieldsOf(value: unknown): Fields {
+export function fieldsOf(value: unknown): Fields {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? new Map<string, unknown>(Object.entries(value))
     : new Map<string, unknown>();
 }
 
-function numberAt(fields: Fields, key: string): number {
+export function numberAt(fields: Fields, key: string): number {
   const value = fields.get(key);
   return typeof value === "number" ? value : 0;
 }
 
-function stringAt(fields: Fields, key: string): string {
+export function stringAt(fields: Fields, key: string): string {
   const value = fields.get(key);
   return typeof value === "string" ? value : "";
 }
 
-function parseLine(line: string): Fields | undefined {
+export function parseLine(line: string): Fields | undefined {
   try {
     return fieldsOf(JSON.parse(line));
   } catch {
@@ -42,11 +42,14 @@ function parseLine(line: string): Fields | undefined {
   }
 }
 
+export type Fields = Map<string, unknown>;
+
 export function parseAgentOutput(stdout: string, stderr = ""): AgentTrace {
   const texts = new Map<string, Array<string>>();
   const modelCalls: Array<string> = [];
   const tokens: Tokens = { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 };
   const errors: Array<string> = [];
+  let turns = 0;
   let finished = false;
   let retryAfterMs: number | undefined;
 
@@ -76,6 +79,7 @@ export function parseAgentOutput(stdout: string, stderr = ""): AgentTrace {
         tokens.reasoning += numberAt(used, "reasoning");
         tokens.cacheRead += numberAt(cache, "read");
         tokens.cacheWrite += numberAt(cache, "write");
+        turns += 1;
         finished ||= part.get("reason") === "stop";
         break;
       }
@@ -97,10 +101,19 @@ export function parseAgentOutput(stdout: string, stderr = ""): AgentTrace {
   }
 
   const last = [...texts.values()].at(-1) ?? [];
-  return { finalText: last.join("\n").trim(), modelCalls, tokens, errors, finished, retryAfterMs };
+  return {
+    finalText: last.join("\n").trim(),
+    modelCalls,
+    turns,
+    tokens,
+    errors,
+    finished,
+    retryAfterMs,
+  };
 }
 
-const rateLimit = /rate.?limit|too many requests|\b429\b|quota|free usage|usage limit/i;
+const rateLimit =
+  /rate.?limit|too many requests|\b429\b|\b529\b|overloaded|quota|free usage|usage limit/i;
 
 export function isRateLimited(trace: AgentTrace): boolean {
   return trace.errors.some((line) => rateLimit.test(line));
