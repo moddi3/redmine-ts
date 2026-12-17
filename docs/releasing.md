@@ -1,6 +1,6 @@
 # Releasing
 
-[Changesets](https://changesets.dev) versions and publishes the packages in this repo. Nothing reaches npm until the owner merges the Version Packages pull request.
+[Changesets](https://changesets.dev) versions and publishes the packages in this repo. Nothing reaches npm until a maintainer merges the Version Packages pull request.
 
 ## Add a changeset to your change
 
@@ -24,7 +24,7 @@ Run `vp run changeset status` to see which packages the pending changesets bump.
 
 1. The `select-mode` job reads `.changeset/`. If it finds changesets, the mode is `version`. If it finds none, it asks npm which package versions are unpublished, and the mode is `publish` when there are some. Otherwise the mode is `none` and the run stops.
 2. In `version` mode, the `version` job runs `vp run version-packages` (`changeset version`). That command deletes the changesets, bumps `package.json` versions, and writes each `CHANGELOG.md`. It also gives `packages/mcp/server.json` the new MCP version. The job then opens a pull request named "Version Packages", or updates it if it is already open.
-3. The owner reviews and merges that pull request.
+3. A maintainer reviews and merges that pull request.
 4. The merge is another push to `main`, now with no changesets and an unpublished version, so the mode is `publish`. The `pack` job builds with `vp run -r build`, which runs publint and Are the Types Wrong. Then the job packs the tarballs. At the same time, the `ci` job runs all of `.github/workflows/ci.yml` on that commit. The `publish` job waits for both, then publishes those exact tarballs to npm, pushes a git tag such as `@redmine-ts/sdk@0.1.0`, and creates a GitHub release.
 5. When the `publish` job published `@redmine-ts/mcp`, two more jobs start. They also start when the job failed after the MCP package reached npm. Both first wait until npm serves the new version, for at most 10 minutes.
    - `image` builds `packages/mcp/Dockerfile` for `linux/amd64` and `linux/arm64`. The Dockerfile installs that version from npm. The job pushes the image to `ghcr.io/moddi3/redmine-ts` with the version as its tag and as `latest`, then runs `--help` in the pushed image.

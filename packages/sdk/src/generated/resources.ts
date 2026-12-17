@@ -579,7 +579,7 @@ export interface WikiNamespace {
   /**
    * Show wiki page
    *
-   * For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.
+   * For a title renamed or moved to another wiki with a redirect, Redmine answers 302 to the page's current address. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` to call again with.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-a-wiki-page
    * @stability alpha
    */
@@ -598,7 +598,7 @@ export interface WikiNamespace {
   /**
    * Delete wiki page
    *
-   * For a title renamed with a redirect, Redmine answers 302 and deletes nothing. This client follows the redirect, so the call fails with an `http` error, status 422, and the page stays. Delete the page by its current title.
+   * For a title renamed or moved to another wiki with a redirect, Redmine answers 302 and deletes nothing. This call does not follow the redirect: it fails with `moved`, and its `page` holds the page's current `project_id` and `wiki_page_title`. The client never repeats the delete there, so delete by those if that is the page you mean.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Deleting-a-wiki-page
    * @stability alpha
    */
@@ -607,7 +607,7 @@ export interface WikiNamespace {
   /**
    * Show wiki page by specific version
    *
-   * Returns the requested content version. For a title renamed with a redirect, Redmine answers 302 to the current title. This client follows the redirect to a page that is not JSON, so the call fails with `not_acceptable` (406) and does not name the current title.
+   * Returns the requested content version. For a title renamed or moved to another wiki with a redirect, Redmine answers 302 to the page's current address. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` to call again with.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-an-old-version-of-a-wiki-page
    * @stability alpha
    */
@@ -619,7 +619,7 @@ export interface WikiNamespace {
   /**
    * Show wiki start page
    *
-   * Returns the configured start page of the project wiki.
+   * Returns the configured start page of the project wiki. When the start page is a title renamed or moved to another wiki with a redirect, Redmine answers 302. This call does not follow the redirect: it fails with `moved`, and its `page` holds the `project_id` and `wiki_page_title` that read the page by title.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_WikiPages#Getting-a-wiki-page
    * @stability alpha
    */

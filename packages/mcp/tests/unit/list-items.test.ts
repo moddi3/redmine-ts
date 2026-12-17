@@ -368,3 +368,36 @@ describe("hours", () => {
     });
   });
 });
+
+describe("a response that does not match the types", () => {
+  it.each([
+    ["a string", "text"],
+    ["an array of numbers", [1, 2]],
+  ])("of issues_get, holding %s, comes back as a tool error", async (_, issue) => {
+    const { client } = await serve({ "GET /issues/1.json": () => json({ issue }) });
+    expect(await client.callTool({ name: "issues_get", arguments: { issue_id: 1 } })).toEqual({
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: "issues_get got a response that does not match its outputSchema: data must be object",
+        },
+      ],
+    });
+  });
+
+  it("of issues_list, holding a null item, comes back as a tool error", async () => {
+    const { client } = await serve({
+      "GET /issues.json": () => json({ issues: [null], total_count: 1, offset: 0, limit: 25 }),
+    });
+    expect(await client.callTool({ name: "issues_list", arguments: { detailed: true } })).toEqual({
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: "issues_list got a response that does not match its outputSchema: data/items/0 must be object",
+        },
+      ],
+    });
+  });
+});

@@ -21,6 +21,16 @@ export type RedmineErrorData =
   /** Redmine answered 412: X-Redmine-Switch-User named an unknown or inactive login. */
   | { kind: "switch_user_rejected"; login: string; reason: "rejected_by_server"; status: 412 }
   | { kind: "not_acceptable"; status: 406 }
+  /**
+   * A wiki page call answered a redirect to `location` and sent nothing there. Other calls follow redirects.
+   * `page` names the wiki page of this Redmine that `location` points at: call again with it.
+   */
+  | {
+      kind: "moved";
+      status: number;
+      location: string;
+      page?: { project_id: string; wiki_page_title: string };
+    }
   /** Any other status. `body` is truncated to 2 KiB. */
   | { kind: "http"; status: number; body: string }
   | {
@@ -137,6 +147,10 @@ function describe(data: RedmineErrorData, op: string | undefined): string {
       return data.reason === "not_admin"
         ? `Cannot act as ${data.login}${where}: the API key does not belong to an admin, so Redmine would ignore the switch`
         : `Redmine refused to switch to user ${data.login}${where} (412)`;
+    case "moved":
+      return data.page === undefined
+        ? `Redmine answered ${data.status}${where}, a redirect to ${data.location} that this call does not follow`
+        : `The wiki page moved to "${data.page.wiki_page_title}" in project "${data.page.project_id}"${where}: call ${op === "getWikiStartPage" ? "wiki.get" : "again"} with that project and title`;
     case "http":
       return `Redmine answered ${data.status}${where}`;
     case "protocol":

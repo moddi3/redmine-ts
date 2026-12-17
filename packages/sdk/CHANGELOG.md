@@ -1,5 +1,12 @@
 # @redmine-ts/sdk
 
+## 0.11.0
+
+### Minor Changes
+
+- e795f1e: Two inputs that Redmine ignores next to `query_id` now throw `invalid_input` before any request. `timeEntries.list` refuses `from` and `to` next to `query_id`, because Redmine reports the saved query's own period instead. `issues.list` refuses `paging: "keyset"` next to `query_id`, because Redmine ignores the keyset's `issue_id` bound and every page would be the first. `sort` and `include` still work next to `query_id`.
+- 6d4f0f0: A wiki title renamed, or moved to another project's wiki, with a redirect makes `wiki.get`, `wiki.getVersion`, `wiki.delete` and `wiki.getStartPage` fail with the new error kind `moved`. `data.page` holds the page's current `project_id` and `wiki_page_title`, and `data.location` says where the redirect points. These four calls do not follow a page move, so a delete by an old title is sent once and never repeated at the new address. `wiki.delete` reports every redirect as `moved`, also one to another scheme or host, so point `baseUrl` at the address the server redirects to when that address is the server's real one. A proxy that ends TLS without `X-Forwarded-Proto` makes Redmine redirect to `http://`, where an API key travels in clear text. The three reads follow any redirect that is not a page move. In a browser a manual redirect is opaque, so a read there follows no redirect and fails with `http` and status 0. Before, the reads failed with `not_acceptable` and the delete with an `http` 422, and neither named the page. Every other call follows redirects as before.
+
 ## 0.10.0
 
 ### Minor Changes
