@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { describe, expect, it } from "vite-plus/test";
 import { parseCli } from "../../src/config.ts";
 import { createRedmineMcpHandler } from "../../src/http.ts";
@@ -202,9 +203,21 @@ describe("REDMINE_MCP_TOOLS and --tools", () => {
       kind: "error",
       message: '--tools selects no tool that the "full" access mode lists for Redmine 6.1',
     });
-    expect(parseCli([], { ...env, REDMINE_MCP_TOOLS: "attachments_save" })).toMatchObject({
+    expect(parseCli([], { ...env, REDMINE_MCP_TOOLS: "attachments_save" })).toEqual({
       kind: "error",
+      message:
+        "REDMINE_MCP_TOOLS selects no tool that is listed without a files directory. attachments_save needs one, which REDMINE_MCP_FILES_DIR or the files option sets.",
     });
+    expect(
+      parseCli(["--read-only"], { ...env, REDMINE_MCP_TOOLS: "attachments_save,issues_delete" }),
+    ).toMatchObject({ kind: "error", message: expect.stringContaining("REDMINE_MCP_FILES_DIR") });
+    expect(
+      parseCli([], {
+        ...env,
+        REDMINE_MCP_TOOLS: "attachments_save",
+        REDMINE_MCP_FILES_DIR: tmpdir(),
+      }),
+    ).toMatchObject({ kind: "serve", tools: ["attachments_save"] });
     expect(
       parseCli(["--read-only", "--tools", "issues"], { ...env, REDMINE_MCP_TOOLS: "issues_get" }),
     ).toMatchObject({ kind: "serve", tools: ["issues_get"] });

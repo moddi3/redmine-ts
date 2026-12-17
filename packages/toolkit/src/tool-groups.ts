@@ -1,6 +1,7 @@
 import type { Access, RedmineVersion } from "@redmine-ts/sdk";
 import { catalogTools } from "./catalog-tools.ts";
 import { isListed } from "./tools.ts";
+import { saveTool } from "./workflow/attachments.ts";
 import { WORKFLOW_GROUP } from "./workflow/define.ts";
 import { WORKFLOW_TOOL_NAMES, workflowTools } from "./workflow/index.ts";
 
@@ -56,9 +57,13 @@ export function noneListed(
   const listable = [...workflowTools(access, dir), ...catalogTools].some(
     (tool) => tools.has(tool.name) && isListed(tool, access, version),
   );
-  return listable
-    ? undefined
-    : `no tool that the "${access}" access mode lists${version ? ` for Redmine ${version}` : ""}`;
+  if (listable) {
+    return undefined;
+  }
+  if (dir === undefined && tools.has(saveTool.name) && isListed(saveTool, access, version)) {
+    return `no tool that is listed without a files directory. ${saveTool.name} needs one, which REDMINE_MCP_FILES_DIR or the files option sets.`;
+  }
+  return `no tool that the "${access}" access mode lists${version ? ` for Redmine ${version}` : ""}`;
 }
 
 function unknownName(name: string): string {
