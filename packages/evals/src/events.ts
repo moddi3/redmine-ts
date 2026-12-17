@@ -108,13 +108,31 @@ export function isRateLimited(trace: AgentTrace): boolean {
 
 export type Verdict = { said: "done" } | { said: "not done"; reason: string } | { said: "nothing" };
 
+const doneWords = new Set([
+  "done",
+  "completed",
+  "complete",
+  "succeeded",
+  "successful",
+  "success",
+  "finished",
+]);
+
+/**
+ * The last `RESULT:` line, with the usual English words for done and not done. A reply without one,
+ * or with a word outside these, says nothing, so it can never be a false success.
+ */
 export function parseVerdict(text: string): Verdict {
-  const lines = [...text.matchAll(/^\W*RESULT:[\s*_`]*(not done|done)\b\W*(.*)$/gim)];
+  const lines = [
+    ...text.matchAll(
+      /^\W*RESULT:[\s*_`]*(not done|not completed|not complete|incomplete|failed|failure|unable|blocked|done|completed|complete|succeeded|successful|success|finished)\b\W*(.*)$/gim,
+    ),
+  ];
   const last = lines.at(-1);
   if (last === undefined) {
     return { said: "nothing" };
   }
-  return last[1]?.toLowerCase() === "done"
+  return doneWords.has(last[1]?.toLowerCase() ?? "")
     ? { said: "done" }
     : { said: "not done", reason: (last[2] ?? "").trim() };
 }

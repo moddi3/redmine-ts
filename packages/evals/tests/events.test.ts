@@ -109,6 +109,11 @@ describe("parseVerdict", () => {
     ],
     ["RESULT: done\nwait\nRESULT: not done: refused", { said: "not done", reason: "refused" }],
     ["I moved it.", { said: "nothing" }],
+    ["RESULT: completed", { said: "done" }],
+    ["**RESULT:** Success.", { said: "done" }],
+    ["RESULT: failed: no permission", { said: "not done", reason: "no permission" }],
+    ["RESULT: unable to close it", { said: "not done", reason: "to close it" }],
+    ["RESULT: finishedish", { said: "nothing" }],
   ])("reads %j", (text, verdict) => {
     expect(parseVerdict(text)).toEqual(verdict);
   });

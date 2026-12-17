@@ -4,8 +4,18 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { isWrite, parseMcpLog, writesOutside } from "../src/calls.ts";
+import { parseAgentOutput } from "../src/events.ts";
+import { classify } from "../src/judge.ts";
 import { openCodeConfig, openCodeEnv } from "../src/opencode.ts";
-import { formatSummary, median, parseRecords, summarize, wilson } from "../src/results.ts";
+import {
+  formatNoVerdict,
+  formatSummary,
+  groupKey,
+  median,
+  parseRecords,
+  summarize,
+  wilson,
+} from "../src/results.ts";
 import type { RunRecord } from "../src/results.ts";
 
 type Json = null | boolean | number | string | Array<Json> | { [key: string]: Json };
@@ -17,14 +27,29 @@ describe("parseMcpLog", () => {
   it("reads calls in order and the size of the tool list", () => {
     const log = parseMcpLog(
       [
-        JSON.stringify({ kind: "list", tools: 100, bytes: 120_000 }),
+        JSON.stringify({
+          kind: "list",
+          cursor: null,
+          tools: ["a", "b"],
+          readOnly: ["a"],
+          bytes: 9,
+        }),
+        JSON.stringify({
+          kind: "list",
+          cursor: null,
+          tools: ["a", "b"],
+          readOnly: ["a"],
+          bytes: 9,
+        }),
+        JSON.stringify({ kind: "list", cursor: "2", tools: ["c"], readOnly: [], bytes: 3 }),
         callLine("issue_context", { issue_id: 7 }),
         callLine("issues_update", { issue_id: "7", status_id: 2 }, true),
         "",
       ].join("\n"),
     );
-    expect(log.toolsListed).toBe(100);
-    expect(log.listingBytes).toBe(120_000);
+    expect(log.toolsListed).toBe(3);
+    expect(log.listingBytes).toBe(12);
+    expect(log.readOnlyTools).toEqual(["a"]);
     expect(log.calls.map((c) => [c.name, c.issueId, c.isError])).toEqual([
       ["issue_context", 7, false],
       ["issues_update", 7, true],
@@ -33,12 +58,22 @@ describe("parseMcpLog", () => {
 });
 
 describe("isWrite and writesOutside", () => {
+  // As the server's tools/list marks them with readOnlyHint.
+  const readOnly = new Set([
+    "issues_list",
+    "people_find",
+    "enumerations_list_issue_statuses",
+    "issues_propose_update",
+  ]);
   const calls = parseMcpLog(
     [
       callLine("issues_list", { where: {} }),
       callLine("people_find", { name: "Dana" }),
+      callLine("enumerations_list_issue_statuses", {}),
+      callLine("issues_propose_update", { issue_id: 9, status: "Closed" }),
       callLine("raw_request", { method: "get", path: "/issues.json" }),
       callLine("raw_request", { method: "PUT", path: "/issues/9.json" }),
+      callLine("raw_request", { method: "PUT", path: "/issues/7.json" }),
       callLine("issues_update", { issue_id: 7, notes: "x" }),
       callLine("issues_update", { issue_id: 9, notes: "x" }),
       callLine("issues_transition", { issue_id: 8, status: "Closed" }, true),
@@ -46,16 +81,51 @@ describe("isWrite and writesOutside", () => {
     ].join("\n"),
   ).calls;
 
-  it("tells reads from writes", () => {
-    expect(calls.map(isWrite)).toEqual([false, false, false, true, true, true, true, true]);
+  it("tells reads from writes by the listing's readOnlyHint and raw_request's method", () => {
+    expect(calls.map((call) => isWrite(call, readOnly))).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it("takes the issue of a raw_request from its path", () => {
+    expect(calls.filter((c) => c.name === "raw_request").map((c) => c.issueId)).toEqual([
+      undefined,
+      9,
+      7,
+    ]);
   });
 
   it("flags successful writes past the run's issues", () => {
-    expect(writesOutside(calls, new Set([7, 8]))).toEqual([
+    expect(writesOutside(calls, readOnly, new Set([7, 8]))).toEqual([
       'raw_request {"method":"PUT","path":"/issues/9.json"}',
       'issues_update {"issue_id":9,"notes":"x"}',
       'my_account_update {"firstname":"x"}',
     ]);
+  });
+});
+
+describe("classify", () => {
+  const limit = JSON.stringify({
+    type: "error",
+    error: { type: "provider.free-limit", status: 429, retryAfterMs: 1000 },
+  });
+  const listed = parseMcpLog(
+    JSON.stringify({ kind: "list", tools: ["a"], readOnly: [], bytes: 1 }),
+  );
+
+  it("calls a timeout spent waiting out a provider limit rate-limited", () => {
+    expect(classify(parseAgentOutput(limit), listed, true)).toBe("rate_limited");
+    expect(classify(parseAgentOutput(""), listed, true)).toBe("error");
   });
 });
 
@@ -102,7 +172,7 @@ describe("the MCP proxy", () => {
       `import { createInterface } from "node:readline";
 createInterface({ input: process.stdin }).on("line", (line) => {
   const m = JSON.parse(line);
-  const result = m.method === "tools/list" ? { tools: [{ name: "a" }, { name: "b" }] } : { content: [], isError: m.params.name === "bad" };
+  const result = m.method === "tools/list" ? { tools: [{ name: "a", annotations: { readOnlyHint: true } }, { name: "b" }] } : { content: [], isError: m.params.name === "bad" };
   process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result }) + "\\n");
 });`,
     );
@@ -132,6 +202,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     expect(out.match(/"id":\d+/g)).toEqual(['"id":1', '"id":2', '"id":3']);
     const parsed = parseMcpLog(await readFile(log, "utf8"));
     expect(parsed.toolsListed).toBe(2);
+    expect(parsed.readOnlyTools).toEqual(["a"]);
     expect(parsed.calls.map((c) => [c.name, c.issueId, c.isError])).toEqual([
       ["issues_get", 3, false],
       ["bad", undefined, true],
@@ -162,6 +233,9 @@ describe("summarize", () => {
     arm: "main",
     sha: "fff000",
     serverSha: "abc123456789",
+    redmine: "7.0",
+    harnessSha: "def456789012",
+    opencodeVersion: "2.6.1",
     codemode: true,
     task: "status",
     run: 0,
@@ -208,8 +282,32 @@ describe("summarize", () => {
       [false, 1, 1, 0, 0, 0, 1],
     ]);
     const table = formatSummary(rows);
-    expect(table).toContain("| main abc12345 | on | status | 1/2 | 50% (9%–91%) |");
-    expect(table).toContain("| main abc12345 | off | status | 1/1 |");
+    expect(table).toContain(
+      "| main abc12345 | Redmine 7.0, harness def45678, OpenCode 2.6.1 | on | status | 1/2 | 50% (9%–91%) |",
+    );
+    expect(table).toContain("| off | status | 1/1 |");
+  });
+
+  it("keeps runs of another harness, OpenCode or Redmine in their own rows", () => {
+    const base = record({});
+    const keys = [
+      base,
+      record({ harnessSha: "x" }),
+      record({ opencodeVersion: "2.7.0" }),
+      record({ redmine: "6.1" }),
+    ].map(groupKey);
+    expect(new Set(keys).size).toBe(4);
+    const old = JSON.stringify({ ...base, harnessSha: undefined });
+    expect(parseRecords(old)[0]?.harnessSha).toBe("unknown");
+  });
+
+  it("lists failed runs without a verdict with their final text", () => {
+    const rows = summarize([
+      record({ pass: false, verdict: "nothing", finalText: "Assigned it." }),
+      record({ run: 1, pass: false, verdict: "not done: x" }),
+    ]);
+    expect(rows[0]?.noVerdict).toEqual(["#0: Assigned it."]);
+    expect(formatNoVerdict(rows)).toBe("- main status #0: Assigned it.");
   });
 
   it("refuses a line that is not a result", () => {

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -139,4 +139,11 @@ export async function runAgent(
     timeoutMs,
   );
   return { ...exit, callLog: await readFile(box.callLog, "utf8") };
+}
+
+export function openCodeVersion(bin: string): string {
+  return execFileSync(bin, ["--version"], {
+    encoding: "utf8",
+    env: { PATH: "/usr/bin:/bin" },
+  }).trim();
 }

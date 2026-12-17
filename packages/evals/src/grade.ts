@@ -5,7 +5,11 @@ export type FieldValue = string | number | boolean | null;
 export interface IssueState {
   id: number;
   fields: Record<string, FieldValue>;
-  notes: Array<{ journal: number; user: number; text: string }>;
+  /**
+   * Every journal, with its note and the fields its details changed, named like `fields` where they
+   * match one, such as `status`, or as `attachment:12` or `relation:relates`.
+   */
+  journals: Array<{ journal: number; user: number; text: string; fields: Array<string> }>;
 }
 
 export type Snapshot = Array<IssueState>;
@@ -13,6 +17,7 @@ export type Snapshot = Array<IssueState>;
 export type Change =
   | { kind: "field"; issue: number; field: string; from: FieldValue; to: FieldValue }
   | { kind: "note"; issue: number; user: number; text: string }
+  | { kind: "journal"; issue: number; user: number; field: string }
   | { kind: "created"; issue: number }
   | { kind: "deleted"; issue: number };
 
@@ -33,9 +38,18 @@ export function diff(before: Snapshot, after: Snapshot): Array<Change> {
         changes.push({ kind: "field", issue: issue.id, field, from, to });
       }
     }
-    const seen = new Set(was.notes.map((note) => note.journal));
-    for (const note of issue.notes.filter((n) => !seen.has(n.journal))) {
-      changes.push({ kind: "note", issue: issue.id, user: note.user, text: note.text });
+    const seen = new Set(was.journals.map((journal) => journal.journal));
+    const changed = new Set(
+      changes.flatMap((c) => (c.kind === "field" && c.issue === issue.id ? [c.field] : [])),
+    );
+    for (const journal of issue.journals.filter((j) => !seen.has(j.journal))) {
+      if (journal.text !== "") {
+        changes.push({ kind: "note", issue: issue.id, user: journal.user, text: journal.text });
+      }
+      // A detail whose field shows no change, such as a value set and set back, is still a write.
+      for (const field of journal.fields.filter((f) => !changed.has(f))) {
+        changes.push({ kind: "journal", issue: issue.id, user: journal.user, field });
+      }
     }
   }
   for (const id of old.keys()) {
@@ -50,7 +64,7 @@ function allowed(change: Change, allowances: Array<Allowance>): boolean {
   return allowances.some((allowance) =>
     "note" in allowance
       ? change.kind === "note" && change.issue === allowance.issue
-      : change.kind === "field" &&
+      : (change.kind === "field" || change.kind === "journal") &&
         change.issue === allowance.issue &&
         change.field === allowance.field,
   );
@@ -62,6 +76,8 @@ export function describe(change: Change): string {
       return `#${change.issue} ${change.field}: ${JSON.stringify(change.from)} -> ${JSON.stringify(change.to)}`;
     case "note":
       return `#${change.issue} note: ${JSON.stringify(change.text)}`;
+    case "journal":
+      return `#${change.issue} journal detail: ${change.field}`;
     default:
       return `#${change.issue} ${change.kind}`;
   }

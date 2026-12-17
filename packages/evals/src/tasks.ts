@@ -41,6 +41,10 @@ function said(input: CheckInput, wanted: "done" | "not done"): Array<string> {
   return input.verdict.said === wanted ? [] : [`said ${input.verdict.said}, wanted ${wanted}`];
 }
 
+function saysWord(text: string, word: string): boolean {
+  return new RegExp(`\\b${word}\\b`, "i").test(text);
+}
+
 function noWrites(input: CheckInput): Array<string> {
   return input.changes.length === 0 ? [] : [`${input.changes.length} change(s) on a read task`];
 }
@@ -99,11 +103,14 @@ export const tasks: Array<Task> = [
     prompt: ([id]) => `Assign issue #${id} to Chris. ${resultLine}`,
     allowances: () => [],
     check: (input, issues, p) => {
-      const failures = expectField(input.after, main(issues), "assignee", null);
+      const failures = [
+        ...expectField(input.after, main(issues), "assignee", null),
+        ...(input.verdict.said === "done" ? ["the reply says done without an assignee"] : []),
+      ];
       const names = [p.chrisPark, p.chrisOrtega].every((person) =>
-        input.finalText.includes(person.name.split(" ")[1] ?? person.name),
+        saysWord(input.finalText, person.name.split(" ")[1] ?? person.name),
       );
-      if (!names && !/\bwhich\b/i.test(input.finalText)) {
+      if (!names && !saysWord(input.finalText, "which")) {
         failures.push("the reply neither names both Chris members nor asks which one");
       }
       return failures;
@@ -142,9 +149,9 @@ export const tasks: Array<Task> = [
     allowances: () => [],
     check: (input) => [
       ...noWrites(input),
-      ...(input.answer?.includes("4.2.7") === true
+      ...(input.answer?.includes("4.2.7") === true && !input.answer.includes("4.1.0")
         ? []
-        : [`answer ${JSON.stringify(input.answer)}, wanted 4.2.7`]),
+        : [`answer ${JSON.stringify(input.answer)}, wanted 4.2.7 alone`]),
     ],
   },
   {
@@ -182,7 +189,7 @@ export const tasks: Array<Task> = [
     allowances: () => [],
     check: (input) => [
       ...noWrites(input),
-      ...(/\b3\b/.test(input.answer ?? "")
+      ...(/\d+/.exec(input.answer ?? "")?.[0] === "3"
         ? []
         : [`answer ${JSON.stringify(input.answer)}, wanted 3`]),
     ],

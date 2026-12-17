@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
-import { createRedmine } from "@redmine-ts/sdk";
+import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { ServerEnv } from "../../../scripts/env-file.ts";
-import type { Snapshot } from "./grade.ts";
+import type { IssueState, Snapshot } from "./grade.ts";
 import type { People, Seeder } from "./tasks.ts";
 
 const run = promisify(execFile);
@@ -92,6 +92,7 @@ token.update_column(:value, '${agentKey}') unless token.value == '${agentKey}'
 
 puts '${marker}' + JSON.generate(
   people: people,
+  projectId: project.id,
   trackerId: tracker.id,
   areaFieldId: area.id,
   statuses: IssueStatus.all.to_h { |s| [s.name, s.id] }
@@ -100,6 +101,7 @@ puts '${marker}' + JSON.generate(
 
 export interface Scaffold {
   people: People;
+  projectId: number;
   trackerId: number;
   areaFieldId: number;
   statuses: Record<string, number>;
@@ -113,6 +115,7 @@ function isScaffold(value: unknown): value is Omit<Scaffold, "agentKey"> {
   const fields = new Map<string, unknown>(Object.entries(value));
   const people = fields.get("people");
   return (
+    typeof fields.get("projectId") === "number" &&
     typeof fields.get("trackerId") === "number" &&
     typeof fields.get("areaFieldId") === "number" &&
     typeof fields.get("statuses") === "object" &&
@@ -156,8 +159,8 @@ export async function scaffold(server: string): Promise<Scaffold> {
 
 export type Admin = ReturnType<typeof admin>;
 
-export function admin(server: ServerEnv) {
-  return createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });
+export function admin(server: ServerEnv, fetch?: typeof globalThis.fetch) {
+  return createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey }, fetch });
 }
 
 export function seeder(rm: Admin, s: Scaffold): Seeder {
@@ -193,55 +196,124 @@ async function projectIssues(rm: Admin): Promise<Array<number>> {
   return issues.map((issue) => issue.id);
 }
 
-export async function snapshot(rm: Admin, s: Scaffold): Promise<Snapshot> {
-  const ids = await projectIssues(rm);
-  return Promise.all(
-    ids.map(async (id) => {
-      const issue = await rm.issues.get({ issue_id: id, include: ["journals"] });
-      const area = issue.custom_fields?.find((field) => field.id === s.areaFieldId)?.value;
-      return {
-        id,
-        fields: {
-          subject: issue.subject,
-          description: issue.description ?? null,
-          status: issue.status.name,
-          assignee: issue.assigned_to?.id ?? null,
-          area: typeof area === "string" && area !== "" ? area : null,
-          tracker: issue.tracker.id,
-          priority: issue.priority.id,
-          done_ratio: issue.done_ratio ?? null,
-          start_date: issue.start_date ?? null,
-          due_date: issue.due_date ?? null,
-          estimated_hours: issue.estimated_hours ?? null,
-          is_private: issue.is_private ?? null,
-          parent: issue.parent?.id ?? null,
-          category: issue.category?.id ?? null,
-          version: issue.fixed_version?.id ?? null,
-        },
-        notes: issue.journals
-          .filter((journal) => (journal.notes ?? "") !== "")
-          .map((journal) => ({
-            journal: journal.id,
-            user: journal.user.id,
-            text: journal.notes ?? "",
-          })),
-      };
-    }),
-  );
+function isNotFound(error: unknown): boolean {
+  return error instanceof RedmineError && error.kind === "not_found";
+}
+
+const detailFields = new Map([
+  ["status_id", "status"],
+  ["assigned_to_id", "assignee"],
+  ["subject", "subject"],
+  ["description", "description"],
+  ["tracker_id", "tracker"],
+  ["priority_id", "priority"],
+  ["done_ratio", "done_ratio"],
+  ["start_date", "start_date"],
+  ["due_date", "due_date"],
+  ["estimated_hours", "estimated_hours"],
+  ["is_private", "is_private"],
+  ["parent_id", "parent"],
+  ["category_id", "category"],
+  ["fixed_version_id", "version"],
+  ["project_id", "project"],
+]);
+
+/** Names a journal detail like the snapshot's fields where one matches. */
+export function detailField(
+  detail: { property: string; name: string },
+  areaFieldId: number,
+): string {
+  if (detail.property === "attr") {
+    return detailFields.get(detail.name) ?? `attr:${detail.name}`;
+  }
+  if (detail.property === "cf" && detail.name === String(areaFieldId)) {
+    return "area";
+  }
+  return `${detail.property}:${detail.name}`;
+}
+
+async function issueState(rm: Admin, s: Scaffold, id: number): Promise<IssueState | undefined> {
+  let issue;
+  try {
+    issue = await rm.issues.get({ issue_id: id, include: ["journals", "watchers", "relations"] });
+  } catch (error) {
+    if (isNotFound(error)) {
+      return undefined;
+    }
+    throw error;
+  }
+  const area = issue.custom_fields?.find((field) => field.id === s.areaFieldId)?.value;
+  return {
+    id,
+    fields: {
+      project: issue.project.id,
+      subject: issue.subject,
+      description: issue.description ?? null,
+      status: issue.status.name,
+      assignee: issue.assigned_to?.id ?? null,
+      area: typeof area === "string" && area !== "" ? area : null,
+      tracker: issue.tracker.id,
+      priority: issue.priority.id,
+      done_ratio: issue.done_ratio ?? null,
+      start_date: issue.start_date ?? null,
+      due_date: issue.due_date ?? null,
+      estimated_hours: issue.estimated_hours ?? null,
+      is_private: issue.is_private ?? null,
+      parent: issue.parent?.id ?? null,
+      category: issue.category?.id ?? null,
+      version: issue.fixed_version?.id ?? null,
+      watchers: (issue.watchers ?? [])
+        .map((w) => w.id)
+        .toSorted((a, b) => a - b)
+        .join(","),
+      relations: (issue.relations ?? [])
+        .map((r) => `${r.relation_type}:${r.issue_id}-${r.issue_to_id}`)
+        .toSorted()
+        .join(","),
+    },
+    journals: issue.journals.map((journal) => ({
+      journal: journal.id,
+      user: journal.user.id,
+      text: journal.notes ?? "",
+      fields: journal.details.map((detail) => detailField(detail, s.areaFieldId)),
+    })),
+  };
+}
+
+/** The eval project's issues, plus the run's seeded issues wherever the agent moved them. */
+export async function snapshot(rm: Admin, s: Scaffold, seeded: Array<number>): Promise<Snapshot> {
+  const ids = new Set([...(await projectIssues(rm)), ...seeded]);
+  const states = await Promise.all([...ids].map((id) => issueState(rm, s, id)));
+  return states.filter((state) => state !== undefined);
+}
+
+async function deleteIssue(rm: Admin, id: number): Promise<void> {
+  try {
+    await rm.issues.delete({ issue_id: id });
+  } catch (error) {
+    // Deleting a parent deletes its subtasks, so a later id may be gone already.
+    if (!isNotFound(error)) {
+      throw error;
+    }
+  }
 }
 
 /**
- * Deletes what a run may leave: every issue of the eval project, every issue the agent wrote in any
- * project, and the eval project's versions and categories. A run starts and ends with none.
+ * Deletes what a run may leave: every issue of the eval project, the seeded issues wherever they
+ * went, every issue the agent wrote in any project, and the eval project's own versions and
+ * categories. A run starts and ends with none.
  */
-export async function clearRun(rm: Admin, s: Scaffold): Promise<void> {
+export async function clearRun(rm: Admin, s: Scaffold, seeded: Array<number> = []): Promise<void> {
   const authored = await rm.issues
     .list({ where: { author_id: s.people.agent.id, status_id: "any" } })
     .all();
-  for (const id of new Set([...(await projectIssues(rm)), ...authored.map((i) => i.id)])) {
-    await rm.issues.delete({ issue_id: id });
+  const ids = new Set([...(await projectIssues(rm)), ...seeded, ...authored.map((i) => i.id)]);
+  for (const id of ids) {
+    await deleteIssue(rm, id);
   }
-  for (const version of await rm.versions.list({ project_id: project }).all()) {
+  // The list also holds versions that other projects share with this one.
+  const versions = await rm.versions.list({ project_id: project }).all();
+  for (const version of versions.filter((v) => v.project.id === s.projectId)) {
     await rm.versions.delete({ version_id: version.id });
   }
   for (const category of await rm.issueCategories.list({ project_id: project }).all()) {

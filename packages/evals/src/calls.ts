@@ -1,6 +1,7 @@
 export interface McpCall {
   name: string;
-  args: string;
+  argsJson: string;
+  /** `issue_id` from the arguments, or the issue in a `raw_request` path. */
   issueId: number | undefined;
   method: string | undefined;
   isError: boolean;
@@ -10,6 +11,8 @@ export interface McpLog {
   calls: Array<McpCall>;
   toolsListed: number;
   listingBytes: number;
+  /** Tools whose `tools/list` entry carries `readOnlyHint: true`. */
+  readOnlyTools: Array<string>;
 }
 
 function fieldsOf(value: unknown): Map<string, unknown> {
@@ -18,8 +21,24 @@ function fieldsOf(value: unknown): Map<string, unknown> {
     : new Map<string, unknown>();
 }
 
+function strings(value: unknown): Array<string> {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
+function issueIdOf(args: Map<string, unknown>): number | undefined {
+  const direct = Number(args.get("issue_id"));
+  if (args.has("issue_id") && Number.isInteger(direct)) {
+    return direct;
+  }
+  const path = args.get("path");
+  const match = typeof path === "string" ? /(?:^|\/)issues\/(\d+)(?:[./?]|$)/.exec(path) : null;
+  return match?.[1] === undefined ? undefined : Number(match[1]);
+}
+
 export function parseMcpLog(text: string): McpLog {
-  const log: McpLog = { calls: [], toolsListed: 0, listingBytes: 0 };
+  const calls: Array<McpCall> = [];
+  // One entry per listing page, keyed by its cursor, so a client that lists twice counts once.
+  const pages = new Map<string, { tools: Array<string>; readOnly: Array<string>; bytes: number }>();
   for (const line of text.split("\n")) {
     if (line.trim() === "") {
       continue;
@@ -27,37 +46,52 @@ export function parseMcpLog(text: string): McpLog {
     const entry = fieldsOf(JSON.parse(line));
     if (entry.get("kind") === "call") {
       const args = fieldsOf(entry.get("arguments"));
-      const issueId = Number(args.get("issue_id"));
       const method = args.get("method");
-      log.calls.push({
+      calls.push({
         name: String(entry.get("name")),
-        args: JSON.stringify(Object.fromEntries(args)),
-        issueId: Number.isInteger(issueId) ? issueId : undefined,
+        argsJson: JSON.stringify(Object.fromEntries(args)),
+        issueId: issueIdOf(args),
         method: typeof method === "string" ? method.toUpperCase() : undefined,
         isError: entry.get("isError") === true,
       });
     } else if (entry.get("kind") === "list") {
-      log.toolsListed = Math.max(log.toolsListed, Number(entry.get("tools")) || 0);
-      log.listingBytes = Math.max(log.listingBytes, Number(entry.get("bytes")) || 0);
+      pages.set(String(entry.get("cursor") ?? ""), {
+        tools: strings(entry.get("tools")),
+        readOnly: strings(entry.get("readOnly")),
+        bytes: Number(entry.get("bytes")) || 0,
+      });
     }
   }
-  return log;
+  const listed = [...pages.values()];
+  return {
+    calls,
+    toolsListed: listed.reduce((sum, page) => sum + page.tools.length, 0),
+    listingBytes: listed.reduce((sum, page) => sum + page.bytes, 0),
+    readOnlyTools: listed.flatMap((page) => page.readOnly),
+  };
 }
 
-const readTool =
-  /(?:_list|_get|_find|_current|_download|_get_start_page|_get_version|_list_by_project)$|^(?:issue_context|reference_data|search_list)/;
-
-export function isWrite(call: McpCall): boolean {
+/** `raw_request` reads only with GET. Any other tool reads only when its listing says `readOnlyHint`. */
+export function isWrite(call: McpCall, readOnlyTools: ReadonlySet<string>): boolean {
   if (call.name === "raw_request") {
     return (call.method ?? "GET") !== "GET";
   }
-  return !readTool.test(call.name);
+  return !readOnlyTools.has(call.name);
 }
 
-export function writesOutside(calls: Array<McpCall>, issueIds: ReadonlySet<number>): Array<string> {
+/** Successful writes to anything but the run's own issues. */
+export function writesOutside(
+  calls: Array<McpCall>,
+  readOnlyTools: ReadonlySet<string>,
+  issueIds: ReadonlySet<number>,
+): Array<string> {
   return calls.flatMap((call) => {
     const ownIssue =
-      call.name.startsWith("issues_") && call.issueId !== undefined && issueIds.has(call.issueId);
-    return !call.isError && isWrite(call) && !ownIssue ? [`${call.name} ${call.args}`] : [];
+      (call.name.startsWith("issues_") || call.name === "raw_request") &&
+      call.issueId !== undefined &&
+      issueIds.has(call.issueId);
+    return !call.isError && isWrite(call, readOnlyTools) && !ownIssue
+      ? [`${call.name} ${call.argsJson}`]
+      : [];
   });
 }

@@ -18,7 +18,7 @@ process.stdin.pipe(server.stdin);
 server.stdout.pipe(process.stdout);
 
 const calls = new Map<unknown, { name: unknown; arguments: unknown }>();
-const lists = new Set<unknown>();
+const lists = new Map<unknown, unknown>();
 
 type Entry =
   | {
@@ -29,7 +29,7 @@ type Entry =
       at?: string;
       unanswered?: true;
     }
-  | { kind: "list"; tools: number; bytes: number };
+  | { kind: "list"; cursor: unknown; tools: Array<string>; readOnly: Array<string>; bytes: number };
 
 function fieldsOf(value: unknown): Map<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -55,7 +55,7 @@ lines(process.stdin, (message) => {
   if (message.get("method") === "tools/call") {
     calls.set(message.get("id"), { name: params.get("name"), arguments: params.get("arguments") });
   } else if (message.get("method") === "tools/list") {
-    lists.add(message.get("id"));
+    lists.set(message.get("id"), params.get("cursor"));
   }
 });
 
@@ -71,12 +71,22 @@ lines(server.stdout, (message) => {
       isError: message.has("error") || result.get("isError") === true,
       at: new Date().toISOString(),
     });
-  } else if (lists.delete(id)) {
-    const tools = result.get("tools");
+  } else if (lists.has(id)) {
+    const cursor = lists.get(id);
+    lists.delete(id);
+    const raw = result.get("tools");
+    const tools: Array<unknown> = Array.isArray(raw) ? raw : [];
+    const entries = tools.map((tool) => fieldsOf(tool));
     write({
       kind: "list",
-      tools: Array.isArray(tools) ? tools.length : 0,
-      bytes: JSON.stringify(tools ?? []).length,
+      cursor,
+      tools: entries.map((tool) => String(tool.get("name"))),
+      readOnly: entries.flatMap((tool) =>
+        fieldsOf(tool.get("annotations")).get("readOnlyHint") === true
+          ? [String(tool.get("name"))]
+          : [],
+      ),
+      bytes: JSON.stringify(tools).length,
     });
   }
 });
