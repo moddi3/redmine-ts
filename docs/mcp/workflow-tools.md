@@ -120,7 +120,7 @@ A key whose role may not view watchers gets no watchers, and `unavailable` says 
 
 ## Propose an issue update by name
 
-`issues_propose_update` takes an update to one issue by names and returns what it would change. It sends no write, so every access mode lists it. It takes `issue_id` and any of `status`, `tracker`, `priority`, `assignee`, `target_version`, `category`, and `custom_fields`, which maps field names to values. `assignee`, `target_version`, and `category` take `null` to clear them, and a custom field takes `null` or `""`. An array sets a field that takes several values. `subject` and `notes` pass through to `changes` as given, and a new `subject` also shows in `diff`.
+`issues_propose_update` takes an update to one issue by names and returns what it would change. It sends no write, so every access mode lists it. It takes `issue_id` and any of `status`, `tracker`, `priority`, `assignee`, `target_version`, `category`, and `custom_fields`, which maps field names to values. `assignee` and a user custom field also take a user id, as a number. `assignee`, `target_version`, and `category` take `null` to clear them, and a custom field takes `null` or `""`. An array sets a field that takes several values. `subject` and `notes` pass through to `changes` as given, and a new `subject` also shows in `diff`.
 
 ```json
 {
@@ -177,13 +177,14 @@ Each name is matched among the values the issue can take. The tracker comes from
 
 The assignee and the values of user custom fields are people. `issues_propose_update` searches the users among the first 500 members of the issue's project, which it reads as `reference_data` does:
 
-1. `me` is the key's user. When that user is not a member of the project, `me` is refused with kind `not_member`. In a project of more than 500 members, `me` is taken even when the user is not among the members searched, and the result has `more_members: true`. Redmine then answers 422 if the user is not a member.
-2. An exact full name or an exact login is taken when it names one member. An admin key finds logins through `users_list`, and reads up to 500 users whose login, name, or email holds the given word. Another key reads each member's login with `users_get`, so it reads logins only in a project of up to 25 members.
-3. When the logins could not all be read, a one-word name could be another member's login. So it is refused with kind `login_unchecked`, which lists the members whose name matches. That happens in a project of more than 25 members with a key that is not an admin's, and with an admin key when more than 500 users match before the login. A name with a space resolves as usual, because a login holds no space.
-4. When the exact matches name two or more members, the name is refused with kind `ambiguous` and every candidate, each with name and login. Two members with the same full name are refused this way. So is a full name that is another member's login.
-5. Without an exact match, the only member whose name matches in part is taken.
-6. Several partial matches are refused with every candidate, each with name and login.
-7. No match is refused with up to 25 members by name, and `more` counts the rest.
+1. A number is a user id. A member with that id is taken. An id of a user who is not a member is refused with kind `unknown`. In a project of more than 500 members, an id past the members searched is taken, and Redmine checks the membership on the write.
+2. `me` is the key's user. When that user is not a member of the project, `me` is refused with kind `not_member`. In a project of more than 500 members, `me` is taken even when the user is not among the members searched, and the result has `more_members: true`. Redmine then answers 422 if the user is not a member.
+3. An exact full name or an exact login is taken when it names one member. An admin key finds logins through `users_list`, and reads up to 500 users whose login, name, or email holds the given word. Another key reads each member's login with `users_get`, so it reads logins only in a project of up to 25 members.
+4. When the logins could not all be read, a one-word name could be another member's login. So it is refused with kind `login_unchecked`, which lists the members whose name matches, each with id and login, and the caller passes one's id. When none matches, `people_find` returns ids by name. The logins go unread in a project of more than 25 members with a key that is not an admin's. With an admin key, they go unread when more than 500 users match before the login, or when the login belongs to a user past the 500 members searched. A name with a space resolves as usual, because a login holds no space. A candidate whose own login is the given word is taken, because no one else has that login. So under the `username` display format, where Redmine shows logins as names, a login still resolves.
+5. When the exact matches name two or more members, the name is refused with kind `ambiguous` and every candidate, each with name and login. Two members with the same full name are refused this way. So is a full name that is another member's login.
+6. Without an exact match, the only member whose name matches in part is taken.
+7. Several partial matches are refused with every candidate, each with name and login.
+8. No match is refused with up to 25 members by name, and `more` counts the rest.
 
 ```json
 {

@@ -34,7 +34,7 @@ const Candidate = z.object({
 const About = {
   field: FIELD,
   custom_field: IdName.optional(),
-  given: z.string(),
+  given: z.union([z.string(), z.int()]),
 };
 
 const Refusal = z.discriminatedUnion("kind", [
@@ -50,7 +50,7 @@ const Refusal = z.discriminatedUnion("kind", [
   z
     .object({ ...About, kind: z.literal("login_unchecked"), candidates: z.array(Candidate) })
     .describe(
-      "A one-word name while the members' logins could not all be read, so it may be another member's login. candidates match it by name. Pass a full name.",
+      "A one-word name while the members' logins could not all be read, so it may be another member's login. candidates match it by name. Pass one's id; people_find returns ids by name.",
     ),
   z
     .object({ ...About, kind: z.literal("not_member") })
@@ -64,15 +64,17 @@ const Name = z.string().min(1);
 
 const Clearable = Name.nullable();
 
+const UserId = z.int().positive();
+
 export const proposeUpdateTool: ToolSpec = defineTool({
   name: "issues_propose_update",
   title: "Propose an issue update by name",
   description: [
     "Checks an issue update given by names. Writes nothing.",
-    "Maps to ids the status, checked against the statuses the workflow allows; the tracker, open target version, category and assignee of the issue's project; the priority; and custom fields and their values by name.",
-    'An exact name is taken, ignoring case and accents, and so is the only partial match. For a person, an exact login counts as an exact name, "me" is the key\'s user, and locked users are skipped.',
-    `Several matches are refused with every candidate, people with logins; no match, with the valid names (at most ${MAX_LISTED_PEOPLE} members); a status outside the workflow, with the allowed ones.`,
-    `It searches the first ${MAX_MEMBERS} members. Without an admin key, it reads logins only in projects of up to ${MAX_LOGIN_LOOKUPS} members, refuses one-word names in larger ones, and passes custom field values unchecked.`,
+    "Maps to ids the status, checked against the workflow; the tracker, open target version, category and assignee of the issue's project; the priority; and custom fields and their values.",
+    'Takes an exact name, ignoring case and accents, or the only partial match. A person may also be an exact login, a user id, or "me"; locked users are skipped.',
+    `Refuses several matches with every candidate, people with ids and logins; no match, with the valid names (at most ${MAX_LISTED_PEOPLE} members); a status outside the workflow, with the allowed ones.`,
+    `It searches the first ${MAX_MEMBERS} members. Without an admin key, it reads logins only in projects of up to ${MAX_LOGIN_LOOKUPS} members, refuses one-word names in larger ones, which then take an id, and passes custom field values unchecked.`,
     "Returns {issue, diff, picks, refusals, changes, custom_fields_from, more_members}; changes holds the fields issues_update takes; send them only when refusals is empty.",
   ].join(" "),
   input: z.strictObject({
@@ -80,16 +82,21 @@ export const proposeUpdateTool: ToolSpec = defineTool({
     status: Name.optional().describe('A status name, such as "In Progress".'),
     tracker: Name.optional(),
     priority: Name.optional(),
-    assignee: Clearable.optional().describe(
-      "A member's name or login, or \"me\" for the key's user. null unassigns.",
-    ),
+    assignee: z
+      .union([UserId, Name])
+      .nullable()
+      .optional()
+      .describe("A member's name, login or user id, or \"me\" for the key's user. null unassigns."),
     target_version: Clearable.optional().describe("An open version's name. null clears it."),
     category: Clearable.optional().describe("null clears it."),
     custom_fields: z
-      .record(z.string().min(1), z.union([z.string(), z.array(z.string()), z.null()]))
+      .record(
+        z.string().min(1),
+        z.union([z.string(), UserId, z.array(z.union([z.string(), UserId])), z.null()]),
+      )
       .optional()
       .describe(
-        'Values by field name, such as {"Severity": "Major"}. An array sets a multiple-value field. null or "" clears one.',
+        'Values by field name, such as {"Severity": "Major"}. A user field takes people as assignee does. An array sets a multiple-value field. null or "" clears one.',
       ),
     subject: Name.optional().describe("Shown in the result as given."),
     notes: z.string().optional().describe("Shown in the result as given."),
@@ -112,12 +119,12 @@ export const proposeUpdateTool: ToolSpec = defineTool({
         z.object({
           field: z.enum(["assignee", "custom_field"]),
           custom_field: IdName.optional(),
-          given: z.string(),
+          given: z.union([z.string(), z.int()]),
           id: z.int(),
           name: z.string(),
           login: z.string().nullable(),
           by: z
-            .enum(["me", "login", "name", "partial"])
+            .enum(["me", "id", "login", "name", "partial"])
             .describe('"partial": the one member whose name matched in part.'),
         }),
       )

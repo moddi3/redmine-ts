@@ -1,7 +1,12 @@
 import { createRedmine } from "@redmine-ts/sdk";
 import { describe, expect, test } from "vite-plus/test";
 import { createRedmineTools } from "../../src/index.ts";
-import { createLookups, MAX_LOGIN_LOOKUPS, resolveIssueUpdate } from "../../src/workflows.ts";
+import {
+  createLookups,
+  MAX_LOGIN_LOOKUPS,
+  MAX_MEMBERS,
+  resolveIssueUpdate,
+} from "../../src/workflows.ts";
 import type { IssueUpdateByName } from "../../src/workflows.ts";
 
 const json = (body: unknown, status = 200): Response =>
@@ -480,6 +485,103 @@ describe("people", () => {
       picks: [{ id: 12, login: "asmith", by: "me" }],
       changes: { assigned_to_id: 12 },
     });
+  });
+
+  test("with an admin key, refuses a one-word name whose login belongs to a member past the ones searched", async () => {
+    const { resolve } = setup(true, [
+      { id: 20, name: "Anna", login: "anna1" },
+      ...filler(MAX_MEMBERS),
+      { id: 21, name: "Bob Kay", login: "anna" },
+    ]);
+    const resolved = await resolve({ assignee: "anna" });
+    expect(resolved.more_members).toBe(true);
+    expect(resolved.picks).toEqual([]);
+    expect(resolved.refusals).toEqual([
+      {
+        field: "assignee",
+        given: "anna",
+        kind: "login_unchecked",
+        candidates: [{ id: 20, name: "Anna", login: "anna1" }],
+      },
+    ]);
+  });
+
+  // Redmine shows people in the user display format it is set to. Three of them have no space in a name.
+  test.each([
+    {
+      format: "firstname",
+      people: [
+        { id: 40, name: "Ivan", login: "ipetrov" },
+        { id: 41, name: "Ivan", login: "isidorov" },
+      ],
+      given: "ipetrov",
+      candidates: [],
+    },
+    {
+      format: "lastnamefirstname",
+      people: [{ id: 40, name: "PetrovIvan", login: "ipetrov" }],
+      given: "PetrovIvan",
+      candidates: [{ id: 40, name: "PetrovIvan", login: "ipetrov" }],
+    },
+  ])(
+    "refuses a one-word name in the $format format with the ids to pass, and takes an id",
+    async ({ people, given, candidates }) => {
+      const { resolve } = setup(false, [...people, ...filler(MAX_LOGIN_LOOKUPS)]);
+      const refused = await resolve({ assignee: given });
+      expect(refused.refusals).toEqual([
+        { field: "assignee", given, kind: "login_unchecked", candidates },
+      ]);
+      const picked = await resolve({ assignee: 40 });
+      expect(picked.refusals).toEqual([]);
+      expect(picked.picks).toEqual([
+        { field: "assignee", given: 40, id: 40, name: people[0]!.name, login: "ipetrov", by: "id" },
+      ]);
+      expect(picked.changes).toEqual({ assigned_to_id: 40 });
+    },
+  );
+
+  test("takes a login in the username format, where the name is the login, since logins are unique", async () => {
+    const { resolve } = setup(false, [
+      { id: 40, name: "ipetrov", login: "ipetrov" },
+      { id: 41, name: "ipetrova", login: "ipetrova" },
+      ...filler(MAX_LOGIN_LOOKUPS),
+    ]);
+    const resolved = await resolve({ assignee: "ipetrov" });
+    expect(resolved.refusals).toEqual([]);
+    expect(resolved.picks[0]).toMatchObject({ id: 40, login: "ipetrov", by: "login" });
+  });
+
+  test("refuses the id of a user who is not a member, listing the members", async () => {
+    const { resolve } = setup(false, PEOPLE, [{ id: 99, name: "Out Sider", login: "out" }]);
+    const resolved = await resolve({ assignee: 99 });
+    expect(resolved.refusals[0]).toMatchObject({
+      field: "assignee",
+      given: 99,
+      kind: "unknown",
+      valid: expect.arrayContaining([{ id: 11, name: "Ivan Sidorov" }]),
+    });
+  });
+
+  test("takes the id of a user past the members searched, as Redmine checks membership", async () => {
+    const { resolve } = setup(false, [
+      ...filler(MAX_MEMBERS),
+      { id: 99, name: "Late Joiner", login: "late" },
+    ]);
+    const resolved = await resolve({ assignee: 99 });
+    expect(resolved).toMatchObject({
+      more_members: true,
+      refusals: [],
+      picks: [{ id: 99, name: "Late Joiner", login: "late", by: "id" }],
+      changes: { assigned_to_id: 99 },
+    });
+  });
+
+  test("takes a user id in a user custom field", async () => {
+    const { resolve } = setup(true);
+    const resolved = await resolve({ custom_fields: { Reviewer: 11 } });
+    expect(resolved.refusals).toEqual([]);
+    expect(resolved.picks[0]).toMatchObject({ field: "custom_field", given: 11, id: 11, by: "id" });
+    expect(resolved.changes).toEqual({ custom_fields: [{ id: 6, value: "11" }] });
   });
 
   test("null unassigns", async () => {

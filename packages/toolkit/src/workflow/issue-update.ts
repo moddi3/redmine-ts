@@ -11,14 +11,19 @@ export interface IssueUpdateByName {
   readonly status?: string;
   readonly tracker?: string;
   readonly priority?: string;
-  /** "me", a login, or a name. null unassigns. */
-  readonly assignee?: string | null;
+  /** "me", a login, a name, or a user id. null unassigns. */
+  readonly assignee?: string | number | null;
   /** null clears it. */
   readonly target_version?: string | null;
   /** null clears it. */
   readonly category?: string | null;
-  /** Values by field name. An array sets a multiple-value field. null or "" clears a field. */
-  readonly custom_fields?: Readonly<Record<string, string | ReadonlyArray<string> | null>>;
+  /**
+   * Values by field name. A user field also takes user ids. An array sets a multiple-value field. null or ""
+   * clears a field.
+   */
+  readonly custom_fields?: Readonly<
+    Record<string, string | number | ReadonlyArray<string | number> | null>
+  >;
 }
 
 export type UpdateField =
@@ -49,12 +54,12 @@ export interface FieldChange {
 export interface PersonPick {
   readonly field: "assignee" | "custom_field";
   readonly custom_field?: IdName;
-  readonly given: string;
+  readonly given: string | number;
   readonly id: number;
   readonly name: string;
   readonly login: string | null;
-  /** "partial" is the one person whose name matched in part. */
-  readonly by: "me" | "login" | "name" | "partial";
+  /** "partial" is the one person whose name matched in part. "id": `given` was the user id. */
+  readonly by: "me" | "id" | "login" | "name" | "partial";
 }
 
 export interface Candidate {
@@ -68,7 +73,7 @@ export type Refusal = {
   readonly field: UpdateField;
   /** Absent when `given` names no custom field of the issue. */
   readonly custom_field?: IdName;
-  readonly given: string;
+  readonly given: string | number;
 } & (
   | { readonly kind: "ambiguous"; readonly candidates: Array<Candidate> }
   | {
@@ -81,7 +86,7 @@ export type Refusal = {
   | { readonly kind: "not_multiple" }
   /**
    * A one-word name, while the logins of the members were not all read, so it may be another member's
-   * login. `candidates` are the members whose name matches it.
+   * login. `candidates` are the members whose name matches it. Pass one's id instead.
    */
   | { readonly kind: "login_unchecked"; readonly candidates: Array<Candidate> }
   /** "me" names the key's user, who is not a member of the issue's project. */
@@ -197,12 +202,15 @@ export async function resolveIssueUpdate(
     );
 
   const findPerson = async (
-    given: string,
+    given: string | number,
     field: PersonPick["field"],
     custom_field: IdName | undefined,
   ): Promise<PersonPick | Refusal> => {
     const about = { field, ...(custom_field && { custom_field }), given };
     const people = await users();
+    if (typeof given === "number") {
+      return byId(given, about, people);
+    }
     if (given.trim().toLowerCase() === "me") {
       const me = await lookups.currentUser();
       const member = people.find(({ id }) => id === me.id);
@@ -230,16 +238,48 @@ export async function resolveIssueUpdate(
       const accounts = await Promise.all(ids.map(accountOf));
       const newlyLocked = ids.filter((_, at) => accounts[at]?.locked === true);
       if (newlyLocked.length === 0) {
-        return "kind" in found
-          ? found.kind === "ambiguous" || found.kind === "login_unchecked"
-            ? { ...about, ...found, candidates: await withLogins(found.candidates) }
-            : { ...about, ...found }
-          : { ...about, ...found, login: found.login ?? (await loginOf(found.id)) };
+        if (!("kind" in found)) {
+          return { ...about, ...found, login: found.login ?? (await loginOf(found.id)) };
+        }
+        if (found.kind === "unknown") {
+          return { ...about, ...found };
+        }
+        const candidates = await withLogins(found.candidates);
+        // Logins are unique, so a candidate whose login is the name is the only person it can be.
+        const own = candidates.find(
+          (one) => one.login?.toLowerCase() === given.trim().toLowerCase(),
+        );
+        return found.kind === "login_unchecked" && own !== undefined
+          ? { ...about, id: Number(own.id), name: own.name, login: own.login ?? null, by: "login" }
+          : { ...about, ...found, candidates };
       }
       for (const id of newlyLocked) {
         locked.add(id);
       }
     }
+  };
+
+  /** The member with this id. Past `MAX_MEMBERS`, any user the key can read, as Redmine checks membership. */
+  const byId = async (
+    id: number,
+    about: Pick<PersonPick, "field" | "custom_field" | "given">,
+    people: ReadonlyArray<IdName>,
+  ): Promise<PersonPick | Refusal> => {
+    const member = people.find((person) => person.id === id);
+    if (member !== undefined) {
+      return { ...about, ...member, login: await loginOf(id), by: "id" };
+    }
+    const user = moreMembers
+      ? await rm.users.get({ user_id: id }).catch((error: unknown) => {
+          if (RedmineError.is(error)) {
+            return undefined;
+          }
+          throw error;
+        })
+      : undefined;
+    return user === undefined
+      ? { ...about, ...unknownPerson(people) }
+      : { ...about, id, name: fullName(user), login: user.login || null, by: "id" };
   };
 
   /**
@@ -268,7 +308,9 @@ export async function resolveIssueUpdate(
       for await (const page of rm.users.list({ name: given.trim(), pageSize: 100 }).pages()) {
         const exact = page.items.find((user) => user.login.toLowerCase() === login);
         if (exact !== undefined) {
-          return matching([exact]);
+          const member = matching([exact]);
+          // The user may be a member past the ones searched.
+          return member.length === 0 && moreMembers ? undefined : member;
         }
         read += page.items.length;
         if (read >= MAX_MEMBERS && read < (page.total_count ?? Infinity)) {
@@ -306,7 +348,7 @@ export async function resolveIssueUpdate(
     return { change: { field: "status", from: value(current), to: { id, name } }, builtInId: id };
   };
 
-  const assignee = async (given: string | null): Promise<Outcome> => {
+  const assignee = async (given: string | number | null): Promise<Outcome> => {
     const current = issue.assigned_to;
     if (given === null) {
       return current === undefined
@@ -329,12 +371,12 @@ export async function resolveIssueUpdate(
 
   const customField = async (
     field: CustomFieldValue,
-    wanted: string | ReadonlyArray<string> | null,
+    wanted: string | number | ReadonlyArray<string | number> | null,
   ): Promise<Outcome> => {
     const custom_field = { id: field.id, name: field.name };
     const definition = (await read.definitions())?.find(({ id }) => id === field.id);
     const multiple = definition?.multiple ?? field.multiple ?? false;
-    const texts = (wanted === null ? [] : typeof wanted === "string" ? [wanted] : wanted).filter(
+    const texts = (wanted === null ? [] : typeof wanted === "object" ? wanted : [wanted]).filter(
       (text) => text !== "",
     );
     const about = { field: "custom_field" as const, custom_field };
@@ -370,13 +412,14 @@ export async function resolveIssueUpdate(
   const customValue = async (
     definition: CustomField | undefined,
     custom_field: IdName,
-    text: string,
+    given: string | number,
   ): Promise<{ value: FieldValue; pick?: PersonPick } | Refusal> => {
+    const text = String(given);
     if (definition === undefined) {
       return { value: { id: text, name: null } };
     }
     if (definition.field_format === "user") {
-      const found = await findPerson(text, "custom_field", custom_field);
+      const found = await findPerson(given, "custom_field", custom_field);
       return "kind" in found
         ? found
         : {
@@ -563,6 +606,10 @@ function choose(
   if (picked.kind === "ambiguous") {
     return { kind: "ambiguous", candidates: picked.candidates };
   }
+  return unknownPerson(people);
+}
+
+function unknownPerson(people: ReadonlyArray<IdName>): Found & { kind: "unknown" } {
   const sorted = [...people].sort((a, b) => a.name.localeCompare(b.name));
   return {
     kind: "unknown",
