@@ -182,13 +182,13 @@ const IssueContextSchema = z.object({
   journals_omitted: z
     .int()
     .describe(
-      "Journals after journals_after and older than this page that the next pages return, a journal in full included.",
+      "Journals after journals_after and older than this page that the next pages return, a journal in full included. With notes_only, the journals with notes only.",
     ),
   journals_before: z
     .int()
     .nullable()
     .describe(
-      "Pass as journals_before, with the same journals_after, for the next older page. null when no older journal is left out, or when journals is 0.",
+      "Pass as journals_before, with the same journals_after and notes_only, for the next older page. null when no older journal is left out, or when journals is 0.",
     ),
 });
 
@@ -250,6 +250,12 @@ export const issueContextTool: ToolSpec = defineTool({
       .describe(
         "Ids of journals to return unclipped, even if older than the newest `journals`. The page takes in those just before its oldest journal. One that the page does not reach still counts in journals_omitted and comes again on its own page. With journals 0, as a clip marker names, returns the issue as {id, updated_on} only.",
       ),
+    notes_only: z
+      .boolean()
+      .default(false)
+      .describe(
+        "true: only journals with notes, each with its changes, for reading the discussion. journals, journals_omitted and journals_before count and page those only; journals_total and note still count every journal. A journal in full comes either way.",
+      ),
   }),
   output: IssueContextSchema,
   ...BY_METHOD.GET,
@@ -265,6 +271,7 @@ interface ContextInput {
   readonly full: ReadonlyArray<number>;
   readonly journals_before?: number | undefined;
   readonly journals_after?: number | undefined;
+  readonly notes_only?: boolean | undefined;
 }
 
 async function issueContext(
@@ -357,12 +364,14 @@ async function journalPage(
   rm: Client,
   lookups: Lookups,
   issue: Issue,
-  { journals, full, journals_before, journals_after }: ContextInput,
+  { journals, full, journals_before, journals_after, notes_only }: ContextInput,
   budget: ResultBudget | undefined,
 ): Promise<JournalPage> {
   const all = issue.journals ?? [];
   const whole = new Set(full);
-  const range = before(after(all, journals_after), journals_before);
+  const range = before(after(all, journals_after), journals_before).filter(
+    (journal) => !notes_only || (journal.notes ?? "").trim() !== "",
+  );
   const newest = journals === 0 ? [] : range.slice(-journals);
   const candidates = all.filter((journal) => newest.includes(journal) || whole.has(journal.id));
   const names = await resolveNames(rm, lookups, issue, candidates);
