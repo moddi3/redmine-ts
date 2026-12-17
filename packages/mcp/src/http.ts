@@ -283,10 +283,11 @@ export function createRedmineMcpHandler(
     }
     const body = await bodies.read(request.headers, request.body);
     if (body.kind === "json") {
-      return mcp.fetch(request, {
-        authInfo: await withAdmin(authInfo, body.value),
-        parsedBody: body.value,
-      });
+      const admitted = await withAdmin(authInfo, body.value);
+      if (request.signal.aborted) {
+        return new Response(null, { status: 499 });
+      }
+      return mcp.fetch(request, { authInfo: admitted, parsedBody: body.value });
     }
     if (body.kind === "other") {
       const { url, method, headers, signal } = request;

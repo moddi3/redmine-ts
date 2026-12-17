@@ -181,7 +181,7 @@ The budget counts UTF-8 bytes, so it holds for a limit in characters too. A text
 
 ## Cancel a call
 
-A client cancels a call over Streamable HTTP by closing the call's response stream, and over stdio by sending `notifications/cancelled`. The server then aborts the call's requests to Redmine and sends no more for it. It sends no result for the call and reports no error.
+A client cancels a call over Streamable HTTP by closing the call's response stream, and over stdio by sending `notifications/cancelled`. The server then aborts the call's requests to Redmine and sends no more for it. It sends no result for the call and reports no error. When the client leaves before the server starts the call, the server answers HTTP 499 with no body and sends Redmine nothing, under every protocol version.
 
 Redmine keeps a write that it received before the cancel. A cancelled `issues_update` may have saved its changes and notes, and its client never learns whether it did. Read the record before you send the write again.
 
