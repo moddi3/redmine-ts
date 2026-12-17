@@ -34,7 +34,7 @@ The workflow opens the Version Packages pull request with its own token, so GitH
 
 When the `ci` job fails on a flaky test, rerun the whole Release run with `gh run rerun <run-id>`. The `select-mode` job asks npm again, and the run publishes once CI passes.
 
-The `publish` job and the `registry` job are the only jobs with `id-token: write`. `registry` signs in to the MCP Registry with the job's GitHub OIDC token, which proves that the run belongs to the `moddi3` account and so owns the `io.github.moddi3/` namespace. Only the `image` job has `packages: write`. It sets `PNPM_CONFIG_PROVENANCE=true`, so every published version carries an npm provenance statement that links it to the workflow run.
+The `publish` job and the `registry` job are the only jobs with `id-token: write`. `registry` signs in to the MCP Registry with the job's GitHub OIDC token, which proves that the run belongs to the `moddi3` account and so owns the `io.github.moddi3/` namespace. Only the `image` job has `packages: write`. `publish` sets `PNPM_CONFIG_PROVENANCE=true`, so every published version carries an npm provenance statement that links it to the workflow run.
 
 ### See what would be published
 
@@ -147,4 +147,4 @@ This way needs no token in GitHub. It is one of the two ways to publish the firs
 - `spec-watch` runs `scripts/spec-watch.ts`, which compares the tags of [d-yoshi/redmine-openapi](https://github.com/d-yoshi/redmine-openapi/tags) with the files in `spec/redmine-openapi/`. When a newer tag exists, it opens one issue labeled `spec-watch`, or rewrites the open one. When the vendored specs catch up, it closes the issue.
 - `redmine-org-canary` builds the SDK and runs `scripts/redmine-org-canary.mjs`, which sends five read-only `GET` requests to www.redmine.org. They fetch a page of three issues with relations, one issue with journals, two pages of two news items, and the issue statuses. That site is the Redmine project's production server, so the canary never writes to it. The canary also identifies itself with a `User-Agent` that links to this repo.
 
-`.github/dependabot.yml` opens a pull request each week when a pinned action has a new release.
+`.github/dependabot.yml` opens a pull request each week when a pinned action has a new release, or when the Node base image that `packages/mcp/Dockerfile` pins by digest has a new build.

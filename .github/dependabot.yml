@@ -7,3 +7,9 @@ updates:
     # A compromised release is usually found and pulled within days; wait before proposing it.
     cooldown:
       default-days: 7
+  - package-ecosystem: docker
+    directory: /packages/mcp
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
