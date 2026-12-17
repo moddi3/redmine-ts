@@ -53,7 +53,7 @@ Each entry of `tools` holds the fields of an MCP tool definition and a `tier`:
 | `_meta`        | `anthropic/maxResultSizeChars` on the tools that the [result budget](../mcp/tools.md#result-size) cuts, when the budget is above 49,000 bytes. Absent otherwise.                            |
 | `tier`         | `read`, `write`, or `delete`. The [access mode](../mcp/tools.md#access-modes) lists the tiers it allows: all three in `full`, `read` and `write` in `no-delete`, and `read` in `read-only`. |
 
-The schemas are read-only. Every result of `createRedmineTools` shares the schemas of the generated tools. Results with the same access mode and files directory share the schemas of the workflow tools, which come from a cache of 8 entries. Copy a schema before you change it.
+The schemas are read-only. Every result of `createRedmineTools` shares the schemas of the generated tools. Results with the same access mode, files directory, and `textFormatting` share the schemas of the workflow tools, which come from a cache of 8 entries. Copy a schema before you change it.
 
 A definition leaves out the Redmine versions that a tool supports and whether it needs an admin key, because `tools` already applies `version` and `admin`. When `admin` is unknown, the description of a tool that needs an admin key says "Needs an admin key".
 
@@ -82,6 +82,10 @@ The package checks inputs with the same JSON Schema validator as the MCP SDK, so
 
 Pass `files` to let `attachments_upload` read a local `path` and to offer `attachments_save`. Build it with `localFiles` from the Node-only `@redmine-ts/toolkit/node` entry: `createRedmineTools(config, { files: localFiles("/srv/redmine-files") })`. `localFiles` resolves the directory's symlinks once and throws if the directory does not exist. The main entry never imports file system code, so tools without `files` cannot touch local files. Let only trusted users write in the directory.
 
+## Name the text format
+
+Pass `textFormatting` with Redmine's Text formatting setting, `common_mark`, `textile`, or `none`, when you know it. The REST API does not report it. `instructions` then tell the model which syntax to write, and the description of `attachments_upload` shows images in that syntax alone. Without it, `instructions` name no format, and `attachments_upload` tells the model to copy the syntax of the issue's text. [Name the text format](../mcp/workflow-tools.md#name-the-text-format) shows what each value changes.
+
 ## Check settings before you build the tools
 
 The main entry also exports the limits and rules that the tools apply, so a host can check its own settings first:
@@ -92,6 +96,8 @@ The main entry also exports the limits and rules that the tools apply, so a host
 | `MIN_RESULT_BYTES`                         | The smallest `maxResultBytes` the tools take: 1,000.                                                                                                                                                                 |
 | `MAX_RESULT_BYTES`                         | The largest `maxResultBytes` the tools take: 499,000.                                                                                                                                                                |
 | `checkResultBytes(n)`                      | Throws the `TypeError` that `createRedmineTools` throws when `maxResultBytes` is outside those limits or not an integer.                                                                                             |
+| `TEXT_FORMATTINGS`                         | The values `textFormatting` takes: `common_mark`, `textile`, and `none`.                                                                                                                                             |
+| `checkTextFormatting(value)`               | Throws the `TypeError` that `createRedmineTools` throws for a `textFormatting` that is not one of those values. Does nothing for `undefined`.                                                                        |
 | `MAX_UPLOAD_BYTES`                         | The largest file `attachments_upload` sends: 5 MiB, 5,242,880 bytes.                                                                                                                                                 |
 | `DEFAULT_JOURNALS`                         | How many of the newest journals `issue_context` and `readIssue` include by default: 20.                                                                                                                              |
 | `allows(access, tier)`                     | Whether the access mode `access` lists and runs the tools of `tier`, as the `tier` row in [What a definition holds](#what-a-definition-holds) describes.                                                             |

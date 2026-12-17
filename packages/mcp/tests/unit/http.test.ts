@@ -468,6 +468,20 @@ describe("createRedmineMcpHandler", () => {
     }
   });
 
+  it("builds every request's server with the handler's text formatting, and refuses an unknown one when created", async () => {
+    const { handle } = handler({ textFormatting: "textile" });
+    const client = await connect(handle, "alice-key");
+    const { tools } = await client.listTools();
+    const upload = tools.find((tool) => tool.name === "attachments_upload")?.description;
+    expect(upload).toContain("write !shot.png!.");
+    expect(upload).not.toContain("![](shot.png)");
+    expect(client.getInstructions()).toContain("This Redmine renders text as Textile");
+    // @ts-expect-error a value from outside TypeScript
+    expect(() => handler({ textFormatting: "markdown" })).toThrow(
+      "textFormatting must be one of common_mark, textile, none",
+    );
+  });
+
   it("builds every request's server with the handler's tools, and refuses an unknown name when created", async () => {
     const { handle, keys } = handler({ tools: ["workflow", "issues_get"] });
     const client = await connect(handle, "alice-key");

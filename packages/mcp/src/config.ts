@@ -20,8 +20,10 @@ import {
   MIN_RESULT_BYTES,
   noneListed,
   selectTools,
+  TEXT_FORMATTINGS,
   TOOL_GROUPS,
 } from "@redmine-ts/toolkit";
+import type { TextFormatting } from "@redmine-ts/toolkit";
 import { LEAST_TO_MOST_STRICT, strictest } from "./access.ts";
 
 export type CliCommand =
@@ -32,6 +34,7 @@ export type CliCommand =
       dangerouslyRevealApiKeys?: boolean;
       maxResultBytes?: number;
       tools?: ReadonlyArray<string>;
+      textFormatting?: TextFormatting;
     }
   | {
       kind: "http";
@@ -71,6 +74,9 @@ Environment:
   REDMINE_MCP_TOOLS    Optional: comma-separated groups and tools to list, such as
                        workflow,issues,time_entries; default every tool. Groups:
 ${wrap([...TOOL_GROUPS.keys()].join(", "), 23)}
+  REDMINE_MCP_TEXT_FORMATTING
+                       Optional: common_mark, textile or none, Redmine's Text
+                       formatting setting; the tools then name only its syntax
 
 Environment for OAuth over HTTP:
   REDMINE_MCP_PUBLIC_URL
@@ -208,6 +214,10 @@ const Env = z.object({
   ),
   REDMINE_MCP_TOOLS: toolList,
   "--tools": toolList,
+  REDMINE_MCP_TEXT_FORMATTING: z.preprocess(
+    blankToUndefined,
+    z.enum(TEXT_FORMATTINGS, { error: `must be one of ${TEXT_FORMATTINGS.join(", ")}` }).optional(),
+  ),
   REDMINE_MCP_MAX_RESULT_BYTES: z.preprocess(
     blankToUndefined,
     z
@@ -433,6 +443,7 @@ export function parseCli(
     REDMINE_MCP_ACCESS,
     REDMINE_MCP_FILES_DIR,
     REDMINE_MCP_MAX_RESULT_BYTES,
+    REDMINE_MCP_TEXT_FORMATTING,
   } = parsed.data;
   return {
     kind: "serve",
@@ -447,6 +458,9 @@ export function parseCli(
     ...(REDMINE_MCP_MAX_RESULT_BYTES === undefined
       ? {}
       : { maxResultBytes: REDMINE_MCP_MAX_RESULT_BYTES }),
+    ...(REDMINE_MCP_TEXT_FORMATTING === undefined
+      ? {}
+      : { textFormatting: REDMINE_MCP_TEXT_FORMATTING }),
     ...tools,
   };
 }
@@ -478,7 +492,7 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
     return { kind: "error", message: tools.problem };
   }
   const { REDMINE_URL, REDMINE_VERSION, REDMINE_MCP_ACCESS, REDMINE_MCP_PUBLIC_URL } = settings;
-  const { REDMINE_MCP_MAX_RESULT_BYTES } = settings;
+  const { REDMINE_MCP_MAX_RESULT_BYTES, REDMINE_MCP_TEXT_FORMATTING } = settings;
   const { "--port": port, "--host": host, "--allow-origin": allowedOrigins } = settings;
   const proxyHosts = settings["--allow-host"];
   const loopback =
@@ -510,6 +524,9 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
       ...(REDMINE_MCP_MAX_RESULT_BYTES === undefined
         ? {}
         : { maxResultBytes: REDMINE_MCP_MAX_RESULT_BYTES }),
+      ...(REDMINE_MCP_TEXT_FORMATTING === undefined
+        ? {}
+        : { textFormatting: REDMINE_MCP_TEXT_FORMATTING }),
       ...tools,
     },
     warnings: Object.entries(NOT_READ_OVER_HTTP)
