@@ -26,11 +26,11 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Limitation                              | [A list of connected clients](#a-list-of-connected-clients)                                         | MCP          |                                                            |
 | Limitation                              | [The CLI forgets used tokens on restart](#the-cli-forgets-used-tokens-on-restart)                   | MCP          |                                                            |
 | Limitation                              | [Workers outside CI](#workers-outside-ci)                                                           | MCP          |                                                            |
-| Limitation                              | [No measure of agent success](#no-measure-of-agent-success)                                         | MCP          |                                                            |
+| Limitation                              | [One model measures agent success](#one-model-measures-agent-success)                               | MCP          |                                                            |
 | Later                                   | [After OAuth](#after-oauth)                                                                         | MCP          |                                                            |
 | Later                                   | [A stale key set while the fetch slots are full](#a-stale-key-set-while-the-fetch-slots-are-full)   | MCP          |                                                            |
 | Later                                   | [Remove Dynamic Client Registration](#remove-dynamic-client-registration)                           | MCP          | #196                                                       |
-| Later                                   | [Evals](#evals)                                                                                     | MCP          |                                                            |
+| Later, partly done                      | [Evals](#evals)                                                                                     | MCP          |                                                            |
 | Later                                   | [Write allowlists](#write-allowlists)                                                               | MCP          |                                                            |
 | Later                                   | [Redmine plugin: MCP at the tracker's own address](#redmine-plugin-mcp-at-the-trackers-own-address) | Plugin       |                                                            |
 | Later                                   | [Webhook verification for Redmine 7.0](#webhook-verification-for-redmine-70)                        | SDK          |                                                            |
@@ -132,9 +132,9 @@ The CLI keeps its grant store in memory. So after a restart, the CLI no longer k
 
 `createRedmineMcpHandler` was checked by hand in workerd. CI runs it only on Node and Bun. [After OAuth](#after-oauth) lists a Workers run in CI.
 
-### No measure of agent success
+### One model measures agent success
 
-The MCP server lists a tool for every operation, and the tests check each tool against real Redmine servers. Nothing yet measures whether a model picks the right tools and finishes a task. [Evals](#evals) are planned.
+The MCP server lists a tool for every operation, and the tests check each tool against real Redmine servers. [Agent evals](evals.md) measure how often a model finishes 10 everyday tasks, with Code Mode on and off. They run one free model in OpenCode against Redmine 7.0, so they say little about other models, other clients, or 6.1. [Evals](#evals) lists what is still open.
 
 ### Revocation in a real client
 
@@ -169,7 +169,12 @@ The 2026-07-28 MCP specification deprecates Dynamic Client Registration and name
 
 ### Evals
 
-A private TypeScript runner in `packages/evals`, without a framework, would grade about 24 tasks on Redmine's final state and on forbidden calls. It would run several trials per task, and it would report tool choice without gating on it. Nobody has built the runner yet. It would run locally, with `claude -p` and the MCP server configured. That setup also measures a real client with its own tool search. The first experiment compares filtering with the table in `where` against filtering with the schema for each filter (see [loose `where`](#loose-where)).
+The runner exists. `packages/evals` is a private TypeScript package without a framework. It runs 10 tasks in a hermetic OpenCode with `opencode/muse-ember-1.1-free`, grades Redmine's final state, counts false successes and unrequested writes, and compares builds of the server as arms. [Agent evals](evals.md) describes the method and holds main's baseline. Still open:
+
+- About 24 tasks instead of 10, with forbidden calls graded as well as state.
+- A second client, such as `claude -p` with its own tool search, and a model that is not free.
+- Runs against Redmine 6.1.
+- The experiment that compares filtering with the table in `where` against filtering with the schema for each filter (see [loose `where`](#loose-where)).
 
 ### Write allowlists
 

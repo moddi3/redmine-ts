@@ -82,6 +82,7 @@ export default defineConfig({
         cache: false,
       },
       release: { command: "vp run -r build && changeset publish", cache: false },
+      evals: { command: "node packages/evals/src/cli.ts", cache: false },
     },
   },
 });

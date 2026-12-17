@@ -48,4 +48,4 @@ All three packages are ESM only. The SDK has no runtime dependencies and no `nod
 
 The server speaks the 2026-07-28 MCP protocol and serves clients on the 2025 revisions without sessions. Its tool schemas use one `type` per schema, so clients that read a single-type dialect, such as Gemini's function declarations, can read them. CI fails on any schema finding of the MCP Inspector's `--strict` check.
 
-A full tool catalog does not show that a model completes a task in Redmine. No evals measure that yet. [Evals](roadmap.md#evals) are planned.
+A full tool catalog does not show that a model completes a task in Redmine. [Agent evals](evals.md) measure that for one free model in OpenCode, against Redmine 7.0.

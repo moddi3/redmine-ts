@@ -33,6 +33,7 @@ Pick the task you have. Each page links to more detail.
 
 - [Compatibility](compatibility.md) lists the supported Redmine versions, runtimes, and MCP clients, and how each one is checked.
 - [Roadmap](roadmap.md) lists what is done, what is limited today, and what is planned.
+- [Agent evals](evals.md) measure how often a model finishes Redmine tasks through the MCP server, and hold main's baseline.
 
 ## Understand the design
 
