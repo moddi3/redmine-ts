@@ -89,6 +89,15 @@ async function notesOverview(text: string, journal: number, budget = DEFAULT_BUD
   return { notes: part, notes_range: range };
 }
 
+/** `entry` with `shown` in place of its whole text, so without the hash a whole text carries. */
+function cutIn<T extends object, S extends Readonly<Record<string, unknown>>>(entry: T, shown: S) {
+  const fields = Object.keys(shown);
+  const cut = Object.entries(entry).filter(
+    ([key]) => !fields.some((field) => `${field}_hash` === key),
+  );
+  return { ...Object.fromEntries(cut), ...shown };
+}
+
 async function descriptionOverview(text: string, budget = DEFAULT_BUDGET) {
   const { part, range } = await overview(text, "redmine://issues/7/description", budget);
   return { description: part, description_range: range };
@@ -1373,7 +1382,7 @@ describe("journals under the result budget", () => {
     const expected = async (budget: number) => ({
       ...whole,
       journals: [
-        { ...whole.journals[1]!, ...(await notesOverview(LONG, 2, budget)) },
+        cutIn(whole.journals[1]!, await notesOverview(LONG, 2, budget)),
         whole.journals[2]!,
       ],
       journals_omitted: 1,
@@ -1394,7 +1403,7 @@ describe("journals under the result budget", () => {
     const expected = async (budget: number) => ({
       ...whole,
       journals: [
-        { ...whole.journals[0]!, ...(await notesOverview("a".repeat(5000), 1, budget)) },
+        cutIn(whole.journals[0]!, await notesOverview("a".repeat(5000), 1, budget)),
         whole.journals[1]!,
       ],
     });
@@ -1411,7 +1420,7 @@ describe("journals under the result budget", () => {
     const expected = async (budget: number) => ({
       ...whole,
       journals: [
-        { ...whole.journals[0]!, ...(await notesOverview(older, 1, budget)) },
+        cutIn(whole.journals[0]!, await notesOverview(older, 1, budget)),
         whole.journals[1]!,
       ],
     });
@@ -1449,7 +1458,7 @@ describe("journals under the result budget", () => {
     const expected = async (budget: number) => ({
       ...whole,
       journals: [
-        { ...whole.journals[0]!, ...(await notesOverview(older, 1, budget)) },
+        cutIn(whole.journals[0]!, await notesOverview(older, 1, budget)),
         whole.journals[1]!,
       ],
     });
@@ -1471,12 +1480,12 @@ describe("journals under the result budget", () => {
       const whole = await context<Context & { issue: object }>(roomy.client, {});
       const expected = async (budget: number) => ({
         ...whole,
-        issue: {
-          ...whole.issue,
-          ...(description.length > 1000 ? await descriptionOverview(description, budget) : {}),
-        },
+        issue: cutIn(
+          whole.issue,
+          description.length > 1000 ? await descriptionOverview(description, budget) : {},
+        ),
         journals: [
-          { ...whole.journals[0]!, ...(await notesOverview(older, 1, budget)) },
+          cutIn(whole.journals[0]!, await notesOverview(older, 1, budget)),
           whole.journals[1]!,
         ],
       });
@@ -1502,7 +1511,7 @@ describe("journals under the result budget", () => {
       ...whole,
       journals: [
         whole.journals[0]!,
-        { ...whole.journals[1]!, ...(await notesOverview(newer, 2, budget)) },
+        cutIn(whole.journals[1]!, await notesOverview(newer, 2, budget)),
       ],
     });
     const budget = await fittingBudget(expected);
@@ -1542,7 +1551,7 @@ describe("journals under the result budget", () => {
       const whole = await context((await serve(routes)).client, {});
       const expected = async (budget: number) => ({
         ...whole,
-        journals: [{ ...whole.journals[0]!, ...(await notesOverview(note, 1, budget)) }],
+        journals: [cutIn(whole.journals[0]!, await notesOverview(note, 1, budget))],
       });
       const budget = await fittingBudget(expected);
       const { client } = await serve(routes, {}, { maxResultBytes: budget });
@@ -1560,7 +1569,7 @@ describe("journals under the result budget", () => {
     >((await serve(routes)).client, { journals: 0 });
     const expected = async (budget: number) => ({
       ...whole,
-      issue: { ...whole.issue, ...(await descriptionOverview(description, budget)) },
+      issue: cutIn(whole.issue, await descriptionOverview(description, budget)),
     });
     const budget = await fittingBudget(expected);
     const { client } = await serve(routes, {}, { maxResultBytes: budget });
@@ -1587,10 +1596,13 @@ describe("journals under the result budget", () => {
     expect(await context(client, { journals: 3 })).toEqual(two);
   });
 
-  it("keeps a note whole when its range takes as many bytes as the part it replaces, and cuts one a character longer", async () => {
-    const TIE = 146;
+  it("keeps a note whole when its range takes as many bytes as the part it replaces with its hash, and cuts one a character longer", async () => {
+    const TIE = 118;
     const tied = "t".repeat(overviewLetters(1000) + TIE);
-    expect(bytes(await notesOverview(tied, 1, 1000))).toBe(bytes({ notes: tied }));
+    const { hash } = await wholeText(tied, "redmine://issues/7/journals/1/notes");
+    expect(bytes(await notesOverview(tied, 1, 1000))).toBe(
+      bytes({ notes: tied, notes_hash: hash }),
+    );
     const notesOf = async (text: string) => {
       const { client } = await serve(
         withJournals([journal(1, [], text)]),
@@ -1599,7 +1611,7 @@ describe("journals under the result budget", () => {
       );
       return (await context(client, {})).journals[0];
     };
-    expect(await notesOf(tied)).toMatchObject({ notes: tied });
+    expect(await notesOf(tied)).toMatchObject({ notes: tied, notes_hash: hash });
     expect(await notesOf(tied)).not.toHaveProperty("notes_range");
     const longer = `${tied}t`;
     expect(await notesOf(longer)).toMatchObject(await notesOverview(longer, 1, 1000));
@@ -2059,7 +2071,7 @@ describe("redmine://issues/{id}", () => {
     }
   });
 
-  it("keeps a description whole when its range is as long as the part it replaces, and cuts one a character longer", async () => {
+  it("keeps a description whole when its range is as long as the part it replaces with its hash, and cuts one a character longer", async () => {
     const lines = async (description: string) => {
       const { client } = await serve({
         ...ROUTES,
@@ -2068,7 +2080,7 @@ describe("redmine://issues/{id}", () => {
       const { contents } = await client.readResource({ uri: "redmine://issues/7" });
       return textContents(contents)[0]!.text.split("\n");
     };
-    const tied = OVERVIEW + 149;
+    const tied = OVERVIEW + 115;
     expect(await lines("d".repeat(tied))).toContain(`> ${"d".repeat(tied)}`);
     expect(await lines("d".repeat(tied + 1))).toEqual(
       expect.arrayContaining([

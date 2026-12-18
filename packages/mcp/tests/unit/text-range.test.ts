@@ -43,6 +43,7 @@ function wiki(text: string): Routes {
   return {
     "GET /projects/web/wiki/Big.json": () => json({ wiki_page: page }),
     "GET /projects/web/wiki/Big/3.json": () => json({ wiki_page: page }),
+    "GET /projects/web/wiki.json": () => json({ wiki_page: page }),
   };
 }
 
@@ -134,12 +135,27 @@ describe("a wiki page over the result budget", () => {
     expect(sent(seen)).toEqual(["GET /projects/web/wiki/Big/3.json"]);
   });
 
-  it("comes whole, with no range and no link, while it fits", async () => {
-    const { client } = await serve(wiki("Short page"));
-    const result = await callOk<Page>(client, "wiki_get", PAGE);
-    expect(result.structuredContent.text).toBe("Short page");
-    expect(result.structuredContent).not.toHaveProperty("text_range");
-    expect(result.content.map((block) => block.type)).toEqual(["text", "text"]);
+  it.each([
+    ["wiki_get", PAGE],
+    ["wiki_get_version", { ...PAGE, version_id: 3 }],
+    ["wiki_get_start_page", { project_id: "web" }],
+  ])(
+    "%s returns a page whole, with its hash and no range or link, while it fits",
+    async (tool, args) => {
+      const { client } = await serve(wiki("Short page"));
+      const result = await callOk<Page>(client, tool, args);
+      expect(result.structuredContent.text).toBe("Short page");
+      expect(result.structuredContent).not.toHaveProperty("text_range");
+      expect(result.structuredContent).toHaveProperty("text_hash", hashOf("Short page"));
+      expect(result.content.map((block) => block.type)).toEqual(["text", "text"]);
+    },
+  );
+
+  it("carries the hash in the range alone when it cuts the text", async () => {
+    const { client } = await serve(wiki(text));
+    const page = (await callOk<Page>(client, "wiki_get", PAGE)).structuredContent;
+    expect(page.text_range?.hash).toBe(hashOf(text));
+    expect(page).not.toHaveProperty("text_hash");
   });
 
   it("cuts wiki_get_version the same way", async () => {
@@ -945,5 +961,130 @@ describe("a text attachment through attachments_download", () => {
         /attachment 42, short\.log, is 6\.0 MB, over the 5\.0 MB limit for reading an attachment as text/,
       );
     }
+  });
+});
+
+describe("the hash beside a whole text", () => {
+  const journal = (id: number, notes: string) => ({
+    id,
+    user: { id: 1, name: "Redmine Admin" },
+    notes,
+    created_on: "2026-10-03T10:00:00Z",
+    updated_on: "2026-10-03T10:00:00Z",
+    private_notes: false,
+    details: [],
+  });
+  const issue = (description: string, notes: ReadonlyArray<string>) => ({
+    id: 7,
+    project: { id: 1, name: "Web" },
+    tracker: { id: 1, name: "Bug" },
+    status: { id: 1, name: "New", is_closed: false },
+    priority: { id: 2, name: "Normal" },
+    author: { id: 1, name: "Redmine Admin" },
+    subject: "Hashes",
+    description,
+    start_date: null,
+    due_date: null,
+    done_ratio: 0,
+    is_private: false,
+    estimated_hours: null,
+    total_estimated_hours: null,
+    closed_on: null,
+    created_on: "2026-10-01T10:00:00Z",
+    updated_on: "2026-10-02T10:00:00Z",
+    journals: notes.map((text, at) => journal(at + 1, text)),
+  });
+  const routes = (description: string, notes: ReadonlyArray<string>): Routes => ({
+    "GET /issues/7.json": () => json({ issue: issue(description, notes) }),
+  });
+  interface Hashed {
+    description?: string;
+    description_hash?: string;
+    description_range?: Range;
+    journals?: Array<{ id: number; notes: string; notes_hash?: string; notes_range?: Range }>;
+  }
+
+  it.each<{
+    tool: string;
+    page?: { journals_before?: number; journals_after?: number };
+    description: string;
+    notes: Array<string>;
+    cut: Array<string>;
+  }>([
+    { tool: "issues_get", description: "Fix the login.", notes: ["First note", ""], cut: [] },
+    { tool: "issues_get", description: "", notes: [], cut: [] },
+    { tool: "issues_get", description: "Short", notes: ["n".repeat(50_000)], cut: ["notes 0"] },
+    {
+      tool: "issue_context",
+      description: "Fix the login.",
+      notes: ["Short note", "l".repeat(40_000)],
+      cut: ["notes 1"],
+    },
+    { tool: "issue_context", description: "d".repeat(33_000), notes: [], cut: ["description"] },
+    {
+      tool: "issue_context",
+      page: { journals_before: 3 },
+      description: "Fix the login.",
+      notes: ["First", "l".repeat(40_000), "Third"],
+      cut: ["notes 1"],
+    },
+    {
+      tool: "issue_context",
+      page: { journals_after: 1 },
+      description: "Fix the login.",
+      notes: ["First", "Second", "l".repeat(40_000)],
+      cut: ["notes 2"],
+    },
+  ])(
+    "$tool $page names a whole, non-empty text by <field>_hash, and a cut one ($cut) by its range alone",
+    async ({ tool, page, description, notes, cut }) => {
+      const { client } = await serve(routes(description, notes));
+      const input =
+        tool === "issues_get" ? { issue_id: 7, include: ["journals"] } : { issue_id: 7, ...page };
+      const result = (
+        await callOk<Hashed & { issue?: Hashed; journals?: Array<{ id: number }> }>(
+          client,
+          tool,
+          input,
+        )
+      ).structuredContent;
+      const record = result.issue ?? result;
+      const journals = result.journals ?? [];
+      const hashes = (text: string, isCut: boolean) =>
+        isCut ? [undefined, hashOf(text)] : [text === "" ? undefined : hashOf(text), undefined];
+      expect([record.description_hash, record.description_range?.hash]).toEqual(
+        page === undefined
+          ? hashes(description, cut.includes("description"))
+          : [undefined, undefined],
+      );
+      const shown = notes.flatMap((text, at) =>
+        (page?.journals_before ?? Infinity) > at + 1 && (page?.journals_after ?? 0) < at + 1
+          ? [{ id: at + 1, text, at }]
+          : [],
+      );
+      expect(journals.map((entry) => entry.id)).toEqual(shown.map(({ id }) => id));
+      expect(journals.map((entry) => [entry.notes_hash, entry.notes_range?.hash])).toEqual(
+        shown.map(({ text, at }) => hashes(text, cut.includes(`notes ${at}`))),
+      );
+    },
+  );
+
+  it("counts the hashes when issues_get fits its journals, so no note comes back empty", async () => {
+    const notes = Array.from({ length: 60 }, (_, at) => `${at}`.padEnd(360, "n"));
+    const { client } = await serve(routes("Fix the login.", notes));
+    const result = (
+      await callOk<Hashed & { journals_omitted: number }>(client, "issues_get", {
+        issue_id: 7,
+        include: ["journals"],
+      })
+    ).structuredContent;
+    expect(bytes(result)).toBeLessThanOrEqual(32_000);
+    const journals = result.journals ?? [];
+    const kept = notes.slice(notes.length - journals.length);
+    expect(result.journals_omitted).toBe(notes.length - journals.length);
+    expect(journals.map(({ notes, notes_hash }) => ({ notes, notes_hash }))).toEqual(
+      kept.map((text) => ({ notes: text, notes_hash: hashOf(text) })),
+    );
+    expect(result.description_hash).toBe(hashOf("Fix the login."));
   });
 });
