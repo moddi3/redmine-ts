@@ -1,5 +1,5 @@
 import { VERSIONS } from "../generated/versions.ts";
-import { allows, DEFAULT_RETRY, resolveRetry, timerMs } from "./config.ts";
+import { allows, credentialsIn, DEFAULT_RETRY, resolveRetry, timerMs } from "./config.ts";
 import type { CallOptions, ResolvedConfig, RetryPolicy, SdkEvent } from "./config.ts";
 import { isRedmineError, RedmineError } from "./errors.ts";
 import { singleUseStreams, toDownload } from "./files.ts";
@@ -9,6 +9,7 @@ import type { JsonValue } from "./json.ts";
 import { createListing } from "./listing.ts";
 import type { FetchPage, Listing, ListControls, Page } from "./listing.ts";
 import type { Op, InputOf, ReturnOf } from "./op.ts";
+import { eventError, eventUrl } from "./redact.ts";
 import { invalidInput, isRecord } from "./util.ts";
 import { isAvailable } from "./version.ts";
 import { decode, decodePage, deletedBy, interpret, planRequest, retryDecision } from "./wire.ts";
@@ -122,8 +123,8 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     );
   }
 
-  function fail(op: Op, error: RedmineError): never {
-    emit({ type: "error", op: op.id, error });
+  function fail(op: Op, error: RedmineError, sent: Readonly<Record<string, string>> = {}): never {
+    emit({ type: "error", op: op.id, error: eventError(error, config.base, credentialsIn(sent)) });
     throw error;
   }
 
@@ -148,6 +149,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     });
     try {
       sent = { ...sent, ...(await untilAborted(credentials, signal)) };
+      const shown = credentialsIn(sent);
       const init: RequestInit & { duplex?: "half" } = {
         method: plan.method,
         headers: sent,
@@ -164,7 +166,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
           type: "request",
           op: op.id,
           method: plan.method,
-          url: url.href,
+          url: eventUrl(url, config.base, shown),
           attempt: attemptNo,
         });
         const started = Date.now();
@@ -282,7 +284,11 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
           if (RedmineError.is(refreshError, "aborted") && options.signal?.aborted) {
             return fail(op, refreshError);
           }
-          return fail(op, new RedmineError(error.data, { op: op.id, cause: refreshError }));
+          return fail(
+            op,
+            new RedmineError(error.data, { op: op.id, cause: refreshError }),
+            result.sent,
+          );
         }
         if (changed) {
           replayed = true;
@@ -294,7 +300,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         ? retryDecision(op, error, retries, policy, plan.replayable, result.retryAfterMs)
         : { retry: false as const };
       if (!decision.retry) {
-        return fail(op, error);
+        return fail(op, error, result.sent);
       }
       emit({
         type: "retry",

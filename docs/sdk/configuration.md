@@ -212,7 +212,26 @@ The client retries a 429 for every method. It retries 502, 503, 504, network err
 
 ### Options for one call
 
-Every method takes call options as its second argument: `signal`, `timeoutMs`, `retry`, `as`, `onResponse`, and `fetch`. `fetch` sends the call's requests in place of the client's own `fetch`. The call still counts against `maxConcurrent`. `onResponse` gets the status of each response the call receives, retries included, so the last one is the response the call resolved with. `onEvent` receives `request`, `response`, `retry`, and `error` events. A read that [follows a redirect](#handle-redirects) sends one request per hop in one attempt. Each hop gives a `request` event with its URL and a `response` event, with the same attempt number, and `onResponse` gets every status, the last one from the answer the call resolves with. A download redirected to signed storage gives that storage URL, signature included, so an `onEvent` that logs URLs logs it too.
+Every method takes call options as its second argument: `signal`, `timeoutMs`, `retry`, `as`, `onResponse`, and `fetch`. `fetch` sends the call's requests in place of the client's own `fetch`. The call still counts against `maxConcurrent`. `onResponse` gets the status of each response the call receives, retries included, so the last one is the response the call resolved with. `onEvent` receives `request`, `response`, `retry`, and `error` events. A read that [follows a redirect](#handle-redirects) sends one request per hop in one attempt. Each hop gives a `request` event with its URL and a `response` event, with the same attempt number, and `onResponse` gets every status, the last one from the answer the call resolves with. [Log events without credentials](#log-events-without-credentials) says what each event carries.
+
+### Log events without credentials
+
+`onEvent` receives events that carry no headers. The client writes `REDACTED` in place of each part of a URL that can hold a credential:
+
+| Event field                               | What it carries                                                                                                                                                       |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url` of a `request` under `baseUrl`      | The URL as sent. `REDACTED` replaces the API key or the bearer token that the request sent, as written and percent-encoded.                                           |
+| `url` of a `request` outside `baseUrl`    | The origin and the path. `REDACTED` replaces the user name, the password, the query, and the fragment, because the client cannot tell which parameter is a signature. |
+| `error.data.location` of an `error` event | The `location` of a `moved` error, masked as a `url` is. The error that the call throws keeps the `location` that Redmine sent.                                       |
+| `response` and `retry`                    | The op, the attempt, the status, the time, the delay, and the error kind. They carry no URL.                                                                          |
+
+A download redirected to `https://storage.example.com/a.txt?sig=abc` gives a `request` event with `https://storage.example.com/a.txt?REDACTED`. A `rm.request` for `issues.json?key=<your key>` gives one with `issues.json?key=REDACTED`.
+
+Some parts stay as they are:
+
+- The path of an address outside `baseUrl` stays. A storage service that signs the path shows its signature there.
+- The `body` of an `http` error, the message of a `network` error, and the `cause` of any error hold what the server or `fetch` returned.
+- The client sends a `basic` password only in the `Authorization` header, so it does not look for the password in URLs.
 
 ## Bring your own fetch
 
