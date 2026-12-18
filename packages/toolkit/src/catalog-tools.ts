@@ -94,13 +94,14 @@ export const BY_METHOD: Readonly<
       openWorldHint: false,
     },
   },
-  // MCP counts an update of existing data as destructive.
+  // MCP counts an update of existing data as destructive. Redmine adds a journal each time an update
+  // carries notes, so an update is not idempotent.
   PUT: {
     tier: "write",
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
-      idempotentHint: true,
+      idempotentHint: false,
       openWorldHint: false,
     },
   },
@@ -109,7 +110,7 @@ export const BY_METHOD: Readonly<
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
-      idempotentHint: true,
+      idempotentHint: false,
       openWorldHint: false,
     },
   },
@@ -368,7 +369,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
     group: snake(entry.namespace),
     title: entry.title,
     description: describeTool(entry, adminOnly),
-    annotations,
+    annotations: { ...annotations, idempotentHint: entry.safety !== "write" },
     tier,
     since: entry.since,
     until: entry.until,

@@ -99,4 +99,4 @@ A redirect that names no page, such as one from `http` to `https` or to another 
 
 ## What an error holds
 
-Errors and `onEvent` events never contain credentials. `JSON.stringify(error)` gives `name`, `message`, `op`, `request_id`, and the `data` fields, and leaves out `cause`.
+An error carries no request headers. A `moved` error keeps the `location` that Redmine sent, so a redirect to signed storage keeps its signature there. [Log events without credentials](configuration.md#log-events-without-credentials) says what `onEvent` events mask. `JSON.stringify(error)` gives `name`, `message`, `op`, `request_id`, and the `data` fields, and leaves out `cause`.
