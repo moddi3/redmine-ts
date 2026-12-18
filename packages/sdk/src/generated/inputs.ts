@@ -1,6 +1,7 @@
 // Generated from spec/redmine-openapi/*.yaml by `vp run gen`. Do not edit.
 
 import type { UploadEntry } from "../core/files.ts";
+import type { JournalProof } from "../core/journals.ts";
 import type { Cond, ListInput } from "../core/listing.ts";
 import type { CustomFieldValues, CustomFields, Pref } from "./schemas.ts";
 
@@ -729,6 +730,12 @@ export interface UpdateIssueInput {
    * After a failure, `RedmineError.uploads` holds the entries to retry with.
    */
   uploads?: Array<UploadEntry>;
+  /**
+   * The newest journal the caller saw, by id, or 0 for none. The client first reads the issue's journals with
+   * the same options and refuses with kind "conflict", sending nothing, when a journal has a higher id or when
+   * `last_journal_id` names no journal of the issue that this user can see. Not sent to Redmine.
+   */
+  expect?: JournalProof;
 }
 
 export interface DeleteIssueInput {

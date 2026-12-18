@@ -245,6 +245,35 @@ describe("canonical inputs", () => {
   });
 });
 
+describe("journal proof", () => {
+  test("types expect on the issue update and keeps it out of the catalog's inputSchema", () => {
+    expect(ops.updateIssue.journalProof).toBe("expect");
+    expect(generated.files["src/generated/inputs.ts"]).toMatch(
+      /expect\?: JournalProof;\n}\n\nexport interface DeleteIssueInput/,
+    );
+    const entry = CATALOG.find((e) => e.id === "updateIssue");
+    expect(entry?.inputSchema.properties).not.toHaveProperty("expect");
+    expect(
+      Object.values(ops)
+        .filter((op) => "journalProof" in op)
+        .map((op) => op.id),
+    ).toEqual(["updateIssue"]);
+  });
+
+  test("overlay.journalProof must name a visible update addressed by issue_id alone", async () => {
+    const proof = (ids: Array<string>) =>
+      generate(specs, { ...overlay, journalProof: { key: "expect", ops: ids } });
+    await expect(proof(["getIssue"])).rejects.toThrow("getIssue is no visible update");
+    await expect(proof(["updateIssueViaPatch"])).rejects.toThrow(
+      "updateIssueViaPatch is no visible update",
+    );
+    await expect(proof(["updateJournal"])).rejects.toThrow("not addressed by issue_id alone");
+    await expect(
+      generate(specs, { ...overlay, journalProof: { key: "notes", ops: ["updateIssue"] } }),
+    ).rejects.toThrow("updateIssue already takes notes");
+  });
+});
+
 describe("operation descriptors", () => {
   test("overlay.descriptions replaces a description only while the spec says what it replaces", async () => {
     const journal = CATALOG.find((entry) => entry.id === "updateJournal");

@@ -107,6 +107,7 @@ export interface Descriptor {
   customFieldFilters: boolean;
   queryIdIgnores?: Array<string>;
   body: RequestBody;
+  journalProof?: string;
   response: ResponseShape;
   includes: Array<string>;
   since: string;
@@ -463,6 +464,7 @@ function analyze(
       customFieldFilters,
       ...(ignored.length > 0 ? { queryIdIgnores: [...ignored] } : {}),
       body,
+      ...(overlay.journalProof.ops.includes(id) ? { journalProof: overlay.journalProof.key } : {}),
       response,
       includes,
       since: m.since,
@@ -718,6 +720,20 @@ function checkOverlay(ops: Array<OpModel>, doc: OpenApi, overlay: Overlay): void
       throw new Error(
         `overlay.scopedDuplicates.${id}: ${sibling} takes no "${key}", so hiding ${id} loses it`,
       );
+    }
+  }
+  const { key: proofKey, ops: proofOps } = overlay.journalProof;
+  for (const id of proofOps) {
+    const op = need("journalProof", id);
+    const { method, pathParams, body } = op.descriptor;
+    if (!op.verb || (method !== "PUT" && method !== "PATCH") || body?.kind !== "json") {
+      throw new Error(`overlay.journalProof: ${id} is no visible update with a JSON body`);
+    }
+    if (pathParams.join() !== "issue_id") {
+      throw new Error(`overlay.journalProof: ${id} is not addressed by issue_id alone`);
+    }
+    if (op.fields.some((f) => f.key === proofKey)) {
+      throw new Error(`overlay.journalProof: ${id} already takes ${proofKey}`);
     }
   }
   if (!ops.some((o) => uploadKey(o.descriptor) !== undefined)) {

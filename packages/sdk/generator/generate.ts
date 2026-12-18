@@ -254,6 +254,12 @@ const names = (op: OpModel) => {
   return { input: `${P}Input`, where: `${P}Where`, include: `${P}Include` };
 };
 
+const PROOF_DOC = [
+  "The newest journal the caller saw, by id, or 0 for none. The client first reads the issue's journals with",
+  'the same options and refuses with kind "conflict", sending nothing, when a journal has a higher id or when',
+  "`last_journal_id` names no journal of the issue that this user can see. Not sent to Redmine.",
+].join("\n");
+
 function inputTypes(op: OpModel): string {
   const n = names(op);
   const generic = op.descriptor.includes.length > 0;
@@ -285,6 +291,17 @@ function inputTypes(op: OpModel): string {
       type: n.where,
       required: false,
       doc: "",
+      schema: { type: "object" },
+      description: undefined,
+    });
+  }
+  const proof = op.descriptor.journalProof;
+  if (proof !== undefined) {
+    fields.push({
+      key: proof,
+      type: "JournalProof",
+      required: false,
+      doc: jsDoc(PROOF_DOC),
       schema: { type: "object" },
       description: undefined,
     });
@@ -338,6 +355,7 @@ function inputsFile(ops: Array<OpModel>, schemas: Array<SchemaType>): string {
     imports(body, [
       ["BinarySource", "../core/files.ts"],
       ["UploadEntry", "../core/files.ts"],
+      ["JournalProof", "../core/journals.ts"],
       ["Cond", "../core/listing.ts"],
       ["ListInput", "../core/listing.ts"],
       ...schemaImports(schemas),
@@ -358,6 +376,7 @@ function opsFile(ops: Array<OpModel>, schemas: Array<SchemaType>): string {
       ["BinarySource", "../core/files.ts"],
       ["Download", "../core/files.ts"],
       ["UploadEntry", "../core/files.ts"],
+      ["JournalProof", "../core/journals.ts"],
       ["Cond", "../core/listing.ts"],
       ["ListInput", "../core/listing.ts"],
       ["Listing", "../core/listing.ts"],

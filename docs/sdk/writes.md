@@ -1,6 +1,6 @@
 # Create and update records
 
-This page covers creating and updating records, clearing fields, and attaching and downloading files. The examples use a client `rm` made as in the [quickstart](../../packages/sdk/README.md#quickstart), and these imports:
+This page covers creating and updating records, clearing fields, refusing an update over journals you have not read, and attaching and downloading files. The examples use a client `rm` made as in the [quickstart](../../packages/sdk/README.md#quickstart), and these imports:
 
 ```ts
 import { readFile, writeFile } from "node:fs/promises";
@@ -50,6 +50,43 @@ To clear a field on update, set it to `null`. Redmine up to 6.1.6 and 7.0.3 igno
 ```ts
 await rm.issues.update({ issue_id: created.id, assigned_to_id: null, due_date: null });
 ```
+
+## Refuse an update over journals you have not read
+
+Someone can comment on an issue, change its status, or reassign it between your read and your update. Redmine writes the update anyway. Pass `expect: { last_journal_id }` on `issues.update` or `issues.transition` to refuse it instead. `last_journal_id` is the id of the newest journal you read, or `0` when the issue had none. Catch the `conflict`, read what it lists, and decide again:
+
+```ts
+const read = await rm.issues.get({ issue_id: created.id, include: ["journals"] });
+const seen = Math.max(0, ...read.journals.map((journal) => journal.id));
+const fixed = { issue_id: created.id, status_id: 3, notes: "Fixed in 2.4.1." };
+try {
+  await rm.issues.update({ ...fixed, expect: { last_journal_id: seen } });
+} catch (error) {
+  if (!RedmineError.is(error, "conflict") || !("reason" in error.data)) {
+    throw error;
+  }
+  for (const journal of error.data.journals) {
+    console.log(`#${journal.id} ${journal.user.name}: ${journal.notes ?? ""}`);
+  }
+  // Decide again with these journals. A new update passes error.data.newest_journal_id as last_journal_id.
+}
+```
+
+- With `expect`, the call first sends `GET issues/<id>.json?include=journals` with the same options as the update, `as` included, so it sees the journals that the user it writes as can see. It sends the update only when no visible journal has a higher id than `last_journal_id`, and when `last_journal_id` is `0` or the id of a visible journal of the issue. Otherwise it fails with `conflict`, and nothing is sent. [Handle errors](errors.md#refuse-a-write-over-journals-you-have-not-read) describes the error.
+- The call checks `access`, the declared `version`, the input, and whether a `no-delete` client would refuse the update before it reads. A refused call sends nothing. `expect` itself never reaches Redmine.
+- The client compares ids, never positions. Journal ids come from one sequence for every issue, with gaps, and Redmine lists journals newest first for a user who reads comments that way.
+- `issues.transition` already reads the issue for its allowed statuses. With `expect`, that same read also asks for journals, so the call still sends one `GET`. It checks the journals before it compares statuses, so a stale `last_journal_id` refuses even a call that would send nothing, because the issue already has the status.
+- Your own update adds a journal too, and `update` returns nothing. Read the journals again before another update with `expect`.
+- Without `expect`, an update sends no extra request. The read costs one request. On an issue with 1,000 journals, it took about 80 to 90 ms and 312 KB, against about 9 ms without journals, on Redmine 6.1 and 7.0 in the contract-test containers.
+- A journal can still land between the read and the update. The check narrows that window and does not close it.
+- `journalsAfter(journals, lastJournalId)` makes the same comparison on journals you already read, with no request. It returns the journals above `lastJournalId` in ascending order, the highest id, and `refusal`, which is `"journals_since"`, `"journal_unknown"`, or `null` when an update may go ahead.
+
+What the check sees is what Redmine's journals show:
+
+- A change that leaves no journal goes unseen. A parent's dates and done ratio move with no journal when a child changes. Watcher changes and logged time add none either. Only the issue's `updated_on` moves, and the check does not read it.
+- An edit to the notes of an existing journal keeps its id, so it goes unseen. A journal whose notes someone empties, and that has no other change, disappears from the list. A `last_journal_id` that named it then refuses as `journal_unknown`.
+- A journal that this user cannot see does not refuse. Another user's private note is hidden from a user without the "View private notes" permission. A journal whose only change is a custom field that the user cannot see is hidden too. Private notes and a field change in one update make two journals, and such a user sees only the field change.
+- Adding or removing a relation adds a journal to both issues, and rescheduling through `precedes` adds a date journal to the following issue. Deleting an attachment adds a journal. These all refuse an `expect` that predates them.
 
 ## Attach files
 

@@ -117,6 +117,7 @@ export const updateIssue = op({
     clear: ["assigned_to_id"],
     uploads: "uploads",
   },
+  journalProof: "expect",
   response: { kind: "empty" },
   safety: "write",
 });
