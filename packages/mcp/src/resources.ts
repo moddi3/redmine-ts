@@ -6,7 +6,7 @@ import {
 import type { ReadResourceResult, ResourceTemplateType } from "@modelcontextprotocol/server";
 import { RedmineError } from "@redmine-ts/sdk";
 import type { RedmineErrorData } from "@redmine-ts/sdk";
-import { DEFAULT_JOURNALS } from "@redmine-ts/toolkit";
+import { DEFAULT_JOURNALS, TEXT_TEMPLATES } from "@redmine-ts/toolkit";
 import type { RedmineTools } from "@redmine-ts/toolkit";
 
 export const ISSUE_TEMPLATE: ResourceTemplateType = {
@@ -17,19 +17,48 @@ export const ISSUE_TEMPLATE: ResourceTemplateType = {
   mimeType: "text/markdown",
 };
 
+export const RESOURCE_TEMPLATES: ReadonlyArray<ResourceTemplateType> = [
+  ISSUE_TEMPLATE,
+  ...TEXT_TEMPLATES,
+];
+
 const ISSUE_URI = /^redmine:\/\/issues\/([1-9]\d*)$/;
 
-export async function readIssue(
-  redmine: Pick<RedmineTools, "readIssue">,
+export async function readResource(
+  redmine: Pick<RedmineTools, "readIssue" | "readText">,
   uri: string,
 ): Promise<ReadResourceResult> {
   const id = ISSUE_URI.exec(uri)?.[1];
-  if (id === undefined) {
+  if (id !== undefined) {
+    return readIssue(redmine, uri, id);
+  }
+  let text: string | undefined;
+  try {
+    text = await redmine.readText(uri);
+  } catch (error) {
+    if (RedmineError.is(error, "not_found") || RedmineError.is(error, "forbidden")) {
+      throw new ResourceNotFoundError(uri, `${uri} does not exist or this API key cannot see it`);
+    }
+    if (RedmineError.is(error)) {
+      throw internalError(error);
+    }
+    throw error;
+  }
+  if (text === undefined) {
+    const templates = RESOURCE_TEMPLATES.map((template) => template.uriTemplate).join(", ");
     throw new ResourceNotFoundError(
       uri,
-      `Unknown resource ${uri}: this server serves redmine://issues/<id>, such as redmine://issues/123`,
+      `Unknown resource ${uri}: this server serves ${templates}, such as redmine://issues/123`,
     );
   }
+  return { contents: [{ uri, mimeType: "text/plain", text }] };
+}
+
+async function readIssue(
+  redmine: Pick<RedmineTools, "readIssue">,
+  uri: string,
+  id: string,
+): Promise<ReadResourceResult> {
   try {
     const text = await redmine.readIssue(Number(id));
     return { contents: [{ uri, mimeType: "text/markdown", text }] };
