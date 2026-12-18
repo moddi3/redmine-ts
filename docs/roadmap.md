@@ -19,7 +19,6 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Next                              | [Spec gaps the generator covers](#spec-gaps-the-generator-covers)                                   | SDK, MCP     |                                                            |
 | Next, partly done                 | [Curated triage toolset](#curated-triage-toolset)                                                   | Toolkit      |                                                            |
 | Next                              | [`gen` CLI for an instance config](#gen-cli-for-an-instance-config)                                 | SDK          |                                                            |
-| Next, partly done                 | [Typed RedmineUP Checklists](#typed-redmineup-checklists)                                           | SDK, Toolkit |                                                            |
 | Next                              | [Follow-ups found while building](#follow-ups-found-while-building)                                 | MCP, SDK     |                                                            |
 | Limitation                        | [Revocation in a real client](#revocation-in-a-real-client)                                         | MCP          |                                                            |
 | Limitation                        | [Bodies that keep growing](#bodies-that-keep-growing)                                               | MCP          |                                                            |
@@ -69,6 +68,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Done                              | [Spec fixes upstream](#spec-fixes-upstream)                                                         | SDK          | #65, d-yoshi/redmine-openapi#9, d-yoshi/redmine-openapi#14 |
 | Done                              | [Text formatting as config](#text-formatting-as-config)                                             | Toolkit, MCP |                                                            |
 | Done                              | [Upload files from local directories](#upload-files-from-local-directories)                         | Toolkit, MCP | #139                                                       |
+| Done                              | [Typed RedmineUP Checklists](#typed-redmineup-checklists)                                           | Toolkit, MCP |                                                            |
 
 ## Next
 
@@ -116,12 +116,6 @@ Done in `@redmine-ts/toolkit`: `issue_context`, name-to-id lookups in `reference
 ### `gen` CLI for an instance config
 
 The planned command reads an instance with an admin key and writes a config with literal types. The config maps custom field names to `cf_<id>`, with their formats and possible values. It also lists the instance's statuses, trackers, and priorities. With that config, filters can read `cf.severity` instead of `cf_12`. Only admins can see custom field definitions, so the CLI also accepts a hand-written config of the same shape.
-
-### Typed RedmineUP Checklists
-
-RedmineUP Checklists is the one plugin planned for typed support. Other plugins stay on `raw_request` and [the plugin recipes](mcp/plugins.md), and typed issue templates are not planned. Checklists Light serves the REST API, so the support needs no paid edition. [Its recipe](mcp/plugins.md#manage-checklist-items-with-redmineup-checklists) lists the rules a typed tool must follow, such as the index-keyed `checklists_attributes` and the `subject` that every update must send again. Today the closed schema of `issues_update` refuses `checklists_attributes`.
-
-Done: [Redmines with plugins](../docker/README.md#test-plugins-on-redmine-61-and-70) run Checklists Light 4.1.0 and issue_templates 1.2.3 on Redmine 6.1 and 7.0, and their smoke check adds and ticks an item on both. Open: the items in `issue_context`, and one write tool that sends every item in one `PUT`.
 
 ### Follow-ups found while building
 
@@ -371,6 +365,12 @@ The API does not say whether an instance uses Textile or CommonMark, so an agent
 Agents make screenshots in the project they work on, but `attachments_upload` read only from the files directory. In Claude Code sessions from Oct 30 to Nov 6, both sessions that attached screenshots copied them into the files directory first, then made 6 and 16 upload calls in a row.
 
 One `attachments_upload` call now takes up to 20 files and returns one reference per file, in order. [Attach and save files](mcp/workflow-tools.md#attach-and-save-files) describes it, and what a retry sends when a file fails partway. `REDMINE_MCP_READ_DIRS` and `REDMINE_MCP_READ_ROOTS=true` let it read absolute paths in named directories and, over stdio, in the client's MCP roots. Both are off by default, because an upload sends a local file off the machine, and both stay read-only. [Read files from other directories](mcp/workflow-tools.md#read-files-from-other-directories) describes them, and [MCP roots](compatibility.md#mcp-roots) lists which clients share roots.
+
+### Typed RedmineUP Checklists
+
+RedmineUP Checklists is the one plugin with typed support. Other plugins stay on `raw_request` and [the plugin recipes](mcp/plugins.md), and typed issue templates are not planned. Checklists Light serves the REST API, so the support needs no paid edition.
+
+[Redmines with plugins](../docker/README.md#test-plugins-on-redmine-61-and-70) run Checklists Light 4.1.0 and issue_templates 1.2.3 on Redmine 6.1 and 7.0. `REDMINE_MCP_PLUGINS=checklists`, or `plugins: ["checklists"]` in the toolkit, adds `checklists_update` and the checklist in `issue_context`, as [Turn on typed support with the plugins setting](mcp/plugins.md#turn-on-typed-support-with-the-plugins-setting) describes, with the reasons for a setting instead of a tool group. The support lives in `@redmine-ts/toolkit` on top of `rm.request`, so the SDK and its closed `issues_update` schema stay as they are. The tool hides the plugin's index-keyed `checklists_attributes`, the `subject` that every change must send again, the positions that the plugin does not shift, and the changes it drops without an error. The plugin contract tests, `vp run test:plugins` in `packages/toolkit`, run it on both Redmines.
 
 ## MCP server package
 
