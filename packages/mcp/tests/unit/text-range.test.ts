@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { ProtocolErrorCode } from "@modelcontextprotocol/client";
 import type { Client } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vite-plus/test";
 import { textContents, texts } from "../connect.ts";
@@ -540,6 +541,13 @@ describe("text_read", () => {
     });
   });
 
+  it("names the version it read in range.uri for a wiki URI without one", async () => {
+    const { client } = await serve(wiki("Short page"));
+    const uri = "redmine://projects/web/wiki/Big";
+    const read = (await callOk<Read>(client, "text_read", { uri })).structuredContent;
+    expect(read).toMatchObject({ uri, text: "Short page", range: { uri: WIKI } });
+  });
+
   it("refuses with text_changed when the text no longer has the hash", async () => {
     let current = text;
     const routes: Routes = {
@@ -652,6 +660,20 @@ describe("text_read", () => {
           content_url: "http://redmine.test/attachments/download/31/shot.png",
         },
       }),
+    "GET /attachments/32.json": () =>
+      json({
+        attachment: {
+          ...issue.attachments[0],
+          id: 32,
+          filename: "huge.log",
+          filesize: 6 * 1024 * 1024,
+          content_type: "text/plain",
+          content_url: "http://redmine.test/attachments/download/32/huge.log",
+        },
+      }),
+    "GET /attachments/download/32/huge.log": () => {
+      throw new Error("huge.log must not be downloaded");
+    },
   };
 
   it.each([
@@ -698,9 +720,26 @@ describe("text_read", () => {
     expect(texts(result)[0]).toBe(
       "Invalid input for text_read: attachment 31, shot.png (image/png), is not text. attachments_download with attachment_id 31 returns an image or the file's metadata. Nothing was sent.",
     );
-    await expect(client.readResource({ uri: "redmine://attachments/31" })).rejects.toThrow(
-      /attachment 31, shot\.png \(image\/png\), is not text\. attachments_download/,
+    await expect(client.readResource({ uri: "redmine://attachments/31" })).rejects.toMatchObject({
+      code: ProtocolErrorCode.InvalidParams,
+      message: expect.stringMatching(
+        /attachment 31, shot\.png \(image\/png\), is not text\. attachments_download/,
+      ),
+    });
+  });
+
+  it("refuses an attachment over 5 MiB without downloading it", async () => {
+    const { client, seen } = await serve(ISSUE_ROUTES);
+    const result = await callError(client, "text_read", { uri: "redmine://attachments/32" });
+    expect(texts(result)[0]).toBe(
+      "Invalid input for text_read: attachment 32, huge.log, is 6.0 MB, over the 5.0 MB limit for reading an attachment as text. attachments_download with attachment_id 32 returns the file's metadata. Nothing was sent.",
     );
+    expect(JSON.parse(texts(result)[1] ?? "")).toMatchObject({ kind: "invalid_input" });
+    await expect(client.readResource({ uri: "redmine://attachments/32" })).rejects.toMatchObject({
+      code: ProtocolErrorCode.InvalidParams,
+      message: expect.stringMatching(/huge\.log, is 6\.0 MB, .* attachments_download/),
+    });
+    expect(sent(seen)).toEqual(["GET /attachments/32.json", "GET /attachments/32.json"]);
   });
 
   it("answers a journal the issue does not have as not found", async () => {

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import { cutText, TextRange, wholeText } from "../text-range.ts";
-import { readText, TEXT_TEMPLATES } from "../text-resources.ts";
+import { readPinned, TEXT_TEMPLATES } from "../text-resources.ts";
 import type { ToolSpec } from "../tools.ts";
 import { defineTool, ToolError } from "./define.ts";
 import { invalidInput } from "./invalid-input.ts";
@@ -40,11 +40,11 @@ export const textReadTool: ToolSpec = defineTool({
   ...BY_METHOD.GET,
   budgeted: true,
   run: async (rm, { uri, offset, hash }, { lookups, budget }) => {
-    const read = await readText(rm, lookups, uri);
+    const read = await readPinned(rm, lookups, uri);
     if (read === undefined) {
       throw invalidInput(`uri ${uri} names no text this server reads. It reads ${TEMPLATES}`);
     }
-    const whole = await wholeText(read.text, uri);
+    const whole = await wholeText(read.text, read.uri);
     if (hash !== undefined && hash !== whole.hash) {
       throw new ToolError(
         `The text at ${uri} changed since the read with hash ${hash}. Read it again from offset 0 without hash.`,

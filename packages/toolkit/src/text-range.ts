@@ -122,8 +122,8 @@ function longest(count: number, fits: (count: number) => boolean): number {
 
 function partEnd(text: string, offset: number, end: number): number {
   const whole = isHigh(text, end - 1) && end > offset + 1 ? end - 1 : end;
-  if (whole === offset) {
-    return offset;
+  if (whole === offset || whole === text.length) {
+    return whole;
   }
   const line = text.lastIndexOf("\n", whole - 1) + 1;
   return line > offset + (whole - offset) / 2 ? line : whole;

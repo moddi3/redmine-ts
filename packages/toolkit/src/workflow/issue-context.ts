@@ -15,7 +15,7 @@ import { bestEffort, defineTool, ToolError } from "./define.ts";
 import { invalidInput } from "./invalid-input.ts";
 import { LINE_CAP } from "./diff.ts";
 import { journalBody, journalHeading, quote } from "./journal-markdown.ts";
-import { FROM_TO_CAP, journalEntry, RELATION_PHRASES, resolveNames } from "./journals.ts";
+import { FROM_TO_CAP, journalEntry, labelsOf, RELATION_PHRASES, resolveNames } from "./journals.ts";
 import type { Lookups } from "./lookups.ts";
 
 export const DEFAULT_JOURNALS = 20;
@@ -457,11 +457,11 @@ async function journalPage(
   );
   const newest = journals === 0 ? [] : range.slice(-journals);
   const candidates = all.filter((journal) => newest.includes(journal) || whole.has(journal.id));
-  const names = await resolveNames(rm, lookups, issue, candidates);
+  const labels = labelsOf(issue, await resolveNames(rm, lookups, issue, candidates));
   const entries = new Map(
     candidates.map((journal) => {
       const rest = whole.has(journal.id) ? NEVER_CLIP : journalRest(issue.id, journal.id);
-      const entry = journalEntry(issue, journal, names, rest);
+      const entry = journalEntry(issue, journal, labels, rest);
       return [journal, { entry, notes: clip(entry.notes, TEXT_CAP, rest, budget) }];
     }),
   );

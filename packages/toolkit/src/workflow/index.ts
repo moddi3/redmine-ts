@@ -2,13 +2,8 @@ import type { Access } from "@redmine-ts/sdk";
 import type { TextFormatting } from "../text-formatting.ts";
 import type { ToolSpec } from "../tools.ts";
 import { applyUpdateTool, proposeUpdateTool } from "./update-tools.ts";
-import {
-  downloadTool,
-  MAX_UPLOAD_BYTES,
-  saveTool,
-  uploadLinkTool,
-  uploadTool,
-} from "./attachments.ts";
+import { downloadTool, saveTool, uploadLinkTool, uploadTool } from "./attachments.ts";
+import { MAX_UPLOAD_BYTES } from "./file-size.ts";
 import { issueContextTool } from "./issue-context.ts";
 import { peopleFindTool } from "./people.ts";
 import { rawRequestTool } from "./raw-request.ts";

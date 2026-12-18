@@ -8,9 +8,8 @@ import type { Annotations, LocalFiles, ToolSpec } from "../tools.ts";
 import { defineTool, ToolError } from "./define.ts";
 import { invalidInput } from "./invalid-input.ts";
 import { imageType, kindOf, mediaType } from "./attachment-kind.ts";
+import { humanSize, MAX_UPLOAD_BYTES } from "./file-size.ts";
 
-/** Redmine's default attachment size limit. */
-export const MAX_UPLOAD_BYTES: number = 5 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 1024 * 1024;
 const MAX_TEXT_BYTES = 100 * 1024;
 
@@ -470,10 +469,4 @@ function base64Of(bytes: Uint8Array): string {
     binary += String.fromCharCode(...bytes.subarray(at, at + 0x80_00));
   }
   return btoa(binary);
-}
-
-function humanSize(size: number): string {
-  return size >= 1024 * 1024
-    ? `${(size / 1024 / 1024).toFixed(1)} MB`
-    : `${Math.ceil(size / 1024)} KB`;
 }

@@ -257,7 +257,7 @@
         "uriTemplate": "redmine://attachments/{id}",
         "name": "attachment_text",
         "title": "Redmine attachment text",
-        "description": "The content of a text attachment, such as a log, as text.",
+        "description": "The content of a text attachment, such as a log, as text, up to 5.0 MB.",
         "mimeType": "text/plain"
       }
     ]

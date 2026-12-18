@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Client, Tool } from "@modelcontextprotocol/client";
 import { createRedmine } from "@redmine-ts/sdk";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
@@ -10,6 +11,9 @@ import { describeServers } from "../../../toolkit/tests/contract/env.ts";
 const BUDGET = 32_000;
 
 const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
+
+const hashOf = (text: string): string =>
+  createHash("sha256").update(text, "utf8").digest("hex").slice(0, 12);
 
 interface Range {
   offset: number;
@@ -202,14 +206,15 @@ describeServers("long text in ranges", (server) => {
       `Call issues_get with issue_id ${issue.id} for all of it.`,
     );
 
-    for (const [uri, whole] of [
-      [descriptionUri, description],
-      [notesUri, notes],
-      [`redmine://attachments/${file!.id}`, log],
+    for (const [uri, whole, hash] of [
+      [descriptionUri, description, withJournals.structured.description_range!.hash],
+      [notesUri, notes, withJournals.structured.journals![0]!.notes_range!.hash],
+      [`redmine://attachments/${file!.id}`, log, hashOf(log)],
     ] as const) {
       const read = await readToEnd(uri);
       expect(read.text).toBe(whole);
       expect(read.parts).toBeGreaterThan(1);
+      expect(read.hash).toBe(hash);
       expect((await wholeResource(uri))?.text).toBe(whole);
     }
 

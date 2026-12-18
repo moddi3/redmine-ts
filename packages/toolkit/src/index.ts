@@ -26,6 +26,6 @@ export type {
   UploadLinkFile,
   UploadLinks,
 } from "./tools.ts";
-export { MAX_UPLOAD_BYTES } from "./workflow/attachments.ts";
+export { MAX_UPLOAD_BYTES } from "./workflow/file-size.ts";
 export type { JsonObject } from "./json.ts";
 export type { WorkflowSettings } from "./workflow/index.ts";
