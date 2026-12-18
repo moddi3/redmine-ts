@@ -262,7 +262,7 @@ export function createRedmineTools(
     },
     readIssue: (id) =>
       hidingKeysOnError(redact, () =>
-        issueMarkdown(rm, lookups(), id, plugins.includes("checklists")),
+        issueMarkdown(rm, lookups(), id, plugins.includes("checklists"), budget),
       ),
     readText: (uri) => hidingKeysOnError(redact, () => readText(rm, lookups(), uri)),
   };

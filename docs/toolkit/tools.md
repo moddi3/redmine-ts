@@ -76,7 +76,7 @@ The package checks inputs with the same JSON Schema validator as the MCP SDK, so
 
 ## Read an issue as Markdown
 
-`readIssue(id)` returns the Markdown that the MCP server serves as the [`redmine://issues/{id}` resource](../mcp/workflow-tools.md#read-an-issue-as-a-resource). It reads the issue with the client and the name lookups that the tools use, so it hides API keys in the text and shares their cache. When Redmine refuses the read, `readIssue` rejects with a `RedmineError` that keeps the client's message and hides API keys in its message, `op`, data and `request_id`, as tool results do. It has no `cause`. A missing issue rejects with kind `not_found`, and an issue the key cannot see with kind `forbidden`.
+`readIssue(id)` returns the Markdown that the MCP server serves as the [`redmine://issues/{id}` resource](../mcp/workflow-tools.md#read-an-issue-as-a-resource). A long description or note in it comes cut, with a line that names the `text_read` call for the rest. It reads the issue with the client and the name lookups that the tools use, so it hides API keys in the text and shares their cache. When Redmine refuses the read, `readIssue` rejects with a `RedmineError` that keeps the client's message and hides API keys in its message, `op`, data and `request_id`, as tool results do. It has no `cause`. A missing issue rejects with kind `not_found`, and an issue the key cannot see with kind `forbidden`.
 
 ## Read the whole text behind a link
 

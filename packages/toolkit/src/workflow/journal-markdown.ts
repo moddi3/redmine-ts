@@ -1,19 +1,34 @@
 import type { Issue } from "@redmine-ts/sdk";
+import type { TextRange } from "../text-range.ts";
 import { UNTRUSTED } from "../user-text.ts";
 import type { JournalEntry } from "./journals.ts";
+import { overviewLine, textReadLine } from "./overview.ts";
 
 export function journalHeading(journal: JournalEntry): string {
   return `#note-${journal.note}, ${journal.created_on}, ${journal.user ?? "unknown user"} (journal ${journal.id}${journal.private_notes ? ", private notes" : ""})`;
 }
 
-export function journalBody(journal: JournalEntry): Array<string> {
-  const lines = journal.changes.flatMap((change) =>
-    "diff" in change
-      ? [`- ${change.field}:`, ...diffBlock(change.diff).map((line) => `  ${line}`)]
-      : [`- ${change.field}: ${change.from || "none"} → ${change.to || "none"}`],
-  );
+export function journalBody(
+  journal: JournalEntry & { readonly notes_range?: TextRange },
+): Array<string> {
+  const lines = journal.changes.flatMap((change) => {
+    if (!("diff" in change)) {
+      return [`- ${change.field}: ${change.from || "none"} → ${change.to || "none"}`];
+    }
+    const more =
+      change.journal_uri === undefined
+        ? []
+        : [textReadLine("part of this diff; all of it", { uri: change.journal_uri })];
+    return [
+      `- ${change.field}:`,
+      ...[...diffBlock(change.diff), ...more].map((line) => `  ${line}`),
+    ];
+  });
   if (journal.notes !== "") {
     lines.push(...(journal.changes.length > 0 ? [""] : []), quote(journal.notes));
+    if (journal.notes_range !== undefined) {
+      lines.push(`> ${overviewLine(journal.notes_range)}`);
+    }
   }
   return lines;
 }

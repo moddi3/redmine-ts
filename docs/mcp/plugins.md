@@ -91,7 +91,7 @@ With the setting, the first page of [`issue_context`](workflow-tools.md#read-an-
 - `checklist` holds every item, top first, each as `{id, subject, is_done, is_section}`.
 - The [result budget](tools.md#result-size) keeps the checklist whole, as it keeps relations and subtasks. It cuts attachments, journals, notes, and the description first.
 - When the key's user lacks View checklist, or Redmine answers 404 because the plugin is not installed, `checklist` is absent and `checklist_unavailable` says which. The rest of the result comes as usual.
-- A `journals_before` or `journals_after` page, or a call with `journals: 0` and `full`, leaves the checklist out and sends no checklist request.
+- A `journals_before` or `journals_after` page leaves the checklist out and sends no checklist request.
 
 The `redmine://issues/{id}` resource adds a Checklist section, with `- [x]` for a done item, `- [ ]` for an open one, and the section headers in bold.
 

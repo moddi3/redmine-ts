@@ -3,8 +3,6 @@ import { z } from "zod";
 import { isJsonObject } from "../json.ts";
 import type { JsonObject } from "../json.ts";
 import type { Client } from "../tools.ts";
-import { journalRest } from "./clip.ts";
-import type { Rest } from "./clip.ts";
 import { bestEffort } from "./define.ts";
 import { lineDiff } from "./diff.ts";
 import { projectMembers } from "./lookups.ts";
@@ -17,7 +15,7 @@ type Detail = Journal["details"][number];
 
 export type Change =
   | { field: string; from: string | null; to: string | null; attachment_id?: number }
-  | { field: string; diff: string };
+  | { field: string; diff: string; journal_uri?: string };
 
 export type Kind = "status" | "tracker" | "priority" | "user" | "category" | "version" | "project";
 
@@ -103,11 +101,12 @@ export function labelsOf(issue: Issue, names: Names): Labels {
   };
 }
 
+/** With `journalUri`, a long diff is cut and names it; without, every diff comes whole. */
 export function journalEntry(
   issue: Issue,
   journal: Journal,
   labels: Labels,
-  rest: Rest,
+  journalUri: string | undefined,
 ): JournalEntry {
   return {
     id: journal.id,
@@ -116,15 +115,19 @@ export function journalEntry(
     created_on: journal.created_on,
     notes: journal.notes ?? "",
     private_notes: journal.private_notes ?? false,
-    changes: journal.details.map((detail) => change(detail, labels, rest)),
+    changes: journal.details.map((detail) => change(detail, labels, journalUri)),
   };
 }
 
-function change(detail: Detail, { names, customFields, files }: Labels, rest: Rest): Change {
+function change(
+  detail: Detail,
+  { names, customFields, files }: Labels,
+  journalUri: string | undefined,
+): Change {
   const field = fieldLabel(detail, customFields);
-  const diff = diffOf(detail, rest);
+  const diff = diffOf(detail, journalUri);
   if (diff !== undefined) {
-    return { field, diff };
+    return { field, ...diff };
   }
   const { old_value: from, new_value: to } = detail;
   const render = renderer(detail, names);
@@ -143,7 +146,10 @@ const RawDetail = z.object({
   new_value: z.string().nullable(),
 });
 
-export function withDiffs(issue: JsonObject): JsonObject {
+export function withDiffs(
+  issue: JsonObject,
+  journalUri: (issueId: number, journalId: number) => string,
+): JsonObject {
   const { journals } = issue;
   if (!Array.isArray(journals)) {
     return issue;
@@ -154,7 +160,7 @@ export function withDiffs(issue: JsonObject): JsonObject {
       if (!isJsonObject(journal) || !Array.isArray(journal.details)) {
         return journal;
       }
-      const rest = journalRest(Number(issue.id), Number(journal.id));
+      const uri = journalUri(Number(issue.id), Number(journal.id));
       return {
         ...journal,
         details: journal.details.map((detail: unknown) => {
@@ -162,19 +168,25 @@ export function withDiffs(issue: JsonObject): JsonObject {
           if (!parsed.success) {
             return detail;
           }
-          const diff = diffOf(parsed.data, rest);
+          const diff = diffOf(parsed.data, uri);
           const { property, name } = parsed.data;
-          return diff === undefined ? detail : { property, name, diff };
+          return diff === undefined ? detail : { property, name, ...diff };
         }),
       };
     }),
   };
 }
 
-function diffOf(detail: Detail, rest: Rest): string | undefined {
-  return showsAsDiff(detail)
-    ? lineDiff(detail.old_value ?? "", detail.new_value ?? "", rest)
-    : undefined;
+function diffOf(
+  detail: Detail,
+  journalUri: string | undefined,
+): { diff: string; journal_uri?: string } | undefined {
+  if (!showsAsDiff(detail)) {
+    return undefined;
+  }
+  const { old_value, new_value } = detail;
+  const { diff, cut } = lineDiff(old_value ?? "", new_value ?? "", journalUri !== undefined);
+  return cut && journalUri !== undefined ? { diff, journal_uri: journalUri } : { diff };
 }
 
 function showsAsDiff({ property, name, old_value, new_value }: Detail): boolean {

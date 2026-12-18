@@ -6,7 +6,7 @@ import { fitCount } from "../result-budget.ts";
 import { isApiPath } from "../tools.ts";
 import type { Annotations, ToolSpec } from "../tools.ts";
 import { hasUserText, UNTRUSTED } from "../user-text.ts";
-import { snap } from "./clip.ts";
+import { snap } from "../text-range.ts";
 import { defineTool, ToolError } from "./define.ts";
 
 const BY_ACCESS: Readonly<Record<Access, { sends: string; annotations: Annotations }>> = {

@@ -243,7 +243,7 @@ describeServers("long text in ranges", (server) => {
     );
     expect(markdown?.text).toContain("- File: none → build.log");
     expect(markdown?.text).toContain("> Reply 0:\n> Reply 1: ");
-    expect(markdown?.text).not.toContain("[clipped");
+    expect(markdown?.text).not.toContain("text_read");
     expect((await readToEnd(journalUri)).text).toBe(markdown?.text);
   });
 

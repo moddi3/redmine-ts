@@ -46,8 +46,6 @@ function wiki(text: string): Routes {
 
 const PAGE = { project_id: "web", wiki_page_title: "Big" };
 
-type Called<T> = Awaited<ReturnType<typeof callOk<T>>>;
-
 interface Part {
   text: string;
   range: Range;
@@ -347,37 +345,24 @@ describe("a long description and a long note", () => {
     ).toEqual(["redmine://issues/7/description", "redmine://issues/7/journals/81/notes"]);
   });
 
-  it("reads a note in full to its end through issue_context with notes_offset", async () => {
+  it("reads a long note to its end from issue_context's range 0, then text_read", async () => {
     const { client } = await serve(routes);
-    const parts: Array<string> = [];
-    let offset: number | null = 0;
-    while (offset !== null) {
-      const result: Called<Context> = await callOk<Context>(client, "issue_context", {
-        issue_id: 7,
-        journals: 0,
-        full: [81],
-        notes_offset: offset,
-      });
-      expect(bytes(result.structuredContent)).toBeLessThanOrEqual(32_000);
-      const [entry]: Context["journals"] = result.structuredContent.journals;
-      parts.push(entry!.notes);
-      expect(entry!.notes_range).toMatchObject({
-        uri: "redmine://issues/7/journals/81/notes",
-        hash: hashOf(notes),
-      });
-      offset = entry!.notes_range!.next_offset;
-    }
-    expect(parts.join("")).toBe(notes);
+    const result = await callOk<Context>(client, "issue_context", { issue_id: 7, journals: 1 });
+    expect(bytes(result.structuredContent)).toBeLessThanOrEqual(32_000);
+    const [entry] = result.structuredContent.journals;
+    expect(entry!.notes).toBe(notes.slice(0, 4000));
+    expect(entry!.notes_range).toEqual({
+      offset: 0,
+      next_offset: 4000,
+      total_length: 90_000,
+      remaining: 86_000,
+      uri: "redmine://issues/7/journals/81/notes",
+      hash: hashOf(notes),
+    });
+    const rest = await readRest(client, entry!.notes_range!);
+    expect([entry!.notes, ...rest.map((part) => part.text)].join("")).toBe(notes);
     const { contents } = await client.readResource({ uri: "redmine://issues/7/journals/81/notes" });
     expect(textContents(contents)[0]?.text).toBe(notes);
-  });
-
-  it("refuses notes_offset without exactly one journal in full", async () => {
-    const { client } = await serve(routes);
-    const result = await callError(client, "issue_context", { issue_id: 7, notes_offset: 10 });
-    expect(texts(result)[0]).toBe(
-      "Invalid input for issue_context: notes_offset needs exactly one journal id in full, and full has 0. Nothing was sent.",
-    );
   });
 
   it("fills the budget with the newest note's range when the description is short", async () => {
@@ -391,23 +376,29 @@ describe("a long description and a long note", () => {
     expect(size).toBeGreaterThan(31_000);
   });
 
-  it("reads a note in full to its end beside a long description, with the default journals", async () => {
+  it("reads a long description and a long note to their ends from issue_context's ranges, with the default journals", async () => {
     const { client } = await serve(routes);
-    const parts: Array<string> = [];
-    let offset: number | null = 0;
-    while (offset !== null) {
-      const result: Called<Context> = await callOk<Context>(client, "issue_context", {
-        issue_id: 7,
-        full: [81],
-        notes_offset: offset,
-      });
-      expect(bytes(result.structuredContent)).toBeLessThanOrEqual(32_000);
-      const entry = result.structuredContent.journals.find((journal) => journal.id === 81);
-      parts.push(entry!.notes);
-      offset = entry!.notes_range!.next_offset;
-      expect(parts.length).toBeLessThan(1000);
-    }
-    expect(parts.join("")).toBe(notes);
+    const result = await callOk<Context & { issue: Issue }>(client, "issue_context", {
+      issue_id: 7,
+    });
+    const { issue, journals } = result.structuredContent;
+    expect(issue.description_range).toMatchObject({
+      offset: 0,
+      next_offset: 4000,
+      uri: "redmine://issues/7/description",
+      hash: hashOf(description),
+    });
+    expect(links(result)).toEqual([
+      "redmine://issues/7/description",
+      "redmine://issues/7/journals/81/notes",
+    ]);
+    const descriptionRest = await readRest(client, issue.description_range!);
+    expect([issue.description, ...descriptionRest.map((part) => part.text)].join("")).toBe(
+      description,
+    );
+    const [entry] = journals;
+    const notesRest = await readRest(client, entry!.notes_range!);
+    expect([entry!.notes, ...notesRest.map((part) => part.text)].join("")).toBe(notes);
   });
 
   it("gives the description a quarter of the budget beside a long newest note, and text_read pages the rest", async () => {
@@ -466,15 +457,11 @@ describe("a long description and a long note", () => {
     }
   });
 
-  it("returns empty notes of a journal in full with no range and no link", async () => {
+  it("returns empty notes in issue_context with no range and no link", async () => {
     const { client } = await serve(
-      routesOf(issueWith({ journals: [note(81, notes), note(82, "")] })),
+      routesOf(issueWith({ description: "Short", journals: [note(81, notes), note(82, "")] })),
     );
-    const result = await callOk<Context>(client, "issue_context", {
-      issue_id: 7,
-      journals: 0,
-      full: [81, 82],
-    });
+    const result = await callOk<Context>(client, "issue_context", { issue_id: 7, journals: 2 });
     const [long, empty] = result.structuredContent.journals;
     expect(empty).toMatchObject({ id: 82, notes: "" });
     expect(empty).not.toHaveProperty("notes_range");
@@ -482,43 +469,21 @@ describe("a long description and a long note", () => {
     expect(links(result)).toEqual(["redmine://issues/7/journals/81/notes"]);
   });
 
-  it("fits several long journals in full, newest first, and pages any of them on its own", async () => {
+  it("cuts several long notes in issue_context to range 0, and text_read continues each to its end", async () => {
     const ids = [81, 82, 83, 84, 85];
     const long = (id: number) => `${id} ${"p".repeat(21_000)}`;
     const { client } = await serve(
-      routesOf(issueWith({ journals: ids.map((id) => note(id, long(id))) })),
+      routesOf(issueWith({ description: "Short", journals: ids.map((id) => note(id, long(id))) })),
     );
-    const result = await callOk<Context>(client, "issue_context", {
-      issue_id: 7,
-      journals: 0,
-      full: ids,
-    });
+    const result = await callOk<Context>(client, "issue_context", { issue_id: 7, journals: 5 });
     const page = result.structuredContent;
     expect(bytes(page)).toBeLessThanOrEqual(32_000);
-    const cut = page.journals.filter((entry) => entry.notes_range !== undefined);
-    expect(cut.map((entry) => entry.id)).toEqual(expect.arrayContaining([85]));
-    expect(links(result)).toEqual(
-      cut.map((entry) => `redmine://issues/7/journals/${entry.id}/notes`).toReversed(),
-    );
+    expect(page.journals.map((entry) => entry.id)).toEqual(ids);
+    expect(links(result)).toEqual(ids.map((id) => `redmine://issues/7/journals/${id}/notes`));
     for (const entry of page.journals) {
-      expect(long(entry.id).startsWith(entry.notes)).toBe(true);
-    }
-    for (const id of ids) {
-      const parts: Array<string> = [];
-      let offset: number | null = 0;
-      while (offset !== null) {
-        const read: Called<Context> = await callOk<Context>(client, "issue_context", {
-          issue_id: 7,
-          journals: 0,
-          full: [id],
-          notes_offset: offset,
-        });
-        const [entry] = read.structuredContent.journals;
-        parts.push(entry!.notes);
-        offset = entry!.notes_range?.next_offset ?? null;
-        expect(parts.length).toBeLessThan(1000);
-      }
-      expect(parts.join("")).toBe(long(id));
+      expect(entry.notes_range).toMatchObject({ offset: 0, next_offset: 4000 });
+      const rest = await readRest(client, entry.notes_range!);
+      expect([entry.notes, ...rest.map((part) => part.text)].join("")).toBe(long(entry.id));
     }
   });
 
@@ -765,7 +730,7 @@ describe("text_read", () => {
     expect(markdown!.text).toContain("- File: none → build.log");
     expect(markdown!.text).toContain("> Note line 0\n> Note line 1\n");
     expect(markdown!.text).toContain("> Note line 3999\n");
-    expect(markdown!.text).not.toContain("[clipped");
+    expect(markdown!.text).not.toContain("text_read");
     const parts = await readAll(client, uri);
     expect(parts.map((part) => part.text).join("")).toBe(markdown!.text);
   });
