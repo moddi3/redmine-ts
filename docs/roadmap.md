@@ -70,6 +70,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Done                              | [Upload files from local directories](#upload-files-from-local-directories)                         | Toolkit, MCP | #139                                                       |
 | Done                              | [Upload files over HTTP with a link](#upload-files-over-http-with-a-link)                           | Toolkit, MCP | #246                                                       |
 | Done                              | [Typed RedmineUP Checklists](#typed-redmineup-checklists)                                           | Toolkit, MCP |                                                            |
+| Done                              | [Key hiding in `observe` and bearer sources](#key-hiding-in-observe-and-bearer-sources)             | Toolkit      | #204                                                       |
 
 ## Next
 
@@ -389,6 +390,10 @@ The MCP files extension would let a client upload without a shell. The upload ro
 RedmineUP Checklists is the one plugin with typed support. Other plugins stay on `raw_request` and [the plugin recipes](mcp/plugins.md), and typed issue templates are not planned. Checklists Light serves the REST API, so the support needs no paid edition.
 
 [Redmines with plugins](../docker/README.md#test-plugins-on-redmine-61-and-70) run Checklists Light 4.1.0 and issue_templates 1.2.3 on Redmine 6.1 and 7.0. `REDMINE_MCP_PLUGINS=checklists`, or `plugins: ["checklists"]` in the toolkit, adds `checklists_update` and the checklist in `issue_context`, as [Turn on typed support with the plugins setting](mcp/plugins.md#turn-on-typed-support-with-the-plugins-setting) describes, with the reasons for a setting instead of a tool group. The support lives in `@redmine-ts/toolkit` on top of `rm.request`, so the SDK and its closed `issues_update` schema stay as they are. The tool hides the plugin's index-keyed `checklists_attributes`, the `subject` that every change must send again, the positions that the plugin does not shift, and the changes it drops without an error. The plugin contract tests, `vp run test:plugins` in `packages/toolkit`, run it on both Redmines.
+
+### Key hiding in `observe` and bearer sources
+
+The tools hide the credential in two more places. The `url` that `observe` gets shows the placeholder where a caller wrote the credential into a path or a query. A token that a `BearerSource` returns is hidden in results from the moment the source returns it, and only in the tools built for that source. [API keys](mcp/security.md#api-keys) states what the server hides and what it does not.
 
 ## MCP server package
 

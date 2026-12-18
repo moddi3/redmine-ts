@@ -24,13 +24,53 @@ export function revealKeys(value: unknown): unknown {
 }
 
 export function redactor(...auths: ReadonlyArray<Auth | undefined>): Redact {
-  const credentials = auths
-    .flatMap((auth) => {
-      const sent =
-        auth && ("apiKey" in auth ? auth.apiKey : "bearer" in auth ? auth.bearer : undefined);
-      return typeof sent === "string" && sent.length >= SHORTEST_CREDENTIAL_TO_HIDE ? [sent] : [];
-    })
-    .toSorted((a, b) => b.length - a.length);
+  return hiding(
+    auths
+      .flatMap((auth) => {
+        const sent =
+          auth && ("apiKey" in auth ? auth.apiKey : "bearer" in auth ? auth.bearer : undefined);
+        return typeof sent === "string" && sent.length >= SHORTEST_CREDENTIAL_TO_HIDE ? [sent] : [];
+      })
+      .toSorted((a, b) => b.length - a.length),
+  );
+}
+
+interface HiddenAuth {
+  readonly auth: Auth | undefined;
+  readonly redact: Redact;
+}
+
+/**
+ * The auth to send, and the redact that hides its credential. A bearer source's tokens are hidden
+ * from the moment the source returns them, and only by this redact.
+ */
+export function learningRedactor(auth: Auth | undefined): HiddenAuth {
+  if (auth === undefined || !("bearer" in auth) || typeof auth.bearer === "string") {
+    return { auth, redact: redactor(auth) };
+  }
+  const source = auth.bearer;
+  const credentials: Array<string> = [];
+  const learn = (token: string): string => {
+    if (token.length >= SHORTEST_CREDENTIAL_TO_HIDE && !credentials.includes(token)) {
+      credentials.push(token);
+      credentials.sort((a, b) => b.length - a.length);
+    }
+    return token;
+  };
+  const refresh = source.refresh?.bind(source);
+  return {
+    auth: {
+      bearer: {
+        token: async () => learn(await source.token()),
+        ...(refresh && { refresh: async () => learn(await refresh()) }),
+      },
+    },
+    redact: hiding(credentials),
+  };
+}
+
+/** Reads `credentials`, longest first, on every call, so a credential added later is hidden too. */
+function hiding(credentials: ReadonlyArray<string>): Redact {
   function redact(text: string): string;
   function redact(error: RedmineError): ReturnType<RedmineError["toJSON"]>;
   function redact<D extends RedmineErrorData>(data: D): D;

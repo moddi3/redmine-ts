@@ -2,7 +2,7 @@ import { compile } from "#validator";
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig, RedmineErrorData, RedmineVersion } from "@redmine-ts/sdk";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
-import { hidingKeys, redactor, revealKeys } from "./api-keys.ts";
+import { hidingKeys, learningRedactor, revealKeys } from "./api-keys.ts";
 import type { Redact } from "./api-keys.ts";
 import {
   BY_METHOD,
@@ -67,6 +67,10 @@ export interface RedmineToolsOptions {
   files?: LocalFiles;
   /** Without it, attachments_upload_link is not listed. */
   uploadLinks?: UploadLinks;
+  /**
+   * Gets each request to Redmine and each call the access mode refuses. The URL of a request shows the
+   * placeholder where it holds the credential, unless `dangerouslyRevealApiKeys` is true.
+   */
   observe?: (observation: Observation) => void;
   /**
    * Without it, results show `[hidden by @redmine-ts/toolkit]` in place of each API key and of the credential.
@@ -170,11 +174,14 @@ export function createRedmineTools(
   checkPlugins(plugins);
   const access = config.access ?? "full";
   const reveal = dangerouslyRevealApiKeys === true;
-  const redact: Redact = reveal ? revealKeys : redactor(config.auth);
+  const { auth, redact } = reveal
+    ? { auth: config.auth, redact: revealKeys }
+    : learningRedactor(config.auth);
   const sent = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
-  const send = observe === undefined ? sent : observed(sent, observe);
+  const send = observe === undefined ? sent : observed(sent, observe, redact);
   const rm = createRedmine({
     ...config,
+    auth,
     normalize: true,
     fetch: reveal ? send : hidingKeys(send, redact),
   });
@@ -299,12 +306,16 @@ function hidingKeysIn<D extends RedmineErrorData>(
   return hidden;
 }
 
-function observed(send: typeof fetch, observe: (observation: Observation) => void): typeof fetch {
+function observed(
+  send: typeof fetch,
+  observe: (observation: Observation) => void,
+  redact: Redact,
+): typeof fetch {
   return async (input, init) => {
     const exchange: Observation = {
       kind: "exchange",
       method: init?.method ?? "GET",
-      url: input instanceof Request ? input.url : String(input),
+      url: redact(input instanceof Request ? input.url : String(input)),
       status: undefined,
     };
     observe(exchange);
