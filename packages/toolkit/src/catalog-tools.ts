@@ -358,15 +358,12 @@ function toolFor(entry: CatalogEntry): ToolSpec {
               budget,
               "text_offset",
             );
-            const { title, version } = page;
             return {
               structured: page,
               extra:
-                page.text_window === undefined ||
-                typeof title !== "string" ||
-                typeof version !== "number"
+                page.text_window === undefined
                   ? []
-                  : [wikiLink(String(input.project_id), title, version)],
+                  : [wikiLink(String(input.project_id), String(page.title), Number(page.version))],
             };
           },
         };

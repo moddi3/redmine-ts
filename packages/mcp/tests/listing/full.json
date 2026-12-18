@@ -140,7 +140,7 @@
         "uriTemplate": "redmine://issues/{issue_id}/description",
         "name": "issue_description",
         "title": "Redmine issue description",
-        "description": "The whole description of an issue. issues_get and issue_context link it when the description comes in windows.",
+        "description": "The whole description of an issue. issues_get links it when the description comes in windows.",
         "mimeType": "text/plain"
       },
       {

@@ -43,13 +43,13 @@ const REVERSE = new Map([
 ]);
 
 const Ref = z.looseObject({ id: z.int(), name: z.string() });
+const day = z.string().nullable().optional();
 
 const Window = z.object({
   offset: z.int(),
   next_offset: z.int().nullable(),
   total_length: z.int(),
 });
-const day = z.string().nullable().optional();
 
 const IssueSchema = z
   .looseObject({

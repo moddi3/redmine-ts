@@ -25,7 +25,7 @@ const DESCRIPTION: TextTemplate = {
   name: "issue_description",
   title: "Redmine issue description",
   description:
-    "The whole description of an issue. issues_get and issue_context link it when the description comes in windows.",
+    "The whole description of an issue. issues_get links it when the description comes in windows.",
   mimeType: MIME_TYPE,
 };
 
@@ -40,8 +40,6 @@ const NOTES: TextTemplate = {
 
 export const TEXT_TEMPLATES: ReadonlyArray<TextTemplate> = [WIKI, DESCRIPTION, NOTES];
 
-const segment = (value: string | number) => encodeURIComponent(String(value));
-
 function link(template: TextTemplate, uri: string): ResourceLink {
   return {
     type: "resource_link",
@@ -52,11 +50,9 @@ function link(template: TextTemplate, uri: string): ResourceLink {
   };
 }
 
-export function wikiLink(projectId: string | number, title: string, version: number): ResourceLink {
-  return link(
-    WIKI,
-    `redmine://projects/${segment(projectId)}/wiki/${segment(title)}?version=${version}`,
-  );
+export function wikiLink(projectId: string, title: string, version: number): ResourceLink {
+  const path = `${encodeURIComponent(projectId)}/wiki/${encodeURIComponent(title)}`;
+  return link(WIKI, `redmine://projects/${path}?version=${version}`);
 }
 
 export function descriptionLink(issueId: number): ResourceLink {
