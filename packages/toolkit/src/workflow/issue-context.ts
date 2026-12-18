@@ -479,8 +479,7 @@ function fitJournalPage<H extends Omit<IssueContext, keyof Journals>>(
   if (described === short || fits(withDescription)) {
     return withDescription;
   }
-  const cut = page(short);
-  return fits(cut) ? cut : withDescription;
+  return page(short);
 }
 
 function before(all: ReadonlyArray<Journal>, id: number | undefined): ReadonlyArray<Journal> {

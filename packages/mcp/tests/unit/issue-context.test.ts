@@ -1262,7 +1262,7 @@ describe("journals under the result budget", () => {
   });
 
   it.each([0, 20])(
-    "keeps the description whole when the issue's fields alone pass the budget, with journals %i",
+    "cuts the description when the issue's fields alone go over the budget, with journals %i",
     async (journals) => {
       const custom_fields = Array.from({ length: 300 }, (_, n) => ({
         id: 100 + n,
@@ -1270,14 +1270,21 @@ describe("journals under the result budget", () => {
         value: "z".repeat(120),
       }));
       const routes = withJournals(SIXTY.slice(0, 5), { description: LONG, custom_fields });
-      const page = await context<
-        Context & {
-          issue: { description: string };
-        }
-      >((await serve(routes)).client, { journals });
-      expect(page.issue.description).toBe(LONG);
+      const { client } = await serve(routes);
+      const result = await callOk<Context & { issue: JsonObject }>(client, "issue_context", {
+        issue_id: 7,
+        journals,
+      });
+      const page = result.structuredContent;
+      expect(page.issue).toMatchObject(await descriptionOverview(LONG));
+      expect(result.content).toContainEqual(
+        expect.objectContaining({ type: "resource_link", uri: "redmine://issues/7/description" }),
+      );
       expect(page.journals.map((entry) => entry.id)).toEqual(journals === 0 ? [] : [5]);
+      const { description_range: _, ...issue } = page.issue;
+      const whole = { ...page, issue: { ...issue, description: LONG } };
       expect(bytes(page)).toBeGreaterThan(32_000);
+      expect(bytes(page)).toBeLessThan(bytes(whole));
     },
   );
 
