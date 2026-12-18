@@ -6,6 +6,7 @@ import { wholeText } from "../text-range.ts";
 import { journalOf, journalUri, parseTextUri, wikiUri } from "../text-resources.ts";
 import type { ToolSpec } from "../tools.ts";
 import { defineTool } from "./define.ts";
+import type { Assert, Equals } from "./define.ts";
 import { AfterWrite, afterWriteResult, checkSeenJournal, SEEN_JOURNAL_ID } from "./seen-journal.ts";
 import { bestEffort, ToolError } from "../workflows/errors.ts";
 import { lineDiff } from "../workflows/diff.ts";
@@ -13,6 +14,7 @@ import { invalidInput } from "../workflows/invalid-input.ts";
 import type { Journal } from "../workflows/journals.ts";
 import { findOwnJournal, journalsAfterWrite, newestOf } from "../workflows/read-back.ts";
 import { applyEdits, lf } from "../workflows/text-edits.ts";
+import type { TextEdit } from "../workflows/text-edits.ts";
 
 type Target =
   | { readonly kind: "description"; readonly issueId: number }
@@ -54,6 +56,24 @@ const Overwrote = z
     "Present when another save changed the description between text_edit's hash check and its write, so this edit replaced it. Nothing was undone; apply that change again if it is still wanted.",
   );
 
+const Edit = z.strictObject({
+  old: z
+    .string()
+    .min(1)
+    .describe("Text to find, exactly as the text has it; CRLF and LF compare equal."),
+  new: z.string().describe("Text to put in its place; empty removes old."),
+  count: z
+    .int()
+    .min(1)
+    .optional()
+    .describe(
+      "How many times old occurs, 1 by default; each is replaced. Count it in the whole text, not only in the part read.",
+    ),
+});
+
+/** Fails to compile when an edit's schema and `TextEdit` drift apart. */
+declare const _mirrors: [Assert<Equals<z.output<typeof Edit>, TextEdit>>];
+
 export const textEditTool: ToolSpec = defineTool({
   name: "text_edit",
   title: "Edit a long text",
@@ -76,22 +96,7 @@ export const textEditTool: ToolSpec = defineTool({
         "The text's hash from the read: <field>_hash, <field>_range.hash, text_read's range.hash, or the hash of the last text_edit.",
       ),
     edits: z
-      .array(
-        z.strictObject({
-          old: z
-            .string()
-            .min(1)
-            .describe("Text to find, exactly as the text has it; CRLF and LF compare equal."),
-          new: z.string().describe("Text to put in its place; empty removes old."),
-          count: z
-            .int()
-            .min(1)
-            .optional()
-            .describe(
-              "How many times old occurs, 1 by default; each is replaced. Count it in the whole text, not only in the part read.",
-            ),
-        }),
-      )
+      .array(Edit)
       .min(1)
       .describe("Applied in order, each to the text the edits before it left."),
     comment: z

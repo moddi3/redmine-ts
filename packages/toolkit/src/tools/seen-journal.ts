@@ -4,6 +4,7 @@ import { z } from "zod";
 import { fittingCount } from "../result-budget.ts";
 import { journalUri } from "../text-resources.ts";
 import type { Client, ToolContext } from "../tools.ts";
+import type { Assert, Equals } from "./define.ts";
 import { bestEffort, ToolError } from "../workflows/errors.ts";
 import { journalEntry, labelsOf, resolveNames } from "../workflows/journals.ts";
 import type { JournalsAfterWrite } from "../workflows/read-back.ts";
@@ -35,6 +36,25 @@ export const AfterWrite: z.ZodObject<{
       "Ids of journals above the seen_journal_id sent that are not this write's, added since the check. issue_context with journals_after reads them.",
     ),
 });
+
+type AfterWriteOutput = z.output<typeof AfterWrite>;
+
+/**
+ * Fails to compile when `AfterWrite` and `JournalsAfterWrite` drift apart. The result renames newest_journal_id
+ * to seen_journal_id, for the next write, and lists the unseen journals by id.
+ */
+declare const _mirrors: [
+  Assert<Equals<keyof JournalsAfterWrite, "newest_journal_id" | "unseen">>,
+  Assert<
+    Equals<AfterWriteOutput["seen_journal_id"], JournalsAfterWrite["newest_journal_id"] | undefined>
+  >,
+  Assert<
+    Equals<
+      NonNullable<AfterWriteOutput["unseen_after_write"]>[number],
+      JournalsAfterWrite["unseen"][number]["id"]
+    >
+  >,
+];
 
 export function afterWriteResult(
   journals: JournalsAfterWrite | undefined,

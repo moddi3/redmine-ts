@@ -36,6 +36,22 @@ export interface WorkflowTool<I extends z.ZodObject, O extends z.ZodObject> {
 
 export const WORKFLOW_GROUP = "workflow";
 
+type Plain<T> =
+  T extends ReadonlyArray<infer U>
+    ? Array<Plain<U>>
+    : T extends object
+      ? { -readonly [K in keyof T]: Plain<T[K]> }
+      : T;
+
+/**
+ * true when A and B have the same fields, each required or optional alike, with the same types. It ignores
+ * readonly and how intersections are split, so the output of a schema compares with a hand-written type.
+ */
+export type Equals<A, B> =
+  (<T>() => T extends Plain<A> ? 1 : 2) extends <T>() => T extends Plain<B> ? 1 : 2 ? true : false;
+
+export type Assert<T extends true> = T;
+
 export function defineTool<I extends z.ZodObject, O extends z.ZodObject>(
   tool: WorkflowTool<I, O>,
 ): ToolSpec {

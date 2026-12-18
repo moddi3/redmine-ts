@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
-import type { ReadBack, UploadsAttached } from "../workflows/read-back.ts";
+import type { Assert, Equals } from "./define.ts";
+import type {
+  AddedJournal as AddedJournalValue,
+  ReadBack,
+  UploadsAttached,
+} from "../workflows/read-back.ts";
 
 export const AddedJournal: z.ZodObject<{ id: z.ZodInt; note: z.ZodInt }> = z
   .object({
@@ -12,6 +17,9 @@ export const AddedJournal: z.ZodObject<{ id: z.ZodInt; note: z.ZodInt }> = z
   );
 
 export type AddedJournal = z.output<typeof AddedJournal>;
+
+/** Fails to compile when `AddedJournal` and the /workflows type of the same name drift apart. */
+declare const _mirrors: [Assert<Equals<AddedJournal, AddedJournalValue>>];
 
 const DROPPED =
   "Redmine answered success and dropped such a file because of its new filename. Redmine's settings block its extension, the name is over 255 characters, or no name is left once the path is removed, such as logs/.";
