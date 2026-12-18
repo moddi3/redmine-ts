@@ -268,6 +268,19 @@ On 2026-12-04, Redmine 6.1.6 and 7.0.3 set to CommonMark showed `![](shot.png)`,
 
 A path must resolve inside the directory once the server follows its symlinks. Before it reads or sends anything, the server refuses `../secret`, an absolute path outside the directory, and a symlink that points outside. `attachments_save` only reads from Redmine, so `read-only` mode lists it too. It writes the local file, though, so its `readOnlyHint` is `false`.
 
+### Read files from other directories
+
+Agents make screenshots and logs in the project they work on, not in the files directory. Two settings let `attachments_upload` read an absolute `path` there too. Both are off by default, because an upload sends a local file to Redmine, and both need `REDMINE_MCP_FILES_DIR`.
+
+| Setting                       | Reads                                                                                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `REDMINE_MCP_READ_DIRS`       | The directories the setting names, separated by `:` (`;` on Windows). Each must exist at startup.                               |
+| `REDMINE_MCP_READ_ROOTS=true` | The directories that the client shares as MCP roots. [MCP roots](../compatibility.md#mcp-roots) lists which clients share them. |
+
+These directories are read-only. `attachments_save` still writes only to the files directory, and a relative `path` still resolves only against the files directory. The server applies the files directory's rules to an absolute path: it follows symlinks, and it refuses a path that resolves outside every allowed directory, such as `/work/app/../secret` or a symlink that points outside. A refusal lists the allowed directories. With either setting, the description of `path` says that an absolute path may name a file in a directory the server may read from.
+
+The server reads roots over stdio only, since over `--http` the client's files are not on the server's machine. It asks a client on a 2025 protocol revision for its roots once the client initializes, and again on `notifications/roots/list_changed`. The server looks in the files directory and `REDMINE_MCP_READ_DIRS` first, and uses the roots only for an absolute path in neither, so a client that never answers `roots/list` delays no other path. The 2026-07-28 revision has no request from server to client. On it, `attachments_upload` with such a path first answers with an input-required result that asks for the roots, and the client calls again with them. The roots in that answer apply to that one call, so the next call asks again. A call with only relative paths, or with absolute paths in the files directory or `REDMINE_MCP_READ_DIRS`, asks for nothing. A call that answers other input but not the roots goes ahead without them and is not asked again, so a client that never sends roots cannot loop. A root that is not a local `file:` URL names no directory, and a root that does not exist is skipped.
+
 ### Name the text format
 
 `REDMINE_MCP_TEXT_FORMATTING`, or `textFormatting` when you [embed the server](embedding.md), declares Redmine's Text formatting setting, which an admin sets under Administration, Settings, General. It takes Redmine's own names for the three choices that Redmine 6.1 and 7.0 offer:

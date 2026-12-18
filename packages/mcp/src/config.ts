@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 import { isIPv4, isIPv6 } from "node:net";
-import { resolve } from "node:path";
+import { delimiter, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { localhostAllowedHostnames } from "@modelcontextprotocol/server";
 import { parseRedmineVersion, RedmineError } from "@redmine-ts/sdk";
@@ -31,6 +31,8 @@ export type CliCommand =
       kind: "serve";
       config: RedmineConfig;
       filesDir?: string;
+      readDirs?: ReadonlyArray<string>;
+      readRoots?: boolean;
       dangerouslyRevealApiKeys?: boolean;
       maxResultBytes?: number;
       tools?: ReadonlyArray<string>;
@@ -67,6 +69,14 @@ Environment:
                        Optional: a directory attachments_upload reads paths from
                        and attachments_save writes to; without it no tool touches
                        local files. Not read over HTTP
+  REDMINE_MCP_READ_DIRS
+                       Optional: more directories attachments_upload reads absolute
+                       paths from, never writes, separated by ${delimiter}. Needs
+                       REDMINE_MCP_FILES_DIR. Not read over HTTP
+  REDMINE_MCP_READ_ROOTS
+                       Optional: true lets attachments_upload read absolute paths
+                       in the client's MCP roots too, such as the project the agent
+                       works in. Needs REDMINE_MCP_FILES_DIR. Not read over HTTP
   REDMINE_MCP_MAX_RESULT_BYTES
                        Optional: bytes of JSON at which list tools, issue_context,
                        reference_data, issues_get journals and raw_request stop
@@ -212,6 +222,27 @@ const Env = z.object({
         error: "must be an existing directory",
       }),
   ),
+  REDMINE_MCP_READ_DIRS: z.preprocess(
+    blankToUndefined,
+    z
+      .string()
+      .optional()
+      .transform((raw) =>
+        raw === undefined
+          ? undefined
+          : raw
+              .split(delimiter)
+              .filter((dir) => dir.trim() !== "")
+              .map((dir) => resolve(dir)),
+      )
+      .refine((dirs) => dirs === undefined || dirs.every(isDirectory), {
+        error: `must be existing directories separated by ${delimiter}`,
+      }),
+  ),
+  REDMINE_MCP_READ_ROOTS: z.preprocess(
+    blankToUndefined,
+    z.enum(["true", "false"], { error: "must be true or false" }).optional(),
+  ),
   REDMINE_MCP_TOOLS: toolList,
   "--tools": toolList,
   REDMINE_MCP_TEXT_FORMATTING: z.preprocess(
@@ -243,6 +274,8 @@ const WILDCARDS = "does not support wildcards: repeat the flag for each hostname
 const NOT_READ_OVER_HTTP = {
   REDMINE_API_KEY: `each request sends its own key in ${API_KEY_HEADER}`,
   REDMINE_MCP_FILES_DIR: "clients over HTTP cannot use the server's local files",
+  REDMINE_MCP_READ_DIRS: "clients over HTTP cannot use the server's local files",
+  REDMINE_MCP_READ_ROOTS: "the files of a client over HTTP are not on the server's machine",
 } as const;
 
 const optionalText = z.preprocess(blankToUndefined, z.string().trim().optional());
@@ -261,7 +294,12 @@ const OAUTH_ONLY = [
   "--allow-client",
 ] as const;
 
-const HttpSettings = Env.omit({ REDMINE_API_KEY: true, REDMINE_MCP_FILES_DIR: true })
+const HttpSettings = Env.omit({
+  REDMINE_API_KEY: true,
+  REDMINE_MCP_FILES_DIR: true,
+  REDMINE_MCP_READ_DIRS: true,
+  REDMINE_MCP_READ_ROOTS: true,
+})
   .extend({
     REDMINE_MCP_PUBLIC_URL: optionalText,
     REDMINE_MCP_AUTH_SECRET: authSecret,
@@ -442,9 +480,18 @@ export function parseCli(
     REDMINE_VERSION,
     REDMINE_MCP_ACCESS,
     REDMINE_MCP_FILES_DIR,
+    REDMINE_MCP_READ_DIRS,
+    REDMINE_MCP_READ_ROOTS,
     REDMINE_MCP_MAX_RESULT_BYTES,
     REDMINE_MCP_TEXT_FORMATTING,
   } = parsed.data;
+  const readRoots = REDMINE_MCP_READ_ROOTS === "true";
+  if (REDMINE_MCP_FILES_DIR === undefined && (REDMINE_MCP_READ_DIRS !== undefined || readRoots)) {
+    return {
+      kind: "error",
+      message: `${REDMINE_MCP_READ_DIRS === undefined ? "REDMINE_MCP_READ_ROOTS" : "REDMINE_MCP_READ_DIRS"} needs REDMINE_MCP_FILES_DIR, the directory attachments_upload reads relative paths from and attachments_save writes to`,
+    };
+  }
   return {
     kind: "serve",
     config: {
@@ -454,6 +501,8 @@ export function parseCli(
       access: requestedAccess(REDMINE_MCP_ACCESS, flags),
     },
     ...(REDMINE_MCP_FILES_DIR === undefined ? {} : { filesDir: REDMINE_MCP_FILES_DIR }),
+    ...(REDMINE_MCP_READ_DIRS === undefined ? {} : { readDirs: REDMINE_MCP_READ_DIRS }),
+    ...(readRoots ? { readRoots } : {}),
     ...(flags["dangerously-reveal-api-keys"] ? { dangerouslyRevealApiKeys: true } : {}),
     ...(REDMINE_MCP_MAX_RESULT_BYTES === undefined
       ? {}

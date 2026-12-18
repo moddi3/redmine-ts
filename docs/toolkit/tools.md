@@ -84,7 +84,7 @@ The package checks inputs with the same JSON Schema validator as the MCP SDK, so
 
 ## Give the tools a files directory
 
-Pass `files` to let `attachments_upload` read a local `path` and to offer `attachments_save`. Build it with `localFiles` from the Node-only `@redmine-ts/toolkit/node` entry: `createRedmineTools(config, { files: localFiles("/srv/redmine-files") })`. `localFiles` resolves the directory's symlinks once and throws if the directory does not exist. The main entry never imports file system code, so tools without `files` cannot touch local files. Let only trusted users write in the directory.
+Pass `files` to let `attachments_upload` read a local `path` and to offer `attachments_save`. Build it with `localFiles` from the Node-only `@redmine-ts/toolkit/node` entry: `createRedmineTools(config, { files: localFiles("/srv/redmine-files") })`. `localFiles` resolves the directory's symlinks once and throws if the directory does not exist. Its second argument, `{ readDirs, moreReadDirs }`, names more directories that `attachments_upload` may read by absolute path and never writes, such as `localFiles(dir, { readDirs: ["/home/me/project"] })`. `moreReadDirs` is an async function that returns more of them. It is called only for an absolute path outside the files directory and `readDirs`, so its list may change between reads and a slow answer delays no other path. A listed directory that does not exist is skipped. With either option, the description of `path` says that an absolute path may name a file in a directory the server may read from. The main entry never imports file system code, so tools without `files` cannot touch local files. Let only trusted users write in the directory.
 
 ## Name the text format
 
