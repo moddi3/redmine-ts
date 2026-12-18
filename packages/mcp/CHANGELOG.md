@@ -1,5 +1,18 @@
 # @redmine-ts/mcp
 
+## 0.15.0
+
+### Minor Changes
+
+- 124629f: The server lists `issues_apply_update` in the `no-delete` and `full` modes. It writes an issue update given by names when every name resolves, and it refuses the update with nothing written otherwise. The instructions name it beside `issues_propose_update`.
+- a91f331: The server lists `issues_propose_update` in every access mode. It takes an issue update by names, checks the status transition, and returns the diff and the ids without writing. The instructions point to it for issue updates by name.
+
+### Patch Changes
+
+- Updated dependencies [124629f]
+- Updated dependencies [a91f331]
+  - @redmine-ts/toolkit@0.15.0
+
 ## 0.14.0
 
 ### Patch Changes
