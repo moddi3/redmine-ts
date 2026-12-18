@@ -1,5 +1,11 @@
 # @redmine-ts/toolkit
 
+## 0.23.0
+
+### Minor Changes
+
+- e6bff11: `issues_update`, `issues_apply_update`, `issues_transition`, and `text_edit` on a description take `seen_journal_id`, the id of the newest journal the caller read, or `0` for none. With it, a write over journals the caller has not seen is refused, and nothing is written. The error result has the kind `unseen_journals`, with `reason`, `issue_id`, `seen_journal_id`, `newest_journal_id`, and the new journals as `issue_context` lists them, the key's own marked `own: true`, within the result budget. After a write with it, the result adds `seen_journal_id`, the newest journal id after the write, and `unseen_after_write`, the journals added since the check. `text_edit` refuses the field for a journal's notes or a wiki page with `invalid_input`. Without the field, the tools behave as before. `applyIssueUpdate` from `@redmine-ts/toolkit/workflows` takes `seen_journal_id` too, rejects with the SDK's `conflict` with `reason` when the check refuses, and adds `journals_after_write`, `{ newest_journal_id, unseen }`, to a `written` result.
+
 ## 0.22.0
 
 ### Minor Changes
