@@ -261,7 +261,7 @@ describeServers("long text in ranges", (server) => {
     expect((await readToEnd(journalUri)).text).toBe(markdown?.text);
   });
 
-  it("returns a 400 KB log from attachments_download as a first range that text_read pages to its end", async () => {
+  it("returns a 400 KB log from attachments_download as a first range that text_read pages to its end, and its end with from_end", async () => {
     const issue = await sdk.issues.create({
       project_id: server.projectIdentifier,
       subject: `Long log ${marker}`,
@@ -293,6 +293,18 @@ describeServers("long text in ranges", (server) => {
     });
     expect(result.content.at(-1)).toMatchObject({ type: "resource_link", uri });
     expect(await continueRange(structured.text, structured.text_range!)).toBe(log);
+
+    const { structured: last } = await call<Read>("text_read", { uri, from_end: true });
+    expect(last.range).toMatchObject({
+      next_offset: null,
+      total_length: log.length,
+      remaining: 0,
+      uri,
+      hash: structured.text_range!.hash,
+    });
+    expect(last.text).toBe(log.slice(last.range.offset));
+    expect(last.range.offset).toBeGreaterThan(0);
+    expect(log[last.range.offset - 1]).toBe("\n");
   });
 
   it("returns description edits in issues_get as line diffs, much smaller than the raw values", async () => {

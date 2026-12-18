@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
-import { cutText, TextRange, wholeText } from "../text-range.ts";
+import { cutTail, cutText, TextRange, wholeText } from "../text-range.ts";
 import { readPinned, TEXT_TEMPLATES } from "../text-resources.ts";
 import type { ToolSpec } from "../tools.ts";
 import { defineTool, ToolError } from "./define.ts";
@@ -16,6 +16,7 @@ export const textReadTool: ToolSpec = defineTool({
     "Pass the uri of a <field>_range from issues_get, issue_context, attachments_download or a wiki page tool, or one of these templates:",
     `${TEMPLATES}.`,
     "Returns {uri, text, range: {offset, next_offset, total_length, remaining, uri, hash}}. Call again with offset = range.next_offset and the same hash until remaining is 0.",
+    "from_end: true returns the last part instead, for a log or build output whose error is at the end.",
     "If the client saves large results to a file, reading uri as a resource returns the whole text at once; otherwise page with text_read.",
   ].join(" "),
   input: z.strictObject({
@@ -23,8 +24,12 @@ export const textReadTool: ToolSpec = defineTool({
     offset: z
       .int()
       .min(0)
-      .default(0)
-      .describe("range.next_offset of the last result; 0 for the start."),
+      .optional()
+      .describe("range.next_offset of the last result; 0 for the start, when omitted."),
+    from_end: z
+      .boolean()
+      .optional()
+      .describe("true for the last part that fits, starting at a line start. Takes no offset."),
     hash: z
       .string()
       .optional()
@@ -39,7 +44,10 @@ export const textReadTool: ToolSpec = defineTool({
   }),
   ...BY_METHOD.GET,
   budgeted: true,
-  run: async (rm, { uri, offset, hash }, { lookups, redact, budget }) => {
+  run: async (rm, { uri, offset, from_end, hash }, { lookups, redact, budget }) => {
+    if (from_end === true && offset !== undefined) {
+      throw invalidInput("from_end takes no offset. Pass one or the other.");
+    }
     const read = await readPinned(rm, { lookups, redact }, uri);
     if (read === undefined) {
       throw invalidInput(`uri ${uri} names no text this server reads. It reads ${TEMPLATES}`);
@@ -51,12 +59,12 @@ export const textReadTool: ToolSpec = defineTool({
         { kind: "text_changed", uri, hash: whole.hash },
       );
     }
+    const build = (text: string, range: TextRange) => ({ uri, text, range });
     return {
-      structured: cutText(whole, offset, budget, "offset", true, (text, range) => ({
-        uri,
-        text,
-        range,
-      })),
+      structured:
+        from_end === true
+          ? cutTail(whole, budget, build)
+          : cutText(whole, offset ?? 0, budget, "offset", true, build),
     };
   },
 });
