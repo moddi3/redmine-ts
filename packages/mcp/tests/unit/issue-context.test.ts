@@ -1262,7 +1262,7 @@ describe("journals under the result budget", () => {
   });
 
   it.each([0, 20])(
-    "cuts the description when the issue's fields alone pass the budget, with journals %i",
+    "cuts the description when the issue's fields alone go over the budget, with journals %i",
     async (journals) => {
       const custom_fields = Array.from({ length: 300 }, (_, n) => ({
         id: 100 + n,
