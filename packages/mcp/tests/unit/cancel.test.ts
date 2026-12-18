@@ -310,7 +310,7 @@ const ANSWERS: ReadonlyArray<readonly [string, () => Response]> = [
 
 const EXTRA_ARGS = new Map<string, JsonObject>([
   ["people_find", { issue_id: 1 }],
-  ["attachments_upload", { content_text: "x" }],
+  ["attachments_upload", { files: [{ filename: "x", content_text: "x" }] }],
 ]);
 
 describe("a cancelled call of any listed tool", () => {

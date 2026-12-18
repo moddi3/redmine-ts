@@ -22,7 +22,7 @@ export interface LocalFiles {
   /** Absolute, with its symlinks resolved. */
   readonly dir: string;
   /**
-   * Refuses with kind invalid_input a path that is not a regular file inside the directory.
+   * Refuses with kind invalid_input a path that is not a readable regular file inside the directory.
    * `bytes()` refuses the same way a file that changed after `open`.
    */
   open(path: string): Promise<{ size: number; bytes(): Promise<Uint8Array> }>;

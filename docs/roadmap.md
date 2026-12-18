@@ -20,6 +20,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Next, partly done                 | [Curated triage toolset](#curated-triage-toolset)                                                   | Toolkit      |                                                            |
 | Next                              | [`gen` CLI for an instance config](#gen-cli-for-an-instance-config)                                 | SDK          |                                                            |
 | Next                              | [Follow-ups found while building](#follow-ups-found-while-building)                                 | MCP, SDK     |                                                            |
+| Next, partly done                 | [Upload files from local directories](#upload-files-from-local-directories)                         | Toolkit, MCP | #139                                                       |
 | Limitation                        | [Revocation in a real client](#revocation-in-a-real-client)                                         | MCP          |                                                            |
 | Limitation                        | [Bodies that keep growing](#bodies-that-keep-growing)                                               | MCP          |                                                            |
 | Limitation                        | [Per-client revocation](#per-client-revocation)                                                     | MCP          |                                                            |
@@ -118,6 +119,14 @@ The planned command reads an instance with an admin key and writes a config with
 ### Follow-ups found while building
 
 Expose filter value words, such as `open`, in the SDK catalog, so that the server does not infer them. Resolve the SDK for tests with tsdown's dev exports instead of tsconfig paths. Shorten the longest tool descriptions. Phase 3 found two SDK bugs. `assigned_to_id: null` did not unassign, and an id list matched only its first id. `@redmine-ts/sdk` fixes both, with `overlay.clearAsEmpty` and `overlay.commaLists`. The `raw_request` description in `packages/toolkit/src/workflow/raw-request.ts` and the `RawRequest` comment in `packages/sdk/src/redmine.ts` name `agile_boards.json` as an example path, which RedmineUP's help pages do not document. Replacing it changes a tool description, so it needs a rerun of the listing-size measurements.
+
+### Upload files from local directories
+
+Agents make screenshots in the project they work on, but `attachments_upload` reads only from the files directory. In Claude Code sessions from Oct 30 to Nov 6, both sessions that attached screenshots copied them into the files directory first, then made 6 and 16 upload calls in a row.
+
+Done: one `attachments_upload` call takes up to 20 files and returns one reference per file, in order. [Attach and save files](mcp/workflow-tools.md#attach-and-save-files) describes it, and what a retry sends when a file fails partway.
+
+Open: let `path` also read from directories that a deployment names and, over stdio, from the client's MCP roots. Those directories stay read-only, and the choice to read them must be deliberate, because an upload sends a local file off the machine.
 
 ## Known limitations
 
@@ -252,7 +261,7 @@ Phase 3 added hand-written workflow tools that run on the same tool path as the 
 - `issue_context` returns the issue, allowed statuses, relations read from the issue, subtasks with status, attachments, watchers, and journals as readable changes with names.
 - `reference_data` maps names to ids and caches globals for 5 minutes per server.
 - `issues_transition` sets a status by id or name. A refusal lists the allowed statuses by id and name.
-- `attachments_upload` takes text, base64, or a path in `REDMINE_MCP_FILES_DIR`, capped at 5 MiB.
+- `attachments_upload` takes text, base64, or a path in `REDMINE_MCP_FILES_DIR`, capped at 5 MiB a file.
 - `attachments_download` returns small images as image content, small text as text, and thumbnails.
 - `attachments_save` exists only with a files directory.
 - `raw_request` appears in every mode, and its hints and description depend on the mode.

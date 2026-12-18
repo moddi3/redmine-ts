@@ -694,10 +694,10 @@ describeServers("workflow tools", (server) => {
     // A token starts with the attachment's id, and Redmine keeps an upload no issue takes.
     const idOf = (ref: { token: string }) => Number(ref.token.split(".")[0]);
     const upload = async (filename: string, content_text: string, description?: string) => {
-      const ref = await value<{ token: string; filename: string }>("attachments_upload", {
-        filename,
-        content_text,
-        ...(description === undefined ? {} : { description }),
+      const {
+        uploads: [ref],
+      } = await value<{ uploads: [{ token: string; filename: string }] }>("attachments_upload", {
+        files: [{ filename, content_text, ...(description === undefined ? {} : { description }) }],
       });
       cleanup.push(() => sdk.attachments.delete({ attachment_id: idOf(ref) }));
       return ref;
@@ -883,18 +883,25 @@ describeServers("workflow tools", (server) => {
 
   it("uploads text, attaches it with issues_update, and reads it back three ways", async () => {
     const filename = `${marker}.log`;
-    const ref = await value("attachments_upload", {
-      filename,
-      content_type: "text/plain",
-      description: "Uploaded over MCP",
-      content_text: "build ok\nline two\n",
-    });
-    expect(ref).toMatchObject({ token: expect.any(String), filename });
-    const plain = await value("attachments_upload", {
-      filename: `${marker}.txt`,
-      content_text: "plain",
-    });
-    await value("issues_update", { issue_id, notes: "Log attached.", uploads: [ref, plain] });
+    const { uploads } = await value<{ uploads: Array<{ token: string; filename: string }> }>(
+      "attachments_upload",
+      {
+        files: [
+          {
+            filename,
+            content_type: "text/plain",
+            description: "Uploaded over MCP",
+            content_text: "build ok\nline two\n",
+          },
+          { filename: `${marker}.txt`, content_text: "plain" },
+        ],
+      },
+    );
+    expect(uploads).toEqual([
+      expect.objectContaining({ token: expect.any(String), filename }),
+      expect.objectContaining({ token: expect.any(String), filename: `${marker}.txt` }),
+    ]);
+    await value("issues_update", { issue_id, notes: "Log attached.", uploads });
 
     const context = await value<IssueContext>("issue_context", { issue_id });
     const file = context.attachments.find(

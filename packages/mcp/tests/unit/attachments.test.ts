@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -75,16 +76,24 @@ describe("attachments_upload", () => {
   it("uploads UTF-8 text and returns the reference for issues_update", async () => {
     const { client, seen } = await serve(ROUTES);
     const result = await callOk(client, "attachments_upload", {
-      filename: "build.log",
-      content_type: "text/plain",
-      description: "CI output",
-      content_text: "build ok\n🙂",
+      files: [
+        {
+          filename: "build.log",
+          content_type: "text/plain",
+          description: "CI output",
+          content_text: "build ok\n🙂",
+        },
+      ],
     });
     expect(result.structuredContent).toEqual({
-      token: "1.abc",
-      filename: "build.log",
-      content_type: "text/plain",
-      description: "CI output",
+      uploads: [
+        {
+          token: "1.abc",
+          filename: "build.log",
+          content_type: "text/plain",
+          description: "CI output",
+        },
+      ],
     });
     expect(texts(result)).toHaveLength(1);
     const [upload] = uploads(seen);
@@ -96,8 +105,12 @@ describe("attachments_upload", () => {
   it("uploads base64 bytes", async () => {
     const { client, seen } = await serve(ROUTES);
     await callOk(client, "attachments_upload", {
-      filename: "screen.png",
-      content_base64: Buffer.from(PNG).toString("base64"),
+      files: [
+        {
+          filename: "screen.png",
+          content_base64: Buffer.from(PNG).toString("base64"),
+        },
+      ],
     });
     expect(uploads(seen)[0]?.bytes).toEqual(PNG);
   });
@@ -110,7 +123,9 @@ describe("attachments_upload", () => {
     const { client, seen } = await serve(ROUTES);
     const bytes = new Uint8Array(size).map((_, index) => index % 256);
     const base64 = Buffer.from(bytes).toString("base64").replaceAll(/.{76}/g, "$&\r\n");
-    await callOk(client, "attachments_upload", { filename: "all.bin", content_base64: base64 });
+    await callOk(client, "attachments_upload", {
+      files: [{ filename: "all.bin", content_base64: base64 }],
+    });
     expect(uploads(seen)[0]?.bytes).toEqual(bytes);
   });
 
@@ -148,7 +163,9 @@ describe("attachments_upload", () => {
     [{ content_text: "x".repeat(5 * 1024 * 1024 + 1) }, "over this server's 5.0 MB upload limit"],
   ])("refuses %j before sending: %s", async (source, message) => {
     const { client, seen } = await serve(ROUTES);
-    const result = await callError(client, "attachments_upload", { filename: "a.txt", ...source });
+    const result = await callError(client, "attachments_upload", {
+      files: [{ filename: "a.txt", ...source }],
+    });
     expect(texts(result)[0]).toContain(message);
     expect(texts(result)[0]).toContain("Nothing was sent.");
     expect(seen).toEqual([]);
@@ -157,20 +174,114 @@ describe("attachments_upload", () => {
   it("refuses path without a files directory, before sending", async () => {
     const { client, seen } = await serve(ROUTES);
     const result = await callError(client, "attachments_upload", {
-      filename: "a.txt",
-      path: "a.txt",
+      files: [
+        {
+          filename: "a.txt",
+          path: "a.txt",
+        },
+      ],
     });
     expect(texts(result)[0]).toBe(
-      'Invalid input for attachments_upload: unknown argument "path"; attachments_upload takes filename, content_type, description, content_text, content_base64. Nothing was sent.',
+      'Invalid input for attachments_upload: unknown argument "path"; files[0] takes filename, content_type, description, content_text, content_base64. Nothing was sent.',
     );
     expect(seen).toEqual([]);
+  });
+
+  describe("several files", () => {
+    const numbered = (fail?: number): Routes => {
+      let n = 0;
+      return {
+        "POST /uploads.json": () => {
+          n++;
+          return n === fail
+            ? json(
+                {
+                  errors: [
+                    "This file cannot be uploaded because it exceeds the maximum allowed file size (1 KB)",
+                  ],
+                },
+                422,
+              )
+            : json({ upload: { id: n, token: `${n}.abc` } }, 201);
+        },
+      };
+    };
+    const three = [
+      { filename: "a.txt", content_text: "a" },
+      { filename: "b.txt", content_text: "b", description: "second" },
+      { filename: "c.txt", content_text: "c" },
+    ];
+
+    it("returns one reference per file, in order", async () => {
+      const { client, seen } = await serve(numbered());
+      const result = await callOk(client, "attachments_upload", { files: three });
+      expect(result.structuredContent).toEqual({
+        uploads: [
+          { token: "1.abc", filename: "a.txt" },
+          { token: "2.abc", filename: "b.txt", description: "second" },
+          { token: "3.abc", filename: "c.txt" },
+        ],
+      });
+      expect(uploads(seen).map(({ bytes }) => new TextDecoder().decode(bytes))).toEqual([
+        "a",
+        "b",
+        "c",
+      ]);
+    });
+
+    it("sends nothing when any file is refused, and names its index", async () => {
+      const { client, seen } = await serve(numbered());
+      const result = await callError(client, "attachments_upload", {
+        files: [three[0], { filename: "bad.bin", content_base64: "not base64!" }],
+      });
+      expect(texts(result)[0]).toBe(
+        "Invalid input for attachments_upload: files[1]: content_base64 is not valid base64. Nothing was sent.",
+      );
+      expect(seen).toEqual([]);
+    });
+
+    it("returns the references Redmine stored and the index that failed, and sends none after it", async () => {
+      const { client, seen } = await serve(numbered(2));
+      const result = await callError(client, "attachments_upload", { files: three });
+      expect(texts(result)[0]).toBe(
+        'Redmine stored files[0], whose references are in uploads: attach them and do not upload them again. files[1] ("b.txt") failed: Redmine rejected the request on uploadAttachmentFile: This file cannot be uploaded because it exceeds the maximum allowed file size (1 KB). Nothing after it was sent. Call attachments_upload again with files[1] onward.',
+      );
+      expect(lastJson(result)).toMatchObject({
+        kind: "upload_stopped",
+        uploads: [{ token: "1.abc", filename: "a.txt" }],
+        failed: { index: 1, error: { kind: "validation" } },
+      });
+      expect(uploads(seen)).toHaveLength(2);
+    });
+
+    it("returns Redmine's error as is when the first file fails", async () => {
+      const { client } = await serve(numbered(1));
+      const result = await callError(client, "attachments_upload", { files: three });
+      expect(lastJson(result)).toMatchObject({ kind: "validation" });
+    });
+
+    it.each([
+      [0, "must NOT have fewer than 1 items"],
+      [21, "must NOT have more than 20 items"],
+    ])("refuses %d files", async (count, message) => {
+      const { client, seen } = await serve(numbered());
+      const result = await callError(client, "attachments_upload", {
+        files: Array.from({ length: count }, () => three[0]),
+      });
+      expect(texts(result)[0]).toContain(message);
+      expect(seen).toEqual([]);
+    });
   });
 
   it("is refused on a read-only server with nothing sent", async () => {
     const { client, seen } = await serve(ROUTES, { access: "read-only" });
     const result = await callError(client, "attachments_upload", {
-      filename: "a.txt",
-      content_text: "a",
+      files: [
+        {
+          filename: "a.txt",
+          content_text: "a",
+        },
+      ],
     });
     expect(lastJson(result)).toMatchObject({ kind: "access_denied", method: "POST" });
     expect(seen).toEqual([]);
@@ -196,8 +307,21 @@ describe("attachments_upload", () => {
 
     it("uploads a file by its path relative to the directory", async () => {
       const { client, seen } = await serve(ROUTES, {}, { filesDir: dir });
-      await callOk(client, "attachments_upload", { filename: "app.log", path: "logs/app.log" });
+      await callOk(client, "attachments_upload", {
+        files: [{ filename: "app.log", path: "logs/app.log" }],
+      });
       expect(new TextDecoder().decode(uploads(seen)[0]?.bytes)).toBe("line 1\n");
+    });
+
+    it("names the attachment after the last segment of path when filename is left out", async () => {
+      const { client, seen } = await serve(ROUTES, {}, { filesDir: dir });
+      const result = await callOk(client, "attachments_upload", {
+        files: [{ path: "logs/app.log" }],
+      });
+      expect(result.structuredContent).toEqual({
+        uploads: [{ token: "1.abc", filename: "app.log" }],
+      });
+      expect(uploads(seen)[0]?.url.searchParams.get("filename")).toBe("app.log");
     });
 
     it.each(["dir", "real"] as const)(
@@ -205,8 +329,12 @@ describe("attachments_upload", () => {
       async (form) => {
         const { client, seen } = await serve(ROUTES, {}, { filesDir: dir });
         await callOk(client, "attachments_upload", {
-          filename: "app.log",
-          path: `${form === "dir" ? dir : real}/logs/app.log`,
+          files: [
+            {
+              filename: "app.log",
+              path: `${form === "dir" ? dir : real}/logs/app.log`,
+            },
+          ],
         });
         expect(new TextDecoder().decode(uploads(seen)[0]?.bytes)).toBe("line 1\n");
       },
@@ -222,9 +350,10 @@ describe("attachments_upload", () => {
       const upload = (await client.listTools()).tools.find(
         (tool) => tool.name === "attachments_upload",
       );
-      expect(upload?.inputSchema.properties?.path).toMatchObject({
-        description: expect.stringContaining(`"${named}"`),
-      });
+      expect(upload?.inputSchema).toHaveProperty(
+        "properties.files.items.properties.path.description",
+        expect.stringContaining(`"${named}"`),
+      );
     });
 
     it("names the resolved directory when the configured path is a symlink", async () => {
@@ -234,17 +363,26 @@ describe("attachments_upload", () => {
       const upload = (await client.listTools()).tools.find(
         (tool) => tool.name === "attachments_upload",
       );
-      expect(upload?.inputSchema.properties?.path).toMatchObject({
-        description: expect.stringContaining(`"${real}"`),
-      });
+      expect(upload?.inputSchema).toHaveProperty(
+        "properties.files.items.properties.path.description",
+        expect.stringContaining(`"${real}"`),
+      );
       await callOk(client, "attachments_upload", {
-        filename: "app.log",
-        path: `${linked}/logs/app.log`,
+        files: [
+          {
+            filename: "app.log",
+            path: `${linked}/logs/app.log`,
+          },
+        ],
       });
       expect(new TextDecoder().decode(uploads(seen)[0]?.bytes)).toBe("line 1\n");
       const result = await callError(client, "attachments_upload", {
-        filename: "x",
-        path: "link.txt",
+        files: [
+          {
+            filename: "x",
+            path: "link.txt",
+          },
+        ],
       });
       expect(texts(result)[0]).toContain(`resolves outside the files directory "${real}"`);
     });
@@ -272,6 +410,22 @@ describe("attachments_upload", () => {
       expect(new TextDecoder().decode(await file.bytes())).toBe("line 2\n");
     });
 
+    it.skipIf(process.getuid?.() === 0)(
+      "refuses a file it cannot read before sending anything",
+      async () => {
+        writeFileSync(join(dir, "locked.txt"), "locked");
+        chmodSync(join(dir, "locked.txt"), 0o000);
+        const { client, seen } = await serve(ROUTES, {}, { filesDir: dir });
+        const result = await callError(client, "attachments_upload", {
+          files: [{ filename: "a", content_text: "a" }, { path: "locked.txt" }],
+        });
+        expect(texts(result)[0]).toBe(
+          'Invalid input for attachments_upload: files[1]: path "locked.txt" could not be opened (EACCES). Nothing was sent.',
+        );
+        expect(seen).toEqual([]);
+      },
+    );
+
     it("throws when the directory does not exist", () => {
       expect(() => localFiles(join(root, "missing"))).toThrow();
     });
@@ -286,7 +440,9 @@ describe("attachments_upload", () => {
       ["huge.bin", "over this server's 5.0 MB upload limit"],
     ])("refuses %s before sending: %s", async (path, message) => {
       const { client, seen } = await serve(ROUTES, {}, { filesDir: dir });
-      const result = await callError(client, "attachments_upload", { filename: "x", path });
+      const result = await callError(client, "attachments_upload", {
+        files: [{ filename: "x", path }],
+      });
       expect(texts(result)[0]).toContain(message);
       expect(seen).toEqual([]);
     });
@@ -296,7 +452,9 @@ describe("attachments_upload", () => {
       ["../secret.txt", "resolves outside the files directory"],
     ])("names the directory when it refuses %s", async (path, message) => {
       const { client } = await serve(ROUTES, {}, { filesDir: dir });
-      const result = await callError(client, "attachments_upload", { filename: "x", path });
+      const result = await callError(client, "attachments_upload", {
+        files: [{ filename: "x", path }],
+      });
       expect(texts(result)[0]).toContain(`${message} "${real}"`);
     });
 
@@ -309,8 +467,12 @@ describe("attachments_upload", () => {
     ])("refuses the absolute path of %s before sending: %s", async (path, message) => {
       const { client, seen } = await serve(ROUTES, {}, { filesDir: dir });
       const result = await callError(client, "attachments_upload", {
-        filename: "x",
-        path: `${root}/${path}`,
+        files: [
+          {
+            filename: "x",
+            path: `${root}/${path}`,
+          },
+        ],
       });
       expect(texts(result)[0]).toContain(`${message} "${real}"`);
       expect(seen).toEqual([]);

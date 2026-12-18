@@ -10,7 +10,7 @@ That check makes large and slow requests depend on Redmine. When Redmine does no
 
 ## The body limit
 
-A key that Redmine accepts, or a valid OAuth token, may send a body of up to about 6.7 MiB, enough for a 5 MiB `attachments_upload` in base64. The server reads each body once, as bytes, into a buffer. The buffer takes one to two bytes per byte received, however the client splits the body into packets. Node adds its own cost per packet. With 50 connections each sending one byte every 2 ms, live heap was about 6 bytes per byte received on Node and about 1 on Bun.
+A key that Redmine accepts, or a valid OAuth token, may send a body of up to about 6.7 MiB, enough for one 5 MiB file in base64 in `attachments_upload`. The server reads each body once, as bytes, into a buffer. The buffer takes one to two bytes per byte received, however the client splits the body into packets. Node adds its own cost per packet. With 50 connections each sending one byte every 2 ms, live heap was about 6 bytes per byte received on Node and about 1 on Bun.
 
 A client whose JSON encoder escapes `/`, as PHP's `json_encode` does by default, makes a 5 MB base64 upload about 109 KB longer. The longer body goes over the limit and gets 413.
 

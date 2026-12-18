@@ -95,7 +95,7 @@ function post(
   });
 }
 
-const stalledUpload = `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"attachments_upload","arguments":{"filename":"x.bin","content_base64":"${"A".repeat(100 * 1024)}`;
+const stalledUpload = `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"attachments_upload","arguments":{"files":[{"filename":"x.bin","content_base64":"${"A".repeat(100 * 1024)}`;
 
 const toolCall = JSON.stringify({
   jsonrpc: "2.0",
