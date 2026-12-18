@@ -22,14 +22,18 @@ export type RedmineErrorData =
   | { kind: "switch_user_rejected"; login: string; reason: "rejected_by_server"; status: 412 }
   | { kind: "not_acceptable"; status: 406 }
   /**
-   * A wiki page call answered a redirect to `location` and sent nothing there. Other calls follow redirects.
-   * `page` names the wiki page of this Redmine that `location` points at: call again with it.
+   * A redirect to `location` that the client did not follow, so nothing was sent there. A GET follows a redirect
+   * within `baseUrl`, at most 5 in a row, and a download also follows one to https elsewhere without credentials.
+   * `page` names the wiki page of this Redmine that `location` points at: call again with it. `hint` says why the
+   * client stopped, and names the `baseUrl` to set when `location` is this API path at another address.
+   * `location` is absent in a browser, which hides it, and `status` is then 0.
    */
   | {
       kind: "moved";
       status: number;
-      location: string;
+      location?: string;
       page?: { project_id: string; wiki_page_title: string };
+      hint?: string;
     }
   /** Any other status. `body` is truncated to 2 KiB. */
   | { kind: "http"; status: number; body: string }
@@ -157,7 +161,7 @@ function describe(data: RedmineErrorData, op: string | undefined): string {
         : `Redmine refused to switch to user ${data.login}${where} (412)`;
     case "moved":
       return data.page === undefined
-        ? `Redmine answered ${data.status}${where}, a redirect to ${data.location} that this call does not follow`
+        ? `Redmine answered ${data.location === undefined ? `a redirect${where}` : `${data.status}${where}, a redirect to ${data.location}`}. Nothing was sent there${data.hint === undefined ? "" : `. ${data.hint}`}`
         : `The wiki page moved to "${data.page.wiki_page_title}" in project "${data.page.project_id}"${where}: call ${op === "getWikiStartPage" ? "wiki.get" : "again"} with that project and title`;
     case "http":
       return `Redmine answered ${data.status}${where}`;

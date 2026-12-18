@@ -116,7 +116,7 @@ These limits decide which plugin routes an agent can use.
 - `query` takes strings, numbers, booleans, and arrays of strings or numbers. An array goes out as `key[]=a&key[]=b` unless `array_format` says `comma` or `repeat`. A key such as `"fields[status_id]"` goes out as written.
 - `body` is any JSON value, sent as `application/json`. Send a JSON object, not a string that holds JSON. A `GET` takes no body.
 - The tool sends no XML and no binary body. A route that takes only XML, or a raw file upload, is out of reach.
-- The tool asks for JSON and returns parsed JSON under `response`, or `null` for an empty body. Any other answer is an error, even when Redmine finished the work first. A write that answers with a redirect or an HTML page fails after it ran. A file download fails too.
+- The tool asks for JSON and returns parsed JSON under `response`, or `null` for an empty body. Any other answer is an error, even when Redmine finished the work first. A write that answers with a redirect or an HTML page fails after it ran. The tool follows no redirect for a write, and a `GET` only within `REDMINE_URL`. A file download fails too.
 - On a plugin route, the [access mode](tools.md#access-modes) checks the method and nested `_destroy`. `read-only` sends only `GET`. `no-delete` refuses `DELETE`, and `_destroy` inside a field that ends in `_attributes`. Any other plugin route that deletes on a `POST` or `PUT` goes through in `no-delete`, as [Security model](security.md#what-limits-the-agent) explains. The recipes name each such route.
 - A response over the [result budget](tools.md#result-size) comes back cut. Ask for smaller pages.
 
@@ -221,7 +221,7 @@ The result is `{"response": {"dmsf_files": [{"id": 1, "name": "spec.txt"}], "tot
 
 - Two routes delete on a `POST`, so `no-delete` sends them. `dmsf/files/{id}/delete.json` moves a file to the trash, and with `commit=yes` deletes it for good. `entries.json` with `delete_entries` or `destroy_entries` does the same for many entries. The live run deleted a file for good this way in `no-delete` mode. Of the access modes, only `read-only` stops these routes.
 - Removing `file_delete` from the key's roles does not stop deletion. `entries.json` checks only `folder_manipulation` before it deletes a folder named as `folder-N`. With `destroy_entries`, DMSF destroys that folder, and its files and subfolders go with it. When the agent must not delete, keep both `file_delete` and `folder_manipulation` out of the key's roles, or use `read-only`.
-- `entries.json` answers with a redirect to an HTML page, so `raw_request` reports a 406 error. The copy, move, or delete has already happened. List the target folder to check, and do not repeat the call.
+- `entries.json` answers with a redirect to an HTML page, so `raw_request` reports a `moved` error. The copy, move, or delete has already happened. List the target folder to check, and do not repeat the call.
 - `save.json` sets the parent from `dmsf_folder_id`. Without it, the folder moves to the project's root. `save.json` also clears the folder's role and user permissions unless the body repeats them under `permissions`. The live run saw both.
 - `create.json` and `save.json` need `description`, even as `""`. Without it, Redmine answers 500.
 - `total_count` in `dmsf.json` counts the entries on the page, not in the folder. With `limit: 1` in a folder of two, it is 1. Page with `offset` until a page holds fewer entries than `limit`.

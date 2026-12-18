@@ -212,7 +212,7 @@ The client retries a 429 for every method. It retries 502, 503, 504, network err
 
 ### Options for one call
 
-Every method takes call options as its second argument: `signal`, `timeoutMs`, `retry`, `as`, and `onResponse`. `onResponse` gets the status of each response the call receives, retries included, so the last one is the response the call resolved with. `onEvent` receives `request`, `response`, `retry`, and `error` events. A wiki read that follows a redirect sends two requests in one attempt. It gives two `request` and two `response` events with the same attempt number, and `onResponse` gets both statuses, the last one from the answer the call resolves with.
+Every method takes call options as its second argument: `signal`, `timeoutMs`, `retry`, `as`, and `onResponse`. `onResponse` gets the status of each response the call receives, retries included, so the last one is the response the call resolved with. `onEvent` receives `request`, `response`, `retry`, and `error` events. A read that [follows a redirect](#handle-redirects) sends one request per hop in one attempt. Each hop gives a `request` event with its URL and a `response` event, with the same attempt number, and `onResponse` gets every status, the last one from the answer the call resolves with.
 
 ## Bring your own fetch
 
@@ -240,6 +240,38 @@ const issue = await test.issues.get({ issue_id: 42 });
 ```
 
 To use an HTTP proxy in Node, pass the `fetch` from [undici](https://github.com/nodejs/undici) with a `ProxyAgent` dispatcher.
+
+## Handle redirects
+
+The client sends every request with `redirect: "manual"` and decides on each redirect itself, checking each hop again:
+
+| Request                             | Redirect to                                                       | The client                                                                                                                      |
+| ----------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`                               | A URL under `baseUrl`: the same origin, and a path under its path | Follows it with the credentials                                                                                                 |
+| An attachment download or thumbnail | `https` outside `baseUrl`, such as a signed storage URL           | Follows it, and every hop after it, with no `X-Redmine-API-Key`, no `Authorization`, no `X-Redmine-Switch-User`, and no cookies |
+| Any request                         | A wiki page under `baseUrl`                                       | Fails with `moved` and `data.page`, as [Find a moved wiki page](errors.md#find-a-moved-wiki-page) describes                     |
+| `GET`                               | `https` on the `baseUrl` host, when `baseUrl` is `http`           | Fails with `moved`. `data.hint` names the `https` `baseUrl` to set                                                              |
+| `GET`                               | Anywhere else outside `baseUrl`, `https` to `http` included       | Fails with `moved`                                                                                                              |
+| An attachment download or thumbnail | `http` outside `baseUrl`                                          | Fails with `moved`                                                                                                              |
+| `POST`, `PUT`, `PATCH`, or `DELETE` | Anywhere                                                          | Fails with `moved`                                                                                                              |
+| Any request                         | A sixth redirect in a row                                         | Fails with `moved`                                                                                                              |
+
+`moved` means the client sent nothing to `data.location`. `data.hint` says why the client stopped. When the redirect names the same API path at another address, such as a canonical host, the hint names that address as the `baseUrl` to set. Set it only when it is the server's real address. A proxy that ends TLS without `X-Forwarded-Proto` makes Redmine redirect to an `http://` address. A redirect with a missing or empty `Location` fails with `http`.
+
+`fetch` alone follows redirects in a way that leaks keys and repeats writes. It keeps `X-Redmine-API-Key` on every hop, to another host and from `https` to `http` too, and drops only `Authorization` when the origin changes. On a 301 or 302 it turns a `POST` into a `GET` without the body, and sends a `PUT` or `DELETE` again with its body. On a 307 or 308 it sends every write again. So a write reaches both servers, and a write that became a `GET` returns that `GET`'s body as its answer. Node 26.15 and Bun 1.4.5 behaved alike against a local redirect server on 2026-12-18, and so did Node 22.23 and 24.23 earlier that month. A `PUT` with a `ReadableStream` body throws on a 307, and nothing reaches the target.
+
+In a browser, a manual redirect is opaque, so the client sees neither its status nor its `Location`. It fails with `moved`, `data.status` 0, and no `data.location`.
+
+### Follow every redirect
+
+To follow every redirect as `fetch` does, pass a `fetch` that forces `redirect: "follow"`. The client then sees only the last response:
+
+```ts
+const followEverything: typeof fetch = (input, init) =>
+  fetch(input, { ...init, redirect: "follow" });
+```
+
+Use it only when every address a redirect can name belongs to you. `fetch` then sends the API key to any host a redirect names, over `http` too, and may send a write twice, as described above.
 
 ## Call Redmine from a browser
 

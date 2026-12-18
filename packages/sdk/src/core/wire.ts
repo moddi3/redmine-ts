@@ -27,7 +27,7 @@ export function planRequest(
   extra: { as?: string; query?: Readonly<Record<string, string>> },
 ): Plan {
   const url = new URL(fillPath(op, input), base);
-  if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) {
+  if (!withinBase(url, base)) {
     throw invalidInput(`path "${op.path}" resolves outside baseUrl`, op.id);
   }
 
@@ -436,7 +436,12 @@ function toBodyInit(value: unknown): RequestInit["body"] {
 
 export type Outcome =
   | { type: "ok"; value: JsonValue | undefined }
+  | { type: "follow"; url: URL; bare: boolean }
   | { type: "fail"; error: RedmineError };
+
+const MAX_REDIRECTS = 5;
+
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
 const BODY_LIMIT = 2048;
 
@@ -444,11 +449,14 @@ export function interpret(
   op: Op,
   response: {
     status: number;
+    type: ResponseType;
     contentType: string | null;
     text: string;
     location: string | null;
     url: URL;
     base: BaseUrl;
+    hops: number;
+    bare: boolean;
     requestId: string | null;
     switchUser: string | undefined;
     lockVersion: boolean;
@@ -486,18 +494,20 @@ export function interpret(
     }
   }
 
-  const location =
-    op.redirect === "manual" && status >= 300 && status < 400 && response.location
-      ? parseUrl(response.location, response.url)
-      : null;
-  if (location !== null) {
-    const page = wikiPage(location, response.base);
+  if (response.type === "opaqueredirect") {
     return fail({
       kind: "moved",
       status,
-      location: location.href,
-      ...(page === undefined ? {} : { page }),
+      hint: "The browser hides where a redirect points, so the client cannot check it. Set baseUrl to the address the server redirects to.",
     });
+  }
+  const location =
+    REDIRECTS.has(status) && response.location ? parseUrl(response.location, response.url) : null;
+  if (location !== null) {
+    const hop = redirect(op, response.url, location, response);
+    return "follow" in hop
+      ? { type: "follow", url: hop.follow, bare: hop.bare }
+      : fail({ kind: "moved", status, location: location.href, ...hop });
   }
 
   switch (status) {
@@ -538,6 +548,63 @@ export function interpret(
 const WIKI_PAGE_PATH = /^projects\/([^/]+)\/wiki\/([^/]+)(?:\/\d+)?$/;
 const TITLEIZE_REMOVES = /[ \t\n\v\f\r,./?;|:]/;
 
+function withinBase(url: URL, base: BaseUrl): boolean {
+  return url.origin === base.origin && url.pathname.startsWith(base.pathname);
+}
+
+function redirect(
+  op: Op,
+  from: URL,
+  to: URL,
+  { base, hops, bare }: { base: BaseUrl; hops: number; bare: boolean },
+):
+  | { follow: URL; bare: boolean }
+  | { page: { project_id: string; wiki_page_title: string } }
+  | { hint: string } {
+  const page = wikiPage(to, base);
+  if (page !== undefined) {
+    return { page };
+  }
+  const address = bare ? undefined : serverAddress(from, to, base);
+  if (hops >= MAX_REDIRECTS) {
+    return { hint: `The client follows at most ${MAX_REDIRECTS} redirects.` };
+  }
+  if (op.method !== "GET") {
+    return { hint: withAddress(`The client follows no redirect for a ${op.method}.`, address) };
+  }
+  if (!bare && withinBase(to, base)) {
+    return { follow: to, bare: false };
+  }
+  if (base.protocol === "http:" && to.protocol === "https:" && to.hostname === base.hostname) {
+    return {
+      hint: `The client does not follow http to https, and this request already sent its credentials over http in clear text. Set baseUrl to ${address ?? `https://${to.host}${base.pathname}`}.`,
+    };
+  }
+  if (op.response.kind === "binary") {
+    return to.protocol === "https:"
+      ? { follow: to, bare: true }
+      : { hint: "A download follows a redirect outside baseUrl only to https." };
+  }
+  return { hint: withAddress("The client follows a redirect only within baseUrl.", address) };
+}
+
+function withAddress(reason: string, address: string | undefined): string {
+  return address === undefined
+    ? reason
+    : `${reason} If that is the server's address, set baseUrl to ${address}.`;
+}
+
+/** The base `to` would have when it names the same API path as `from` under another address. */
+function serverAddress(from: URL, to: URL, base: BaseUrl): string | undefined {
+  const path = from.pathname.slice(base.pathname.length);
+  const downgrade = base.protocol === "https:" && to.protocol === "http:";
+  if (downgrade || path === "" || !to.pathname.endsWith(`/${path}`)) {
+    return undefined;
+  }
+  const address = `${to.origin}${to.pathname.slice(0, -path.length)}`;
+  return address === base.href ? undefined : address;
+}
+
 function parseUrl(url: string, base: URL): URL | null {
   try {
     return new URL(url, base);
@@ -550,7 +617,7 @@ function wikiPage(
   url: URL,
   base: BaseUrl,
 ): { project_id: string; wiki_page_title: string } | undefined {
-  if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) {
+  if (!withinBase(url, base)) {
     return undefined;
   }
   const [, project, title] = WIKI_PAGE_PATH.exec(url.pathname.slice(base.pathname.length)) ?? [];

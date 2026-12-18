@@ -366,6 +366,7 @@ describe("interpreting responses", () => {
         kind: "moved",
         status: 301,
         location: new URL(location, `${BASE_URL}/projects/web/wiki/Old.json`).href,
+        hint: expect.stringMatching(/^The client follows no redirect for a DELETE\./),
       });
     },
   );
@@ -405,51 +406,19 @@ describe("interpreting responses", () => {
     expect(error.data).toEqual({ kind: "http", status: 302, body: "<html>redirected</html>" });
   });
 
-  test("any other call leaves redirects to fetch, which follows them", async () => {
-    const server = createServer((request, response) => {
-      if (request.url === "/redmine/issues/42.json") {
-        response.writeHead(302, { location: "/redmine/issues/42.json?moved=1" }).end();
-      } else {
-        response
-          .writeHead(200, { "content-type": "application/json" })
-          .end(JSON.stringify({ issue }));
-      }
-    });
-    await new Promise<void>((resolve) => {
-      server.listen(0, "127.0.0.1", resolve);
-    });
-    const address = server.address();
-    if (address === null || typeof address === "string") {
-      throw new Error("the server is not listening on a TCP port");
-    }
-    const redirects: Array<RequestRedirect | undefined> = [];
-    const engine = createEngine(
-      resolveConfig({
-        baseUrl: `http://127.0.0.1:${address.port}/redmine`,
-        auth: { apiKey: "secret-key" },
-        fetch: (input, init) => {
-          redirects.push(init?.redirect);
-          return fetch(input, init);
-        },
-      }),
-      { currentUser: ops.getCurrentUser },
-    );
-    try {
-      expect(await engine.call(ops.getIssue, { issue_id: 42 })).toEqual(issue);
-      expect(redirects).toEqual([undefined]);
-    } finally {
-      server.close();
-    }
-  });
-
-  test("a redirect that reaches any other call is an http error, not moved", async () => {
+  test("a redirect to a wiki page reaches any call as a page move", async () => {
     const { call, requests } = testEngine(() =>
       redirect(`${BASE_URL}/projects/web/wiki/New_Page`, 301),
     );
     const error = await failure(call(ops.getIssue, { issue_id: 1 }));
 
-    expect(error.data).toEqual({ kind: "http", status: 301, body: "<html>redirected</html>" });
-    expect(requests.map((r) => r.redirect)).toEqual(["follow"]);
+    expect(error.data).toEqual({
+      kind: "moved",
+      status: 301,
+      location: `${BASE_URL}/projects/web/wiki/New_Page`,
+      page: { project_id: "web", wiki_page_title: "New_Page" },
+    });
+    expect(requests.map((r) => r.redirect)).toEqual(["manual"]);
   });
 
   test("a delete that answers a redirect is sent once and never retried", async () => {
@@ -573,7 +542,7 @@ describe("redirects on wiki calls, against local servers", () => {
   const wikiPage = { title: "Old", text: "kept" };
 
   test.each(reads)(
-    "%s follows a redirect to a canonical origin, as every other call does",
+    "%s reports a redirect to another origin as moved, names that baseUrl, and sends nothing there",
     async (_id, op, input) => {
       const canonical = await listen((_path, response) => {
         response
@@ -584,8 +553,14 @@ describe("redirects on wiki calls, against local servers", () => {
         response.writeHead(301, { location: `${canonical.origin}${path}` }).end();
       });
 
-      expect(await engineAt(proxy.origin).call(op, input)).toEqual(wikiPage);
-      expect(canonical.seen).toHaveLength(1);
+      const error = await failure(engineAt(proxy.origin).call(op, input));
+
+      expect(error.data).toMatchObject({
+        kind: "moved",
+        status: 301,
+        hint: `The client follows a redirect only within baseUrl. If that is the server's address, set baseUrl to ${canonical.origin}/redmine/.`,
+      });
+      expect(canonical.seen).toEqual([]);
     },
   );
 
@@ -633,7 +608,11 @@ describe("redirects on wiki calls, against local servers", () => {
       kind: "moved",
       status: 302,
       location: new URL(location, server.origin).href,
-      ...(movedTo === undefined ? {} : { page: movedTo }),
+      ...(movedTo === undefined
+        ? {
+            hint: "The client follows no redirect for a DELETE. If that is the server's address, set baseUrl to http://localhost:1/redmine/.",
+          }
+        : { page: movedTo }),
     });
     expect(server.seen).toEqual(["DELETE /redmine/projects/web/wiki/Old.json"]);
   });
