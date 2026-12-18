@@ -101,9 +101,7 @@ const SOURCES: ReadonlyArray<TextSource> = [
         );
       }
       if (attachment.filesize > MAX_UPLOAD_BYTES) {
-        throw invalidInput(
-          `attachment ${attachment.id}, ${attachment.filename}, is ${humanSize(attachment.filesize)}, over the ${humanSize(MAX_UPLOAD_BYTES)} limit for reading an attachment as text. attachments_download with attachment_id ${attachment.id} returns the file's metadata`,
-        );
+        throw tooLargeForText(attachment, attachment.filesize);
       }
       return attachmentText(rm, attachment, redact);
     },
@@ -140,15 +138,23 @@ export function attachmentUri(id: number): string {
   return `redmine://attachments/${id}`;
 }
 
+function tooLargeForText(attachment: Attachment, size: number) {
+  return invalidInput(
+    `attachment ${attachment.id}, ${attachment.filename}, is ${humanSize(size)}, over the ${humanSize(MAX_UPLOAD_BYTES)} limit for reading an attachment as text. attachments_download with attachment_id ${attachment.id} returns the file's metadata`,
+  );
+}
+
 /** A download comes as Redmine stores it, so the credential is hidden in the whole text, before a cut can split it. */
 export async function attachmentText(
   rm: Client,
   attachment: Attachment,
   redact: Redact,
 ): Promise<string> {
-  return redact(
-    new TextDecoder().decode(await (await rm.attachments.download(attachment)).bytes()),
-  );
+  const bytes = await (await rm.attachments.download(attachment)).bytes();
+  if (bytes.byteLength > MAX_UPLOAD_BYTES) {
+    throw tooLargeForText(attachment, bytes.byteLength);
+  }
+  return redact(new TextDecoder().decode(bytes));
 }
 
 export function descriptionUri(issueId: number): string {

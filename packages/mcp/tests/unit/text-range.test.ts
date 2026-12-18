@@ -829,6 +829,9 @@ describe("a text attachment through attachments_download", () => {
     "GET /attachments/download/41/huge.log": () => {
       throw new Error("huge.log must not be downloaded");
     },
+    "GET /attachments/42.json": () => json({ attachment: meta(42, "short.log", 100) }),
+    "GET /attachments/download/42/short.log": () =>
+      new Response(new Uint8Array(6 * 1024 * 1024).fill(0x61)),
   };
 
   interface Downloaded {
@@ -881,5 +884,18 @@ describe("a text attachment through attachments_download", () => {
       note: "huge.log is 5.0 MB, over the 5.0 MB limit for reading an attachment as text.",
     });
     expect(sent(seen)).toEqual(["GET /attachments/41.json"]);
+  });
+
+  it("refuses a download over 5 MiB that Redmine listed as smaller", async () => {
+    const { client } = await serve(ROUTES);
+    for (const [name, args] of [
+      ["attachments_download", { attachment_id: 42 }],
+      ["text_read", { uri: "redmine://attachments/42" }],
+    ] as const) {
+      const result = await callError(client, name, args);
+      expect(texts(result)[0], name).toMatch(
+        /attachment 42, short\.log, is 6\.0 MB, over the 5\.0 MB limit for reading an attachment as text/,
+      );
+    }
   });
 });
