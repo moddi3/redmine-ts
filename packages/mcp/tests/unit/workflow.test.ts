@@ -201,7 +201,7 @@ describe("workflow tools in tools/list", () => {
     expect(await hints("full", "issues_transition")).toMatchObject({
       readOnlyHint: false,
       destructiveHint: true,
-      idempotentHint: true,
+      idempotentHint: false,
       openWorldHint: false,
     });
     expect(await hints("full", "attachments_upload")).toMatchObject({

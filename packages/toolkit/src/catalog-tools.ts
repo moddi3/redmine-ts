@@ -95,13 +95,14 @@ export const BY_METHOD: Readonly<
       openWorldHint: false,
     },
   },
-  // MCP counts an update of existing data as destructive.
+  // MCP counts an update of existing data as destructive. An update that carries notes adds a journal
+  // each time it is sent, so PUT and PATCH are not idempotent, as the SDK's safety says.
   PUT: {
     tier: "write",
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
-      idempotentHint: true,
+      idempotentHint: false,
       openWorldHint: false,
     },
   },
@@ -110,7 +111,7 @@ export const BY_METHOD: Readonly<
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
-      idempotentHint: true,
+      idempotentHint: false,
       openWorldHint: false,
     },
   },
@@ -369,7 +370,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
     group: snake(entry.namespace),
     title: entry.title,
     description: describeTool(entry, adminOnly),
-    annotations,
+    annotations: { ...annotations, idempotentHint: entry.safety !== "write" },
     tier,
     since: entry.since,
     until: entry.until,
