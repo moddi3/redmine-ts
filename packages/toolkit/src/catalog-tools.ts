@@ -421,7 +421,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
             const cut = await cutField(page, "text", uri, budget);
             return {
               structured: cut,
-              extra: "text_range" in cut ? [textLink(uri)] : [],
+              extra: cut.text_range === undefined ? [] : [textLink(uri)],
             };
           },
         };
@@ -514,6 +514,9 @@ async function hashOf(text: unknown, uri: string): Promise<string | undefined> {
 
 /** `record` with `<field>_hash` beside its description and each journal's notes, so the budget counts them. */
 async function withHashes(record: Item): Promise<Item> {
+  if (!isJsonObject(record)) {
+    return record;
+  }
   const id = Number(record.id);
   const [description, notes] = await Promise.all([
     hashOf(record.description, descriptionUri(id)),
@@ -538,7 +541,7 @@ async function cutIssue(record: Item, budget: ResultBudget) {
   const id = Number(record.id);
   const uri = descriptionUri(id);
   let issue = await cutField(record, "description", uri, budget);
-  const links: Array<ResourceLink> = "description_range" in issue ? [textLink(uri)] : [];
+  const links: Array<ResourceLink> = issue.description_range === undefined ? [] : [textLink(uri)];
   const notes = await Promise.all(
     journalsOf(record).map((journal) =>
       typeof journal.notes === "string" && journal.notes !== ""
