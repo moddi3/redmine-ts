@@ -1,10 +1,12 @@
 import type { Access, RedmineVersion } from "@redmine-ts/sdk";
 import { catalogTools } from "./catalog-tools.ts";
 import { isListed } from "./tools.ts";
+import type { ToolSpec } from "./tools.ts";
 import { saveTool } from "./workflow/attachments.ts";
 import { WORKFLOW_GROUP } from "./workflow/define.ts";
 import { pluginTools, WORKFLOW_TOOL_NAMES, workflowTools } from "./workflow/index.ts";
 import type { WorkflowSettings } from "./workflow/index.ts";
+import { textReadTool } from "./workflow/text-read.ts";
 
 export const TOOL_GROUPS: ReadonlyMap<string, ReadonlyArray<string>> = new Map(
   [
@@ -51,6 +53,21 @@ export function selectedTools(
     throw new TypeError(`tools ${selection.problem}`);
   }
   return selection.tools;
+}
+
+/** `selected` with text_read added when it holds a tool in `shown` that returns ranges, since text_read pages them. */
+export function withRangeReader(
+  selected: ReadonlySet<string> | undefined,
+  shown: ReadonlyArray<ToolSpec>,
+): ReadonlySet<string> | undefined {
+  if (
+    selected === undefined ||
+    selected.has(textReadTool.name) ||
+    !shown.some((tool) => tool.returnsRanges && selected.has(tool.name))
+  ) {
+    return selected;
+  }
+  return new Set([...selected, textReadTool.name]);
 }
 
 export function noneListed(

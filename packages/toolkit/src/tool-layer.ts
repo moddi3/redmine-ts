@@ -26,7 +26,7 @@ import { checkTextFormatting, WRITING_TEXT } from "./text-formatting.ts";
 import { readText } from "./text-resources.ts";
 import type { TextFormatting } from "./text-formatting.ts";
 import { isListed } from "./tools.ts";
-import { selectedTools, TOOL_NAMES } from "./tool-groups.ts";
+import { selectedTools, TOOL_NAMES, withRangeReader } from "./tool-groups.ts";
 import { withoutUndefinedKeys } from "./undefined-keys.ts";
 import type {
   Annotations,
@@ -48,6 +48,7 @@ import { invalidInput } from "./workflow/invalid-input.ts";
 import { pluginTools, workflowTools } from "./workflow/index.ts";
 import { issueMarkdown } from "./workflow/issue-context.ts";
 import { createLookups } from "./workflow/lookups.ts";
+import { textReadTool } from "./workflow/text-read.ts";
 import { isJsonObject } from "./json.ts";
 import type { JsonObject } from "./json.ts";
 
@@ -167,7 +168,6 @@ export function createRedmineTools(
   checkResultBytes(maxResultBytes);
   checkTextFormatting(textFormatting);
   checkPlugins(plugins);
-  const selected = selectedTools(tools);
   const access = config.access ?? "full";
   const reveal = dangerouslyRevealApiKeys === true;
   const redact: Redact = reveal ? revealKeys : redactor(config.auth);
@@ -192,6 +192,11 @@ export function createRedmineTools(
     ...pluginTools(access),
   ];
   const byName = new Map(specs.map((tool) => [tool.name, tool]));
+  const shown = (tool: ToolSpec) =>
+    (tool.plugin === undefined || plugins.includes(tool.plugin)) &&
+    isListed(tool, access, config.version) &&
+    (admin !== false || tool.adminOnly === undefined);
+  const selected = withRangeReader(selectedTools(tools), specs.filter(shown));
   const chars = inlineChars(maxResultBytes);
   const answer = async (
     tool: ToolSpec,
@@ -240,13 +245,7 @@ export function createRedmineTools(
     const client = signal === undefined ? rm : rm.with({ signal });
     return run(tool, client, args, context, observe, redact, signal);
   };
-  const listed = specs.filter(
-    (tool) =>
-      (selected?.has(tool.name) ?? true) &&
-      (tool.plugin === undefined || plugins.includes(tool.plugin)) &&
-      isListed(tool, access, config.version) &&
-      (admin !== false || tool.adminOnly === undefined),
-  );
+  const listed = specs.filter((tool) => (selected?.has(tool.name) ?? true) && shown(tool));
   return {
     tools: listed.map((tool) => ({ ...definition(tool, chars), tier: tool.tier })),
     instructions: instructions(access, config.version, maxResultBytes, listed, textFormatting),
@@ -501,8 +500,12 @@ function instructions(
   }[access];
   const names = new Set(listed.map((tool) => tool.name));
   const example = listed.find((tool) => tool.group !== WORKFLOW_GROUP)?.name;
+  const workflow = listed.filter((tool) => tool.group === WORKFLOW_GROUP);
   const kinds = [
-    ...(listed.some((tool) => tool.group === WORKFLOW_GROUP) ? ["workflow tools"] : []),
+    ...(workflow.some((tool) => tool.name !== textReadTool.name) ||
+    (example === undefined && workflow.length > 0)
+      ? ["workflow tools"]
+      : []),
     ...(example === undefined ? [] : [`one tool per REST operation such as ${example}`]),
   ];
   const lines: ReadonlyArray<ReadonlyArray<string>> = [
@@ -558,8 +561,8 @@ function instructions(
       "journals_after on issue_context returns only the journals newer than one you read, and notes_only: true only those with notes.",
       "reference_data cuts its lists there, giving the smallest back first, with a count of what it left out, and lists only open versions unless all_versions.",
       "raw_request returns the start of a larger response, marked truncated.",
-      "Wiki text, a description or one journal's notes over the budget come in ranges; pass <field>_range.next_offset back as text_offset, description_offset or notes_offset.",
-      "text_read returns the rest of any <field>_range.uri from next_offset, and reads journals and text attachments by URI.",
+      "Wiki text, a description or one journal's notes over the budget come in ranges, and any <field>_range continues with text_read: pass its uri, next_offset as offset, and hash.",
+      "text_read also reads journals and text attachments by URI.",
     ],
     [
       "Errors come back as tool results with isError and the error as JSON.",

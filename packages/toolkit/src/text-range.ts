@@ -133,36 +133,26 @@ const isHigh = (text: string, at: number) => /[\uD800-\uDBFF]/.test(text.charAt(
 
 const isLow = (text: string, at: number) => /[\uDC00-\uDFFF]/.test(text.charAt(at));
 
-/** `record` with `field` cut from `offset` and `<field>_range` beside it, or `record` itself when it fits. */
+/** `record` with the first range of `field` and `<field>_range` beside it, or `record` itself when it fits. */
 export async function cutField(
   record: JsonObject,
   field: string,
   uri: string,
-  offset: number,
   budget: ResultBudget,
-  input: string,
 ): Promise<JsonObject> {
   const text = record[field];
   if (typeof text !== "string") {
     return record;
   }
-  return cutText(await wholeText(text, uri), offset, budget, input, true, (part, range, cut) =>
+  return cutText(await wholeText(text, uri), 0, budget, "offset", true, (part, range, cut) =>
     cut ? { ...record, [field]: part, [`${field}_range`]: range } : record,
   );
 }
 
-export function offsetInput(field: string): Schema {
-  return {
-    type: "integer",
-    minimum: 0,
-    description: `${field}_range.next_offset of the last result, for the next part. text_read with ${field}_range.uri reads the same text.`,
-  };
-}
-
-export function rangeOutput(input: string): Schema {
+export function rangeOutput(): Schema {
   const { $schema: _, ...schema } = jsonSchema(
     TextRange.describe(
-      `Present when the text was cut to fit the result budget: pass next_offset as ${input}, or pass uri and next_offset to text_read.`,
+      "Present when the text was cut to fit the result budget: for the next part, call text_read with uri, next_offset as offset, and hash.",
     ),
     "output",
   );

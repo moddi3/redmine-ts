@@ -7,7 +7,7 @@ import { roundHours } from "./hours.ts";
 import { portable } from "./portable.ts";
 import { fitJournals, fitPage } from "./result-budget.ts";
 import type { ResultBudget } from "./result-budget.ts";
-import { cutField, cutText, offsetInput, rangeOutput, wholeText } from "./text-range.ts";
+import { cutField, cutText, rangeOutput, wholeText } from "./text-range.ts";
 import { descriptionUri, notesUri, textLink, wikiUri } from "./text-resources.ts";
 import type {
   AdminOnly,
@@ -343,41 +343,25 @@ function toolFor(entry: CatalogEntry): ToolSpec {
       if (entry.id === "getIssue") {
         return {
           ...common,
-          inputSchema: withProperties(entry.inputSchema, {
-            description_offset: offsetInput("description"),
-          }),
+          inputSchema: entry.inputSchema,
           outputSchema: issueOutput(output.schema),
           budgeted: true,
+          returnsRanges: true,
           run: async (rm, input, { budget }) =>
-            cutIssue(
-              fitJournals(
-                withDiffs(await record(rm, without(input, "description_offset"))),
-                budget,
-              ),
-              Number(input.description_offset ?? 0),
-              budget,
-            ),
+            cutIssue(fitJournals(withDiffs(await record(rm, input)), budget), budget),
         };
       }
       if (WIKI_PAGES.has(entry.id)) {
         return {
           ...common,
-          inputSchema: withProperties(entry.inputSchema, {
-            text_offset: offsetInput("text"),
-          }),
-          outputSchema: withProperties(output.schema, { text_range: rangeOutput("text_offset") }),
+          inputSchema: entry.inputSchema,
+          outputSchema: withProperties(output.schema, { text_range: rangeOutput() }),
           budgeted: true,
+          returnsRanges: true,
           run: async (rm, input, { budget }) => {
-            const page = await record(rm, without(input, "text_offset"));
+            const page = await record(rm, input);
             const uri = wikiUri(String(input.project_id), String(page.title), Number(page.version));
-            const cut = await cutField(
-              page,
-              "text",
-              uri,
-              Number(input.text_offset ?? 0),
-              budget,
-              "text_offset",
-            );
+            const cut = await cutField(page, "text", uri, budget);
             return { structured: cut, extra: cut === page ? [] : [textLink(uri)] };
           },
         };
@@ -427,23 +411,6 @@ function toolFor(entry: CatalogEntry): ToolSpec {
   }
 }
 
-/**
- * `input` itself when it lacks `key`, so a getter on its class still reaches the client. Otherwise a copy by
- * for...in, which keeps the properties it inherits.
- */
-function without(input: JsonObject, key: string): JsonObject {
-  if (!(key in input)) {
-    return input;
-  }
-  const kept: JsonObject = {};
-  for (const name in input) {
-    if (name !== key) {
-      kept[name] = input[name];
-    }
-  }
-  return kept;
-}
-
 function withProperties(
   schema: JsonSchema,
   added: Readonly<Record<string, JsonSchema>>,
@@ -457,7 +424,7 @@ function issueOutput(schema: JsonSchema): JsonSchema {
   const details = journal?.properties?.details;
   const detail = details?.items;
   return withProperties(schema, {
-    description_range: rangeOutput("description_offset"),
+    description_range: rangeOutput(),
     ...JOURNAL_CURSOR,
     ...(journal === undefined
       ? {}
@@ -465,7 +432,7 @@ function issueOutput(schema: JsonSchema): JsonSchema {
           journals: {
             ...journals,
             items: withProperties(journal, {
-              notes_range: rangeOutput("notes_offset to issue_context with full [id]"),
+              notes_range: rangeOutput(),
               ...(detail === undefined
                 ? {}
                 : { details: { ...details, items: { anyOf: [detail, DIFF_DETAIL] } } }),
@@ -479,10 +446,10 @@ function journalsOf(record: JsonObject): Array<JsonObject> {
   return Array.isArray(record.journals) ? record.journals.filter(isJsonObject) : [];
 }
 
-async function cutIssue(record: Item, offset: number, budget: ResultBudget) {
+async function cutIssue(record: Item, budget: ResultBudget) {
   const id = Number(record.id);
   const uri = descriptionUri(id);
-  let issue = await cutField(record, "description", uri, offset, budget, "description_offset");
+  let issue = await cutField(record, "description", uri, budget);
   const links: Array<ResourceLink> = issue === record ? [] : [textLink(uri)];
   const notes = await Promise.all(
     journalsOf(record).map((journal) =>
@@ -499,7 +466,7 @@ async function cutIssue(record: Item, offset: number, budget: ResultBudget) {
     const start = issue;
     const journals = journalsOf(start);
     const journal = journals[at] ?? {};
-    issue = cutText(whole, 0, budget, "notes_offset", false, (part, notes_range, cut) =>
+    issue = cutText(whole, 0, budget, "offset", false, (part, notes_range, cut) =>
       cut
         ? { ...start, journals: journals.with(at, { ...journal, notes: part, notes_range }) }
         : start,
