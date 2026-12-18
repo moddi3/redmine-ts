@@ -188,8 +188,6 @@ interface Context extends Setup {
 interface AgentRun {
   out: Exit & { callLog: string; toolSearch?: string };
   trace: AgentTrace;
-  /** Whether the hermetic check covered this run. */
-  checked: boolean;
   /** What Claude Code's init event shows that the run loaded. */
   loaded?: { tools: Array<string>; description: string };
 }
@@ -203,7 +201,7 @@ async function prepareAgent(
     return {
       run: async (prompt) => {
         const out = await runAgent(values.opencode, box, prompt, ctx.timeoutMs);
-        return { out, trace: parseAgentOutput(out.stdout, out.stderr), checked: true };
+        return { out, trace: parseAgentOutput(out.stdout, out.stderr) };
       },
       remove: () => box.remove(),
     };
@@ -217,13 +215,7 @@ async function prepareAgent(
       const { init } = trace;
       const loaded =
         init === undefined ? undefined : { tools: trace.tools, description: describeInit(init) };
-      // runClaudeCode refuses a bad init event, so a run without one is the only unchecked run.
-      return {
-        out,
-        trace,
-        checked: init !== undefined,
-        ...(loaded === undefined ? {} : { loaded }),
-      };
+      return { out, trace, ...(loaded === undefined ? {} : { loaded }) };
     },
     remove: () => box.remove(),
   };
@@ -261,7 +253,7 @@ async function oneRun(ctx: Context, task: Task, run: number): Promise<RunRecord>
   const agent = await prepareAgent(ctx);
   try {
     const { issues, before, ran, after } = await observe(ctx, task, agent);
-    const { out, trace, checked, loaded } = ran;
+    const { out, trace, loaded } = ran;
     if (loaded !== undefined && !described.has(ctx.arm)) {
       log(`${ctx.arm}: hermetic check passed: ${loaded.description}`);
       described.add(ctx.arm);
@@ -288,7 +280,7 @@ async function oneRun(ctx: Context, task: Task, run: number): Promise<RunRecord>
       codemode: ctx.codemode,
       task: task.id,
       run,
-      outcome: classify(trace, mcp, { timedOut: out.timedOut, checked }),
+      outcome: classify(trace, mcp, { timedOut: out.timedOut }),
       ...judge(task, ctx.scaffold.people, evidence),
       modelCalls: trace.modelCalls,
       modelTurns: trace.turns,

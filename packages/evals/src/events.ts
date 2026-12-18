@@ -10,6 +10,8 @@ export interface AgentTrace {
   /** A provider limit or overload stopped or delayed a request to the model. */
   rateLimited: boolean;
   retryAfterMs: number | undefined;
+  /** Whether the hermetic check covered this run. */
+  checked: boolean;
 }
 
 export interface Tokens {
@@ -112,11 +114,13 @@ export function parseAgentOutput(stdout: string, stderr = ""): AgentTrace {
     finished,
     rateLimited: errors.some((line) => mentionsLimit(line)),
     retryAfterMs,
+    // OpenCode's check runs before the run starts, and the runner stops when it fails.
+    checked: true,
   };
 }
 
 const limitWords =
-  /rate.?limit|too many requests|\b429\b|\b529\b|overloaded|quota|free usage|usage limit|hit your (?:\w+ )?limit/i;
+  /rate.?limit|too many requests|\b429\b|\b529\b|overloaded|quota|free usage|usage limit|limit reached|hit your (?:\w+ )?limit/i;
 
 /** Whether an error message, never a whole event, names a provider limit or overload. */
 export function mentionsLimit(text: string): boolean {

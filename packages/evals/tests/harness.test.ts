@@ -124,10 +124,8 @@ describe("classify", () => {
   );
 
   it("calls a timeout spent waiting out a provider limit rate-limited", () => {
-    expect(classify(parseAgentOutput(limit), listed, { timedOut: true, checked: true })).toBe(
-      "rate_limited",
-    );
-    expect(classify(parseAgentOutput(""), listed, { timedOut: true, checked: true })).toBe("error");
+    expect(classify(parseAgentOutput(limit), listed, { timedOut: true })).toBe("rate_limited");
+    expect(classify(parseAgentOutput(""), listed, { timedOut: true })).toBe("error");
   });
 });
 

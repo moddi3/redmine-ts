@@ -47,12 +47,8 @@ export type Outcome = "graded" | "rate_limited" | "error";
  * is `rate_limited`. A run whose hermetic check never ran, a server that listed no tools, or a
  * timeout before any model step is `error`.
  */
-export function classify(
-  trace: AgentTrace,
-  mcp: McpLog,
-  run: { timedOut: boolean; checked: boolean },
-): Outcome {
-  if (!run.checked) {
+export function classify(trace: AgentTrace, mcp: McpLog, run: { timedOut: boolean }): Outcome {
+  if (!trace.checked) {
     return "error";
   }
   if (trace.rateLimited && (!trace.finished || run.timedOut)) {

@@ -62,6 +62,7 @@ const authVariables = ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE
  * A new environment, never a copy of ours. A runner inside Claude Code carries CLAUDECODE,
  * CLAUDE_CODE_* and CLAUDE_EFFORT, which would change the child. HOME and CLAUDE_CONFIG_DIR point
  * into the sandbox, so no user settings, CLAUDE.md, plugins, skills, hooks, memory or login apply.
+ * Managed settings still load.
  */
 export function claudeCodeEnv(
   box: Pick<ClaudeCodeBox, "home" | "tmp">,
@@ -321,14 +322,16 @@ export function parseClaudeCodeOutput(stdout: string, stderr = ""): ClaudeCodeTr
     finished,
     rateLimited,
     retryAfterMs: undefined,
+    // runClaudeCode refuses a bad init event, so a run without one is the only unchecked run.
+    checked: init !== undefined,
     init,
     tools: strings(init?.get("tools")),
   };
 }
 
 /**
- * The init event arrives before the first request to the model, and a run whose init shows
- * anything beyond our server stops there with `Refused`.
+ * A run whose init event shows anything beyond our server is killed as the event arrives, and
+ * fails with `Refused`. The first request to the model may already have left by then.
  */
 export async function runClaudeCode(
   bin: string,

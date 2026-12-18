@@ -58,14 +58,12 @@ describe("parseClaudeCodeOutput", () => {
     classify(
       parseClaudeCodeOutput([head, ...events.map((e) => JSON.stringify(e))].join("\n")),
       listed,
-      { timedOut: false, checked: true },
+      { timedOut: false },
     );
   const failed = { type: "result", subtype: "success", is_error: true, api_error_status: null };
 
   it("grades a finished run", () => {
-    expect(classify(parseClaudeCodeOutput(trace), listed, { timedOut: false, checked: true })).toBe(
-      "graded",
-    );
+    expect(classify(parseClaudeCodeOutput(trace), listed, { timedOut: false })).toBe("graded");
   });
 
   it("calls a run that ends on a 429 or an overload rate-limited, from the status fields", () => {
@@ -86,6 +84,9 @@ describe("parseClaudeCodeOutput", () => {
   });
 
   it("calls a run that hit the subscription's usage limit rate-limited", () => {
+    expect(outcome({ ...failed, result: "5-hour limit reached ∙ resets 3am" })).toBe(
+      "rate_limited",
+    );
     expect(outcome({ ...failed, result: "You've hit your limit · resets 3am" })).toBe(
       "rate_limited",
     );
@@ -112,9 +113,7 @@ describe("parseClaudeCodeOutput", () => {
       .join("\n");
     const parsed = parseClaudeCodeOutput(noInit);
     expect(parsed.init).toBeUndefined();
-    expect(classify(parsed, listed, { timedOut: false, checked: parsed.init !== undefined })).toBe(
-      "error",
-    );
+    expect(classify(parsed, listed, { timedOut: false })).toBe("error");
   });
 });
 
@@ -267,7 +266,8 @@ describe("runClaudeCode", () => {
       init.set("cwd", box.project);
       init.set("tools", [...parseClaudeCodeOutput(trace).tools, "Bash"]);
       const bin = await fakeClaude(box.tmp, init);
-      const run = runClaudeCode(bin, box, options, parent);
+      // Longer than the test's own timeout, so the test fails unless the refusal kills the run.
+      const run = runClaudeCode(bin, box, { ...options, timeoutMs: 60_000 }, parent);
       await expect(run).rejects.toBeInstanceOf(Refused);
       await expect(run).rejects.toThrow(
         "Claude Code loaded more than our server: tools outside our server: Bash",
