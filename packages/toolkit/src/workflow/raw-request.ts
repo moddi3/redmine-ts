@@ -131,13 +131,6 @@ export function rawRequestTool(access: Access): ToolSpec {
           throw error;
         });
       const parsed = Json.parse(response ?? null);
-      const offset = response_offset ?? 0;
-      if (offset === 0 && response_hash === undefined) {
-        const whole = { response: parsed };
-        if (budget.size(whole) <= budget.bytes) {
-          return { structured: whole };
-        }
-      }
       const whole = await wholeText(JSON.stringify(parsed), null);
       if (response_hash !== undefined && response_hash !== whole.hash) {
         throw new ToolError(
@@ -149,7 +142,7 @@ export function rawRequestTool(access: Access): ToolSpec {
       return {
         structured: cutText(
           whole,
-          offset,
+          response_offset ?? 0,
           budget,
           "response_offset",
           true,
