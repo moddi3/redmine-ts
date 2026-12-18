@@ -56,7 +56,6 @@ export function authenticator(auth: Auth | undefined): Authenticator {
   return bearerAuthenticator(bearer);
 }
 
-/** The API key or bearer token in headers that an authenticator gave, for events to mask. */
 export function credentialsIn(headers: Readonly<Record<string, string>>): Array<string> {
   const key = headers["X-Redmine-API-Key"];
   const token = headers.Authorization?.match(/^Bearer (.+)$/)?.[1];
@@ -169,8 +168,8 @@ export interface RedmineConfig<
   normalize?: boolean;
   /**
    * One observation point for logging and audit. Events carry no headers. A URL shows "REDACTED" in place of the
-   * API key and the bearer token, and in place of the userinfo, query and fragment of an address outside
-   * `baseUrl`. The path of such an address stays, and so do an error's `body` and `cause`.
+   * API key and the bearer token. For an address outside `baseUrl`, it also shows "REDACTED" in place of the
+   * userinfo, the query and the fragment. The path of that address stays, and so do an error's `body` and `cause`.
    */
   onEvent?: (event: SdkEvent) => void;
 }

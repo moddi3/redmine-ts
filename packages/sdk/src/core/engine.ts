@@ -149,7 +149,6 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     });
     try {
       sent = { ...sent, ...(await untilAborted(credentials, signal)) };
-      const shown = credentialsIn(sent);
       const init: RequestInit & { duplex?: "half" } = {
         method: plan.method,
         headers: sent,
@@ -166,7 +165,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
           type: "request",
           op: op.id,
           method: plan.method,
-          url: eventUrl(url, config.base, shown),
+          url: eventUrl(url, config.base, credentialsIn(sent)),
           attempt: attemptNo,
         });
         const started = Date.now();

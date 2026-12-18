@@ -223,7 +223,8 @@ Every method takes call options as its second argument: `signal`, `timeoutMs`, `
 | `url` of a `request` under `baseUrl`      | The URL as sent. `REDACTED` replaces the API key or the bearer token that the request sent, as written and percent-encoded.                                           |
 | `url` of a `request` outside `baseUrl`    | The origin and the path. `REDACTED` replaces the user name, the password, the query, and the fragment, because the client cannot tell which parameter is a signature. |
 | `error.data.location` of an `error` event | The `location` of a `moved` error, masked as a `url` is. The error that the call throws keeps the `location` that Redmine sent.                                       |
-| `response` and `retry`                    | The op, the attempt, the status, the time, the delay, and the error kind. They carry no URL.                                                                          |
+| `response`                                | The op, the status, the time in milliseconds, and the attempt. It carries no URL.                                                                                     |
+| `retry`                                   | The op, the attempt, the delay, and the error kind. It carries no URL.                                                                                                |
 
 A download redirected to `https://storage.example.com/a.txt?sig=abc` gives a `request` event with `https://storage.example.com/a.txt?REDACTED`. A `rm.request` for `issues.json?key=<your key>` gives one with `issues.json?key=REDACTED`.
 
