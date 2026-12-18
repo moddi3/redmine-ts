@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { isWrite, parseMcpLog, writesOutside } from "../src/calls.ts";
 import { parseAgentOutput } from "../src/events.ts";
 import { classify } from "../src/judge.ts";
@@ -164,6 +164,7 @@ describe("OpenCode config", () => {
 describe("the MCP proxy", () => {
   it("passes messages through and logs the tool list and each call", async () => {
     const dir = await mkdtemp(join(tmpdir(), "proxy-test-"));
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
     const fake = join(dir, "server.mjs");
     const log = join(dir, "calls.jsonl");
     await writeFile(log, "");

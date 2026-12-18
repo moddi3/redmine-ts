@@ -1,10 +1,10 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
 import type { Access } from "@redmine-ts/sdk";
-import { describe, expect, it } from "vite-plus/test";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 import { portable } from "../../../toolkit/src/portable.ts";
 import type { Schema } from "../../../toolkit/src/tools.ts";
 import { connect } from "../connect.ts";
@@ -159,6 +159,9 @@ function* schemas(schema: unknown, path: string): Generator<[string, JsonObject]
 
 describe("listed tool schemas", () => {
   const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-portable-"));
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
 
   it.each(
     (["full", "no-delete", "read-only"] as const).flatMap((access: Access) => [

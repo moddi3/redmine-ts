@@ -1,9 +1,9 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type { Tool } from "@modelcontextprotocol/client";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { catalogTools } from "../../../toolkit/src/catalog-tools.ts";
 import { connect, jsonObject, texts } from "../connect.ts";
 import type { JsonObject } from "../connect.ts";
@@ -32,6 +32,8 @@ const FORMS: ReadonlyArray<unknown> = [
 ];
 
 async function listed(access: "full" | "no-delete" | "read-only" = "full") {
+  const filesDir = mkdtempSync(join(tmpdir(), "redmine-mcp-table-"));
+  onTestFinished(() => rmSync(filesDir, { recursive: true, force: true }));
   const sent: Array<Request> = [];
   const client = await connect(
     {
@@ -43,7 +45,7 @@ async function listed(access: "full" | "no-delete" | "read-only" = "full") {
         return Response.json({ issues: [], total_count: 0, offset: 0, limit: 25 });
       },
     },
-    { filesDir: mkdtempSync(join(tmpdir(), "redmine-mcp-table-")) },
+    { filesDir },
   );
   return { client, sent, tools: (await client.listTools()).tools };
 }

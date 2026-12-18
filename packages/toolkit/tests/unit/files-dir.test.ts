@@ -13,7 +13,7 @@ import {
 import type { open, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { localFiles } from "../../src/node.ts";
 
 interface Hook {
@@ -53,6 +53,10 @@ describe("reading a file of the files directory", () => {
     writeFileSync(join(dir, "logs", "app.log"), "line 1\n");
     mkdirSync(join(root, "elsewhere"));
     writeFileSync(join(root, "elsewhere", "app.log"), "secret\n");
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
   });
 
   it("refuses a handle opened through a symlinked directory that is swapped back before the checks", async () => {
@@ -124,6 +128,7 @@ describe("reading a file of the files directory", () => {
 describe("saving into the files directory", () => {
   it("names the file with each C0 control character and DEL replaced, and keeps other characters", async () => {
     const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-files-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     const body = new Blob(["saved"]).stream();
     const { path } = await localFiles(dir).save(
       "../ \u0000a\u0009b\u001fc\u007fd\u0080é😀.txt\n",
@@ -135,6 +140,7 @@ describe("saving into the files directory", () => {
 
   it("falls back when the name is only dots or blank", async () => {
     const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-files-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     const { path } = await localFiles(dir).save(" .. ", "fallback.bin", new Blob(["x"]).stream());
     expect(path).toBe(join(realpathSync(dir), "fallback.bin"));
   });

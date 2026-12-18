@@ -8,11 +8,12 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vite-plus/test";
 import { localFiles } from "@redmine-ts/toolkit/node";
 import { UNTRUSTED } from "../../../toolkit/src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
@@ -141,6 +142,7 @@ describe("attachments_upload", () => {
 
   it("says how to show an uploaded image in notes in either text format", async () => {
     const filesDir = mkdtempSync(join(tmpdir(), "redmine-mcp-hint-"));
+    onTestFinished(() => rmSync(filesDir, { recursive: true, force: true }));
     const { client } = await serve(ROUTES, {}, { filesDir });
     const tool = (await client.listTools()).tools.find((t) => t.name === "attachments_upload");
     expect(tool?.description).toContain(
@@ -153,7 +155,6 @@ describe("attachments_upload", () => {
       "In a filename, write a space as %20, ( as %28 and ) as %29.",
     );
     expect(tool?.description?.length).toBeLessThan(1000);
-    rmSync(filesDir, { recursive: true });
   });
 
   it.each([
@@ -302,7 +303,10 @@ describe("attachments_upload", () => {
       writeFileSync(join(root, "secret.txt"), "secret");
       writeFileSync(join(root, "files-other", "a.txt"), "other");
       symlinkSync(join(root, "secret.txt"), join(dir, "link.txt"));
-      writeFileSync(join(dir, "huge.bin"), new Uint8Array(5 * 1024 * 1024 + 1));
+    });
+
+    afterEach(() => {
+      rmSync(root, { recursive: true, force: true });
     });
 
     it("uploads a file by its path relative to the directory", async () => {
@@ -437,13 +441,23 @@ describe("attachments_upload", () => {
       ["../files-other/a.txt", "resolves outside the files directory"],
       ["missing.txt", "does not exist in the files directory"],
       ["logs", "is not a regular file"],
-      ["huge.bin", "over this server's 5.0 MB upload limit"],
     ])("refuses %s before sending: %s", async (path, message) => {
       const { client, seen } = await serve(ROUTES, {}, { filesDir: dir });
       const result = await callError(client, "attachments_upload", {
         files: [{ filename: "x", path }],
       });
       expect(texts(result)[0]).toContain(message);
+      expect(seen).toEqual([]);
+    });
+
+    it("refuses a file over the upload limit before sending", async () => {
+      writeFileSync(join(dir, "huge.bin"), "");
+      truncateSync(join(dir, "huge.bin"), 5 * 1024 * 1024 + 1);
+      const { client, seen } = await serve(ROUTES, {}, { filesDir: dir });
+      const result = await callError(client, "attachments_upload", {
+        files: [{ filename: "x", path: "huge.bin" }],
+      });
+      expect(texts(result)[0]).toContain("over this server's 5.0 MB upload limit");
       expect(seen).toEqual([]);
     });
 
@@ -552,6 +566,9 @@ describe("attachments_download", () => {
     [34, undefined, "big.json is 200 KB, over the 100 KB limit for inline text."],
   ] as const)("returns only metadata and a note for attachment %s", async (id, files, note) => {
     const filesDir = files && mkdtempSync(join(tmpdir(), "redmine-mcp-note-"));
+    if (filesDir) {
+      onTestFinished(() => rmSync(filesDir, { recursive: true, force: true }));
+    }
     const { client, seen } = await serve(ROUTES, {}, filesDir ? { filesDir } : {});
     const result = await callOk(client, "attachments_download", { attachment_id: id });
     expect(result.structuredContent).toMatchObject({
@@ -592,6 +609,7 @@ describe("attachments_save", () => {
 
   it("saves under a new name every time and never overwrites", async () => {
     const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-save-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     writeFileSync(join(dir, "build.log"), "mine");
     const { client } = await serve(ROUTES, { access: "read-only" }, { filesDir: dir });
     const first = await callOk<{ path: string }>(client, "attachments_save", { attachment_id: 30 });
@@ -613,6 +631,7 @@ describe("attachments_save", () => {
 
   it("keeps a stored filename with separators inside the directory", async () => {
     const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-save-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     const { client } = await serve(ROUTES, {}, { filesDir: dir });
     await callOk(client, "attachments_save", { attachment_id: 35 });
     expect(readdirSync(dir)).toEqual(["escape.txt"]);
