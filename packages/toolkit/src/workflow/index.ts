@@ -1,10 +1,10 @@
 import type { Access } from "@redmine-ts/sdk";
 import type { TextFormatting } from "../text-formatting.ts";
 import type { ToolSpec } from "../tools.ts";
+import { applyUpdateTool, proposeUpdateTool } from "./update-tools.ts";
 import { downloadTool, saveTool, uploadTool } from "./attachments.ts";
 import { issueContextTool } from "./issue-context.ts";
 import { peopleFindTool } from "./people.ts";
-import { proposeUpdateTool } from "./propose-update.ts";
 import { rawRequestTool } from "./raw-request.ts";
 import { referenceDataTool } from "./reference-data.ts";
 import { transitionTool } from "./transition.ts";
@@ -21,6 +21,7 @@ function build(
     peopleFindTool,
     transitionTool(access),
     proposeUpdateTool,
+    applyUpdateTool,
     uploadTool(dir, textFormatting),
     downloadTool(dir !== undefined),
     ...(saves ? [saveTool] : []),
