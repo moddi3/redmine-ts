@@ -125,7 +125,7 @@ describeServers("API keys", (server) => {
 
   describe("the key's own text across a cut", () => {
     let issue_id: number | undefined;
-    const OVERVIEW = 3998;
+    const OVERVIEW = 32_000 / 8 - 2;
     const text = () => `${"z".repeat(OVERVIEW - 10)}${server.jsmithKey}${"z".repeat(30_000)}`;
     const keyParts = (value: string) =>
       Array.from({ length: server.jsmithKey.length - 3 }, (_, n) =>
@@ -181,9 +181,8 @@ describeServers("API keys", (server) => {
       for (const line of cut) {
         expect(keyParts(line)).toEqual([]);
       }
-      expect(markdown.match(/\[shown 3998 of \d+ characters; the rest: text_read /g)).toHaveLength(
-        2,
-      );
+      const shown = markdown.matchAll(/\[shown (\d+) of \d+ characters; the rest: text_read /g);
+      expect([...shown].map((match) => Number(match[1]))).toEqual([OVERVIEW, OVERVIEW]);
     });
   });
 });

@@ -3,7 +3,7 @@ import type { ResultBudget } from "../result-budget.ts";
 import { startWithin, wholeText } from "../text-range.ts";
 import type { TextRange } from "../text-range.ts";
 
-/** The bytes an overview's text takes as JSON: an eighth of the budget. */
+/** The most bytes an overview's text takes as JSON. */
 export function overviewSize({ bytes }: ResultBudget): number {
   return Math.floor(bytes / 8);
 }

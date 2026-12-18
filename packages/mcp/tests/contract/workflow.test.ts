@@ -530,13 +530,14 @@ describeServers("workflow tools", (server) => {
     expect(bytes(context)).toBeLessThanOrEqual(32_000);
     const [first, second] = context.journals;
     assert(first?.notes_range !== undefined);
+    const OVERVIEW = 32_000 / 8 - 2;
     expect(first).toMatchObject({
-      notes: long.slice(0, 3998),
+      notes: long.slice(0, OVERVIEW),
       notes_range: {
         offset: 0,
-        next_offset: 3998,
+        next_offset: OVERVIEW,
         total_length: long.length,
-        remaining: long.length - 3998,
+        remaining: long.length - OVERVIEW,
         uri: `redmine://issues/${issue.id}/journals/${first.id}/notes`,
       },
     });

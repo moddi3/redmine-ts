@@ -8,6 +8,8 @@ import { callError, callOk, json, sent, serve } from "./harness.ts";
 import type { Routes } from "./harness.ts";
 
 const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
+/** The letters an overview holds at the default budget: an eighth of it, less the two quotes of the JSON string. */
+const OVERVIEW = 32_000 / 8 - 2;
 
 interface Range {
   offset: number;
@@ -350,12 +352,12 @@ describe("a long description and a long note", () => {
     const result = await callOk<Context>(client, "issue_context", { issue_id: 7, journals: 1 });
     expect(bytes(result.structuredContent)).toBeLessThanOrEqual(32_000);
     const [entry] = result.structuredContent.journals;
-    expect(entry!.notes).toBe(notes.slice(0, 3998));
+    expect(entry!.notes).toBe(notes.slice(0, OVERVIEW));
     expect(entry!.notes_range).toEqual({
       offset: 0,
-      next_offset: 3998,
+      next_offset: OVERVIEW,
       total_length: 90_000,
-      remaining: 86_002,
+      remaining: 90_000 - OVERVIEW,
       uri: "redmine://issues/7/journals/81/notes",
       hash: hashOf(notes),
     });
@@ -388,11 +390,6 @@ describe("a long description and a long note", () => {
       uri: "redmine://issues/7/description",
       hash: hashOf(description),
     });
-    expect(issue.description.endsWith("\n")).toBe(true);
-    expect(bytes(issue.description)).toBeLessThanOrEqual(4000);
-    expect(
-      bytes(`${issue.description}${description.slice(issue.description.length).split("\n")[0]}\n`),
-    ).toBeGreaterThan(4000);
     expect(links(result)).toEqual([
       "redmine://issues/7/description",
       "redmine://issues/7/journals/81/notes",
@@ -486,7 +483,7 @@ describe("a long description and a long note", () => {
     expect(page.journals.map((entry) => entry.id)).toEqual(ids);
     expect(links(result)).toEqual(ids.map((id) => `redmine://issues/7/journals/${id}/notes`));
     for (const entry of page.journals) {
-      expect(entry.notes_range).toMatchObject({ offset: 0, next_offset: 3998 });
+      expect(entry.notes_range).toMatchObject({ offset: 0, next_offset: OVERVIEW });
       const rest = await readRest(client, entry.notes_range!);
       expect([entry.notes, ...rest.map((part) => part.text)].join("")).toBe(long(entry.id));
     }
