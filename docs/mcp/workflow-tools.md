@@ -403,7 +403,7 @@ The check and the write are two requests, so a journal can land between them. Af
 - `seen_journal_id` is the newest journal id after the write. The next write passes it.
 - `unseen_after_write` lists the ids of the journals above the `seen_journal_id` sent that are not this write's own. Read them with `issue_context` and `journals_after` before the next write. The field is absent when there are none.
 
-The tool knows its own journal by the notes, and `text_edit` by its description change. Without notes, the one journal of the key's user above `seen_journal_id` is the write's own. When it cannot tell, such as with two such journals, it lists both. When the read back fails, both fields are absent, and the write was saved all the same.
+The tool knows its own journal by the notes, and `text_edit` by its description change. Without notes, the one journal of the key's user above `seen_journal_id` is the write's own. With private notes and a field change, Redmine saves the change as a journal of its own, just before the notes and with their time, and the tool counts it as the write's own too. When it cannot tell, such as with two such journals, it lists both. When the read back fails, both fields are absent, and the write was saved all the same.
 
 ## Attach and save files
 

@@ -109,23 +109,23 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 
 | Tools setting                  | Plugins      | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
 | ------------------------------ | ------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |
-| (every tool)                   | (none)       | full      |   103 | 316,372 |        145,517 |       105,203 |       41,590 |
-| (every tool)                   | (none)       | no-delete |    84 | 299,216 |        142,553 |        99,440 |       37,639 |
+| (every tool)                   | (none)       | full      |   103 | 316,340 |        145,485 |       105,203 |       41,590 |
+| (every tool)                   | (none)       | no-delete |    84 | 299,184 |        142,521 |        99,440 |       37,639 |
 | (every tool)                   | (none)       | read-only |    47 | 180,194 |         99,270 |        46,550 |       23,402 |
-| `workflow`                     | (none)       | full      |    12 |  69,212 |         44,607 |        11,469 |       10,188 |
-| `workflow`                     | (none)       | no-delete |    12 |  69,319 |         44,607 |        11,469 |       10,295 |
+| `workflow`                     | (none)       | full      |    12 |  69,188 |         44,583 |        11,469 |       10,188 |
+| `workflow`                     | (none)       | no-delete |    12 |  69,295 |         44,583 |        11,469 |       10,295 |
 | `workflow`                     | (none)       | read-only |     7 |  46,148 |         31,763 |         6,364 |        6,259 |
-| `issues,time_entries`          | (none)       | full      |    15 |  66,499 |         31,759 |        24,336 |        6,969 |
-| `issues,time_entries`          | (none)       | no-delete |    10 |  61,227 |         30,979 |        22,111 |        5,867 |
+| `issues,time_entries`          | (none)       | full      |    15 |  66,491 |         31,751 |        24,336 |        6,969 |
+| `issues,time_entries`          | (none)       | no-delete |    10 |  61,219 |         30,971 |        22,111 |        5,867 |
 | `issues,time_entries`          | (none)       | read-only |     5 |  33,568 |         18,868 |        10,410 |        3,168 |
-| `workflow,issues,time_entries` | (none)       | full      |    26 | 132,727 |         75,130 |        35,179 |       16,261 |
-| `workflow,issues,time_entries` | (none)       | no-delete |    21 | 127,562 |         74,350 |        32,954 |       15,266 |
+| `workflow,issues,time_entries` | (none)       | full      |    26 | 132,695 |         75,098 |        35,179 |       16,261 |
+| `workflow,issues,time_entries` | (none)       | no-delete |    21 | 127,530 |         74,318 |        32,954 |       15,266 |
 | `workflow,issues,time_entries` | (none)       | read-only |    11 |  76,732 |         49,395 |        16,148 |        8,531 |
-| (every tool)                   | `checklists` | full      |   104 | 320,600 |        146,870 |       107,051 |       42,361 |
-| (every tool)                   | `checklists` | no-delete |    85 | 303,454 |        143,906 |       101,288 |       38,420 |
+| (every tool)                   | `checklists` | full      |   104 | 320,568 |        146,838 |       107,051 |       42,361 |
+| (every tool)                   | `checklists` | no-delete |    85 | 303,422 |        143,874 |       101,288 |       38,420 |
 | (every tool)                   | `checklists` | read-only |    47 | 180,870 |         99,895 |        46,550 |       23,453 |
-| `workflow,checklists`          | `checklists` | full      |    13 |  73,440 |         45,960 |        13,317 |       10,959 |
-| `workflow,checklists`          | `checklists` | no-delete |    13 |  73,557 |         45,960 |        13,317 |       11,076 |
+| `workflow,checklists`          | `checklists` | full      |    13 |  73,416 |         45,936 |        13,317 |       10,959 |
+| `workflow,checklists`          | `checklists` | no-delete |    13 |  73,533 |         45,936 |        13,317 |       11,076 |
 | `workflow,checklists`          | `checklists` | read-only |     7 |  46,824 |         32,388 |         6,364 |        6,310 |
 
 ### Choose tools by group

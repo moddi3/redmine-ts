@@ -29,4 +29,4 @@ export type {
   ResolvedIssueUpdate,
   UpdateField,
 } from "./workflows/issue-update.ts";
-export type { AddedJournal } from "./workflows/read-back.ts";
+export type { AddedJournal, JournalsAfterWrite } from "./workflows/read-back.ts";

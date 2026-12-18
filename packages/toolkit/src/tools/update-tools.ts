@@ -351,8 +351,7 @@ export const applyUpdateTool: ToolSpec = defineTool({
           not_applied,
           journal,
           unverified,
-          seen_journal_id: newest,
-          unseen_after_write: unseen,
+          journals_after_write,
           ...named
         } = result;
         const ok =
@@ -378,9 +377,7 @@ export const applyUpdateTool: ToolSpec = defineTool({
             ...(not_applied.length > 0 && { not_applied }),
             ...(unverified !== undefined && { unverified: true as const }),
             ...(journal && { journal }),
-            ...afterWriteResult(
-              newest === undefined ? undefined : { newest, unseen: unseen ?? [] },
-            ),
+            ...afterWriteResult(journals_after_write),
           },
         };
       }

@@ -1,4 +1,4 @@
-import type { IdName, Issue, Journal } from "@redmine-ts/sdk";
+import type { IdName, Issue } from "@redmine-ts/sdk";
 import type { Client } from "../tools.ts";
 import { resolveIssueUpdate } from "./issue-update.ts";
 import type {
@@ -11,7 +11,7 @@ import type {
 } from "./issue-update.ts";
 import type { Lookups } from "./lookups.ts";
 import { writeAndReadBack } from "./read-back.ts";
-import type { AddedJournal } from "./read-back.ts";
+import type { AddedJournal, JournalsAfterWrite } from "./read-back.ts";
 
 export interface IssueUpdateToApply extends IssueUpdateByName {
   readonly subject?: string;
@@ -85,13 +85,8 @@ export interface WrittenIssueUpdate extends Named {
    * unchecked.
    */
   readonly unverified?: "issue" | "notes";
-  /** With `seen_journal_id`, the highest journal id after the write. Absent when the issue could not be read back. */
-  readonly seen_journal_id?: number;
-  /**
-   * With `seen_journal_id`, the journals above it other than this update's, ascending by id, such as one added
-   * between the check and the write. Empty when there are none.
-   */
-  readonly unseen_after_write?: Array<Journal>;
+  /** With `seen_journal_id`, the journals after the write. Absent without it, and when the issue could not be read back. */
+  readonly journals_after_write?: JournalsAfterWrite;
 }
 
 export type AppliedIssueUpdate = RefusedIssueUpdate | UnchangedIssueUpdate | WrittenIssueUpdate;
@@ -160,10 +155,7 @@ export async function applyIssueUpdate(
     not_applied,
     ...(journal && { journal }),
     ...(notes !== undefined && notesFound === undefined && { unverified: "notes" as const }),
-    ...(journals !== undefined && {
-      seen_journal_id: journals.newest,
-      unseen_after_write: journals.unseen,
-    }),
+    ...(journals !== undefined && { journals_after_write: journals }),
   };
 }
 

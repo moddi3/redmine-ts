@@ -232,7 +232,7 @@ After a write, `issue` is the issue as read back, unless `unverified` is `"issue
 
 ### Refuse the update over journals you have not read
 
-`seen_journal_id` in the update is the id of the newest journal you read, or `0` when the issue had none. With it, `applyIssueUpdate` sends the update as `rm.issues.update` with `expect: { last_journal_id }`, as [Refuse an update over journals you have not read](../sdk/writes.md#refuse-an-update-over-journals-you-have-not-read) describes. When the issue has a journal with a higher id, or none with that id, the call rejects with the SDK's `conflict` with `reason`, and nothing is sent:
+`seen_journal_id` in the update is the id of the newest journal you read, or `0` when the issue had none. With it, `applyIssueUpdate` sends the update as `rm.issues.update` with `expect: { last_journal_id }`, as [Refuse an update over journals you have not read](../sdk/writes.md#refuse-an-update-over-journals-you-have-not-read) describes. When the issue has a journal with a higher id, the call rejects with the SDK's `conflict` with `reason` `"journals_since"`. When it has none with that id, `reason` is `"journal_unknown"`. Either way nothing is sent:
 
 ```ts
 const read = await rm.issues.get({ issue_id: 4812, include: ["journals"] });
@@ -244,22 +244,26 @@ try {
     notes: "Fixed in 2.4.1.",
     seen_journal_id: seen,
   });
-  if (result.outcome === "written" && result.unseen_after_write?.length) {
+  if (result.outcome === "written" && result.journals_after_write?.unseen.length) {
     console.warn(
-      "Landed before the write:",
-      result.unseen_after_write.map(({ id }) => id),
+      "Added since the check:",
+      result.journals_after_write.unseen.map(({ id }) => id),
     );
   }
 } catch (error) {
   if (!RedmineError.is(error, "conflict") || !("reason" in error.data)) {
     throw error;
   }
-  console.log(`Nothing was sent. #4812 has ${error.data.journals.length} new journals.`);
+  console.log(
+    error.data.reason === "journal_unknown"
+      ? `Nothing was sent. #4812 has no journal ${seen} that this key can see.`
+      : `Nothing was sent. #4812 has ${error.data.journals.length} new journals.`,
+  );
 }
 ```
 
 - A refused or unchanged update sends no check, because it sends nothing.
-- A `written` result also holds `seen_journal_id`, the highest journal id after the write, and `unseen_after_write`, the journals above the id you sent that are not this update's, in ascending order. A journal can land between the check and the write, so read those before you pass the new id. Both are absent when the issue could not be read back.
+- A `written` result also holds `journals_after_write`, `{ newest_journal_id, unseen }`. `newest_journal_id` is the highest journal id after the write. `unseen` lists the journals above the id you sent that are not this update's, in ascending order. A journal can land between the check and the write, so read those before you pass the new id. `journals_after_write` is absent when the issue could not be read back.
 - With notes, the call skips the read before the write that finds the journal of the notes. The check found no journal above `seen_journal_id`, so a journal of the key's user above it with the notes is this update's.
 
 ## What stays behind MCP

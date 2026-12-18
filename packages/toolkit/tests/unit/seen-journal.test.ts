@@ -12,6 +12,7 @@ const KEY = "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0";
 const IssuePut = z.object({
   issue: z.object({
     notes: z.string().optional(),
+    private_notes: z.boolean().optional(),
     status_id: z.int().optional(),
     description: z.string().optional(),
   }),
@@ -35,7 +36,7 @@ interface Detail {
 interface FakeJournal {
   id: number;
   user: { id: number; name: string };
-  notes: string;
+  notes: string | null;
   created_on: string;
   private_notes: boolean;
   details: Array<Detail>;
@@ -60,9 +61,20 @@ interface Fake {
   landing?: Array<FakeJournal>;
   access?: Access;
   maxResultBytes?: number;
+  /** Answers the PUT with 409. */
+  conflict?: boolean;
+  /** Fails the read that includes attachments, as the refusal makes. */
+  failReread?: boolean;
 }
 
-function fake({ journals = [], landing = [], access, maxResultBytes }: Fake = {}) {
+function fake({
+  journals = [],
+  landing = [],
+  access,
+  maxResultBytes,
+  conflict = false,
+  failReread = false,
+}: Fake = {}) {
   const state = { journals: [...journals], description: "one", status: 1 };
   const sent: Array<string> = [];
   let nextId = 100;
@@ -71,6 +83,9 @@ function fake({ journals = [], landing = [], access, maxResultBytes }: Fake = {}
     const url = new URL(request.url);
     sent.push(`${request.method} ${url.pathname}${url.search}`);
     if (url.pathname === "/issues/7.json" && request.method === "GET") {
+      if (failReread && url.search.includes("attachments")) {
+        return json({ errors: [] }, 403);
+      }
       return json({
         issue: {
           id: 7,
@@ -92,6 +107,9 @@ function fake({ journals = [], landing = [], access, maxResultBytes }: Fake = {}
       });
     }
     if (url.pathname === "/issues/7.json" && request.method === "PUT") {
+      if (conflict) {
+        return new Response(null, { status: 409 });
+      }
       const { issue } = IssuePut.parse(await request.json());
       state.journals.push(...landing.splice(0));
       const details: Array<Detail> = [];
@@ -113,7 +131,20 @@ function fake({ journals = [], landing = [], access, maxResultBytes }: Fake = {}
         });
         state.description = issue.description;
       }
-      state.journals.push(journal(nextId++, ME, issue.notes ?? "", details));
+      const notes = issue.notes ?? "";
+      if (issue.private_notes === true && notes !== "" && details.length > 0) {
+        const split = { ...journal(nextId++, ME, "", details), notes: null };
+        state.journals.push(split, {
+          ...journal(nextId++, ME, notes),
+          private_notes: true,
+          created_on: split.created_on,
+        });
+      } else {
+        state.journals.push({
+          ...journal(nextId++, ME, notes, details),
+          private_notes: issue.private_notes === true && notes !== "",
+        });
+      }
       return new Response(null, { status: 204 });
     }
     if (url.pathname === "/users/current.json") {
@@ -305,6 +336,40 @@ describe("a write with a stale seen_journal_id", () => {
     expect(result.data).toMatchObject({ kind: "unseen_journals", journals: [{ id: 8 }] });
   });
 
+  test("issues_transition by name refuses and sends nothing", async () => {
+    const redmine = fake({ journals: STALE });
+    const result = await redmine.run("issues_transition", {
+      issue_id: 7,
+      status: "In Progress",
+      seen_journal_id: 3,
+    });
+    expect(redmine.writes()).toEqual([]);
+    expect(result.data).toMatchObject({
+      kind: "unseen_journals",
+      reason: "journals_since",
+      journals: [{ id: 8 }],
+    });
+  });
+
+  test("says where the journals are when reading them again fails", async () => {
+    const redmine = fake({ journals: STALE, failReread: true });
+    const result = await redmine.run("issues_update", {
+      issue_id: 7,
+      notes: "Closing",
+      seen_journal_id: 3,
+    });
+    expect(redmine.writes()).toEqual([]);
+    expect(result.text).toBe(
+      "Nothing was written to issue 7. It has 1 journal newer than 3. Reading them failed; issue_context with journals_after 3 returns them. Read them, decide again, and pass seen_journal_id 8 to write.",
+    );
+    expect(result.data).toMatchObject({
+      kind: "unseen_journals",
+      newest_journal_id: 8,
+      journals: [],
+      journals_omitted: 1,
+    });
+  });
+
   test("text_edit of a description refuses on its own read and sends nothing", async () => {
     const redmine = fake({ journals: STALE });
     const uri = "redmine://issues/7/description";
@@ -373,6 +438,75 @@ describe("a write with a current seen_journal_id", () => {
     });
   });
 
+  test("issues_update with notes tells its own journal from another of the key's that landed", async () => {
+    const redmine = fake({ journals: STALE, landing: [journal(50, ME, "Also seen in 2.3")] });
+    const result = await redmine.run("issues_update", {
+      issue_id: 7,
+      notes: "Closing",
+      seen_journal_id: 8,
+    });
+    expect(result.data).toEqual({
+      ok: true,
+      journal: { id: 100, note: 4 },
+      seen_journal_id: 100,
+      unseen_after_write: [50],
+    });
+  });
+
+  test("issues_update with private notes and a change counts the journal Redmine splits off as its own", async () => {
+    const redmine = fake({ journals: STALE, landing: [journal(50, IVAN, "Wait")] });
+    const result = await redmine.run("issues_update", {
+      issue_id: 7,
+      notes: "Closing",
+      private_notes: true,
+      status_id: 2,
+      seen_journal_id: 8,
+    });
+    expect(redmine.state.journals.slice(-2)).toMatchObject([
+      { id: 100, notes: null, details: [{ name: "status_id" }] },
+      { id: 101, notes: "Closing", private_notes: true },
+    ]);
+    expect(result.data).toEqual({
+      ok: true,
+      journal: { id: 101, note: 5 },
+      seen_journal_id: 101,
+      unseen_after_write: [50],
+    });
+  });
+
+  const priority = { property: "attr", name: "priority_id", old_value: "2", new_value: "3" };
+  const sameSecond = journal(100, ME, "").created_on;
+  test.each([
+    [
+      "public notes, a change of the key's in the same second",
+      false,
+      journal(50, ME, "", [priority]),
+    ],
+    ["private notes, a change of the key's", true, journal(50, ME, "", [priority])],
+    [
+      "private notes, another user's change in the same second",
+      true,
+      { ...journal(50, IVAN, "", [priority]), created_on: sameSecond },
+    ],
+    [
+      "private notes, notes of the key's in the same second",
+      true,
+      { ...journal(50, ME, "Also seen in 2.3"), created_on: sameSecond },
+    ],
+  ])("issues_update with %s lists that journal", async (_, private_notes, landed) => {
+    const redmine = fake({
+      journals: STALE,
+      landing: [private_notes ? landed : { ...landed, created_on: sameSecond }],
+    });
+    const result = await redmine.run("issues_update", {
+      issue_id: 7,
+      notes: "Closing",
+      private_notes,
+      seen_journal_id: 8,
+    });
+    expect(result.data).toMatchObject({ journal: { id: 100 }, unseen_after_write: [50] });
+  });
+
   test("issues_update without notes tells its own journal from one that landed", async () => {
     const redmine = fake({ journals: STALE, landing: [journal(50, IVAN, "Wait")] });
     const result = await redmine.run("issues_update", {
@@ -414,6 +548,21 @@ describe("a write with a current seen_journal_id", () => {
     });
   });
 
+  test("applyIssueUpdate returns the journals after the write", async () => {
+    const redmine = fake({ journals: STALE, landing: [journal(50, IVAN, "Wait")] });
+    const result = await applyIssueUpdate(redmine.rm, createLookups(redmine.rm)(), {
+      issue_id: 7,
+      status: "In Progress",
+      notes: "Taking it",
+      seen_journal_id: 8,
+    });
+    expect(result).toMatchObject({
+      outcome: "written",
+      journal: { id: 100 },
+      journals_after_write: { newest_journal_id: 100, unseen: [{ id: 50, notes: "Wait" }] },
+    });
+  });
+
   test("text_edit of a description writes and reports the gap", async () => {
     const redmine = fake({ journals: STALE, landing: [journal(50, IVAN, "Wait")] });
     const uri = "redmine://issues/7/description";
@@ -445,6 +594,16 @@ describe("seen_journal_id", () => {
     expect(result.text).toBe(
       "Invalid input for text_edit: seen_journal_id is for an issue description. A journal's notes or a wiki page has no journals to check. Nothing was sent.",
     );
+  });
+
+  test("leaves a conflict that Redmine answers as it is without the field", async () => {
+    const args = { issue_id: 7, status_id: 2 };
+    const without = await fake({ journals: STALE, conflict: true }).run("issues_update", args);
+    const redmine = fake({ journals: STALE, conflict: true });
+    const withField = await redmine.run("issues_update", { ...args, seen_journal_id: 8 });
+    expect(redmine.writes()).toEqual(["PUT /issues/7.json"]);
+    expect(without.data).toMatchObject({ kind: "conflict" });
+    expect(withField).toEqual(without);
   });
 
   test("leaves issues_update as it was when absent", async () => {

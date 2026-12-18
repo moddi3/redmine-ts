@@ -146,6 +146,32 @@ describeServers("seen_journal_id", (server) => {
     });
   });
 
+  it("issues_update with private notes and a change counts both of its journals as its own", async () => {
+    const { issue_id } = await discussed();
+    const seen = await newest(issue_id);
+    const statuses = await admin.issueStatuses.list().all();
+    const inProgress = statuses.find(({ name }) => name === "In Progress")!;
+    const result = await write("issues_update", {
+      issue_id,
+      notes: `Private ${marker}`,
+      private_notes: true,
+      status_id: inProgress.id,
+      seen_journal_id: seen,
+    });
+    const { journals } = await admin.issues.get({ issue_id, include: ["journals"] });
+    const added = journals.filter(({ id }) => id > seen);
+    expect(added).toMatchObject([
+      { notes: null, private_notes: false, details: [{ name: "status_id" }] },
+      { notes: `Private ${marker}`, private_notes: true, details: [] },
+    ]);
+    const latest = Math.max(...added.map(({ id }) => id));
+    expect(result.structuredContent).toEqual({
+      ok: true,
+      journal: { id: latest, note: 4 },
+      seen_journal_id: latest,
+    });
+  });
+
   it("an id of another issue's journal counts as stale", async () => {
     const first = await discussed();
     const { issue_id } = await discussed();

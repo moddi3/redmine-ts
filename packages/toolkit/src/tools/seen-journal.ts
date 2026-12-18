@@ -32,7 +32,7 @@ export const AfterWrite: z.ZodObject<{
     .array(z.int())
     .optional()
     .describe(
-      "Ids of journals above the seen_journal_id sent that are not this write's, added before the write landed. issue_context with journals_after reads them.",
+      "Ids of journals above the seen_journal_id sent that are not this write's, added since the check. issue_context with journals_after reads them.",
     ),
 });
 
@@ -42,9 +42,9 @@ export function afterWriteResult(
   if (journals === undefined) {
     return {};
   }
-  const { newest, unseen } = journals;
+  const { newest_journal_id, unseen } = journals;
   return {
-    seen_journal_id: newest,
+    seen_journal_id: newest_journal_id,
     ...(unseen.length > 0 && { unseen_after_write: unseen.map(({ id }) => id) }),
   };
 }

@@ -40,8 +40,14 @@ export interface ReadBack {
   readonly journals?: JournalsAfterWrite;
 }
 
+/** The journals of an issue after a write checked against the newest journal the caller read. */
 export interface JournalsAfterWrite {
-  readonly newest: number;
+  /** The highest journal id after the write. */
+  readonly newest_journal_id: number;
+  /**
+   * The journals above the id the caller read other than the write's own, ascending by id, such as one added
+   * since the check. Empty when there are none.
+   */
   readonly unseen: Array<Journal>;
 }
 
@@ -137,12 +143,37 @@ export function journalsAfterWrite(
   own: Journal | undefined,
 ): JournalsAfterWrite {
   const journals = issue.journals ?? [];
+  const split = own === undefined ? undefined : splitFrom(journals, seen, own);
   return {
-    newest: newestOf(journals),
+    newest_journal_id: newestOf(journals),
     unseen: journals
-      .filter((journal) => journal.id > seen && journal.id !== own?.id)
+      .filter((journal) => journal.id > seen && journal.id !== own?.id && journal.id !== split?.id)
       .toSorted((a, b) => a.id - b.id),
   };
+}
+
+/**
+ * Redmine saves the field changes of a write with private notes as a journal of their own, just before the
+ * notes, and gives the notes its `created_on`.
+ */
+function splitFrom(
+  journals: ReadonlyArray<Journal>,
+  seen: number,
+  notes: Journal,
+): Journal | undefined {
+  if (!notes.private_notes) {
+    return undefined;
+  }
+  return journals
+    .toSorted((a, b) => a.id - b.id)
+    .findLast(
+      (journal) =>
+        journal.id > seen &&
+        journal.id < notes.id &&
+        journal.user?.id === notes.user?.id &&
+        !journal.notes &&
+        journal.created_on === notes.created_on,
+    );
 }
 
 export function withoutFailingTheWrite<T>(read: Promise<T>): Promise<T | undefined> {

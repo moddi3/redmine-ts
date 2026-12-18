@@ -16,15 +16,19 @@ try {
     notes: "Fixed in 2.4.1.",
     seen_journal_id: seen,
   });
-  if (result.outcome === "written" && result.unseen_after_write?.length) {
+  if (result.outcome === "written" && result.journals_after_write?.unseen.length) {
     console.warn(
-      "Landed before the write:",
-      result.unseen_after_write.map(({ id }) => id),
+      "Added since the check:",
+      result.journals_after_write.unseen.map(({ id }) => id),
     );
   }
 } catch (error) {
   if (!RedmineError.is(error, "conflict") || !("reason" in error.data)) {
     throw error;
   }
-  console.log(`Nothing was sent. #4812 has ${error.data.journals.length} new journals.`);
+  console.log(
+    error.data.reason === "journal_unknown"
+      ? `Nothing was sent. #4812 has no journal ${seen} that this key can see.`
+      : `Nothing was sent. #4812 has ${error.data.journals.length} new journals.`,
+  );
 }
