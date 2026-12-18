@@ -194,8 +194,7 @@ const pluginList = z.preprocess(
         .split(",")
         .map((name) => name.trim())
         .filter((name) => name !== "");
-      const plugins = PLUGINS.filter((plugin) => names.includes(plugin));
-      const unknown = names.find((name) => !plugins.some((plugin) => plugin === name));
+      const unknown = names.find((name) => !PLUGINS.some((plugin) => plugin === name));
       if (unknown !== undefined) {
         ctx.addIssue({
           code: "custom",
@@ -203,7 +202,7 @@ const pluginList = z.preprocess(
         });
         return z.NEVER;
       }
-      return plugins;
+      return PLUGINS.filter((plugin) => names.includes(plugin));
     }),
 );
 

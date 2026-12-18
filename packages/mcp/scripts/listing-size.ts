@@ -43,9 +43,10 @@ const rows = [
   "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |",
 ];
 const sum = (values: ReadonlyArray<number>) => values.reduce((total, value) => total + value, 0);
+const CHECKLISTS: Array<Plugin> = ["checklists"];
 const runs = [
   ...SELECTIONS.map((selection) => ({ selection, plugins: [] })),
-  ...WITH_CHECKLISTS.map((selection) => ({ selection, plugins: ["checklists" as const] })),
+  ...WITH_CHECKLISTS.map((selection) => ({ selection, plugins: CHECKLISTS })),
 ];
 for (const { selection, plugins } of runs) {
   for (const access of ACCESS) {

@@ -135,6 +135,9 @@ type ChecklistInput = z.output<typeof Input>;
 
 type Entry = Readonly<Record<string, string | number | boolean>>;
 
+/** An existing item, or the index in `add` of a new one. */
+type Slot = Stored | number;
+
 /**
  * The plugin's `checklists_attributes`. On an existing issue it must be an object keyed by index, as
  * Redmine answers 500 to an array, and every entry for an existing item names its subject again, as
@@ -147,9 +150,8 @@ function checklistAttributes(
 ): Record<string, Entry> {
   const changes = new Map(change.map((item) => [item.id, item]));
   const placing = [...add, ...change].some((item) => item.position !== undefined);
-  const positions = new Map<Stored | number, number>();
+  const positions = new Map<Slot, number>();
   if (placing) {
-    type Slot = Stored | number;
     const placed: Array<{ slot: Slot; position: number }> = [
       ...before.flatMap((item) => {
         const position = changes.get(item.id)?.position;
