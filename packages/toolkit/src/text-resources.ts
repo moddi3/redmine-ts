@@ -29,13 +29,6 @@ interface TextSource extends TextTemplate {
   ): Promise<string | { readonly text: string; readonly uri: string }>;
 }
 
-export const WIKI_TEXT_URI: RegExp =
-  /^redmine:\/\/projects\/([^/?]+)\/wiki\/([^/?]+)(?:\?version=([1-9]\d*))?$/;
-
-export const DESCRIPTION_URI: RegExp = /^redmine:\/\/issues\/([1-9]\d*)\/description$/;
-
-export const NOTES_URI: RegExp = /^redmine:\/\/issues\/([1-9]\d*)\/journals\/([1-9]\d*)\/notes$/;
-
 const SOURCES: ReadonlyArray<TextSource> = [
   {
     uriTemplate: "redmine://projects/{project_id}/wiki/{title}{?version}",
@@ -44,7 +37,7 @@ const SOURCES: ReadonlyArray<TextSource> = [
     description:
       "The whole text of a wiki page, at version when given. text_range.uri names the version the page tool read.",
     mimeType: "text/plain",
-    pattern: WIKI_TEXT_URI,
+    pattern: /^redmine:\/\/projects\/([^/?]+)\/wiki\/([^/?]+)(?:\?version=([1-9]\d*))?$/,
     read: async (rm, _, [project_id = "", wiki_page_title = "", version]) => {
       const page = { project_id, wiki_page_title };
       if (version !== undefined) {
@@ -60,7 +53,7 @@ const SOURCES: ReadonlyArray<TextSource> = [
     title: "Redmine issue description",
     description: "The whole description of an issue.",
     mimeType: "text/plain",
-    pattern: DESCRIPTION_URI,
+    pattern: /^redmine:\/\/issues\/([1-9]\d*)\/description$/,
     read: async (rm, _, [id]) => (await rm.issues.get({ issue_id: Number(id) })).description ?? "",
   },
   {
@@ -69,7 +62,7 @@ const SOURCES: ReadonlyArray<TextSource> = [
     title: "Redmine journal notes",
     description: "The whole notes of one journal of an issue.",
     mimeType: "text/plain",
-    pattern: NOTES_URI,
+    pattern: /^redmine:\/\/issues\/([1-9]\d*)\/journals\/([1-9]\d*)\/notes$/,
     read: async (rm, _, [issueId, journalId]) => {
       const issue = await rm.issues.get({ issue_id: Number(issueId), include: ["journals"] });
       return journalOf(issue, Number(journalId)).notes ?? "";
@@ -194,6 +187,13 @@ function sourceOf(
     }
   }
   return undefined;
+}
+
+export function parseTextUri(
+  uri: string,
+): { readonly name: string; readonly segments: ReadonlyArray<string | undefined> } | undefined {
+  const found = sourceOf(uri);
+  return found && { name: found.source.name, segments: found.segments };
 }
 
 export function textLink(uri: string): ResourceLink {

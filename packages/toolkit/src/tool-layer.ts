@@ -179,10 +179,12 @@ export function createRedmineTools(
     : redactingAuth(config.auth);
   const sent = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const send = observe === undefined ? sent : observed(sent, observe, redact);
-  const unhidden = createRedmine({ ...config, auth, normalize: true, fetch: send });
-  const rm = reveal
-    ? unhidden
-    : createRedmine({ ...config, auth, normalize: true, fetch: hidingKeys(send, redact) });
+  const rm = createRedmine({
+    ...config,
+    auth,
+    normalize: true,
+    fetch: reveal ? send : hidingKeys(send, redact),
+  });
   const lookups = createLookups(rm);
   const budget = resultBudget(maxResultBytes);
   const specs = [
@@ -246,16 +248,16 @@ export function createRedmineTools(
     if (reason !== undefined) {
       return redmineFailure(tool, invalidInput(reason), redact);
     }
+    const client = signal === undefined ? rm : rm.with({ signal });
     const context: ToolContext = {
       access,
       lookups: lookups(signal),
       redact,
-      unhidden: signal === undefined ? unhidden : unhidden.with({ signal }),
+      unhidden: client.with({ fetch: send }),
       files,
       uploadLinks,
       budget,
     };
-    const client = signal === undefined ? rm : rm.with({ signal });
     return run(tool, client, args, context, observe, redact, signal);
   };
   const listed = specs.filter((tool) => (selected?.has(tool.name) ?? true) && shown(tool));

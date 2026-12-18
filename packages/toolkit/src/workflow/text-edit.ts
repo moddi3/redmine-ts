@@ -3,14 +3,7 @@ import { z } from "zod";
 import { HIDDEN } from "../api-keys.ts";
 import { BY_METHOD } from "../catalog-tools.ts";
 import { wholeText } from "../text-range.ts";
-import {
-  DESCRIPTION_URI,
-  journalOf,
-  journalUri,
-  NOTES_URI,
-  WIKI_TEXT_URI,
-  wikiUri,
-} from "../text-resources.ts";
+import { journalOf, journalUri, parseTextUri, wikiUri } from "../text-resources.ts";
 import type { Client, ToolContext, ToolSpec } from "../tools.ts";
 import { bestEffort, defineTool, ToolError } from "./define.ts";
 import { lineDiff } from "./diff.ts";
@@ -33,40 +26,30 @@ const EDITABLE =
   "redmine://issues/{id}/description, redmine://issues/{id}/journals/{journal_id}/notes and redmine://projects/{project_id}/wiki/{title}{?version}";
 
 function targetOf(uri: string): Target {
-  const description = DESCRIPTION_URI.exec(uri);
-  if (description !== null) {
-    return { kind: "description", issueId: Number(description[1]) };
-  }
-  const notes = NOTES_URI.exec(uri);
-  if (notes !== null) {
-    return { kind: "notes", issueId: Number(notes[1]), journalId: Number(notes[2]) };
-  }
-  const wiki = WIKI_TEXT_URI.exec(uri);
-  if (wiki !== null) {
-    try {
+  const { name, segments: [first = "", second = "", third] = [] } = parseTextUri(uri) ?? {};
+  switch (name) {
+    case "issue_description":
+      return { kind: "description", issueId: Number(first) };
+    case "journal_notes":
+      return { kind: "notes", issueId: Number(first), journalId: Number(second) };
+    case "wiki_page_text":
       return {
         kind: "wiki",
-        projectId: decodeURIComponent(wiki[1] ?? ""),
-        title: decodeURIComponent(wiki[2] ?? ""),
-        version: wiki[3] === undefined ? undefined : Number(wiki[3]),
+        projectId: first,
+        title: second,
+        version: third === undefined ? undefined : Number(third),
       };
-    } catch {
-      // A malformed escape is refused below like any other URI.
-    }
+    default:
+      throw invalidInput(`uri ${uri} is not editable. text_edit edits ${EDITABLE}`);
   }
-  throw invalidInput(`uri ${uri} is not editable. text_edit edits ${EDITABLE}`);
 }
 
 const Overwrote = z
   .object({
-    diff: z
-      .string()
-      .describe(
-        "The change another save made between the read that gave hash and this edit, which this edit replaced.",
-      ),
+    diff: z.string().describe("The change this edit replaced."),
   })
   .describe(
-    "Present when another save changed the description after text_edit compared hash and before it wrote, so the edit replaced that change. Nothing was undone; apply that change again if it is still wanted.",
+    "Present when another save changed the description between text_edit's hash check and its write, so this edit replaced it. Nothing was undone; apply that change again if it is still wanted.",
   );
 
 export const textEditTool: ToolSpec = defineTool({
@@ -74,14 +57,15 @@ export const textEditTool: ToolSpec = defineTool({
   title: "Edit a long text",
   description: [
     "Changes part of a description, a journal's notes or a wiki page by old and new text, without sending the whole text.",
-    `uri: a <field>_range.uri or one of ${EDITABLE}.`,
-    "hash: <field>_hash or <field>_range.hash from the read, or hash from the last text_edit. A text changed since is refused with text_changed.",
-    "Each edit applies to the text the edits before it left, and its old must occur there exactly count times, 1 by default. All edits apply or none: edit_not_found shows the closest lines, edit_ambiguous and edit_count_mismatch the line of each match.",
-    "comment: the journal notes of a description edit, or a wiki version's comment.",
+    "A text changed since the read that gave hash is refused with text_changed.",
+    "All edits apply or none: edit_not_found shows the closest lines, edit_ambiguous and edit_count_mismatch the line of each match.",
     "Returns {uri, hash, total_length, diff}, with journal for a description, version for a wiki page, and overwrote when another save landed between its read and write.",
   ].join(" "),
   input: z.strictObject({
-    uri: z.string().min(1).describe("The text to edit, such as redmine://issues/7/description."),
+    uri: z
+      .string()
+      .min(1)
+      .describe(`The text to edit: a <field>_range.uri, or one of ${EDITABLE}.`),
     hash: z
       .string()
       .min(1)
@@ -94,16 +78,14 @@ export const textEditTool: ToolSpec = defineTool({
           old: z
             .string()
             .min(1)
-            .describe(
-              "Text to find, exactly as the text has it; line breaks compare equal whether CRLF or LF.",
-            ),
+            .describe("Text to find, exactly as the text has it; CRLF and LF compare equal."),
           new: z.string().describe("Text to put in its place; empty removes old."),
           count: z
             .int()
             .min(1)
             .optional()
             .describe(
-              "How many times old occurs, 1 by default; every occurrence is replaced, such as to rename a term everywhere. Count it in the whole text, not only in the part read.",
+              "How many times old occurs, 1 by default; each is replaced. Count it in the whole text, not only in the part read.",
             ),
         }),
       )
@@ -113,7 +95,7 @@ export const textEditTool: ToolSpec = defineTool({
       .string()
       .optional()
       .describe(
-        "For a description, notes of the journal that records the edit; for a wiki page, the version's comment. Refused for a journal's notes.",
+        "A description edit's journal notes, or a wiki version's comment. Refused for a journal's notes.",
       ),
   }),
   output: z.object({
@@ -123,7 +105,7 @@ export const textEditTool: ToolSpec = defineTool({
     diff: z
       .string()
       .describe(
-        "The changed lines, - old and + new, with one unchanged line around each run, as issue_context shows a description change, cut to about 1000 characters.",
+        "The changed lines, as issue_context shows a description change, cut to about 1000 characters.",
       ),
     journal_uri: z
       .string()
@@ -162,7 +144,7 @@ export const textEditTool: ToolSpec = defineTool({
     }
     const note = comment === "" ? undefined : comment;
     const { redact, unhidden } = context;
-    const prepare = async (text: string): Promise<Prepared> => {
+    const prepare = async (text: string) => {
       const shown = redact(text);
       const current = await wholeText(shown, uri);
       if (current.hash !== hash) {
@@ -170,10 +152,7 @@ export const textEditTool: ToolSpec = defineTool({
       }
       const edited = applyEdits(text, edits);
       if (edited === text) {
-        throw new ToolError(`The edits leave the text at ${uri} as it was. Nothing was written.`, {
-          kind: "invalid_input",
-          detail: "The edits leave the text as it was.",
-        });
+        throw invalidInput("the edits leave the text as it was, so nothing was written");
       }
       const after = redact(edited);
       return { shown, edited, after, ...lineDiff(shown, after, true) };
@@ -186,18 +165,14 @@ export const textEditTool: ToolSpec = defineTool({
         });
         const edit = await prepare(journalOf(issue, target.journalId).notes ?? "");
         await rm.journals.update({ journal_id: target.journalId, notes: edit.edited });
-        return { structured: await edited(uri, edit.after, edit.diff) };
+        return { structured: await result(uri, edit.after, edit.diff) };
       }
       case "wiki": {
         const page = { project_id: target.projectId, wiki_page_title: target.title };
         const { text, version } =
           target.version === undefined
             ? await unhidden.wiki.get(page)
-            : {
-                text: (await unhidden.wiki.getVersion({ ...page, version_id: target.version }))
-                  .text,
-                version: target.version,
-              };
+            : await unhidden.wiki.getVersion({ ...page, version_id: target.version });
         const edit = await prepare(text);
         try {
           await rm.wiki.update({
@@ -208,13 +183,17 @@ export const textEditTool: ToolSpec = defineTool({
           });
         } catch (error) {
           if (RedmineError.is(error, "conflict")) {
-            throw textChanged(uri, hash, await currentHash(context, page, uri));
+            const now = await bestEffort(
+              async () => (await wholeText(redact((await unhidden.wiki.get(page)).text), uri)).hash,
+              undefined,
+            );
+            throw textChanged(uri, hash, now);
           }
           throw error;
         }
         const next = wikiUri(target.projectId, target.title, version + 1);
         return {
-          structured: { ...(await edited(next, edit.after, edit.diff)), version: version + 1 },
+          structured: { ...(await result(next, edit.after, edit.diff)), version: version + 1 },
         };
       }
       case "description": {
@@ -231,13 +210,13 @@ export const textEditTool: ToolSpec = defineTool({
         });
         const found = await ownJournal(rm, context, target.issueId, newest, edit.after);
         if (found === undefined) {
-          return { structured: await edited(uri, edit.after, edit.diff) };
+          return { structured: await result(uri, edit.after, edit.diff) };
         }
         const { journal, note: number, stored, replaced } = found;
         const overwrote = (await wholeText(replaced, uri)).hash !== hash;
         return {
           structured: {
-            ...(await edited(uri, stored, edit.diff)),
+            ...(await result(uri, stored, edit.diff)),
             journal: { id: journal.id, note: number },
             ...(edit.cut ? { journal_uri: journalUri(target.issueId, journal.id) } : {}),
             ...(overwrote
@@ -250,18 +229,7 @@ export const textEditTool: ToolSpec = defineTool({
   },
 });
 
-interface Prepared {
-  /** The text as read, with the credential hidden. */
-  readonly shown: string;
-  /** The text to write, with the credential where the text had it. */
-  readonly edited: string;
-  /** `edited` with the credential hidden. */
-  readonly after: string;
-  readonly diff: string;
-  readonly cut: boolean;
-}
-
-async function edited(uri: string, text: string, diff: string) {
+async function result(uri: string, text: string, diff: string) {
   return { uri, hash: (await wholeText(text, uri)).hash, total_length: text.length, diff };
 }
 
@@ -269,17 +237,6 @@ function textChanged(uri: string, sent: string, now: string | undefined): ToolEr
   return new ToolError(
     `The text at ${uri} changed since the read with hash ${sent}. Nothing was written. Read it again, such as with text_read, and send the edits with its new hash.`,
     { kind: "text_changed", uri, ...(now === undefined ? {} : { hash: now }) },
-  );
-}
-
-async function currentHash(
-  { redact, unhidden }: ToolContext,
-  page: { readonly project_id: string; readonly wiki_page_title: string },
-  uri: string,
-): Promise<string | undefined> {
-  return bestEffort(
-    async () => (await wholeText(redact((await unhidden.wiki.get(page)).text), uri)).hash,
-    undefined,
   );
 }
 

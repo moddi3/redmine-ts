@@ -128,9 +128,11 @@ function fake(state: State): Routes {
   };
 }
 
+const STEPS = "Steps:\n1. Open the page\n2. Click Save\n3. See the error";
+
 function stateWith(fields: Partial<State> = {}): State {
   return {
-    description: "Steps:\n1. Open the page\n2. Click Save\n3. See the error",
+    description: STEPS,
     journals: [journal(81, "First reply\nwith two lines")],
     wiki: { text: "Install\nRun the installer", version: 3 },
     ...fields,
@@ -209,41 +211,38 @@ describe("text_edit on a description", () => {
     expect(state.journals.at(-1)?.notes).toBe("Renamed the symptom");
   });
 
-  it("matches LF against a CRLF text and writes CRLF back", async () => {
-    const state = stateWith({ description: "one\r\ntwo\r\nthree" });
-    const { client } = await setUp(state);
-    const { structuredContent: result } = await callOk<Edited>(client, "text_edit", {
-      uri: DESCRIPTION,
-      hash: hashOf("one\r\ntwo\r\nthree"),
+  it.each([
+    {
+      name: "matches LF against a CRLF text and writes CRLF back",
+      description: "one\r\ntwo\r\nthree",
       edits: [{ old: "two\nthree", new: "2\n3\n4" }],
-    });
-    expect(state.description).toBe("one\r\n2\r\n3\r\n4");
-    expect(result.hash).toBe(hashOf("one\r\n2\r\n3\r\n4"));
-  });
-
-  it("applies the edits in order, each to the text the one before it left", async () => {
-    const state = stateWith({ description: "alpha beta" });
-    const { client } = await setUp(state);
-    await callOk(client, "text_edit", {
-      uri: DESCRIPTION,
-      hash: hashOf("alpha beta"),
+      written: "one\r\n2\r\n3\r\n4",
+    },
+    {
+      name: "applies the edits in order, each to the text the one before it left",
+      description: "alpha beta",
       edits: [
         { old: "alpha", new: "gamma" },
         { old: "gamma beta", new: "delta" },
       ],
-    });
-    expect(state.description).toBe("delta");
-  });
-
-  it("replaces every occurrence when count matches, such as to rename a term", async () => {
-    const state = stateWith({ description: "foo\nbar foo\nfoo baz" });
-    const { client } = await setUp(state);
-    await callOk(client, "text_edit", {
-      uri: DESCRIPTION,
-      hash: hashOf("foo\nbar foo\nfoo baz"),
+      written: "delta",
+    },
+    {
+      name: "replaces every occurrence when count matches, such as to rename a term",
+      description: "foo\nbar foo\nfoo baz",
       edits: [{ old: "foo", new: "qux", count: 3 }],
+      written: "qux\nbar qux\nqux baz",
+    },
+  ])("$name", async ({ description, edits, written }) => {
+    const state = stateWith({ description });
+    const { client } = await setUp(state);
+    const { structuredContent: result } = await callOk<Edited>(client, "text_edit", {
+      uri: DESCRIPTION,
+      hash: hashOf(description),
+      edits,
     });
-    expect(state.description).toBe("qux\nbar qux\nqux baz");
+    expect(state.description).toBe(written);
+    expect(result.hash).toBe(hashOf(written));
   });
 
   it("returns the next hash, so a second edit needs no read", async () => {
@@ -319,58 +318,60 @@ describe("text_edit refusals", () => {
     expect(writes(seen)).toEqual([]);
   });
 
-  it("refuses an old that occurs twice with the line of each match", async () => {
-    const state = stateWith({ description: "save\nthen\nsave" });
-    const { client, seen } = await setUp(state);
-    const { data } = await refusal(client, {
-      uri: DESCRIPTION,
-      hash: hashOf("save\nthen\nsave"),
-      edits: [{ old: "save", new: "store" }],
-    });
-    expect(data).toEqual({
-      kind: "edit_ambiguous",
-      edit: 0,
-      detail:
-        "edits[0].old occurs 2 times, at lines 1, 3. Add surrounding text so that it occurs once, or pass count: 2 to replace each. Nothing was changed.",
-      lines: [1, 3],
-    });
-    expect(writes(seen)).toEqual([]);
-  });
+  const counted = ["a", "x", "x", "b", "x", "x", "x"].join("\n");
 
-  it("refuses a count that does not match, with the lines of every match", async () => {
-    const text = ["a", "x", "x", "b", "x", "x", "x"].join("\n");
-    const state = stateWith({ description: text });
-    const { client, seen } = await setUp(state);
+  it.each([
+    {
+      name: "an old that occurs twice, with the line of each match",
+      description: "save\nthen\nsave",
+      edit: { old: "save", new: "store" },
+      expected: {
+        kind: "edit_ambiguous",
+        edit: 0,
+        detail:
+          "edits[0].old occurs 2 times, at lines 1, 3. Add surrounding text so that it occurs once, or pass count: 2 to replace each. Nothing was changed.",
+        lines: [1, 3],
+      },
+    },
+    {
+      name: "a count below the matches, with the line of every match",
+      description: counted,
+      edit: { old: "x", new: "y", count: 3 },
+      expected: {
+        kind: "edit_count_mismatch",
+        edit: 0,
+        detail:
+          "edits[0].old occurs 5 times, at lines 2, 3, 5, 6, 7; count is 3. Nothing was changed.",
+        lines: [2, 3, 5, 6, 7],
+      },
+    },
+    {
+      name: "a count above the matches",
+      description: counted,
+      edit: { old: "a", new: "z", count: 2 },
+      expected: { kind: "edit_count_mismatch", edit: 0, lines: [1] },
+    },
+    {
+      name: "a missing old with edit_not_found for any count",
+      description: STEPS,
+      edit: { old: "nowhere", new: "z", count: 4 },
+      expected: { kind: "edit_not_found", edit: 0 },
+    },
+    {
+      name: "edits that leave the text as it was",
+      description: STEPS,
+      edit: { old: "Open", new: "Open" },
+      expected: { kind: "invalid_input" },
+    },
+  ])("refuses $name, and writes nothing", async ({ description, edit, expected }) => {
+    const { client, seen } = await setUp(stateWith({ description }));
     const { data } = await refusal(client, {
       uri: DESCRIPTION,
-      hash: hashOf(text),
-      edits: [{ old: "x", new: "y", count: 3 }],
+      hash: hashOf(description),
+      edits: [edit],
     });
-    expect(data).toEqual({
-      kind: "edit_count_mismatch",
-      edit: 0,
-      detail:
-        "edits[0].old occurs 5 times, at lines 2, 3, 5, 6, 7; count is 3. Nothing was changed.",
-      lines: [2, 3, 5, 6, 7],
-    });
-    const fewer = await refusal(client, {
-      uri: DESCRIPTION,
-      hash: hashOf(text),
-      edits: [{ old: "a", new: "z", count: 2 }],
-    });
-    expect(fewer.data).toMatchObject({ kind: "edit_count_mismatch", edit: 0, lines: [1] });
+    expect(data).toMatchObject(expected);
     expect(writes(seen)).toEqual([]);
-  });
-
-  it("refuses edit_not_found for any count", async () => {
-    const state = stateWith();
-    const { client } = await setUp(state);
-    const { data } = await refusal(client, {
-      uri: DESCRIPTION,
-      hash: hashOf(state.description),
-      edits: [{ old: "nowhere", new: "z", count: 4 }],
-    });
-    expect(data).toMatchObject({ kind: "edit_not_found", edit: 0 });
   });
 
   it("refuses a stale hash with text_changed and the current hash, and writes nothing", async () => {
@@ -390,55 +391,46 @@ describe("text_edit refusals", () => {
     expect(writes(seen)).toEqual([]);
   });
 
-  it("refuses an empty old before it reads anything", async () => {
-    const { client, seen } = await setUp(stateWith());
-    const { message } = await refusal(client, {
-      uri: DESCRIPTION,
-      hash: "000000000000",
-      edits: [{ old: "", new: "x" }],
-    });
-    expect(message).toMatch(/^Invalid input for text_edit: .*edits\/0\/old/);
-    expect(seen).toEqual([]);
-  });
-
   it.each([
-    ["a journal as Markdown", "redmine://issues/7/journals/81"],
-    ["an attachment", "redmine://attachments/5"],
-    ["an issue", "redmine://issues/7"],
-  ])("refuses %s as not editable", async (_, uri) => {
+    { name: "an empty old", uri: DESCRIPTION, edit: { old: "", new: "x" }, says: "edits/0/old" },
+    ...["redmine://issues/7/journals/81", "redmine://attachments/5", "redmine://issues/7"].map(
+      (uri) => ({
+        name: uri,
+        uri,
+        edit: { old: "a", new: "b" },
+        says: `uri ${uri} is not editable`,
+      }),
+    ),
+    {
+      name: "comment on a journal's notes",
+      uri: NOTES,
+      edit: { old: "First", new: "Second" },
+      comment: "why",
+      says: "comment is for a description or a wiki page",
+    },
+    {
+      name: "the placeholder in old",
+      uri: DESCRIPTION,
+      edit: { old: `api_key: ${HIDDEN}`, new: "api_key: none" },
+      says: `edits[0] holds ${HIDDEN}`,
+    },
+    {
+      name: "the placeholder in new",
+      uri: DESCRIPTION,
+      edit: { old: "port: 80", new: `port: ${HIDDEN}` },
+      says: `edits[0] holds ${HIDDEN}`,
+    },
+  ])("refuses $name before it reads anything", async ({ uri, edit, comment, says }) => {
     const { client, seen } = await setUp(stateWith());
     const { message, data } = await refusal(client, {
       uri,
       hash: "000000000000",
-      edits: [{ old: "a", new: "b" }],
+      edits: [edit],
+      ...(comment === undefined ? {} : { comment }),
     });
     expect(data).toMatchObject({ kind: "invalid_input" });
-    expect(message).toContain(`uri ${uri} is not editable`);
+    expect(message).toContain(says);
     expect(seen).toEqual([]);
-  });
-
-  it("refuses comment on a journal's notes", async () => {
-    const { client, seen } = await setUp(stateWith());
-    const { data } = await refusal(client, {
-      uri: NOTES,
-      hash: "000000000000",
-      edits: [{ old: "First", new: "Second" }],
-      comment: "why",
-    });
-    expect(data).toMatchObject({ kind: "invalid_input" });
-    expect(seen).toEqual([]);
-  });
-
-  it("refuses edits that leave the text as it was", async () => {
-    const state = stateWith();
-    const { client, seen } = await setUp(state);
-    const { data } = await refusal(client, {
-      uri: DESCRIPTION,
-      hash: hashOf(state.description),
-      edits: [{ old: "Open", new: "Open" }],
-    });
-    expect(data).toMatchObject({ kind: "invalid_input" });
-    expect(writes(seen)).toEqual([]);
   });
 
   it("is not listed in read-only mode", async () => {
@@ -548,19 +540,5 @@ describe("text_edit and the hidden key", () => {
     expect(result.diff).toBe(`@@ line 2 @@\n  api_key: ${HIDDEN}\n- port: 80\n+ port: 8080`);
     expect(result.hash).toBe(hashOf(`Config:\napi_key: ${HIDDEN}\nport: 8080`));
     expect(JSON.stringify(result)).not.toContain(KEY);
-  });
-
-  it.each([
-    ["old", { old: `api_key: ${HIDDEN}`, new: "api_key: none" }],
-    ["new", { old: "port: 80", new: `port: ${HIDDEN}` }],
-  ])("refuses the placeholder in %s before it reads anything", async (_, edit) => {
-    const { client, seen } = await setUp(stateWith({ description }));
-    const { data } = await refusal(client, {
-      uri: DESCRIPTION,
-      hash: "000000000000",
-      edits: [edit],
-    });
-    expect(data).toMatchObject({ kind: "invalid_input" });
-    expect(seen).toEqual([]);
   });
 });

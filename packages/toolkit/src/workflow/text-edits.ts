@@ -8,11 +8,7 @@ export interface TextEdit {
   readonly count?: number | undefined;
 }
 
-/**
- * `text` with each edit applied in order to the text the edits before it left. An edit applies when its `old`
- * occurs exactly `count` times, 1 by default, and replaces each occurrence; otherwise it throws a ToolError
- * that names the edit. CRLF compares as LF, and a text with CRLF comes back with CRLF.
- */
+/** CRLF compares as LF, and a text with CRLF comes back with CRLF. */
 export function applyEdits(text: string, edits: ReadonlyArray<TextEdit>): string {
   const edited = edits.reduce(
     (current, edit, index) =>
@@ -32,50 +28,40 @@ function applyEdit(
   index: number,
 ): string {
   const found = occurrences(text, old);
-  const apart = found.every((at, n) => n === 0 || at - (found[n - 1] ?? 0) >= old.length);
-  if (found.length === count && apart) {
-    let edited = "";
-    let from = 0;
-    for (const at of found) {
-      edited += text.slice(from, at) + replacement;
-      from = at + old.length;
-    }
-    return edited + text.slice(from);
+  const overlap = found.some((at, n) => n > 0 && at - (found[n - 1] ?? 0) < old.length);
+  if (found.length === count && !overlap) {
+    return text.split(old).join(replacement);
   }
   const where = `edits[${index}].old`;
   if (found.length === 0) {
     const near = closest(text, old);
-    return refuse(
+    refuse(
       "edit_not_found",
       index,
-      `${where} does not occur in the text${index > 0 ? " that the edits before it left" : ""}. ${near === undefined ? "No line of the text resembles it." : "closest shows the lines most like it."} Nothing was changed.`,
+      `${where} does not occur in the text${index > 0 ? " that the edits before it left" : ""}. ${near === undefined ? "No line of the text resembles it." : "closest shows the lines most like it."}`,
       near === undefined ? {} : { closest: near },
     );
   }
   const lines = linesOf(text, found);
-  const at = `${found.length} times, at lines ${lines.join(", ")}`;
-  if (count === 1 || !apart) {
-    return refuse(
+  const at = `${where} occurs ${found.length} times, at lines ${lines.join(", ")}`;
+  if (count === 1 || overlap) {
+    refuse(
       "edit_ambiguous",
       index,
-      `${where} occurs ${at}${apart ? "" : ", and they overlap"}. Add surrounding text so that it occurs once${apart ? `, or pass count: ${found.length} to replace each` : ""}. Nothing was changed.`,
+      `${at}${overlap ? ", and they overlap" : ""}. Add surrounding text so that it occurs once${overlap ? "" : `, or pass count: ${found.length} to replace each`}.`,
       { lines },
     );
   }
-  return refuse(
-    "edit_count_mismatch",
-    index,
-    `${where} occurs ${at}; count is ${count}. Nothing was changed.`,
-    { lines },
-  );
+  refuse("edit_count_mismatch", index, `${at}; count is ${count}.`, { lines });
 }
 
 function refuse(
   kind: string,
   index: number,
-  detail: string,
+  reason: string,
   extra: Readonly<Record<string, string | ReadonlyArray<number>>>,
 ): never {
+  const detail = `${reason} Nothing was changed.`;
   throw new ToolError(detail, { kind, edit: index, detail, ...extra });
 }
 
@@ -102,11 +88,7 @@ function linesOf(text: string, places: ReadonlyArray<number>): Array<number> {
   return lines;
 }
 
-/**
- * The lines of `text` most like `old`, as many as `old` has, from the line most like its first line that is not
- * blank, in the diff format of issue_context with only unchanged lines. Undefined when no line shares two
- * characters in a row with it.
- */
+/** As many lines as `old` has, aligned on the line most like its first non-blank line. */
 export function closest(text: string, old: string): string | undefined {
   const lines = text.split("\n");
   const wanted = old.split("\n");

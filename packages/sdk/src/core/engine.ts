@@ -169,7 +169,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         });
         const started = Date.now();
         singleUseStreams.markSent(plan.body);
-        const response = await config.fetch(url.href, request);
+        const response = await (options.fetch ?? config.fetch)(url.href, request);
         emit({
           type: "response",
           op: op.id,
