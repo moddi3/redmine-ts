@@ -37,7 +37,7 @@ import { AttachmentEntry, attachmentEntry } from "./workflow/attachment-entry.ts
 import { jsonSchema } from "./workflow/define.ts";
 import { invalidInput } from "./workflow/invalid-input.ts";
 import { CHANGE_CAP } from "./workflow/diff.ts";
-import { FROM_TO_CAP, withDiffs } from "./workflow/journals.ts";
+import { diffOf, FROM_TO_CAP } from "./workflow/journals.ts";
 import type { JsonObject } from "./json.ts";
 
 const DRAFT = "https://json-schema.org/draft/2020-12/schema";
@@ -1058,4 +1058,42 @@ export function toolName(entry: Pick<CatalogEntry, "namespace" | "verb">): strin
 
 function snake(name: string): string {
   return name.replaceAll(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+}
+
+const RawDetail = z.object({
+  property: z.string(),
+  name: z.string(),
+  old_value: z.string().nullable(),
+  new_value: z.string().nullable(),
+});
+
+function withDiffs(
+  issue: JsonObject,
+  journalUri: (issueId: number, journalId: number) => string,
+): JsonObject {
+  const { journals } = issue;
+  if (!Array.isArray(journals)) {
+    return issue;
+  }
+  return {
+    ...issue,
+    journals: journals.map((journal: unknown) => {
+      if (!isJsonObject(journal) || !Array.isArray(journal.details)) {
+        return journal;
+      }
+      const uri = journalUri(Number(issue.id), Number(journal.id));
+      return {
+        ...journal,
+        details: journal.details.map((detail: unknown) => {
+          const parsed = RawDetail.safeParse(detail);
+          if (!parsed.success) {
+            return detail;
+          }
+          const diff = diffOf(parsed.data, uri);
+          const { property, name } = parsed.data;
+          return diff === undefined ? detail : { property, name, ...diff };
+        }),
+      };
+    }),
+  };
 }

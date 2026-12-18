@@ -6,7 +6,8 @@ import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { AddedJournal, RETURNS_JOURNAL, writeAndReadBack } from "./added-journal.ts";
-import { bestEffort, defineTool, ToolError } from "./define.ts";
+import { defineTool } from "./define.ts";
+import { bestEffort, ToolError } from "./errors.ts";
 import type { Lookups } from "./lookups.ts";
 
 const transitionIssue = transitionEntry();

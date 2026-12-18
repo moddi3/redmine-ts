@@ -1,4 +1,4 @@
-import { RedmineError, VERSIONS } from "@redmine-ts/sdk";
+import { VERSIONS } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { portable } from "../portable.ts";
 import type { Plugin } from "../plugins.ts";
@@ -12,7 +12,6 @@ import type {
   ToolSpec,
 } from "../tools.ts";
 import { allowWarning } from "../user-text.ts";
-import type { JsonObject } from "../json.ts";
 
 export interface WorkflowTool<I extends z.ZodObject, O extends z.ZodObject> {
   readonly name: string;
@@ -68,25 +67,4 @@ export function jsonSchema(schema: z.ZodObject, io: "input" | "output"): Schema 
       },
     }),
   );
-}
-
-export class ToolError extends Error {
-  override readonly name = "ToolError";
-  readonly data: JsonObject;
-
-  constructor(message: string, data: JsonObject) {
-    super(message);
-    this.data = data;
-  }
-}
-
-export async function bestEffort<T>(load: () => Promise<T>, fallback: T): Promise<T> {
-  try {
-    return await load();
-  } catch (error) {
-    if (RedmineError.is(error)) {
-      return fallback;
-    }
-    throw error;
-  }
 }

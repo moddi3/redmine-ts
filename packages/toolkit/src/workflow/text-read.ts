@@ -3,7 +3,8 @@ import { BY_METHOD } from "../catalog-tools.ts";
 import { cutTail, cutText, TextRange, wholeText } from "../text-range.ts";
 import { readPinned, TEXT_TEMPLATES } from "../text-resources.ts";
 import type { ToolSpec } from "../tools.ts";
-import { defineTool, ToolError } from "./define.ts";
+import { defineTool } from "./define.ts";
+import { ToolError } from "./errors.ts";
 import { invalidInput } from "./invalid-input.ts";
 
 const TEMPLATES = TEXT_TEMPLATES.map((template) => template.uriTemplate).join(", ");

@@ -4,9 +4,10 @@ import { z } from "zod";
 import { allows } from "../tools.ts";
 import type { Client, ToolContext } from "../tools.ts";
 import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
-import { bestEffort } from "./define.ts";
+import { bestEffort } from "./errors.ts";
 import { noteNumber } from "./journals.ts";
 import type { Journal } from "./journals.ts";
+import type { Lookups } from "./lookups.ts";
 
 export const AddedJournal: z.ZodObject<{ id: z.ZodInt; note: z.ZodInt }> = z
   .object({
@@ -136,35 +137,29 @@ export async function writeAndReadBack(
           undefined,
         );
   await write();
-  const journals = before !== undefined;
-  if (!journals && uploads.length === 0 && !sent.readIssue) {
+  if (before === undefined && uploads.length === 0 && !sent.readIssue) {
     return {};
   }
-  const [issue, me] = await Promise.all([
-    withoutFailingTheWrite(
-      rm.issues.get({
-        issue_id,
-        include: [
-          ...(journals ? (["journals"] as const) : []),
-          ...(uploads.length > 0 ? (["attachments"] as const) : []),
-        ],
-      }),
-    ),
-    journals ? withoutFailingTheWrite(lookups.currentUser()) : undefined,
-  ]);
-  const holding =
-    issue === undefined || me === undefined || before === undefined || notes === undefined
-      ? undefined
-      : journalsHolding(issue.journals ?? [], before, me.id, notes);
-  const [added, ...more] = holding ?? [];
+  const include = uploads.length > 0 ? (["attachments"] as const) : [];
+  const { issue, matching, added } =
+    before === undefined || notes === undefined
+      ? {
+          issue: await withoutFailingTheWrite(rm.issues.get({ issue_id, include })),
+          matching: undefined,
+          added: undefined,
+        }
+      : await findOwnJournal(
+          rm,
+          lookups,
+          issue_id,
+          newestOf(before),
+          (journal) => journal.notes === notes,
+          include,
+        );
   return {
     ...(sent.readIssue && issue !== undefined && { issue }),
-    ...(sent.readIssue && holding !== undefined && { notesFound: holding.length }),
-    ...(issue !== undefined &&
-      added !== undefined &&
-      more.length === 0 && {
-        journal: { id: added.id, note: noteNumber(issue.journals ?? [], added) },
-      }),
+    ...(sent.readIssue && matching !== undefined && { notesFound: matching.length }),
+    ...(added !== undefined && { journal: { id: added.journal.id, note: added.note } }),
     ...(uploads.length === 0
       ? {}
       : issue === undefined
@@ -177,17 +172,51 @@ export function withoutFailingTheWrite<T>(read: Promise<T>): Promise<T | undefin
   return read.catch(() => undefined);
 }
 
-/** The journals added since `before` by user `me` that hold `notes`. */
-function journalsHolding(
-  journals: ReadonlyArray<Journal>,
-  before: ReadonlyArray<Journal>,
-  me: number,
-  notes: string,
-): Array<Journal> {
-  const newest = Math.max(0, ...before.map((journal) => journal.id));
-  return journals.filter(
-    (journal) => journal.id > newest && journal.user?.id === me && journal.notes === notes,
+export function newestOf(journals: ReadonlyArray<Journal>): number {
+  return Math.max(0, ...journals.map((journal) => journal.id));
+}
+
+export interface OwnJournal {
+  /** Undefined when reading the issue back failed. */
+  readonly issue: Issue | undefined;
+  /** The journals of the key's user newer than `newest` that `matches` picks. Undefined when a read failed. */
+  readonly matching: ReadonlyArray<Journal> | undefined;
+  /** The only one of `matching`, with its N in #note-N. */
+  readonly added: { readonly journal: Journal; readonly note: number } | undefined;
+}
+
+/**
+ * Reads the issue back after a write to find the journal it added. A failed read leaves the result without it
+ * and never fails the write, which Redmine has saved by then.
+ */
+export async function findOwnJournal(
+  rm: Client,
+  lookups: Lookups,
+  issue_id: number,
+  newest: number,
+  matches: (journal: Journal) => boolean,
+  include: ReadonlyArray<"attachments"> = [],
+): Promise<OwnJournal> {
+  const [issue, me] = await Promise.all([
+    withoutFailingTheWrite(rm.issues.get({ issue_id, include: ["journals", ...include] })),
+    withoutFailingTheWrite(lookups.currentUser()),
+  ]);
+  if (issue === undefined || me === undefined) {
+    return { issue, matching: undefined, added: undefined };
+  }
+  const journals = issue.journals ?? [];
+  const matching = journals.filter(
+    (journal) => journal.id > newest && journal.user?.id === me.id && matches(journal),
   );
+  const [only, ...more] = matching;
+  return {
+    issue,
+    matching,
+    added:
+      only === undefined || more.length > 0
+        ? undefined
+        : { journal: only, note: noteNumber(journals, only) },
+  };
 }
 
 export interface WithFiles {

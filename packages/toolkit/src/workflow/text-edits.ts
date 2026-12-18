@@ -1,6 +1,6 @@
 import { HIDDEN } from "../api-keys.ts";
-import { snap } from "../text-range.ts";
-import { ToolError } from "./define.ts";
+import { snap } from "../text-units.ts";
+import { ToolError } from "./errors.ts";
 import { CHANGE_CAP, LINE_CAP } from "./diff.ts";
 import { invalidInput } from "./invalid-input.ts";
 

@@ -4,7 +4,8 @@ import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import type { ToolSpec } from "../tools.ts";
 import { AddedJournal, RETURNS_JOURNAL, writeAndReadBack } from "./added-journal.ts";
-import { defineTool, ToolError } from "./define.ts";
+import { defineTool } from "./define.ts";
+import { ToolError } from "./errors.ts";
 import { MAX_LISTED_PEOPLE, MAX_LOGIN_LOOKUPS, resolveIssueUpdate } from "./issue-update.ts";
 import type {
   Candidate as CandidateValue,
