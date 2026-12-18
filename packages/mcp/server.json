@@ -9,13 +9,13 @@
     "subfolder": "packages/mcp"
   },
   "websiteUrl": "https://github.com/moddi3/redmine-ts/tree/main/packages/mcp#readme",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@redmine-ts/mcp",
-      "version": "0.16.0",
+      "version": "0.16.1",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
@@ -56,7 +56,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/moddi3/redmine-ts:0.16.0",
+      "identifier": "ghcr.io/moddi3/redmine-ts:0.16.1",
       "runtimeHint": "docker",
       "runtimeArguments": [
         {

@@ -1,5 +1,15 @@
 # @redmine-ts/mcp
 
+## 0.16.1
+
+### Patch Changes
+
+- bdcf6fe: `issue_context` now cuts a long description when the result goes over the budget even with the description cut. Before, it returned the whole description, which made the result larger.
+- c6d8bb8: When the server refuses a file over a limit, it states a size above that limit. A file one byte over 5 MiB read "5.0 MB, over the 5.0 MB limit" and now reads "5.1 MB, over the 5.0 MB limit". The `attachments_upload_link` description rounds `REDMINE_MCP_UPLOAD_LINK_MAX_BYTES` down, so 5,000,000 reads as 4.7 MB.
+- Updated dependencies [bdcf6fe]
+- Updated dependencies [c6d8bb8]
+  - @redmine-ts/toolkit@0.16.1
+
 ## 0.16.0
 
 ### Minor Changes
