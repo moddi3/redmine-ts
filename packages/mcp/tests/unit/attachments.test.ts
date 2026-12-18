@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -408,6 +409,22 @@ describe("attachments_upload", () => {
       writeFileSync(join(dir, "logs", "app.log"), "line 2\n");
       expect(new TextDecoder().decode(await file.bytes())).toBe("line 2\n");
     });
+
+    it.skipIf(process.getuid?.() === 0)(
+      "refuses a file it cannot read before sending anything",
+      async () => {
+        writeFileSync(join(dir, "locked.txt"), "locked");
+        chmodSync(join(dir, "locked.txt"), 0o000);
+        const { client, seen } = await serve(ROUTES, {}, { filesDir: dir });
+        const result = await callError(client, "attachments_upload", {
+          files: [{ filename: "a", content_text: "a" }, { path: "locked.txt" }],
+        });
+        expect(texts(result)[0]).toBe(
+          'Invalid input for attachments_upload: files[1]: path "locked.txt" could not be opened (EACCES). Nothing was sent.',
+        );
+        expect(seen).toEqual([]);
+      },
+    );
 
     it("throws when the directory does not exist", () => {
       expect(() => localFiles(join(root, "missing"))).toThrow();
