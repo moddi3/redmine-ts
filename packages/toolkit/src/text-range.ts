@@ -43,7 +43,6 @@ export interface WholeText<Uri extends string | null = string> {
   readonly hash: string;
 }
 
-/** A part of a whole text, with the range that places it there. */
 export interface TextPart {
   readonly text: string;
   readonly range: TextRange;
@@ -173,10 +172,6 @@ type WithText<R, F extends string> = R & { readonly [K in `${F}_hash`]?: string 
   readonly [K in `${F}_range`]?: TextRange;
 };
 
-/**
- * `record` with `field` whole beside `<field>_hash`, or with the part in `field` and `<field>_range` in place of any
- * `<field>_hash`. `field` keeps its place in `record`, and a new `<field>_hash` or `<field>_range` comes last.
- */
 export function withText<R extends object, F extends string>(
   record: R,
   field: F,
@@ -194,10 +189,6 @@ export function withText(
   return { ...record, [field]: shown.text, [`${field}_hash`]: shown.hash };
 }
 
-/**
- * `record` with `field` as `withText` sets it, cut to its first range when the whole does not fit. An empty text gets
- * neither.
- */
 export async function cutField(
   record: JsonObject,
   field: string,
