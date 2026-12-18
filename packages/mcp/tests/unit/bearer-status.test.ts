@@ -390,6 +390,7 @@ describe("a bearer call beyond the token's scope", () => {
     ["alice", "journals_update", { journal_id: 1, notes: "" }, "redmine:delete"],
     ["reader", "issues_transition", { issue_id: 1, status: "Resolved" }, "redmine:write"],
     ["reader", "issues_apply_update", { issue_id: 1, notes: "Done." }, "redmine:write"],
+    ["reader", "attachments_upload_link", { files: [{ filename: "shot.png" }] }, "redmine:write"],
     [
       "reader",
       "text_edit",
