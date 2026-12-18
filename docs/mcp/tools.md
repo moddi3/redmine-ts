@@ -108,24 +108,24 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 
 | Tools setting                  | Plugins      | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
 | ------------------------------ | ------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |
-| (every tool)                   | (none)       | full      |   102 | 302,190 |        135,405 |       103,664 |       39,304 |
-| (every tool)                   | (none)       | no-delete |    83 | 285,029 |        132,441 |        97,901 |       35,348 |
-| (every tool)                   | (none)       | read-only |    47 | 178,836 |         97,386 |        47,106 |       23,372 |
-| `workflow`                     | (none)       | full      |    11 |  63,166 |         40,825 |        10,163 |        9,458 |
-| `workflow`                     | (none)       | no-delete |    11 |  63,268 |         40,825 |        10,163 |        9,560 |
-| `workflow`                     | (none)       | read-only |     7 |  45,705 |         30,794 |         6,920 |        6,229 |
-| `issues,time_entries`          | (none)       | full      |    15 |  64,314 |         30,330 |        23,992 |        6,559 |
-| `issues,time_entries`          | (none)       | no-delete |    10 |  59,042 |         29,550 |        21,767 |        5,457 |
-| `issues,time_entries`          | (none)       | read-only |     5 |  32,884 |         18,370 |        10,299 |        3,093 |
-| `workflow,issues,time_entries` | (none)       | full      |    25 | 124,682 |         69,919 |        33,640 |       15,196 |
-| `workflow,issues,time_entries` | (none)       | no-delete |    20 | 119,512 |         69,139 |        31,415 |       14,196 |
-| `workflow,issues,time_entries` | (none)       | read-only |    11 |  75,791 |         47,928 |        16,704 |        8,501 |
-| (every tool)                   | `checklists` | full      |   103 | 306,448 |        136,788 |       105,512 |       40,075 |
-| (every tool)                   | `checklists` | no-delete |    84 | 289,307 |        133,824 |        99,749 |       36,139 |
-| (every tool)                   | `checklists` | read-only |    47 | 179,542 |         98,041 |        47,106 |       23,423 |
-| `workflow,checklists`          | `checklists` | full      |    12 |  67,424 |         42,208 |        12,011 |       10,229 |
-| `workflow,checklists`          | `checklists` | no-delete |    12 |  67,546 |         42,208 |        12,011 |       10,351 |
-| `workflow,checklists`          | `checklists` | read-only |     7 |  46,411 |         31,449 |         6,920 |        6,280 |
+| (every tool)                   | (none)       | full      |   102 | 302,386 |        136,300 |       102,997 |       39,272 |
+| (every tool)                   | (none)       | no-delete |    83 | 285,225 |        133,336 |        97,234 |       35,316 |
+| (every tool)                   | (none)       | read-only |    47 | 179,032 |         98,281 |        46,439 |       23,340 |
+| `workflow`                     | (none)       | full      |    11 |  63,150 |         41,508 |         9,496 |        9,426 |
+| `workflow`                     | (none)       | no-delete |    11 |  63,252 |         41,508 |         9,496 |        9,528 |
+| `workflow`                     | (none)       | read-only |     7 |  45,689 |         31,477 |         6,253 |        6,197 |
+| `issues,time_entries`          | (none)       | full      |    15 |  64,526 |         30,542 |        23,992 |        6,559 |
+| `issues,time_entries`          | (none)       | no-delete |    10 |  59,254 |         29,762 |        21,767 |        5,457 |
+| `issues,time_entries`          | (none)       | read-only |     5 |  33,096 |         18,582 |        10,299 |        3,093 |
+| `workflow,issues,time_entries` | (none)       | full      |    25 | 124,878 |         70,814 |        32,973 |       15,164 |
+| `workflow,issues,time_entries` | (none)       | no-delete |    20 | 119,708 |         70,034 |        30,748 |       14,164 |
+| `workflow,issues,time_entries` | (none)       | read-only |    11 |  75,987 |         48,823 |        16,037 |        8,469 |
+| (every tool)                   | `checklists` | full      |   103 | 306,614 |        137,653 |       104,845 |       40,043 |
+| (every tool)                   | `checklists` | no-delete |    84 | 289,473 |        134,689 |        99,082 |       36,107 |
+| (every tool)                   | `checklists` | read-only |    47 | 179,708 |         98,906 |        46,439 |       23,391 |
+| `workflow,checklists`          | `checklists` | full      |    12 |  67,378 |         42,861 |        11,344 |       10,197 |
+| `workflow,checklists`          | `checklists` | no-delete |    12 |  67,500 |         42,861 |        11,344 |       10,319 |
+| `workflow,checklists`          | `checklists` | read-only |     7 |  46,365 |         32,102 |         6,253 |        6,248 |
 
 ### Choose tools by group
 
@@ -276,9 +276,9 @@ The budget counts UTF-8 bytes, so it holds for a limit in characters too. A text
 
 `issues_get` with `include: ["journals"]` leaves out the oldest journals that do not fit. It adds `journals_omitted`, which counts them, and `journals_before`, as an `issue_context` page does. Pass that `journals_before` to `issue_context` to get the journals left out. Both fields come with every record that has journals. They are `0` and `null` when no journal is left out.
 
-In those journals, a description change over 350 characters or on several lines, and a custom field change on several lines, comes as `{property, name, diff}` in place of `old_value` and `new_value`. The diff is the one `issue_context` shows. A long diff ends with a marker that names the `issue_context` call with `journals` 0 and `full: [id]`, which returns it whole. Other changes keep Redmine's `old_value` and `new_value`.
+In those journals, a description change over 350 characters or on several lines, and a custom field change on several lines, comes as `{property, name, diff}` in place of `old_value` and `new_value`. The diff is the one `issue_context` shows, as [Read what changed](workflow-tools.md#read-what-changed) describes. A diff that leaves anything out comes with `journal_uri`, such as `redmine://issues/7/journals/41`, which names the journal as Markdown with every diff whole. Other changes keep Redmine's `old_value` and `new_value`.
 
-`issues_get`, the wiki page tools and `attachments_download` return the first range of a long text, as [Read long text in ranges](#read-long-text-in-ranges) describes. `text_read` pages the rest.
+`issues_get`, `issue_context`, the wiki page tools and `attachments_download` return the first range of a long text, as [Read long text in ranges](#read-long-text-in-ranges) describes. `text_read` pages the rest.
 
 `raw_request` returns a response over the budget as `{status, response_text, response_range, message}`. `status` is Redmine's HTTP status, such as 201 for a create or 202 for a request Redmine accepted but has not finished. `response_text` holds one range of the response's compact JSON, and `response_range` holds `{offset, next_offset, total_length, remaining, uri, hash}`, as [Read long text in ranges](#read-long-text-in-ranges) describes. `total_length` counts the UTF-16 code units of the whole JSON, not its bytes. `message` first suggests narrowing the request, with `limit` and `offset`, `fields` or fewer `include` values where the endpoint has them, and then names `response_offset` for the rest. When the full response holds user-written text, the result starts with the [`warning` field](security.md#safety-checklist), as a `{response}` result would. The budget counts the warning.
 
@@ -286,14 +286,15 @@ In those journals, a description change over 350 characters or on several lines,
 
 A list pages through its items, but one record can hold a text that alone passes the budget, such as a 200 KB wiki page. These tools return such a text in ranges:
 
-| Tool                                                  | Text                                            | Range field         | Continue with                                    |
-| ----------------------------------------------------- | ----------------------------------------------- | ------------------- | ------------------------------------------------ |
-| `wiki_get`, `wiki_get_version`, `wiki_get_start_page` | The page's `text`                               | `text_range`        | `text_read`                                      |
-| `issues_get`                                          | The `description`                               | `description_range` | `text_read`                                      |
-| `issues_get` with `include: ["journals"]`             | The `notes` of a journal that stays on the page | `notes_range`       | `text_read`                                      |
-| `issue_context`                                       | The `notes` of a journal in `full`              | `notes_range`       | `text_read`, or `notes_offset` with `full: [id]` |
-| `attachments_download`                                | The `text` of a text attachment up to 5 MiB     | `text_range`        | `text_read`                                      |
-| `raw_request`                                         | The response's compact JSON, in `response_text` | `response_range`    | `raw_request` with `response_offset`             |
+| Tool                                                  | Text                                            | Range field               | Continue with                        |
+| ----------------------------------------------------- | ----------------------------------------------- | ------------------------- | ------------------------------------ |
+| `wiki_get`, `wiki_get_version`, `wiki_get_start_page` | The page's `text`                               | `text_range`              | `text_read`                          |
+| `issues_get`                                          | The `description`                               | `description_range`       | `text_read`                          |
+| `issues_get` with `include: ["journals"]`             | The `notes` of a journal that stays on the page | `notes_range`             | `text_read`                          |
+| `issue_context`                                       | The issue's `description`                       | `issue.description_range` | `text_read`                          |
+| `issue_context`                                       | The `notes` of a journal on the page            | `notes_range`             | `text_read`                          |
+| `attachments_download`                                | The `text` of a text attachment up to 5 MiB     | `text_range`              | `text_read`                          |
+| `raw_request`                                         | The response's compact JSON, in `response_text` | `response_range`          | `raw_request` with `response_offset` |
 
 A text comes whole, with no range field and no link, while the whole result fits the budget or the range would hold all of it. Otherwise the text was cut. The field holds one range of the text, and the range field beside it holds `{offset, next_offset, total_length, remaining, uri, hash}`:
 
@@ -303,11 +304,11 @@ A text comes whole, with no range field and no link, while the whole result fits
 - `uri` names the resource that holds the whole text. A wiki page's `uri` names the version the tool read, such as `redmine://projects/web/wiki/Install?version=4`. No resource holds an API response, so the `uri` of `response_range` is always `null`, and a `raw_request` result carries no link.
 - `hash` is the first 12 hex characters of the SHA-256 of the whole text's UTF-8. Every range of one text has the same `hash`.
 
-`issues_get`, the wiki page tools and `attachments_download` return the first range, from offset 0. To read the rest, pass `uri`, `next_offset` as `offset`, and `hash` to [`text_read`](#page-a-text-with-text_read). That holds for a range that came back empty too. `issue_context` also takes `next_offset` as `notes_offset`. The ranges of one text join into the whole text. A range is only a view, so it never changes what Redmine stores.
+`issues_get`, `issue_context`, the wiki page tools and `attachments_download` return the first range, from offset 0. To read the rest, pass `uri`, `next_offset` as `offset`, and `hash` to [`text_read`](#page-a-text-with-text_read). That holds for a range that came back empty too. The ranges of one text join into the whole text. A range is only a view, so it never changes what Redmine stores.
 
-`issues_get` cuts the description first, then the notes of the journals it keeps, from the newest, until the record fits. `issue_context` cuts the notes of the journals in `full`, from the newest, until the result fits. The [clip marker](workflow-tools.md#get-text-that-was-cut) on a long note names such a call. `issue_context` still cuts a long description with a marker that names `issues_get`. `notes_offset` needs exactly one journal id in `full`. A tool refuses an offset past the end of the text, or one between the two halves of a character such as an emoji, with kind `invalid_input`.
+`issues_get` cuts the description first, then the notes of the journals it keeps, from the newest, until the record fits. `issue_context` cuts a long description or long notes to their first 4000 characters, in the order that [Get text that was cut](workflow-tools.md#get-text-that-was-cut) describes, so its first range ends at 4000 and not at the budget. A tool refuses an offset past the end of the text, or one between the two halves of a character such as an emoji, with kind `invalid_input`.
 
-A range ends at a line break when one falls in its second half, so a Markdown or Textile line comes whole. A range that reaches the end of the text ends there. Otherwise it ends at the last whole character that fits, so a line longer than the budget comes in pieces. The cut never falls inside a character. Only the text being paged takes a floor: the description in `issues_get`, the page text in the wiki page tools, the text of an attachment in `attachments_download`, the notes of the one journal in `full` in `issue_context`, the text in `text_read`, and the response in `raw_request`. When the rest of the result leaves it less than a quarter of the budget, as next to a long note, it takes a quarter of the budget anyway. So the first range of a description shows its start, and each `text_read` or `notes_offset` call moves on. Every other range takes only the room that fits. It can come back empty, with `next_offset` equal to its `offset`, when the rest fills the budget. Its `uri` and link still name the whole text, and `text_read` pages it.
+A range ends at a line break when one falls in its second half, so a Markdown or Textile line comes whole. A range that reaches the end of the text ends there. Otherwise it ends at the last whole character that fits, so a line longer than the budget comes in pieces. The cut never falls inside a character. Only the text being paged takes a floor: the description in `issues_get`, the page text in the wiki page tools, the text of an attachment in `attachments_download`, the text in `text_read`, and the response in `raw_request`. When the rest of the result leaves it less than a quarter of the budget, as next to a long note, it takes a quarter of the budget anyway. So the first range of a description shows its start, and each `text_read` call moves on. Every other range takes only the room that fits. It can come back empty, with `next_offset` equal to its `offset`, when the rest fills the budget. Its `uri` and link still name the whole text, and `text_read` pages it.
 
 The text is cut by bytes first and by lines second, because the budget counts bytes. GitLab cuts files and wiki pages into parts of 500 lines, capped at 32 KB, in [`line_window.rb`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/app/services/mcp/tools/concerns/line_window.rb). A count of lines does not fit a byte budget, so GitLab needs a second cursor for a line that passes the cap. Thirteen pages of the redmine.org wiki, read on 2026-12-18, had no line over 657 bytes, and a median line of 8 to 53 bytes. So a range that ends at a line break in its second half loses at most half the room, and in practice less than one line. One offset that counts characters serves both cases.
 
@@ -343,7 +344,7 @@ A cut text comes with a resource link to the whole text, after the JSON, as the 
 | `redmine://issues/{issue_id}/journals/{journal_id}`       | One journal as Markdown, with its notes and every change                               | `text/markdown` |
 | `redmine://attachments/{id}`                              | The content of a text attachment, such as a log, up to 5 MiB                           | `text/plain`    |
 
-A read returns the text whole, because resources have no budget. The journal starts with the warning about user-written text and a heading with the issue, `#note-N`, the date, the author and the journal id. Each change follows as `issue_context` shows it, with ids resolved to names, and then the notes, quoted. Nothing in it is cut, so a change to a long description shows every changed line in full, as for a journal in `full`. An attachment counts as text when its content type or extension says so, as for `attachments_download`, and comes decoded as UTF-8. Each read downloads the whole file, so the server reads an attachment only up to 5 MiB, Redmine's default attachment limit, and downloads nothing over it. A missing record, or one the key cannot see, returns an MCP error. An attachment that is not text, or one over 5 MiB, returns an `InvalidParams` error that names `attachments_download`. The [`redmine://issues/{id}` resource](workflow-tools.md#read-an-issue-as-a-resource) stays as it was.
+A read returns the text whole, because resources have no budget. The journal starts with the warning about user-written text and a heading with the issue, `#note-N`, the date, the author and the journal id. Each change follows as `issue_context` shows it, with ids resolved to names, and then the notes, quoted. Nothing in it is cut, so a change to a long description shows every changed line in full. A cut diff's `journal_uri` names this text. An attachment counts as text when its content type or extension says so, as for `attachments_download`, and comes decoded as UTF-8. Each read downloads the whole file, so the server reads an attachment only up to 5 MiB, Redmine's default attachment limit, and downloads nothing over it. A missing record, or one the key cannot see, returns an MCP error. An attachment that is not text, or one over 5 MiB, returns an `InvalidParams` error that names `attachments_download`. The [`redmine://issues/{id}` resource](workflow-tools.md#read-an-issue-as-a-resource) cuts long text and names the `text_read` call for the rest in a line of its own.
 
 ## Cancel a call
 

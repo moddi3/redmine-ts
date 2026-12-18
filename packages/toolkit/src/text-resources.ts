@@ -7,7 +7,6 @@ import { humanSize, MAX_UPLOAD_BYTES } from "./workflow/file-size.ts";
 import { invalidInput } from "./workflow/invalid-input.ts";
 import { journalMarkdown } from "./workflow/journal-markdown.ts";
 import { journalEntry, labelsOf, resolveNames } from "./workflow/journals.ts";
-import { NEVER_CLIP } from "./workflow/clip.ts";
 
 export interface TextTemplate {
   readonly uriTemplate: string;
@@ -83,7 +82,7 @@ const SOURCES: ReadonlyArray<TextSource> = [
       });
       const journal = journalOf(issue, Number(journalId));
       const labels = labelsOf(issue, await resolveNames(rm, lookups, issue, [journal]));
-      return journalMarkdown(issue, journalEntry(issue, journal, labels, NEVER_CLIP));
+      return journalMarkdown(issue, journalEntry(issue, journal, labels, undefined));
     },
   },
   {
@@ -162,7 +161,11 @@ export function descriptionUri(issueId: number): string {
 }
 
 export function notesUri(issueId: number, journalId: number): string {
-  return `redmine://issues/${issueId}/journals/${journalId}/notes`;
+  return `${journalUri(issueId, journalId)}/notes`;
+}
+
+export function journalUri(issueId: number, journalId: number): string {
+  return `redmine://issues/${issueId}/journals/${journalId}`;
 }
 
 function sourceOf(

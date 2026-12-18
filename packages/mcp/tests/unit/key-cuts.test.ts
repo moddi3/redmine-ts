@@ -2,7 +2,6 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { TEXT_CAP } from "../../../toolkit/src/workflow/clip.ts";
 import { lastJson } from "../connect.ts";
 import type { JsonObject, ToolArgs } from "../connect.ts";
 import { callError, callOk, json, serve } from "./harness.ts";
@@ -66,14 +65,15 @@ function routes(fields: JsonObject): Routes {
   };
 }
 
-const PAST_TEXT_CAP = TEXT_CAP + 2000;
-const ROOM_FOR_CLIPPED_TEXT = TEXT_CAP + 1000;
+const OVERVIEW = 4000;
+const PAST_OVERVIEW = OVERVIEW + 2000;
+const ROOM_FOR_AN_OVERVIEW = OVERVIEW + 1000;
 
 async function issueContext(fields: JsonObject, args: ToolArgs) {
   const { client } = await serve(
     routes(fields),
     { auth },
-    { maxResultBytes: ROOM_FOR_CLIPPED_TEXT },
+    { maxResultBytes: ROOM_FOR_AN_OVERVIEW },
   );
   return JSON.stringify(await callOk(client, "issue_context", { issue_id: 7, ...args }));
 }
@@ -104,21 +104,21 @@ const EXCERPT_LEAD = 40;
 const RAW_RESPONSE_KEPT = 302;
 
 describe("the server's own key across a cut", () => {
-  it.each(across(TEXT_CAP))(
-    "is hidden whole in a description clipped at 4000, key at %i",
+  it.each(across(OVERVIEW))(
+    "is hidden whole in a description cut at 4000, key at %i",
     async (at) => {
-      const sent = await issueContext({ description: keyAt(at, PAST_TEXT_CAP) }, { journals: 0 });
-      expect(sent).toContain("[clipped:");
+      const sent = await issueContext({ description: keyAt(at, PAST_OVERVIEW) }, { journals: 0 });
+      expect(sent).toContain('"description_range"');
       expect(keyParts(sent)).toEqual([]);
     },
   );
 
-  it.each(across(TEXT_CAP))("is hidden whole in a note clipped at 4000, key at %i", async (at) => {
+  it.each(across(OVERVIEW))("is hidden whole in a note cut at 4000, key at %i", async (at) => {
     const sent = await issueContext(
-      { journals: [journal(1, keyAt(at, PAST_TEXT_CAP))] },
+      { journals: [journal(1, keyAt(at, PAST_OVERVIEW))] },
       { journals: 1 },
     );
-    expect(sent).toContain("[clipped:");
+    expect(sent).toContain('"notes_range"');
     expect(keyParts(sent)).toEqual([]);
   });
 
@@ -129,7 +129,7 @@ describe("the server's own key across a cut", () => {
         { journals: [descriptionEdit(removedLinesWithKey(at), "")] },
         { journals: 1 },
       );
-      expect(sent).toContain("[clipped:");
+      expect(sent).toContain('"journal_uri"');
       expect(keyParts(sent)).toEqual([]);
     },
   );
@@ -149,7 +149,7 @@ describe("the server's own key across a cut", () => {
         { journals: 1 },
       );
       expect(sent).toContain('"field":"Steps"');
-      expect(sent).toContain("[clipped:");
+      expect(sent).toContain('"journal_uri"');
       expect(keyParts(sent)).toEqual([]);
     },
   );
@@ -180,22 +180,22 @@ describe("the server's own key across a cut", () => {
     },
   );
 
-  it.each(across(TEXT_CAP))("is hidden whole in the issue resource, key at %i", async (at) => {
-    const { client } = await serve(routes({ description: keyAt(at, PAST_TEXT_CAP) }), { auth });
+  it.each(across(OVERVIEW))("is hidden whole in the issue resource, key at %i", async (at) => {
+    const { client } = await serve(routes({ description: keyAt(at, PAST_OVERVIEW) }), { auth });
     const read = await client.readResource({ uri: "redmine://issues/7" });
     const text = JSON.stringify(read);
-    expect(text).toContain("[clipped:");
+    expect(text).toContain("[shown 4000 of");
     expect(keyParts(text)).toEqual([]);
   });
 
-  it.each(across(TEXT_CAP))(
+  it.each(across(OVERVIEW))(
     "is hidden whole in a note in the issue resource, key at %i",
     async (at) => {
-      const { client } = await serve(routes({ journals: [journal(1, keyAt(at, PAST_TEXT_CAP))] }), {
+      const { client } = await serve(routes({ journals: [journal(1, keyAt(at, PAST_OVERVIEW))] }), {
         auth,
       });
       const text = JSON.stringify(await client.readResource({ uri: "redmine://issues/7" }));
-      expect(text).toContain("[clipped:");
+      expect(text).toContain("[shown 4000 of");
       expect(keyParts(text)).toEqual([]);
     },
   );

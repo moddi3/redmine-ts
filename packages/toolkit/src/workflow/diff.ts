@@ -1,5 +1,4 @@
-import { CHANGE_CAP, marker, NEVER_CLIP, snap } from "./clip.ts";
-import type { Rest } from "./clip.ts";
+import { snap } from "../text-range.ts";
 
 type Sign = " " | "-" | "+";
 
@@ -22,6 +21,8 @@ interface Changes {
 
 const CONTEXT = 1;
 
+export const CHANGE_CAP = 1000;
+
 export const LINE_CAP = 350;
 
 const LEAD = 40;
@@ -30,14 +31,20 @@ const MIN_ELIDED = 2;
 
 const MAX_EDITS = 1000;
 
-export function lineDiff(from: string, to: string, rest: Rest): string {
+interface LineDiff {
+  readonly diff: string;
+  readonly cut: boolean;
+}
+
+/** The diff, cut to about `CHANGE_CAP` characters when `short`. */
+export function lineDiff(from: string, to: string, short: boolean): LineDiff {
   const lines = numbered(split(from), split(to));
   if (lines.every((line) => line.sign === " ")) {
-    return from === to ? "No change." : "Only line endings changed.";
+    return { diff: from === to ? "No change." : "Only line endings changed.", cut: false };
   }
   const all = whole(lines);
-  if (rest === NEVER_CLIP) {
-    return all;
+  if (!short) {
+    return { diff: all, cut: false };
   }
   let diff = "";
   let shown = 0;
@@ -60,8 +67,8 @@ export function lineDiff(from: string, to: string, rest: Rest): string {
       if (room < 1) {
         break rows;
       }
-      const windows = visible(text, Math.min(LINE_CAP, room), changes.get(n));
-      const row = excerpt(text, windows);
+      const parts = visible(text, Math.min(LINE_CAP, room), changes.get(n));
+      const row = excerpt(text, parts);
       if (sign === "+" && (removed.get(row) ?? text) !== text) {
         break rows;
       }
@@ -69,10 +76,10 @@ export function lineDiff(from: string, to: string, rest: Rest): string {
         removed.set(row, text);
       }
       diff += `\n${sign} ${row}`;
-      shown += 3 + windows.reduce((sum, [start, end]) => sum + end - start, 0);
+      shown += 3 + parts.reduce((sum, [start, end]) => sum + end - start, 0);
     }
   }
-  return shown === all.length ? diff : `${diff}${marker(all.length - shown, rest)}`;
+  return { diff, cut: shown !== all.length };
 }
 
 function split(text: string): Array<string> {
@@ -374,14 +381,14 @@ function visible(text: string, budget: number, changes?: Changes): Array<Span> {
   if (changes === undefined || changes.partner.length + changes.others.length === 0) {
     return fit(text, [[0, text.length]], budget);
   }
-  let windows = fit(text, merge(around(text, changes.partner)), budget);
-  for (const window of around(text, changes.others)) {
-    const wider = merge([...windows, window]);
+  let parts = fit(text, merge(around(text, changes.partner)), budget);
+  for (const part of around(text, changes.others)) {
+    const wider = merge([...parts, part]);
     if (excerpt(text, wider).length <= budget) {
-      windows = wider;
+      parts = wider;
     }
   }
-  return windows;
+  return parts;
 }
 
 function around(text: string, spans: ReadonlyArray<Span>): Array<Span> {
@@ -395,9 +402,9 @@ function around(text: string, spans: ReadonlyArray<Span>): Array<Span> {
   });
 }
 
-function merge(windows: ReadonlyArray<Span>): Array<Span> {
+function merge(parts: ReadonlyArray<Span>): Array<Span> {
   const out: Array<Span> = [];
-  for (const [from, to] of [...windows].sort((a, b) => a[0] - b[0])) {
+  for (const [from, to] of [...parts].sort((a, b) => a[0] - b[0])) {
     const last = out.at(-1);
     if (last !== undefined && from <= last[1] + 1) {
       last[1] = Math.max(last[1], to);
@@ -408,11 +415,11 @@ function merge(windows: ReadonlyArray<Span>): Array<Span> {
   return out;
 }
 
-function fit(text: string, windows: ReadonlyArray<Span>, budget: number): Array<Span> {
+function fit(text: string, parts: ReadonlyArray<Span>, budget: number): Array<Span> {
   const out: Array<Span> = [];
   let used = 0;
   let at = 0;
-  for (const [from, to] of windows) {
+  for (const [from, to] of parts) {
     const gap = from > at ? 1 : 0;
     if (used + gap + to - from + (to < text.length ? 1 : 0) > budget) {
       const end = snap(text, from + budget - used - gap - 1);
@@ -428,10 +435,10 @@ function fit(text: string, windows: ReadonlyArray<Span>, budget: number): Array<
   return out;
 }
 
-function excerpt(text: string, windows: ReadonlyArray<Span>): string {
+function excerpt(text: string, parts: ReadonlyArray<Span>): string {
   let out = "";
   let at = 0;
-  for (const [from, to] of windows) {
+  for (const [from, to] of parts) {
     out += `${from > at ? "…" : ""}${text.slice(from, to)}`;
     at = to;
   }

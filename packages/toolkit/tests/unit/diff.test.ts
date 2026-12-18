@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import { CHANGE_CAP } from "../../src/workflow/clip.ts";
-import { NEVER_CLIP } from "../../src/workflow/clip.ts";
 import { LINE_CAP, lineDiff } from "../../src/workflow/diff.ts";
 
-const REST = "Read the rest elsewhere.";
-const MARKER = /\n\[clipped: (\d+) more characters\. Read the rest elsewhere\.\]$/;
+const CHANGE_CAP = 1000;
+const short = (from: string, to: string) => lineDiff(from, to, true).diff;
 
 function mulberry32(seed: number): () => number {
   let state = seed;
@@ -332,15 +330,15 @@ function check({ old, next, from, to, edited }: Case): Array<string> {
   const problems: Array<string> = [];
   const fail = (problem: string) => problems.push(problem);
   tally.cases++;
-  const diff = lineDiff(from, to, REST);
+  const { diff: body, cut } = lineDiff(from, to, true);
   const edits = fewestEdits(old, next);
   if (edits === 0) {
-    if (diff !== (from === to ? "No change." : "Only line endings changed.")) {
-      fail(diff);
+    if (body !== (from === to ? "No change." : "Only line endings changed.") || cut) {
+      fail(body);
     }
     return problems;
   }
-  const whole = lineDiff(from, to, NEVER_CLIP);
+  const whole = lineDiff(from, to, false).diff;
   const wholeRows = read(whole, old, next, true, fail).flat();
   if (wholeRows.some((row) => row.shown !== row.text)) {
     fail("a line in full is cut");
@@ -349,14 +347,11 @@ function check({ old, next, from, to, edited }: Case): Array<string> {
     fail("not the fewest edits");
   }
 
-  const marker = MARKER.exec(diff);
-  const body = marker === null ? diff : diff.slice(0, marker.index);
   if (body.length > CHANGE_CAP) {
     fail("past the cap");
   }
   const hunks = read(body, old, next, false, fail);
   const complete = hunks.flat().length === wholeRows.length;
-  let added = new Set([0]);
   for (const row of hunks.flat()) {
     if (row.text.length <= row.budget) {
       if (row.shown !== row.text) {
@@ -368,15 +363,12 @@ function check({ old, next, from, to, edited }: Case): Array<string> {
     if (row.shown.length > row.budget) {
       fail(`${row.sign} line ${row.line} is past its room`);
     }
-    const counts = possibleCutCounts(row.shown, row.text);
-    if (counts.size === 0) {
+    if (possibleCutCounts(row.shown, row.text).size === 0) {
       fail(`${row.sign} line ${row.line} is not its text with …`);
     }
-    added = new Set([...added].flatMap((sum) => [...counts].map((count) => sum + count)));
   }
-  const left = marker === null ? 0 : Number(marker[1]);
-  if (!added.has(left - whole.length + body.length)) {
-    fail(`marker counts ${left}, which no reading of the cut lines gives`);
+  if (cut !== (!complete || hunks.flat().some((row) => row.shown !== row.text))) {
+    fail(`cut is ${cut}, but the diff ${cut ? "leaves nothing out" : "leaves something out"}`);
   }
   for (const hunk of hunks) {
     const blocks = hunk.reduce<Array<Array<Row>>>((out, row, n) => {
@@ -429,7 +421,7 @@ function check({ old, next, from, to, edited }: Case): Array<string> {
 }
 
 describe("lineDiff against a reference LCS", () => {
-  it("transforms the old text into the new with the fewest edits, shows every change of a long line against its partner, marks every cut with …, and counts what the full diff adds", () => {
+  it("transforms the old text into the new with the fewest edits, shows every change of a long line against its partner, marks every cut with …, and says whether it left anything out", () => {
     const random = mulberry32(53);
     const cases = [
       ...Array.from({ length: 2000 }, () => texts(random)),
@@ -450,29 +442,29 @@ describe("lineDiff on a long line", () => {
   it("shows the line's first and last character in place of a … that would hide only that one", () => {
     const old = "0123456789".repeat(60);
     const next = `${old.slice(0, 41)}x${old.slice(42, 558)}y${old.slice(559)}`;
-    expect(lineDiff(old, next, REST)).toBe(
-      [
+    expect(lineDiff(old, next, true)).toEqual({
+      diff: [
         "@@ line 1 @@",
         `- ${old.slice(0, 82)}…${old.slice(518)}`,
         `+ ${next.slice(0, 82)}…${next.slice(518)}`,
-        "[clipped: 872 more characters. Read the rest elsewhere.]",
       ].join("\n"),
-    );
+      cut: true,
+    });
   });
 
   it("keeps a … that hides two characters", () => {
     const old = "0123456789".repeat(60);
     const next = `${old.slice(0, 42)}x${old.slice(43, 557)}y${old.slice(558)}`;
-    expect(lineDiff(old, next, REST).split("\n").slice(1, 3)).toEqual([
+    expect(short(old, next).split("\n").slice(1, 3)).toEqual([
       `- …${old.slice(2, 83)}…${old.slice(517, 598)}…`,
       `+ …${next.slice(2, 83)}…${next.slice(517, 598)}…`,
     ]);
   });
 
-  it("shows the first character in place of a … that would hide only it once the window steps back off an emoji", () => {
+  it("shows the first character in place of a … that would hide only it once the part steps back off an emoji", () => {
     const old = `a😀${"0123456789".repeat(60)}`;
     const next = `${old.slice(0, 42)}x${old.slice(43)}`;
-    expect(lineDiff(old, next, REST).split("\n").slice(1, 3)).toEqual([
+    expect(short(old, next).split("\n").slice(1, 3)).toEqual([
       `- ${old.slice(0, 83)}…`,
       `+ ${next.slice(0, 83)}…`,
     ]);

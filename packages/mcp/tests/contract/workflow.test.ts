@@ -37,6 +37,7 @@ interface IssueContext {
       total_length: number;
       remaining: number;
       uri: string;
+      hash: string;
     };
     changes: Array<Change>;
   }>;
@@ -420,17 +421,11 @@ describeServers("workflow tools", (server) => {
     const read = pages.toReversed().flatMap((page) => page.journals.map((journal) => journal.id));
     expect(read).toEqual(ids);
 
-    const withOldest = await value<Page>("issue_context", {
-      issue_id,
-      journals: 100,
-      full: [ids[0]],
+    const oldest = await value<{ text: string }>("text_read", {
+      uri: `redmine://issues/${issue_id}/journals/${ids[0]}`,
     });
-    const [oldest, next] = withOldest.journals.map((journal) => journal.id);
-    expect(oldest).toBe(ids[0]);
-    expect(withOldest).toMatchObject({
-      journals_omitted: ids.indexOf(next!),
-      journals_before: next,
-    });
+    expect(oldest.text).toContain(`#note-1, `);
+    expect(oldest.text).toContain(`(journal ${ids[0]})`);
 
     const newer = await value<Page>("issue_context", { issue_id, journals_after: ids[26] });
     expect(newer.journals.map((journal) => journal.id)).toEqual(ids.slice(27));
@@ -521,7 +516,7 @@ describeServers("workflow tools", (server) => {
     expect(context.journals).toEqual([expect.objectContaining({ notes })]);
   });
 
-  it("clips a note that takes the result over the budget, with a marker that names the issue_context call returning it in ranges", async () => {
+  it("cuts a note that takes the result over the budget to its first 4000 characters, and text_read from next_offset returns the rest", async () => {
     const issue = await sdk.issues.create({
       project_id: server.projectIdentifier,
       subject: `MCP long note ${marker}`,
@@ -531,43 +526,48 @@ describeServers("workflow tools", (server) => {
     await sdk.issues.update({ issue_id: issue.id, notes: long });
     await sdk.issues.update({ issue_id: issue.id, notes: "A short note after it." });
 
-    const clipped = await value<IssueContext>("issue_context", { issue_id: issue.id });
-    const [first] = clipped.journals;
-    assert(first !== undefined);
-    const call =
-      /\[clipped: \d+ more characters\. Call issue_context with issue_id (\d+), journals (\d+) and full \[(\d+)\] for all of it\.\]$/.exec(
-        first.notes,
-      );
-    expect(call?.slice(1).map(Number)).toEqual([issue.id, 0, first.id]);
-
-    const whole = await value<IssueContext>("issue_context", {
-      issue_id: Number(call![1]),
-      journals: Number(call![2]),
-      full: [Number(call![3])],
-    });
-    const [part] = whole.journals;
-    expect(part).toMatchObject({
-      id: first.id,
-      notes: long.slice(0, part?.notes.length),
+    const context = await value<IssueContext>("issue_context", { issue_id: issue.id });
+    expect(bytes(context)).toBeLessThanOrEqual(32_000);
+    const [first, second] = context.journals;
+    assert(first?.notes_range !== undefined);
+    expect(first).toMatchObject({
+      notes: long.slice(0, 4000),
       notes_range: {
         offset: 0,
-        next_offset: part?.notes.length,
+        next_offset: 4000,
         total_length: long.length,
-        remaining: long.length - part!.notes.length,
+        remaining: long.length - 4000,
         uri: `redmine://issues/${issue.id}/journals/${first.id}/notes`,
       },
     });
-    const rest = await value<IssueContext>("issue_context", {
-      issue_id: issue.id,
-      journals: 0,
-      full: [first.id],
-      notes_offset: part!.notes_range!.next_offset,
+    expect(second).toMatchObject({ notes: "A short note after it." });
+    expect(second).not.toHaveProperty("notes_range");
+    expect(JSON.stringify(context)).not.toMatch(/clipped|issue_context with/);
+
+    const parts = [first.notes];
+    let range: NonNullable<typeof first.notes_range> = first.notes_range;
+    while (range.next_offset !== null) {
+      const read = await value<{ text: string; range: typeof range }>("text_read", {
+        uri: range.uri,
+        offset: range.next_offset,
+        hash: range.hash,
+      });
+      expect(bytes(read)).toBeLessThanOrEqual(32_000);
+      parts.push(read.text);
+      range = read.range;
+      expect(parts.length).toBeLessThan(10);
+    }
+    expect(parts.join("")).toBe(long);
+  });
+
+  it("refuses the removed full and notes_offset inputs of issue_context, and sends nothing", async () => {
+    const result = await client.callTool({
+      name: "issue_context",
+      arguments: { issue_id: 1, full: [1], notes_offset: 0 },
     });
-    expect(`${part!.notes}${rest.journals[0]!.notes}`).toBe(long);
-    expect(rest.journals[0]!.notes_range).toMatchObject({ next_offset: null, remaining: 0 });
-    expect(whole).toMatchObject({ journals_total: 2, journals_omitted: 2 });
-    expect(whole.issue).toEqual({ id: issue.id, updated_on: expect.any(String) });
-    expect(whole).not.toHaveProperty("allowed_statuses");
+    expect(result.isError).toBe(true);
+    expect(texts(result)[0]).toContain('unknown arguments "full", "notes_offset"');
+    expect(lastJson(result)).toMatchObject({ kind: "invalid_input" });
   });
 
   it("numbers journals as #note-N, lower than Redmine's after a private note that the key cannot see", async () => {

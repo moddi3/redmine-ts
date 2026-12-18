@@ -8,7 +8,7 @@ import { portable } from "./portable.ts";
 import { fitJournals, fitPage } from "./result-budget.ts";
 import type { ResultBudget } from "./result-budget.ts";
 import { cutField, cutText, rangeOutput, wholeText } from "./text-range.ts";
-import { descriptionUri, notesUri, textLink, wikiUri } from "./text-resources.ts";
+import { descriptionUri, journalUri, notesUri, textLink, wikiUri } from "./text-resources.ts";
 import type {
   AdminOnly,
   Annotations,
@@ -28,6 +28,7 @@ import {
 } from "./workflow/added-journal.ts";
 import { jsonSchema } from "./workflow/define.ts";
 import { invalidInput } from "./workflow/invalid-input.ts";
+import { CHANGE_CAP } from "./workflow/diff.ts";
 import { FROM_TO_CAP, withDiffs } from "./workflow/journals.ts";
 import type { JsonObject } from "./json.ts";
 
@@ -202,7 +203,12 @@ const DIFF_DETAIL: JsonSchema = {
     name: { type: "string" },
     diff: {
       type: "string",
-      description: `In place of old_value and new_value for a description on several lines or over ${FROM_TO_CAP} characters, or a custom field on several lines. The changed lines, - old and + new, with one unchanged line around each run. A long diff ends with a marker that names the issue_context call for all of it.`,
+      description: `In place of old_value and new_value for a description on several lines or over ${FROM_TO_CAP} characters, or a custom field on several lines. The changed lines, - old and + new, with one unchanged line around each run, cut to about ${CHANGE_CAP} characters; a long line shows the text around each place it changed, with … for each part left out.`,
+    },
+    journal_uri: {
+      type: "string",
+      description:
+        "Present when diff leaves anything out: the journal as Markdown with every change in full, for text_read or a resource read.",
     },
   },
   required: ["property", "name", "diff"],
@@ -348,7 +354,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           budgeted: true,
           returnsRanges: true,
           run: async (rm, input, { budget }) =>
-            cutIssue(fitJournals(withDiffs(await record(rm, input)), budget), budget),
+            cutIssue(fitJournals(withDiffs(await record(rm, input), journalUri), budget), budget),
         };
       }
       if (WIKI_PAGES.has(entry.id)) {

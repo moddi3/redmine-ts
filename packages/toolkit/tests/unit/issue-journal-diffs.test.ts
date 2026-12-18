@@ -101,21 +101,41 @@ test("a multi-line custom field change comes as a line diff", async () => {
   });
 });
 
-test("a long diff ends with a marker that names the issue_context call for the whole journal", async () => {
-  const issue = await issueWith([
+test("a long diff comes cut, beside journal_uri, the journal whose text holds every line of it", async () => {
+  const [old, next] = [lines("Old"), lines("New")];
+  const details = [
     {
       property: "attr",
       name: "description",
-      old_value: lines("Old").join("\n"),
-      new_value: lines("New").join("\n"),
+      old_value: old.join("\n"),
+      new_value: next.join("\n"),
     },
-  ]);
-  expect(issue).toHaveProperty(
-    "journals.0.details.0.diff",
-    expect.stringMatching(
-      /^@@ line 1 @@\n- Old line 0: [^]{900,1100}Call issue_context with issue_id 7, journals 0 and full \[81\] for all of it\.\]$/,
-    ),
+  ];
+  const issue = await issueWith(details);
+  expect(issue).toHaveProperty("journals.0.details.0", {
+    property: "attr",
+    name: "description",
+    diff: expect.stringMatching(/^@@ line 1 @@\n- Old line 0: [^]{900,1100}$/),
+    journal_uri: "redmine://issues/7/journals/81",
+  });
+  const { call } = createRedmineTools({
+    baseUrl: "http://redmine.test",
+    auth: { apiKey: "test-key" },
+    fetch: async () => json({ issue: { ...ISSUE, journals: [journal(details)] } }),
+  });
+  const read = await call("text_read", { uri: "redmine://issues/7/journals/81" });
+  const whole = ["@@ line 1 @@", ...old.map((l) => `- ${l}`), ...next.map((l) => `+ ${l}`)];
+  expect(read.structuredContent).toHaveProperty(
+    "text",
+    expect.stringContaining(whole.map((line) => `  ${line}`).join("\n")),
   );
+});
+
+test("a short diff carries no journal_uri", async () => {
+  const issue = await issueWith([
+    { property: "cf", name: "3", old_value: "one\ntwo", new_value: "one\n2" },
+  ]);
+  expect(issue).not.toHaveProperty("journals.0.details.0.journal_uri");
 });
 
 test("diffs journals before fitting them to the result budget", async () => {

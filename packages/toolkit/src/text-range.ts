@@ -137,6 +137,11 @@ function partEnd(text: string, offset: number, end: number): number {
   return line > offset + (whole - offset) / 2 ? line : whole;
 }
 
+/** `at`, or one before it when `at` falls inside a surrogate pair. */
+export function snap(text: string, at: number): number {
+  return at > 0 && at < text.length && isHigh(text, at - 1) ? at - 1 : at;
+}
+
 const isHigh = (text: string, at: number) => /[\uD800-\uDBFF]/.test(text.charAt(at));
 
 const isLow = (text: string, at: number) => /[\uDC00-\uDFFF]/.test(text.charAt(at));

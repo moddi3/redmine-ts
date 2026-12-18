@@ -1,7 +1,6 @@
 import type { Client, Tool } from "@modelcontextprotocol/client";
 import { createRedmine } from "@redmine-ts/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { TEXT_CAP } from "../../../toolkit/src/workflow/clip.ts";
 import { lastJson, textContents, texts } from "../connect.ts";
 import type { ToolArgs } from "../connect.ts";
 import { checkedOutput, createAjv } from "../output.ts";
@@ -126,7 +125,8 @@ describeServers("API keys", (server) => {
 
   describe("the key's own text across a cut", () => {
     let issue_id: number | undefined;
-    const text = () => `${"z".repeat(TEXT_CAP - 10)}${server.jsmithKey}${"z".repeat(TEXT_CAP)}`;
+    const OVERVIEW = 4000;
+    const text = () => `${"z".repeat(OVERVIEW - 10)}${server.jsmithKey}${"z".repeat(OVERVIEW)}`;
     const keyParts = (value: string) =>
       Array.from({ length: server.jsmithKey.length - 3 }, (_, n) =>
         server.jsmithKey.slice(n, n + 4),
@@ -160,12 +160,14 @@ describeServers("API keys", (server) => {
         });
         expect(result.isError, texts(result).join("\n")).toBeFalsy();
         const context = checkedOutput<{
-          issue: { description: string };
-          journals: Array<{ notes: string }>;
+          issue: { description: string; description_range?: object };
+          journals: Array<{ notes: string; notes_range?: object }>;
         }>(ajv, tools, "issue_context", result.structuredContent);
         const cut = [context.issue.description, ...context.journals.map(({ notes }) => notes)];
         expect(
-          cut.some((value) => value.includes("[clipped:")),
+          [context.issue, ...context.journals].some(
+            (holder) => "description_range" in holder || "notes_range" in holder,
+          ),
           `journals ${journals}`,
         ).toBe(true);
         for (const value of cut) {
@@ -182,7 +184,9 @@ describeServers("API keys", (server) => {
       for (const line of cut) {
         expect(keyParts(line)).toEqual([]);
       }
-      expect(markdown.match(/\[clipped:/g)).toHaveLength(2);
+      expect(markdown.match(/\[shown 4000 of \d+ characters; the rest: text_read /g)).toHaveLength(
+        2,
+      );
     });
   });
 });
