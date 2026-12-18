@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # NEVER PUSH OR PUBLISH THIS IMAGE. RedmineUP releases the Ruby code of Checklists under the GPL, but
-# its stylesheets and JavaScript under the RedmineUP Proprietary Use License, which forbids
+# its images, stylesheets, manuals and JavaScript under the RedmineUP Proprietary Use License, which forbids
 # redistributing them in any form (plugins/redmine_checklists/doc/LICENSE). Build and run it locally only.
 # docker/plugins/compose.yaml names it redmine-ts-plugins-local, and no workflow builds or pushes it.
 
@@ -26,7 +26,7 @@ RUN set -eux; \
     tar -xzf "/tmp/$plugin.tar.gz" -C "plugins/$plugin" --strip-components=1; \
     rm "/tmp/$plugin.tar.gz"; \
   done; \
-  echo "gem 'redmineup', '1.1.19'" > plugins/redmine_checklists/Gemfile; \
+  printf "gem 'redmineup', '1.1.19'\ngem 'liquid', '4.0.4'\n" > plugins/redmine_checklists/Gemfile; \
   printf '%s:\n  adapter: sqlite3\n' "$RAILS_ENV" > config/database.yml; \
   bundle install; \
   rm config/database.yml

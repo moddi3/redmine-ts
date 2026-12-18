@@ -7,9 +7,11 @@ const bootTimeoutMs = 10 * 60_000;
 
 export type Compose = (...args: Array<string>) => Promise<{ stdout: string }>;
 
-export function composeWith(file: string): Compose {
+export function composeWith(file: string, project: string): Compose {
   return async (...args) =>
-    run("docker", ["compose", "-f", file, ...args], { maxBuffer: 64 * 1024 * 1024 });
+    run("docker", ["compose", "-p", project, "-f", file, ...args], {
+      maxBuffer: 64 * 1024 * 1024,
+    });
 }
 
 export async function waitForHttp(name: string, url: string) {

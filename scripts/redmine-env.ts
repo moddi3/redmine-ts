@@ -13,7 +13,7 @@ import {
 } from "./redmine-docker.ts";
 
 const root = resolve(import.meta.dirname, "..");
-const compose = composeWith(resolve(root, "docker/compose.yaml"));
+const compose = composeWith(resolve(root, "docker/compose.yaml"), "redmine-ts");
 const envFile = resolve(root, ".redmine/env.json");
 
 const serverKeys = ["7.0", "6.1", "7.0-subpath"] as const;
