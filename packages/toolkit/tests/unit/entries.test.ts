@@ -50,6 +50,7 @@ test.each(["./node", "./workflows"] as const)("the entry %s reaches no zod", (en
 test.each([
   "src/text-units.ts",
   "src/workflow/diff.ts",
+  "src/workflow/errors.ts",
   "src/workflow/text-edits.ts",
   "src/workflow/journals.ts",
 ])("%s reaches no zod, so the /workflows entry can take it", (file) => {
