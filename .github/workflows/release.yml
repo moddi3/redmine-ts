@@ -161,7 +161,7 @@ jobs:
         with:
           persist-credentials: false
       # npm can serve the mcp version before a dependency that the same run published, and a
-      # version's metadata before its tarball. The install fetches every tarball and runs no scripts.
+      # version's metadata before its tarball. A dry run would not fetch the tarballs.
       # --prefer-online makes each retry revalidate the metadata that npm cached on the last try.
       # jactionlint ignore=adhoc-packages
       - name: wait until npm serves the version and its dependencies
