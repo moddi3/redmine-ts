@@ -375,7 +375,7 @@ export function downloadTool(files: boolean): ToolSpec {
     ...BY_METHOD.GET,
     budgeted: true,
     returnsRanges: true,
-    run: async (rm, { attachment_id, thumbnail, size }, { redact, budget }) => {
+    run: async (rm, { attachment_id, thumbnail, size }, { redact, unhidden, budget }) => {
       const attachment = await rm.attachments.get({ attachment_id });
       const metadata = metadataOf(attachment);
       const none = (note: string) => ({
@@ -397,7 +397,7 @@ export function downloadTool(files: boolean): ToolSpec {
       }
       if (kind === "text") {
         const uri = attachmentUri(attachment.id);
-        const whole = await wholeText(await attachmentText(rm, attachment, redact), uri);
+        const whole = await wholeText(await attachmentText(unhidden, attachment, redact), uri);
         const structured = cutText(whole, 0, budget, "offset", true, (text, text_range, cut) => ({
           attachment: metadata,
           content: "text" as const,
@@ -407,11 +407,11 @@ export function downloadTool(files: boolean): ToolSpec {
         return { structured, extra: "text_range" in structured ? [textLink(uri)] : [] };
       }
       const download = thumbnail
-        ? await rm.attachments.thumbnail({
+        ? await unhidden.attachments.thumbnail({
             id: attachment_id,
             ...(size === undefined ? {} : { size }),
           })
-        : await rm.attachments.download(attachment);
+        : await unhidden.attachments.download(attachment);
       const bytes = await download.bytes();
       if (bytes.byteLength > cap) {
         return tooLarge(bytes.byteLength);
@@ -450,9 +450,9 @@ export const saveTool: ToolSpec = defineTool({
   output: z.object({ path: z.string(), bytes: z.int(), attachment: Metadata }),
   tier: "read",
   annotations: SAVE,
-  run: async (rm, { attachment_id }, { files }) => {
+  run: async (rm, { attachment_id }, { files, unhidden }) => {
     const attachment = await rm.attachments.get({ attachment_id });
-    const download = await rm.attachments.download(attachment);
+    const download = await unhidden.attachments.download(attachment);
     const { path, bytes } = await filesDir(files).save(
       attachment.filename,
       `attachment-${attachment_id}`,

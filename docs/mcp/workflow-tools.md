@@ -152,6 +152,7 @@ Tool results show `[hidden by @redmine-ts/toolkit]` in place of the server's own
 - `text_edit` refuses an edit whose `old` or `new` holds the placeholder with kind `invalid_input`, before anything is read.
 - `text_edit` refuses an edit with kind `invalid_input` when an occurrence of `old` overlaps the placeholder.
 - `text_edit` refuses the edits with kind `invalid_input` when `new` and the text beside it would form the placeholder.
+- `text_edit` refuses the edits with kind `invalid_input` when two of the server's credentials overlap in the text, such as two tokens of one `BearerSource`. It could not tell their placeholders apart.
 - So no edit can match into the credential or change it. Each of these refusals writes nothing.
 - `text_edit` reads the text for the write with the credential left in, and puts each credential back where its placeholder stands. Redmine keeps the credential unchanged.
 - `text_edit` leaves the credential in a successful response only. An error response hides it, as every other response does.

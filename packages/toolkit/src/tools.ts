@@ -68,7 +68,12 @@ export interface ToolContext {
   readonly access: Access;
   readonly lookups: Lookups;
   readonly redact: Redact;
-  /** The client that leaves the credential in 2xx responses, so a text read to be written back keeps it. Error responses hide it. */
+  /** What `redact` hides, longest first, for `hideKeys`. */
+  readonly credentials: ReadonlyArray<string>;
+  /**
+   * The client that passes 2xx responses as they came, so a text read to be written back keeps the credential
+   * and a downloaded file keeps its bytes. Error responses hide it.
+   */
   readonly unhidden: Client;
   readonly files: LocalFiles | undefined;
   readonly uploadLinks: UploadLinks | undefined;

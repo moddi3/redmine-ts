@@ -27,20 +27,25 @@ export function revealKeys(value: unknown): unknown {
 }
 
 export function redactor(...auths: ReadonlyArray<Auth | undefined>): Redact {
-  return redactorOf(
-    auths
-      .flatMap((auth) => {
-        const sent =
-          auth && ("apiKey" in auth ? auth.apiKey : "bearer" in auth ? auth.bearer : undefined);
-        return typeof sent === "string" && sent.length >= SHORTEST_CREDENTIAL_TO_HIDE ? [sent] : [];
-      })
-      .toSorted((a, b) => b.length - a.length),
-  );
+  return redactorOf(credentialsOf(auths));
+}
+
+/** The string credentials of `auths` that `redact` hides, longest first. */
+function credentialsOf(auths: ReadonlyArray<Auth | undefined>): ReadonlyArray<string> {
+  return auths
+    .flatMap((auth) => {
+      const sent =
+        auth && ("apiKey" in auth ? auth.apiKey : "bearer" in auth ? auth.bearer : undefined);
+      return typeof sent === "string" && sent.length >= SHORTEST_CREDENTIAL_TO_HIDE ? [sent] : [];
+    })
+    .toSorted((a, b) => b.length - a.length);
 }
 
 interface RedactingAuth {
   readonly auth: Auth | undefined;
   readonly redact: Redact;
+  /** What `redact` hides, longest first. A bearer source adds each token as it returns it. */
+  readonly credentials: ReadonlyArray<string>;
 }
 
 /**
@@ -49,7 +54,8 @@ interface RedactingAuth {
  */
 export function redactingAuth(auth: Auth | undefined): RedactingAuth {
   if (auth === undefined || !("bearer" in auth) || typeof auth.bearer === "string") {
-    return { auth, redact: redactor(auth) };
+    const credentials = credentialsOf([auth]);
+    return { auth, redact: redactorOf(credentials), credentials };
   }
   const source = auth.bearer;
   const recent: Array<string> = [];
@@ -71,11 +77,9 @@ export function redactingAuth(auth: Auth | undefined): RedactingAuth {
       },
     },
     redact: redactorOf(credentials),
+    credentials,
   };
 }
-
-/** The credentials each redactor hides, for `hideKeys`. */
-const CREDENTIALS = new WeakMap<Redact, ReadonlyArray<string>>();
 
 /** Takes `credentials` longest first, and reads them on every call so that a token learned later is hidden too. */
 function redactorOf(credentials: ReadonlyArray<string>): Redact {
@@ -86,7 +90,7 @@ function redactorOf(credentials: ReadonlyArray<string>): Redact {
   function redact(value: unknown): unknown;
   function redact(value: unknown): unknown {
     if (typeof value === "string") {
-      return credentials.reduce((text, credential) => text.replaceAll(credential, HIDDEN), value);
+      return hideCredentials(value, credentials);
     }
     if (RedmineError.is(value)) {
       return redact(value.toJSON());
@@ -109,8 +113,11 @@ function redactorOf(credentials: ReadonlyArray<string>): Redact {
       ]),
     );
   }
-  CREDENTIALS.set(redact, credentials);
   return redact;
+}
+
+function hideCredentials(text: string, credentials: ReadonlyArray<string>): string {
+  return credentials.reduce((hidden, credential) => hidden.replaceAll(credential, HIDDEN), text);
 }
 
 export interface HiddenKeys {
@@ -121,13 +128,14 @@ export interface HiddenKeys {
 }
 
 /**
- * `redact(text)`, and in order what each placeholder in it stands for: a credential, or the placeholder itself
- * where `text` already held it.
+ * `text` with `credentials`, longest first, hidden as `redact` hides them, and in order what each placeholder in
+ * it stands for: a credential, or the placeholder itself where `text` already held it. Undefined when hiding one
+ * credential forms another in the text, so that the placeholders cannot be told apart.
  */
-export function hideKeys(text: string, redact: Redact): HiddenKeys {
+export function hideKeys(text: string, credentials: ReadonlyArray<string>): HiddenKeys | undefined {
   // A piece with `hidden` is a placeholder; only the others are searched for the next secret.
   let pieces: Array<{ text: string; hidden?: string }> = [{ text }];
-  for (const secret of [...(CREDENTIALS.get(redact) ?? []), HIDDEN]) {
+  for (const secret of [...credentials, HIDDEN]) {
     pieces = pieces.flatMap((piece) => {
       if (piece.hidden !== undefined) {
         return [piece];
@@ -140,12 +148,9 @@ export function hideKeys(text: string, redact: Redact): HiddenKeys {
     });
   }
   const shown = pieces.map((piece) => piece.text).join("");
-  if (shown !== redact(text)) {
-    throw new Error(
-      "The text holds a credential that overlaps another, so text_edit cannot hide it",
-    );
-  }
-  return { text: shown, hidden: pieces.flatMap((piece) => piece.hidden ?? []) };
+  return shown === hideCredentials(text, credentials)
+    ? { text: shown, hidden: pieces.flatMap((piece) => piece.hidden ?? []) }
+    : undefined;
 }
 
 const MAX_ERROR_DEPTH = 4;
@@ -434,11 +439,12 @@ function define(
   Object.defineProperty(target, key, { value, enumerable, writable: true, configurable: true });
 }
 
-const SDK_DOWNLOAD_ACCEPT = "*/*";
-
 const API_KEY_IN_TEXT = /("api_key"\s*:\s*)"(?:[^"\\]|\\.)*"?/g;
 
-/** With `errorsOnly`, a 2xx response passes as it came, and only the others have their keys hidden. */
+/**
+ * Reads each body as text, which changes the bytes of a file. With `errorsOnly`, a 2xx response passes as it
+ * came, and only the others have their keys hidden, so a download keeps its bytes.
+ */
 export function hidingKeys(
   send: typeof fetch,
   redact: Redact,
@@ -450,7 +456,7 @@ export function hidingKeys(
     if (
       response.type === "opaqueredirect" ||
       response.status < 200 ||
-      (response.ok && (errorsOnly || isSdkDownload(input, init)))
+      (response.ok && errorsOnly)
     ) {
       return response;
     }
@@ -464,12 +470,6 @@ export function hidingKeys(
       headers,
     });
   };
-}
-
-function isSdkDownload(...[input, init]: Parameters<typeof fetch>): boolean {
-  return (
-    !(input instanceof Request) && new Headers(init?.headers).get("accept") === SDK_DOWNLOAD_ACCEPT
-  );
 }
 
 function hide(text: string, redact: Redact): string {

@@ -143,11 +143,17 @@ export const textEditTool: ToolSpec = defineTool({
       }
     }
     const note = comment === "" ? undefined : comment;
-    const { redact, unhidden } = context;
+    const { redact, credentials, unhidden } = context;
     // Redmine stores a description with CRLF, so writing CRLF keeps the returned hash equal to the next read's.
     const crlf = (text: string) => target.kind === "description" || text.includes("\r\n");
     const prepare = async (text: string) => {
-      const { text: shown, hidden } = hideKeys(text, redact);
+      const keys = hideKeys(text, credentials);
+      if (keys === undefined) {
+        throw invalidInput(
+          "the text holds two of the server's credentials that overlap, so text_edit cannot keep them apart, and nothing was written",
+        );
+      }
+      const { text: shown, hidden } = keys;
       const current = await wholeText(shown, uri);
       if (current.hash !== hash) {
         throw textChanged(uri, hash, current.hash);
