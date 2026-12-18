@@ -57,7 +57,6 @@ const journal = (
 
 interface Fake {
   journals?: Array<FakeJournal>;
-  /** Journals another user adds just before the next write lands. */
   landing?: Array<FakeJournal>;
   access?: Access;
   maxResultBytes?: number;

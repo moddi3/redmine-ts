@@ -8,7 +8,6 @@ import { bestEffort, ToolError } from "../workflows/errors.ts";
 import { journalEntry, labelsOf, resolveNames } from "../workflows/journals.ts";
 import type { JournalsAfterWrite } from "../workflows/read-back.ts";
 
-/** The one schema of seen_journal_id on every tool that takes it. */
 export const SEEN_JOURNAL_ID: z.ZodOptional<z.ZodInt> = z
   .int()
   .min(0)
@@ -56,10 +55,6 @@ function isJournalConflict(error: unknown): error is RedmineError<JournalConflic
   return RedmineError.is(error, "conflict") && "reason" in error.data;
 }
 
-/**
- * Runs `write`, and turns the SDK's refusal of a write over journals the caller has not seen into an
- * unseen_journals error that renders those journals as issue_context does.
- */
 export async function refusingUnseen<T>(
   rm: Client,
   context: Pick<ToolContext, "lookups" | "budget">,
@@ -75,7 +70,6 @@ export async function refusingUnseen<T>(
   }
 }
 
-/** Refuses with unseen_journals when `issue`, read with journals, has journals the caller has not seen. */
 export async function checkSeenJournal(
   rm: Client,
   context: Pick<ToolContext, "lookups" | "budget">,
@@ -101,7 +95,6 @@ async function unseenJournals(
   conflict: JournalConflict,
 ): Promise<ToolError> {
   const { reason, issue_id, last_journal_id: seen } = conflict;
-  // The SDK's read carries no names, so the journals are read again to show them as issue_context does.
   const [issue, me] = await Promise.all([
     bestEffort(() => rm.issues.get({ issue_id, include: ["journals", "attachments"] }), undefined),
     bestEffort(() => lookups.currentUser(), undefined),

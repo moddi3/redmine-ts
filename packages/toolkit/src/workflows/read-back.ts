@@ -37,18 +37,11 @@ export interface ReadBack {
   readonly notesFound?: number;
   /** With uploads, which were attached. "unread" when reading the issue back failed. */
   readonly files?: UploadsAttached | "unread";
-  /** With `seen`, what the journals held after the write. Absent when reading them back failed. */
   readonly journals?: JournalsAfterWrite;
 }
 
-/** The journals after a write whose check named the newest journal the caller had seen. */
 export interface JournalsAfterWrite {
-  /** The highest journal id after the write, for the next write's check. */
   readonly newest: number;
-  /**
-   * The journals above the one the caller had seen, other than this write's own, ascending by id, such as one
-   * added between the check and the write.
-   */
   readonly unseen: Array<Journal>;
 }
 
@@ -57,12 +50,6 @@ interface Upload {
   description?: string;
 }
 
-/**
- * Sends `write`, then reads the issue back to find the journal of the notes and the attached uploads. With
- * `readIssue`, it reads the issue even when the write sends neither. With `seen`, the id of the newest journal
- * that the write's check found, it also reports the journals above it that are not this write's. A failed read
- * leaves its part out of the result and never fails the write, which Redmine has saved by then.
- */
 export async function writeAndReadBack(
   rm: Client,
   lookups: Lookups,
@@ -83,7 +70,6 @@ export async function writeAndReadBack(
     await write();
     return {};
   }
-  // The check found no visible journal above `seen`, so any journal of this user above it is this write's.
   const before =
     seen ??
     (notes === undefined
@@ -126,7 +112,6 @@ export async function writeAndReadBack(
   };
 }
 
-/** The journals of `issue`, read after a write, above `seen` and other than `own`, the write's own journal. */
 export function journalsAfterWrite(
   issue: Issue,
   seen: number,

@@ -53,7 +53,6 @@ describeServers("seen_journal_id", (server) => {
     }
   });
 
-  /** An issue with a note of the admin's, then one of the member's, and the id of the admin's note. */
   async function discussed(): Promise<{ issue_id: number; own: number }> {
     const { id: issue_id } = await admin.issues.create({
       project_id: server.projectIdentifier,
