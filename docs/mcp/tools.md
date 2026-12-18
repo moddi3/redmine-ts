@@ -97,18 +97,18 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 
 | Tools setting                  | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
 | ------------------------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |
-| (every tool)                   | full      |   100 | 291,134 |        127,926 |       102,581 |       37,274 |
-| (every tool)                   | no-delete |    81 | 273,973 |        124,962 |        96,818 |       33,318 |
-| (every tool)                   | read-only |    46 | 170,214 |         90,533 |        46,743 |       22,191 |
-| `workflow`                     | full      |     9 |  55,249 |         36,867 |         8,562 |        7,564 |
-| `workflow`                     | no-delete |     9 |  55,351 |         36,867 |         8,562 |        7,666 |
-| `workflow`                     | read-only |     6 |  40,222 |         27,462 |         6,039 |        5,184 |
+| (every tool)                   | full      |   100 | 291,131 |        127,923 |       102,581 |       37,274 |
+| (every tool)                   | no-delete |    81 | 273,970 |        124,959 |        96,818 |       33,318 |
+| (every tool)                   | read-only |    46 | 170,211 |         90,530 |        46,743 |       22,191 |
+| `workflow`                     | full      |     9 |  55,246 |         36,864 |         8,562 |        7,564 |
+| `workflow`                     | no-delete |     9 |  55,348 |         36,864 |         8,562 |        7,666 |
+| `workflow`                     | read-only |     6 |  40,219 |         27,459 |         6,039 |        5,184 |
 | `issues,time_entries`          | full      |    14 |  59,857 |         27,430 |        23,617 |        5,602 |
 | `issues,time_entries`          | no-delete |     9 |  54,585 |         26,650 |        21,392 |        4,500 |
 | `issues,time_entries`          | read-only |     4 |  28,427 |         15,470 |         9,924 |        2,136 |
-| `workflow,issues,time_entries` | full      |    23 | 115,105 |         64,297 |        32,179 |       13,166 |
-| `workflow,issues,time_entries` | no-delete |    18 | 109,935 |         63,517 |        29,954 |       12,166 |
-| `workflow,issues,time_entries` | read-only |    10 |  68,648 |         42,932 |        15,963 |        7,320 |
+| `workflow,issues,time_entries` | full      |    23 | 115,102 |         64,294 |        32,179 |       13,166 |
+| `workflow,issues,time_entries` | no-delete |    18 | 109,932 |         63,514 |        29,954 |       12,166 |
+| `workflow,issues,time_entries` | read-only |    10 |  68,645 |         42,929 |        15,963 |        7,320 |
 
 ### Choose tools by group
 
@@ -269,13 +269,13 @@ A list pages through its items, but one record can hold a text that alone passes
 | `wiki_get`, `wiki_get_version`, `wiki_get_start_page` | The page's `text`                               | `text_offset`                                                         | `text_window`        |
 | `issues_get`                                          | The `description`                               | `description_offset`                                                  | `description_window` |
 | `issues_get` with `include: ["journals"]`             | The `notes` of a journal that stays on the page | `notes_offset` to `issue_context`, with `journals` 0 and `full: [id]` | `notes_window`       |
-| `issue_context`                                       | The `notes` of a journal in `full`              | `notes_offset`, with the same `full`                                  | `notes_window`       |
+| `issue_context`                                       | The `notes` of a journal in `full`              | `notes_offset`, with `full: [id]`                                     | `notes_window`       |
 
-A text comes whole, with no window field, while the whole result fits the budget. Otherwise the text holds the window, and the window field holds `{offset, next_offset, total_length}`. `offset` is where the window starts and `total_length` is the length of the whole text, both in UTF-16 code units, as JavaScript counts a string's length. `next_offset` is where the next window starts, and `null` after the last one. Pass `next_offset` back as the input in the table to get the next window. The windows of one text join into the whole text. A window is only a view, so it never changes what Redmine stores.
+A text comes whole, with no window field and no link, while the whole result fits the budget or the window would hold all of it. Otherwise the text holds the window, and the window field holds `{offset, next_offset, total_length}`. `offset` is where the window starts and `total_length` is the length of the whole text, both in UTF-16 code units, as JavaScript counts a string's length. `next_offset` is where the next window starts, and `null` after the last one. Pass `next_offset` back as the input in the table to get the next window. The windows of one text join into the whole text. A window is only a view, so it never changes what Redmine stores.
 
-`issues_get` windows the description first, then the notes of the journals it keeps, from the newest, until the record fits. `issue_context` windows the notes of a journal in `full`, which the [clip marker](workflow-tools.md#get-text-that-was-cut) on a long note names. It still cuts a long description with a marker that names `issues_get`. `notes_offset` needs exactly one journal id in `full`. An offset past the end of the text, or one between the two halves of a character such as an emoji, gets an `invalid_input` failure, and nothing is sent.
+`issues_get` windows the description first, then the notes of the journals it keeps, from the newest, until the record fits. `issue_context` windows the notes of the journals in `full`, from the newest, until the result fits. The [clip marker](workflow-tools.md#get-text-that-was-cut) on a long note names such a call. `issue_context` still cuts a long description with a marker that names `issues_get`. `notes_offset` needs exactly one journal id in `full`. A tool refuses an offset past the end of the text, or one between the two halves of a character such as an emoji, with kind `invalid_input`.
 
-The window ends at a line break when one falls in its second half, so a Markdown or Textile line comes whole. Otherwise it ends at the last whole character that fits, so a line longer than the budget comes in pieces. The cut never falls inside a character. When the rest of the result leaves less than a quarter of the budget, as next to a long description, the window takes a quarter of the budget anyway, so each call moves on.
+The window ends at a line break when one falls in its second half, so a Markdown or Textile line comes whole. Otherwise it ends at the last whole character that fits, so a line longer than the budget comes in pieces. The cut never falls inside a character. Only the text being paged takes a floor: the description in `issues_get`, the page text in the wiki page tools, and the notes of the one journal in `full` in `issue_context`. When the rest of the result leaves it less than a quarter of the budget, as next to a long note, it takes a quarter of the budget anyway, so each call moves on. Every other window takes only the room that fits. It can come back empty, with `next_offset` equal to its `offset`, when the rest fills the budget. Its link still names the whole text, and a call with that journal alone in `full` pages it.
 
 The window is cut by bytes first and by lines second, because the budget counts bytes. GitLab cuts files and wiki pages into windows of 500 lines, capped at 32 KB, in [`line_window.rb`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/app/services/mcp/tools/concerns/line_window.rb). A count of lines does not fit a byte budget, so GitLab needs a second cursor for a line that passes the cap. Thirteen pages of the redmine.org wiki, read on 2026-12-18, had no line over 657 bytes, and a median line of 8 to 53 bytes. So a window that ends at a line break in its second half loses at most half a window, and in practice less than one line. One offset that counts characters serves both cases.
 

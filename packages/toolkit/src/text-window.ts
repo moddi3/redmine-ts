@@ -1,7 +1,7 @@
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { jsonBytes } from "./result-budget.ts";
 import type { ResultBudget } from "./result-budget.ts";
-import { invalidInput } from "./workflow/invalid-input.ts";
+import { ToolError } from "./workflow/define.ts";
 import type { JsonObject } from "./json.ts";
 
 /** Offsets count UTF-16 code units, as JavaScript's `length` does, and never split a surrogate pair. */
@@ -11,51 +11,61 @@ export interface TextWindow {
   readonly total_length: number;
 }
 
-/** A window takes this share of the budget even when the rest of the result already fills it, so each call moves on. */
+/** The window being paged takes this share of the budget even when the rest of the result fills it, so paging moves on. */
 const ROOM_FLOOR = 1 / 4;
 
+/**
+ * `text` whole, as `build(text, undefined)`, when the result fits or the window would hold all of it. Otherwise the
+ * window from `offset` that fits. Only a `paged` window takes the floor; another one can come back empty, with
+ * `next_offset` at its own offset.
+ */
 export function windowText<T>(
   text: string,
   offset: number,
   budget: ResultBudget,
   input: string,
+  paged: boolean,
   build: (window: string, at: TextWindow | undefined) => T,
 ): T {
   if (offset > text.length) {
-    throw invalidInput(
-      `${input} ${offset} is past the end of the text, which has ${text.length} characters`,
+    throw refused(
+      input,
+      `${offset} is past the end of the text, which has ${text.length} characters`,
     );
   }
   if (isLow(text, offset) && isHigh(text, offset - 1)) {
-    throw invalidInput(
-      `${input} ${offset} falls inside a character; pass next_offset from an earlier result`,
-    );
+    throw refused(input, `${offset} falls inside a character`);
   }
   const fits = (value: T) => budget.size(value) <= budget.bytes;
-  const at = (end: number): TextWindow => ({
-    offset,
-    next_offset: end < text.length ? end : null,
-    total_length: text.length,
-  });
-  const from = (end: number) => build(text.slice(offset, end), at(end));
-  if (offset === 0) {
-    const whole = build(text, undefined);
-    if (fits(whole)) {
-      return whole;
-    }
+  const window = (end: number) =>
+    offset === 0 && end === text.length
+      ? build(text, undefined)
+      : build(text.slice(offset, end), {
+          offset,
+          next_offset: end < text.length ? end : null,
+          total_length: text.length,
+        });
+  const rest = text.length - offset;
+  const all = window(text.length);
+  if (fits(all)) {
+    return all;
   }
-  if (fits(from(text.length))) {
-    return from(text.length);
+  let room = longest(rest, (count) => fits(window(offset + count)));
+  if (paged) {
+    const floor = Math.floor(budget.bytes * ROOM_FLOOR);
+    room = Math.max(
+      room,
+      longest(rest, (count) => jsonBytes(text.slice(offset, offset + count)) <= floor),
+    );
+  } else if (room === 1 && isHigh(text, offset)) {
+    room = 0;
   }
-  const floor = Math.floor(budget.bytes * ROOM_FLOOR);
-  const room = Math.max(
-    longest(text.length - offset, (count) => fits(from(offset + count))),
-    longest(
-      text.length - offset,
-      (count) => jsonBytes(text.slice(offset, offset + count)) <= floor,
-    ),
-  );
-  return from(windowEnd(text, offset, offset + room));
+  return window(windowEnd(text, offset, offset + room));
+}
+
+function refused(input: string, detail: string): ToolError {
+  const message = `${input} ${detail}. Pass next_offset from an earlier result.`;
+  return new ToolError(message, { kind: "invalid_input", detail: message });
 }
 
 function longest(count: number, fits: (count: number) => boolean): number {
@@ -74,6 +84,9 @@ function longest(count: number, fits: (count: number) => boolean): number {
 
 function windowEnd(text: string, offset: number, end: number): number {
   const whole = isHigh(text, end - 1) && end > offset + 1 ? end - 1 : end;
+  if (whole === offset) {
+    return offset;
+  }
   const line = text.lastIndexOf("\n", whole - 1) + 1;
   return line > offset + (whole - offset) / 2 ? line : whole;
 }
@@ -90,8 +103,11 @@ export function windowField(
   input: string,
 ): JsonObject {
   const text = record[field];
-  return windowText(typeof text === "string" ? text : "", offset, budget, input, (window, at) =>
-    at === undefined ? record : { ...record, [field]: window, [`${field}_window`]: { ...at } },
+  if (typeof text !== "string") {
+    return record;
+  }
+  return windowText(text, offset, budget, input, true, (window, at) =>
+    at === undefined ? record : { ...record, [field]: window, [`${field}_window`]: at },
   );
 }
 

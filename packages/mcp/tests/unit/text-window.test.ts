@@ -154,12 +154,13 @@ describe("window edges", () => {
     const { client } = await serve(wiki("😀😀"));
     const inside = await callError(client, "wiki_get", { ...PAGE, text_offset: 1 });
     expect(texts(inside)[0]).toBe(
-      "Invalid input for wiki_get: text_offset 1 falls inside a character; pass next_offset from an earlier result. Nothing was sent.",
+      "text_offset 1 falls inside a character. Pass next_offset from an earlier result.",
     );
     const past = await callError(client, "wiki_get", { ...PAGE, text_offset: 5 });
     expect(texts(past)[0]).toBe(
-      "Invalid input for wiki_get: text_offset 5 is past the end of the text, which has 4 characters. Nothing was sent.",
+      "text_offset 5 is past the end of the text, which has 4 characters. Pass next_offset from an earlier result.",
     );
+    expect(JSON.parse(texts(past)[1] ?? "")).toMatchObject({ kind: "invalid_input" });
     const negative = await callError(client, "wiki_get", { ...PAGE, text_offset: -1 });
     expect(texts(negative)[0]).toMatch(/^Invalid input for wiki_get: /);
   });
@@ -180,7 +181,20 @@ describe("a long description and a long note", () => {
     "\n",
   );
   const notes = "n".repeat(90_000);
-  const issue = {
+  const note = (id: number, text: string) => ({
+    id,
+    user: { id: 1, name: "Redmine Admin" },
+    notes: text,
+    created_on: `2026-10-03T10:${String(id % 60).padStart(2, "0")}:00Z`,
+    updated_on: "2026-10-03T10:00:00Z",
+    private_notes: false,
+    details: [],
+  });
+  interface IssueFields {
+    description?: string | null;
+    journals?: Array<ReturnType<typeof note>>;
+  }
+  const issueWith = (fields: IssueFields) => ({
     id: 7,
     project: { id: 1, name: "Web" },
     tracker: { id: 1, name: "Bug" },
@@ -198,26 +212,20 @@ describe("a long description and a long note", () => {
     created_on: "2026-10-01T10:00:00Z",
     updated_on: "2026-10-02T10:00:00Z",
     closed_on: null,
-    journals: [
-      {
-        id: 81,
-        user: { id: 1, name: "Redmine Admin" },
-        notes,
-        created_on: "2026-10-03T10:00:00Z",
-        updated_on: "2026-10-03T10:00:00Z",
-        private_notes: false,
-        details: [],
-      },
-    ],
-  };
-  const routes: Routes = {
+    journals: [note(81, notes)],
+    ...fields,
+  });
+  const routesOf = (issue: { journals: Array<unknown> }): Routes => ({
     "GET /issues/7.json": ({ url }) =>
       json({
         issue: url.searchParams.get("include")?.includes("journals")
           ? issue
           : { ...issue, journals: undefined },
       }),
-  };
+  });
+  const routes = routesOf(issueWith({}));
+  const links = (result: { content: Array<{ type: string; uri?: string }> }) =>
+    result.content.flatMap((block) => (block.type === "resource_link" ? [block.uri] : []));
 
   interface Context {
     journals: NonNullable<Issue["journals"]>;
@@ -297,6 +305,107 @@ describe("a long description and a long note", () => {
     expect(texts(result)[0]).toBe(
       "Invalid input for issue_context: notes_offset needs exactly one journal id in full, and full has 0. Nothing was sent.",
     );
+  });
+
+  it("pages a description to its end beside a long newest note, each window moving on", async () => {
+    const { client } = await serve(routes);
+    const parts: Array<string> = [];
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const result: Called<Issue> = await callOk<Issue>(client, "issues_get", {
+        issue_id: 7,
+        include: ["journals"],
+        description_offset: offset,
+      });
+      const record: Issue = result.structuredContent;
+      expect(bytes(record)).toBeLessThanOrEqual(32_000);
+      expect(record.journals?.[0]?.notes_window).toMatchObject({ total_length: 90_000 });
+      const next: number | null = record.description_window!.next_offset;
+      expect(next === null || next > offset).toBe(true);
+      parts.push(record.description);
+      offset = next;
+      expect(parts.length).toBeLessThan(1000);
+    }
+    expect(parts.join("")).toBe(description);
+  });
+
+  it("returns a short description and a null one whole, with no window and no link", async () => {
+    for (const short of ["Short", null]) {
+      const { client } = await serve(routesOf(issueWith({ description: short })));
+      const result = await callOk<Issue>(client, "issues_get", {
+        issue_id: 7,
+        include: ["journals"],
+      });
+      const record = result.structuredContent;
+      expect(record.description).toBe(short);
+      expect(record).not.toHaveProperty("description_window");
+      expect(record.journals?.[0]?.notes_window).toMatchObject({ offset: 0, total_length: 90_000 });
+      expect(links(result)).toEqual(["redmine://issues/7/journals/81/notes"]);
+    }
+  });
+
+  it("returns empty notes of a journal in full with no window and no link", async () => {
+    const { client } = await serve(
+      routesOf(issueWith({ journals: [note(81, notes), note(82, "")] })),
+    );
+    const result = await callOk<Context>(client, "issue_context", {
+      issue_id: 7,
+      journals: 0,
+      full: [81, 82],
+    });
+    const [long, empty] = result.structuredContent.journals;
+    expect(empty).toMatchObject({ id: 82, notes: "" });
+    expect(empty).not.toHaveProperty("notes_window");
+    expect(long?.notes_window).toMatchObject({ offset: 0, total_length: 90_000 });
+    expect(links(result)).toEqual(["redmine://issues/7/journals/81/notes"]);
+  });
+
+  it("fits several long journals in full, newest first, and pages any of them on its own", async () => {
+    const ids = [81, 82, 83, 84, 85];
+    const long = (id: number) => `${id} ${"p".repeat(21_000)}`;
+    const { client } = await serve(
+      routesOf(issueWith({ journals: ids.map((id) => note(id, long(id))) })),
+    );
+    const result = await callOk<Context>(client, "issue_context", {
+      issue_id: 7,
+      journals: 0,
+      full: ids,
+    });
+    const page = result.structuredContent;
+    expect(bytes(page)).toBeLessThanOrEqual(32_000);
+    const windowed = page.journals.filter((entry) => entry.notes_window !== undefined);
+    expect(windowed.map((entry) => entry.id)).toEqual(expect.arrayContaining([85]));
+    expect(links(result)).toEqual(
+      windowed.map((entry) => `redmine://issues/7/journals/${entry.id}/notes`).toReversed(),
+    );
+    for (const entry of page.journals) {
+      expect(long(entry.id).startsWith(entry.notes)).toBe(true);
+    }
+    for (const id of ids) {
+      const parts: Array<string> = [];
+      let offset: number | null = 0;
+      while (offset !== null) {
+        const read: Called<Context> = await callOk<Context>(client, "issue_context", {
+          issue_id: 7,
+          journals: 0,
+          full: [id],
+          notes_offset: offset,
+        });
+        const [entry] = read.structuredContent.journals;
+        parts.push(entry!.notes);
+        offset = entry!.notes_window?.next_offset ?? null;
+        expect(parts.length).toBeLessThan(1000);
+      }
+      expect(parts.join("")).toBe(long(id));
+    }
+  });
+
+  it("answers a malformed wiki URI as an unknown resource, without a request", async () => {
+    const { client, seen } = await serve(routes);
+    await expect(
+      client.readResource({ uri: "redmine://projects/web/wiki/%E0%A4%A" }),
+    ).rejects.toThrow(/Unknown resource redmine:\/\/projects\/web\/wiki\/%E0%A4%A/);
+    expect(seen).toEqual([]);
   });
 
   it("answers a journal the issue does not have with an MCP error", async () => {

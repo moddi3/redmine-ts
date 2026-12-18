@@ -159,7 +159,7 @@ const IssueContextSchema = z.object({
         created_on: z.string(),
         notes: z.string(),
         notes_window: Window.optional().describe(
-          "A window over the result budget of the notes of a journal in full: pass next_offset as notes_offset with the same full; null at the end.",
+          "A window over the result budget of the notes of a journal in full: pass next_offset as notes_offset, with full [id]; null at the end.",
         ),
         private_notes: z.boolean(),
         changes: z.array(
@@ -292,26 +292,29 @@ export const issueContextTool: ToolSpec = defineTool({
   },
 });
 
+/**
+ * Windows the notes of journals in `full`, newest first, while the result passes the budget. With one id in `full`,
+ * its notes are the text being paged, from `notes_offset`.
+ */
 function windowNotes(
   context: IssueContext,
   { issue_id, full, notes_offset = 0 }: ContextInput,
   budget: ResultBudget,
 ) {
   const links: Array<ResourceLink> = [];
+  const paged = full.length === 1;
   let structured = context;
-  for (const [at, journal] of context.journals.entries()) {
+  for (const [at, journal] of [...context.journals.entries()].toReversed()) {
     if (!full.includes(journal.id)) {
       continue;
     }
     const start = structured;
-    if (notes_offset === 0 && budget.size(start) <= budget.bytes) {
-      continue;
-    }
     structured = windowText(
       journal.notes,
       notes_offset,
       budget,
       "notes_offset",
+      paged,
       (notes, notes_window) =>
         notes_window === undefined
           ? start

@@ -67,14 +67,25 @@ const WIKI_URI = /^redmine:\/\/projects\/([^/?]+)\/wiki\/([^/?]+)(?:\?version=([
 const DESCRIPTION_URI = /^redmine:\/\/issues\/([1-9]\d*)\/description$/;
 const NOTES_URI = /^redmine:\/\/issues\/([1-9]\d*)\/journals\/([1-9]\d*)\/notes$/;
 
+function decoded(segment: string): string | undefined {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The whole text a link of `TEXT_TEMPLATES` names, or undefined for another URI or a malformed one. */
 export async function readText(rm: Client, uri: string): Promise<string | undefined> {
   const wiki = WIKI_URI.exec(uri);
   if (wiki !== null) {
-    const [, project, title = "", version] = wiki;
-    const page = {
-      project_id: decodeURIComponent(project ?? ""),
-      wiki_page_title: decodeURIComponent(title),
-    };
+    const [, project = "", title = "", version] = wiki;
+    const project_id = decoded(project);
+    const wiki_page_title = decoded(title);
+    if (project_id === undefined || wiki_page_title === undefined) {
+      return undefined;
+    }
+    const page = { project_id, wiki_page_title };
     const read =
       version === undefined
         ? await rm.wiki.get(page)

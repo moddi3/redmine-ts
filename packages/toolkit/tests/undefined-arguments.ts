@@ -280,11 +280,17 @@ export function leavesOutUndefined(
       value: ["journals"],
       enumerable: true,
     });
+    class InheritedWithOffset extends Inherited {
+      readonly description_offset = 0;
+    }
     sent.length = 0;
     await tools.call("issues_get", asInput(new Args()));
     await tools.call("issues_get", asInput(new Inherited()));
+    await tools.call("issues_get", asInput(new InheritedWithOffset()));
     expect(sent).toEqual(
-      readsInherited ? ["/issues/1.json", "/issues/1.json?include=journals"] : [],
+      readsInherited
+        ? ["/issues/1.json", "/issues/1.json?include=journals", "/issues/1.json?include=journals"]
+        : [],
     );
   });
 

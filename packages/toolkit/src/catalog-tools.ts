@@ -413,13 +413,21 @@ function toolFor(entry: CatalogEntry): ToolSpec {
   }
 }
 
-/** Keeps `input` itself when it lacks `key`, so properties it inherits still reach the client. */
+/**
+ * `input` itself when it lacks `key`, so a getter on its class still reaches the client. Otherwise a copy by
+ * for...in, which keeps the properties it inherits.
+ */
 function without(input: JsonObject, key: string): JsonObject {
   if (!(key in input)) {
     return input;
   }
-  const { [key]: _, ...rest } = input;
-  return rest;
+  const kept: JsonObject = {};
+  for (const name in input) {
+    if (name !== key) {
+      kept[name] = input[name];
+    }
+  }
+  return kept;
 }
 
 function withProperties(
@@ -460,17 +468,20 @@ function windowIssue(record: Item, offset: number, budget: ResultBudget) {
     const start = { issue, journals };
     const journal = journals[at] ?? {};
     const notes = typeof journal.notes === "string" ? journal.notes : "";
-    ({ issue, journals } = windowText(notes, 0, budget, "notes_offset", (window, notes_window) => {
-      if (notes_window === undefined) {
-        return start;
-      }
-      const kept = start.journals.with(at, {
-        ...journal,
-        notes: window,
-        notes_window: { ...notes_window },
-      });
-      return { issue: { ...start.issue, journals: kept }, journals: kept };
-    }));
+    ({ issue, journals } = windowText(
+      notes,
+      0,
+      budget,
+      "notes_offset",
+      false,
+      (window, notes_window) => {
+        if (notes_window === undefined) {
+          return start;
+        }
+        const kept = start.journals.with(at, { ...journal, notes: window, notes_window });
+        return { issue: { ...start.issue, journals: kept }, journals: kept };
+      },
+    ));
     if (journals !== start.journals) {
       links.push(notesLink(id, Number(journal.id)));
     }
