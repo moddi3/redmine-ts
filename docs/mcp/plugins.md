@@ -37,16 +37,18 @@ Every recipe also needs the REST API on, under Administration, Settings, API, an
 
 - Issue tags and wiki tags are off by default. Check "Activate issue tags" and "Activate wiki tags" in the plugin's settings, under Administration, Plugins. The project needs the Issue tracking or Wiki module.
 - Give roles the permissions under Issue tracking. Display issue tags (`view_issue_tags`) reads tags, Edit issue tags (`edit_issue_tags`) sets existing tags, and Create issue tags (`create_issue_tags`) also allows new ones.
+- Wiki tags need `add_wiki_tags`, under Wiki, to change them.
 
 ### Endpoints
 
-| Task                       | Method | Path                            | Query and body                                                                        |
-| -------------------------- | ------ | ------------------------------- | ------------------------------------------------------------------------------------- |
-| Read an issue's tags       | `GET`  | `issues/{id}.json`              | The issue carries `tags: [{id, name}]`. `issues_get` returns the field as well.       |
-| Set an issue's tags        | `PUT`  | `issues/{id}.json`              | `{"issue": {"tag_list": ["backend", "urgent"]}}`. The list replaces every tag.        |
-| Find issues with a tag     | `GET`  | `issues.json`                   | `tags=urgent`, or the long form `f[]=tags`, `op[tags]` set to `=`, `v[tags][]=urgent` |
-| List tags with their count | `GET`  | `additional_tags.json`          | `type=issue` or `type=wiki`, and an optional `project_id`                             |
-| Find wiki pages with a tag | `GET`  | `projects/{id}/wiki/index.json` | `tag=howto`                                                                           |
+| Task                       | Method | Path                              | Query and body                                                                                         |
+| -------------------------- | ------ | --------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Read an issue's tags       | `GET`  | `issues/{id}.json`                | The issue carries `tags: [{id, name}]`. `issues_get` returns the field as well.                        |
+| Set an issue's tags        | `PUT`  | `issues/{id}.json`                | `{"issue": {"tag_list": ["backend", "urgent"]}}`. The list replaces every tag.                         |
+| Find issues with a tag     | `GET`  | `issues.json`                     | `tags=urgent`, or the long form `f[]=tags`, `op[tags]` set to `=`, `v[tags][]=urgent`                  |
+| List tags with their count | `GET`  | `additional_tags.json`            | `type=issue` or `type=wiki`, and an optional `project_id`                                              |
+| Find wiki pages with a tag | `GET`  | `projects/{id}/wiki/index.json`   | `tag=howto`                                                                                            |
+| Set a wiki page's tags     | `PUT`  | `projects/{id}/wiki/{title}.json` | `{"wiki_page": {"text": "<the page's current text>", "tag_list": ["howto"]}}`. Unconfirmed, see below. |
 
 ### Sample call
 
@@ -62,13 +64,13 @@ Redmine answers 204, so the result is `{"response": null}`. Read the issue to se
 
 ### Pitfalls
 
-- With issue tags off, `issues/{id}.json` has no `tags`, the `tags` filter is ignored and returns every issue, and `additional_tags.json` answers 422 "Tag type is not provided or not supported". A `PUT` with `tag_list` still stores the tags. A missing `tags` field therefore does not mean the issue has none.
+- `issues/{id}.json` has no `tags` when issue tags are off, or when the key lacks `view_issue_tags`. With issue tags off, the `tags` filter is also ignored and returns every issue, and `additional_tags.json` answers 422 "Tag type is not provided or not supported". A `PUT` with `tag_list` still stores the tags. A missing `tags` field therefore does not mean the issue has none.
 - Redmine drops `tag_list` without an error when the key lacks `edit_issue_tags`, or names a new tag without `create_issue_tags`. The rest of the update, such as `notes`, still saves, and the answer is 204. Read the issue again to check the tags.
 - `tag_list` replaces the whole set. Send the tags to keep with the new one. `[]` removes every tag. A string such as `"alpha, beta"` splits at commas into two tags.
 - `issues.json` lists no tags. Only `issues/{id}.json` carries them.
 - `issues_update` refuses `tag_list` and `issues_list` refuses a `tags` filter, so both need `raw_request`.
 - `additional_tags.json` needs `type`. Without it, the answer is 422.
-- Wiki tags change only through the wiki form. Its `update_tags` route has no API, so `raw_request` cannot set them.
+- Setting wiki tags through the API is unconfirmed, because the live run did not try it. The source supports it. The plugin reads `tag_list` in the wiki page's `safe_attributes=`, which Redmine's API-enabled wiki update calls. Send the page's current `text` with the tags. Redmine saves the body's `text` as the new content, so a body without it fails or blanks the page. A title that does not exist creates a new page. Redmine also drops `tag_list` silently without `add_wiki_tags` or with wiki tags off. The plugin's own `update_tags` route answers HTML only.
 
 ## Manage documents with DMSF
 
@@ -77,7 +79,7 @@ Redmine answers 204, so the result is `{"response": null}`. Read the issue to se
 ### Turn it on
 
 - Turn on the DMSF module in the project.
-- Give roles the DMSF permissions. `view_dmsf_folders` lists folders, and `view_dmsf_files` reads files and allows the `entries.json` route. `folder_manipulation` creates and edits folders. `file_manipulation` commits uploads, adds revisions, and copies or moves entries. `file_delete` deletes files.
+- Give roles the DMSF permissions. `view_dmsf_folders` lists folders, and `view_dmsf_files` reads files and allows the `entries.json` route. `folder_manipulation` creates, edits, and deletes folders, and a folder deleted for good takes its files and subfolders with it. `file_manipulation` commits uploads, adds revisions, and copies or moves entries. `file_delete` deletes files.
 
 ### Endpoints
 
@@ -124,7 +126,8 @@ The result is `{"response": {"dmsf_files": [{"id": 1, "name": "spec.txt"}], "tot
 
 ### Pitfalls
 
-- Two routes delete on a `POST`, so `no-delete` sends them. `dmsf/files/{id}/delete.json` moves a file to the trash, and with `commit=yes` deletes it for good. `entries.json` with `delete_entries` or `destroy_entries` does the same for many entries. The live run deleted a file for good this way in `no-delete` mode. Only `read-only` stops these routes. Keep `file_delete` out of the key's roles when the agent must not delete.
+- Two routes delete on a `POST`, so `no-delete` sends them. `dmsf/files/{id}/delete.json` moves a file to the trash, and with `commit=yes` deletes it for good. `entries.json` with `delete_entries` or `destroy_entries` does the same for many entries. The live run deleted a file for good this way in `no-delete` mode. Only `read-only` stops these routes.
+- Removing `file_delete` from the key's roles does not stop deletion. `entries.json` checks only `folder_manipulation` before it deletes a folder named as `folder-N`. With `destroy_entries`, DMSF destroys that folder, and its files and subfolders go with it. When the agent must not delete, keep both `file_delete` and `folder_manipulation` out of the key's roles, or use `read-only`.
 - `entries.json` answers with a redirect to an HTML page, so `raw_request` reports a 406 error. The copy, move, or delete has already happened. List the target folder to check, and do not repeat the call.
 - `save.json` sets the parent from `dmsf_folder_id`. Without it, the folder moves to the project's root. `save.json` also clears the folder's role and user permissions unless the body repeats them under `permissions`. The live run saw both.
 - `create.json` and `save.json` need `description`, even as `""`. Without it, Redmine answers 500.
@@ -136,7 +139,7 @@ The result is `{"response": {"dmsf_files": [{"id": 1, "name": "spec.txt"}], "tot
 
 ## Read Agile data and sprints with RedmineUP Agile
 
-[RedmineUP Agile](https://www.redmineup.com/pages/help/agile) adds boards, story points, and sprints. These recipes follow RedmineUP's help pages for version 2.0.0, last updated 2026-12-08. Nobody ran them.
+[RedmineUP Agile](https://www.redmineup.com/pages/help/agile) adds boards, story points, and sprints. These recipes follow RedmineUP's help pages. The plugin's help index names version 2.0.0, last updated 2026-12-08. Nobody ran them.
 
 ### Turn it on
 
@@ -146,16 +149,16 @@ The result is `{"response": {"dmsf_files": [{"id": 1, "name": "spec.txt"}], "tot
 
 ### Endpoints
 
-| Task                       | Method   | Path                                        | Query and body                                                                                                                        |
-| -------------------------- | -------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Read an issue's Agile data | `GET`    | `issues/{id}/agile_data.json`               | Returns `agile_data` with `id`, `issue_id`, `position`, `story_points`, `agile_sprint_id`                                             |
-| Put an issue in a sprint   | `PUT`    | `issues/{id}.json`                          | `{"issue": {"agile_data_attributes": {"agile_sprint_id": 3}}}`                                                                        |
-| List sprints               | `GET`    | `projects/{id}/agile_sprints.json`          | `name`, `status` (`open`, `active`, `closed`), `from`, `to`, `include_shared=1`, `limit` (25 by default), `offset`                    |
-| Read a sprint              | `GET`    | `projects/{id}/agile_sprints/{sprint}.json` | `include=issues` adds its issues                                                                                                      |
-| Create a sprint            | `POST`   | `projects/{id}/agile_sprints.json`          | `{"agile_sprint": {"name", "start_date", "end_date", "status", "sharing"}}`                                                           |
-| Change a sprint            | `PUT`    | `projects/{id}/agile_sprints/{sprint}.json` | `{"agile_sprint": {"name": "New name"}}`                                                                                              |
-| Delete a sprint            | `DELETE` | `projects/{id}/agile_sprints/{sprint}.json` | None                                                                                                                                  |
-| Read issue history         | `GET`    | `agile/issues_timeline.json`                | `issue_ids` (up to 100), `fields[NAME]`, `from`, `to`, `mode` (`events` or `durations`), `include`, `count_only=1`, `limit`, `offset` |
+| Task                       | Method   | Path                                        | Query and body                                                                                                                                   |
+| -------------------------- | -------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Read an issue's Agile data | `GET`    | `issues/{id}/agile_data.json`               | Returns `agile_data` with `id`, `issue_id`, `position`, `story_points`, `agile_sprint_id`                                                        |
+| Put an issue in a sprint   | `PUT`    | `issues/{id}.json`                          | `{"issue": {"agile_data_attributes": {"agile_sprint_id": 3}}}`                                                                                   |
+| List sprints               | `GET`    | `projects/{id}/agile_sprints.json`          | `name`, `status` (`open`, `active`, `closed`), `from`, `to`, `include_shared=1`, `limit` (25 by default), `offset`                               |
+| Read a sprint              | `GET`    | `projects/{id}/agile_sprints/{sprint}.json` | `include=issues` adds its issues                                                                                                                 |
+| Create a sprint            | `POST`   | `projects/{id}/agile_sprints.json`          | `{"agile_sprint": {"name", "start_date", "end_date", "status", "sharing"}}`                                                                      |
+| Change a sprint            | `PUT`    | `projects/{id}/agile_sprints/{sprint}.json` | `{"agile_sprint": {"name": "New name"}}`                                                                                                         |
+| Delete a sprint            | `DELETE` | `projects/{id}/agile_sprints/{sprint}.json` | None                                                                                                                                             |
+| Read issue history         | `GET`    | `agile/issues_timeline.json`                | `issue_ids` (up to 100), `fields[NAME]`, `from`, `to`, `mode` (`events` or `durations`), `include` (an array), `count_only=1`, `limit`, `offset` |
 
 ### Sample call
 
@@ -169,16 +172,16 @@ The result is `{"response": {"dmsf_files": [{"id": 1, "name": "spec.txt"}], "tot
 
 ### Pitfalls
 
-- Requests take `status` and `sharing` as integers, and responses give them as strings. `status` is 0 open, 1 active, 2 closed. `sharing` is 0 none, 1 descendants, 2 hierarchy, 3 tree, 4 system.
+- Create and change bodies take `status` and `sharing` as integers, and responses give them as strings. In a body, `status` is 0 open, 1 active, 2 closed, and `sharing` is 0 none, 1 descendants, 2 hierarchy, 3 tree, 4 system. The list query takes `status` as `open`, `active`, or `closed`.
 - Changing a sprint answers 204, so the result is `{"response": null}`. Read the sprint to see it.
 - A sprint's dates may not overlap another sprint in the project, unless one is shared or the plugin settings allow overlaps. A sprint with open issues cannot be closed. An unreadable date in the list query answers 422.
-- The sprint help page says that deleting a sprint keeps its issues and only unlinks them. The 2.0.0 changelog says a sprint with issues cannot be deleted. Which rule holds is unconfirmed.
-- The issues timeline pages over issues, 20 by default and 100 at most. Follow `has_more` and `next_offset`. It records history only since Agile 1.7.1 was installed. `issue_ids` goes out as `issue_ids[]` by default, as the help page writes it. Pass `fields[status_id]` as a query key, such as `{"fields[status_id]": "all"}`.
+- The sprint help page says that deleting a sprint keeps its issues and only unlinks them. The 2.0.0 changelog on the plugin's help index says that a sprint with issues cannot be deleted. Which rule holds is unconfirmed.
+- The issues timeline pages over issues, 20 by default and 100 at most. Follow `has_more` and `next_offset`. It records history only since Agile 1.7.1 was installed. Pass `issue_ids` and `include` as arrays, such as `{"include": ["initial", "final"]}`. They go out as `issue_ids[]` and `include[]` by default, as the help page writes them. Pass `fields[status_id]` as a query key, such as `{"fields[status_id]": "all"}`.
 - `raw_request`'s own description names `agile_boards.json` as an example path. RedmineUP's help pages document no such route, and it is unconfirmed.
 
 ## Manage checklist items with RedmineUP Checklists
 
-[RedmineUP Checklists](https://www.redmineup.com/pages/help/checklists) adds checklist items to issues. These recipes follow RedmineUP's help pages for version 4.1.1, last updated 2026-10-28. Nobody ran them.
+[RedmineUP Checklists](https://www.redmineup.com/pages/help/checklists) adds checklist items to issues. These recipes follow RedmineUP's help pages. The plugin's help index names version 4.1.1, last updated 2026-10-28. Nobody ran them.
 
 ### Turn it on
 
@@ -206,7 +209,7 @@ Give roles View checklist and Edit checklist items, under Issue tracking in Role
 ### Pitfalls
 
 - The help page lists items with `issues/1/checklists.xml`. This recipe uses `.json`, as the `[format]` in the create call's heading allows. The JSON list is unconfirmed.
-- The help page heads the create call with `issues/{id}/checklists`, but its examples post to `checklists.json` with `issue_id` in the body. This recipe uses the issue's path. Which one the plugin routes is unconfirmed.
+- The help page heads the create call with `issues/{id}/checklists`, but its request examples post to `checklists.json` with `issue_id` in the body. Its own curl example creates an item at `issues/1/checklists.xml`, which supports the issue's path. This recipe uses the issue's path. Whether `checklists.json` also works is unconfirmed.
 - The help page changes an item with a `PUT` to `checklists/1`, with no ending. Redmine ignores the API key on such a path, so the recipe adds `.json`. Nobody confirmed that path.
 - The help page writes `checklists_attributes` items in Ruby syntax, such as `"subject"=>"First"`. Send JSON objects, as the table shows.
 - `issues_create` refuses `checklists_attributes`, so an issue with items needs `raw_request`.
@@ -214,7 +217,7 @@ Give roles View checklist and Edit checklist items, under Issue tracking in Role
 
 ## Read and create tickets with RedmineUP Helpdesk
 
-[RedmineUP Helpdesk](https://www.redmineup.com/pages/help/helpdesk) turns issues into email tickets with a contact. These recipes follow RedmineUP's help pages for version 4.6.2, last updated 2026-12-08. Nobody ran them.
+[RedmineUP Helpdesk](https://www.redmineup.com/pages/help/helpdesk) turns issues into email tickets with a contact. These recipes follow RedmineUP's help pages. The plugin's help index names version 4.6.2, last updated 2026-12-08. Nobody ran them.
 
 ### Turn it on
 
@@ -229,7 +232,7 @@ Give roles View checklist and Edit checklist items, under Issue tracking in Role
 | Read a ticket                   | `GET`  | `helpdesk_tickets/{issue_id}.json` | The help pages show no response.                                                                                          |
 | Read a contact with its tickets | `GET`  | `contacts/{id}.json`               | `include=tickets`                                                                                                         |
 | Create a ticket                 | `POST` | `helpdesk_tickets.json`            | `{"helpdesk_ticket": {"issue": {"project_id", "subject", "description"}, "contact": {"email", "first_name"}, "send_as"}}` |
-| Reply to the contact by email   | `POST` | `helpdesk/email_note.xml`          | XML only. `raw_request` cannot send it.                                                                                   |
+| Reply to the contact by email   | `POST` | `helpdesk/email_note.xml`          | Documented only in XML. A JSON form is unconfirmed.                                                                       |
 
 ### Sample call
 
@@ -255,14 +258,14 @@ Give roles View checklist and Edit checklist items, under Issue tracking in Role
 - `"send_as": "auto_answer"` emails the contact. Leave it out to create the ticket without an email. The help page names no other value.
 - Helpdesk finds an existing contact by `email`.
 - The help page's examples pass `project_id` as an identifier such as `"support"` and as `"1"`.
-- The help pages document no JSON form of the reply route.
+- The help pages document the reply route only in XML, and a JSON form is unconfirmed. `raw_request` sends no XML, so it cannot use the documented form.
 - The help pages document no route to change or delete a ticket.
 - `contacts/{id}.json` belongs to the CRM plugin's API. The help pages do not say whether Helpdesk needs CRM.
 
 ## Sources
 
-- additional_tags 4.7.0: [`config/routes.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/config/routes.rb), [`additional_tags_controller.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/app/controllers/additional_tags_controller.rb), [`additional_tags_issues_helper.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/app/helpers/additional_tags_issues_helper.rb), [`issue_patch.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/lib/additional_tags/patches/issue_patch.rb), [`init.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/init.rb), and [`config/settings.yml`](https://github.com/alphanodes/additional_tags/blob/4.7.0/config/settings.yml).
-- DMSF 4.1.3: [`config/routes.rb`](https://github.com/danmunn/redmine_dmsf/blob/v4.1.3/config/routes.rb), [`app/controllers`](https://github.com/danmunn/redmine_dmsf/tree/v4.1.3/app/controllers), [`after_init.rb`](https://github.com/danmunn/redmine_dmsf/blob/v4.1.3/after_init.rb), and [`extra/api`](https://github.com/danmunn/redmine_dmsf/tree/v4.1.3/extra/api).
-- RedmineUP Agile: [REST API Agile data](https://www.redmineup.com/pages/help/agile/rest-api-agile-data), [REST API Agile Sprint](https://www.redmineup.com/pages/help/agile/rest-api-agile-sprint), and [REST API issues timeline](https://www.redmineup.com/pages/help/agile/rest-api-issues-timeline).
-- RedmineUP Checklists: [REST API Checklists](https://www.redmineup.com/pages/help/checklists/rest-api-checklists) and [How to allow non-admin users view and manage checklists](https://www.redmineup.com/pages/help/checklists/how-to-allow-non-admin-users-view-and-manage-checklists).
-- RedmineUP Helpdesk: [REST API Get Ticket Data](https://www.redmineup.com/pages/help/helpdesk/rest-api-get-ticket-data), [REST API Create ticket](https://www.redmineup.com/pages/help/helpdesk/rest-api-create-ticket), [REST API Send reply](https://www.redmineup.com/pages/help/helpdesk/rest-api-send-reply), and [Access management](https://www.redmineup.com/pages/help/helpdesk/access-management).
+- additional_tags 4.7.0: [`wiki_page_patch.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/lib/additional_tags/patches/wiki_page_patch.rb), [`config/routes.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/config/routes.rb), [`additional_tags_controller.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/app/controllers/additional_tags_controller.rb), [`additional_tags_issues_helper.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/app/helpers/additional_tags_issues_helper.rb), [`issue_patch.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/lib/additional_tags/patches/issue_patch.rb), [`init.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/init.rb), and [`config/settings.yml`](https://github.com/alphanodes/additional_tags/blob/4.7.0/config/settings.yml).
+- DMSF 4.1.3: [`config/routes.rb`](https://github.com/danmunn/redmine_dmsf/blob/v4.1.3/config/routes.rb), [`app/controllers`](https://github.com/danmunn/redmine_dmsf/tree/v4.1.3/app/controllers), [`after_init.rb`](https://github.com/danmunn/redmine_dmsf/blob/v4.1.3/after_init.rb), [`dmsf_folder.rb`](https://github.com/danmunn/redmine_dmsf/blob/v4.1.3/app/models/dmsf_folder.rb), and [`extra/api`](https://github.com/danmunn/redmine_dmsf/tree/v4.1.3/extra/api).
+- RedmineUP Agile: the [help index](https://www.redmineup.com/pages/help/agile) for the version, date, and 2.0.0 changelog, [REST API Agile data](https://www.redmineup.com/pages/help/agile/rest-api-agile-data), [REST API Agile Sprint](https://www.redmineup.com/pages/help/agile/rest-api-agile-sprint), and [REST API issues timeline](https://www.redmineup.com/pages/help/agile/rest-api-issues-timeline).
+- RedmineUP Checklists: the [help index](https://www.redmineup.com/pages/help/checklists) for the version and date, [REST API Checklists](https://www.redmineup.com/pages/help/checklists/rest-api-checklists) and [How to allow non-admin users view and manage checklists](https://www.redmineup.com/pages/help/checklists/how-to-allow-non-admin-users-view-and-manage-checklists).
+- RedmineUP Helpdesk: the [help index](https://www.redmineup.com/pages/help/helpdesk) for the version and date, [REST API Get Ticket Data](https://www.redmineup.com/pages/help/helpdesk/rest-api-get-ticket-data), [REST API Create ticket](https://www.redmineup.com/pages/help/helpdesk/rest-api-create-ticket), [REST API Send reply](https://www.redmineup.com/pages/help/helpdesk/rest-api-send-reply), and [Access management](https://www.redmineup.com/pages/help/helpdesk/access-management).

@@ -50,6 +50,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Done                              | [Portable schemas](#portable-schemas)                                                               | MCP          |                                                            |
 | Done                              | [OAuth](#oauth)                                                                                     | MCP          |                                                            |
 | Done                              | [OAuth walkthrough](#oauth-walkthrough)                                                             | MCP          |                                                            |
+| Done                              | [Plugin recipes](#plugin-recipes)                                                                   | MCP          |                                                            |
 | Done                              | [Real clients](#real-clients)                                                                       | MCP          |                                                            |
 | Done                              | [private_key_jwt](#private_key_jwt)                                                                 | MCP          | #46                                                        |
 | Done                              | [Metadata fetches](#metadata-fetches)                                                               | MCP          |                                                            |
@@ -112,7 +113,7 @@ The planned command reads an instance with an admin key and writes a config with
 
 ### Follow-ups found while building
 
-Expose filter value words, such as `open`, in the SDK catalog, so that the server does not infer them. Resolve the SDK for tests with tsdown's dev exports instead of tsconfig paths. Shorten the longest tool descriptions. Phase 3 found two SDK bugs. `assigned_to_id: null` did not unassign, and an id list matched only its first id. `@redmine-ts/sdk` fixes both, with `overlay.clearAsEmpty` and `overlay.commaLists`.
+Expose filter value words, such as `open`, in the SDK catalog, so that the server does not infer them. Resolve the SDK for tests with tsdown's dev exports instead of tsconfig paths. Shorten the longest tool descriptions. Phase 3 found two SDK bugs. `assigned_to_id: null` did not unassign, and an id list matched only its first id. `@redmine-ts/sdk` fixes both, with `overlay.clearAsEmpty` and `overlay.commaLists`. The `raw_request` description in `packages/toolkit/src/workflow/raw-request.ts` and the `RawRequest` comment in `packages/sdk/src/redmine.ts` name `agile_boards.json` as an example path, which RedmineUP's help pages do not document. Replacing it changes a tool description, so it needs a rerun of the listing-size measurements.
 
 ## Known limitations
 
@@ -280,6 +281,10 @@ With `REDMINE_MCP_AUTH_SECRET` (or `oauth`), the server is its own OAuth authori
 ### OAuth walkthrough
 
 [What a sign-in looks like](mcp/http-and-oauth.md#what-a-sign-in-looks-like) shows MCP Inspector signing in to the Docker Redmine 7.0, as an animation and six screenshots in `packages/mcp/docs/oauth/`. `scripts/oauth-walkthrough/record.sh` records them again. The script keeps the Inspector's state in a temporary directory. It tells the browser over CDP to bypass CSP, because the consent page's CSP blocks the recorder's pointer overlay.
+
+### Plugin recipes
+
+[Call Redmine plugins with `raw_request`](mcp/plugins.md) gives endpoints, a sample call, and pitfalls for additional_tags, DMSF, and RedmineUP Agile, Checklists, and Helpdesk. On 2026-12-18, the additional_tags and DMSF recipes ran through `raw_request` against throwaway Redmine 7.0.4 and 6.1.7 servers. The runs found DMSF routes that delete on a `POST`, which `no-delete` sends. The RedmineUP recipes follow the vendor's help pages, because its free editions come only by email and Helpdesk is PRO only.
 
 ### Real clients
 
