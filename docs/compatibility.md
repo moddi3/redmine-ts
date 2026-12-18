@@ -46,6 +46,22 @@ All three packages are ESM only. The SDK has no runtime dependencies and no `nod
 | MCP Inspector                           | HTTP with OAuth             | By hand, recorded in [the sign-in walkthrough](mcp/http-and-oauth.md#what-a-sign-in-looks-like) |
 | Claude Code, Codex, Grok Build, VS Code | stdio, or HTTP with the key | Configuration documented. No automated check.                                                   |
 
+### Upload links
+
+[`attachments_upload_link`](mcp/workflow-tools.md#send-a-file-over-http-with-an-upload-link) works in a client that runs shell commands, because the agent sends the file with curl. The MCP files extension, `io.modelcontextprotocol/files`, would let a client upload without a shell. The upload route already fits a target that its draft allows: one `POST`, with the size enforced. The server does not offer the extension yet. Its draft renamed `upload_required` to `input_required` on 2026-12-14, and no client uses it with a server added by URL. On 2026-12-18, the clients' docs, issues, and SDKs showed this:
+
+| Client                    | Runs the curl step             | Files extension                                                                                                    |
+| ------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Claude Code               | Yes                            | In beta, only for connectors added from the directory with approved hosts                                          |
+| claude.ai, Claude Desktop | No, they have no local shell   | The same beta limit. A connector added by URL gets no files.                                                       |
+| OpenCode                  | Yes                            | Not yet, a [feature request](https://github.com/anomalyco/opencode/issues/66345) is open                           |
+| Codex CLI                 | Yes                            | No sign of support found                                                                                           |
+| VS Code agent mode        | Yes, through its terminal tool | No sign of support found                                                                                           |
+| Grok Build                | Yes, through its terminal tool | No sign of support found                                                                                           |
+| TypeScript MCP SDK 2.4.0  | Not a client                   | Not supported. The Go SDK tracks it in [go-sdk #1584](https://github.com/modelcontextprotocol/go-sdk/issues/1584). |
+
+Sources: the [draft specification](https://github.com/modelcontextprotocol/experimental-ext-file-uploads), the MCP blog post on file uploads, and [Claude's connector docs on files](https://claude.com/docs/connectors/building/files).
+
 ### MCP roots
 
 [`REDMINE_MCP_READ_ROOTS`](mcp/workflow-tools.md#read-files-from-other-directories) reads the directories that a client shares as MCP roots. On 2026-12-18, a stdio server that logged the client's capabilities and asked for `roots/list` showed what each client sends. Clients that were not run were checked in their shipped code or docs.
