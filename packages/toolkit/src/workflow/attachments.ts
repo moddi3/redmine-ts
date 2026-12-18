@@ -3,6 +3,8 @@ import type { Attachment } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
 import { BY_METHOD, toolName } from "../catalog-tools.ts";
+import { cutText, TextRange, wholeText } from "../text-range.ts";
+import { attachmentText, attachmentUri, textLink } from "../text-resources.ts";
 import type { TextFormatting } from "../text-formatting.ts";
 import type { Annotations, LocalFiles, ToolSpec } from "../tools.ts";
 import { defineTool, ToolError } from "./define.ts";
@@ -11,7 +13,6 @@ import { imageType, kindOf, mediaType } from "./attachment-kind.ts";
 import { humanSize, MAX_UPLOAD_BYTES } from "./file-size.ts";
 
 const MAX_IMAGE_BYTES = 1024 * 1024;
-const MAX_TEXT_BYTES = 100 * 1024;
 
 const takingUploads = catalog
   .filter((entry) => entry.inlineUploads !== null)
@@ -338,10 +339,11 @@ export function downloadTool(files: boolean): ToolSpec {
     name: "attachments_download",
     title: "Download an attachment",
     description: [
-      `Reads an attachment's content. Images (PNG, JPEG, GIF, WebP) up to ${humanSize(MAX_IMAGE_BYTES)} come back as image content, and text files (text/*, JSON, XML, CSV, YAML, logs) up to ${humanSize(MAX_TEXT_BYTES)} as text.`,
+      `Reads an attachment's content. Images (PNG, JPEG, GIF, WebP) up to ${humanSize(MAX_IMAGE_BYTES)} come back as image content, and text files (text/*, JSON, XML, CSV, YAML, logs) up to ${humanSize(MAX_UPLOAD_BYTES)} as text.`,
+      "A text over the result budget comes in ranges: text holds the first part, and text_read with text_range.uri, next_offset as offset, and hash returns the next.",
       "thumbnail: true returns Redmine's thumbnail of an image instead, which also works for larger images.",
       `Any other or larger file returns its metadata and a note.${save}`,
-      'Returns {attachment, content: "image", "text" or "none", text, note}.',
+      'Returns {attachment, content: "image", "text" or "none", text, text_range, note}.',
     ].join(" "),
     input: z.strictObject({
       attachment_id: AttachmentId,
@@ -361,11 +363,19 @@ export function downloadTool(files: boolean): ToolSpec {
       content: z
         .enum(["image", "text", "none"])
         .describe("What the result carries besides the metadata."),
-      text: z.string().optional().describe("The file's text, when content is text."),
+      text: z
+        .string()
+        .optional()
+        .describe("The file's text when content is text, or its first part with text_range."),
+      text_range: TextRange.optional().describe(
+        "Present when the text was cut to fit the result budget: for the next part, call text_read with uri, next_offset as offset, and hash.",
+      ),
       note: z.string().optional(),
     }),
     ...BY_METHOD.GET,
-    run: async (rm, { attachment_id, thumbnail, size }) => {
+    budgeted: true,
+    returnsRanges: true,
+    run: async (rm, { attachment_id, thumbnail, size }, { redact, budget }) => {
       const attachment = await rm.attachments.get({ attachment_id });
       const metadata = metadataOf(attachment);
       const none = (note: string) => ({
@@ -377,13 +387,24 @@ export function downloadTool(files: boolean): ToolSpec {
           `${attachment.filename} (${attachment.content_type ?? "unknown type"}) is neither an image nor text, so only its metadata is returned.`,
         );
       }
-      const cap = kind === "image" ? MAX_IMAGE_BYTES : MAX_TEXT_BYTES;
+      const cap = kind === "image" ? MAX_IMAGE_BYTES : MAX_UPLOAD_BYTES;
       const tooLarge = (size: number) =>
         none(
-          `${attachment.filename} is ${humanSize(size)}, over the ${humanSize(cap)} limit for inline ${kind === "image" ? "images. thumbnail: true returns a smaller version." : "text."}`,
+          `${attachment.filename} is ${humanSize(size)}, over the ${humanSize(cap)} limit for ${kind === "image" ? "inline images. thumbnail: true returns a smaller version." : "reading an attachment as text."}`,
         );
       if (!thumbnail && attachment.filesize > cap) {
         return tooLarge(attachment.filesize);
+      }
+      if (kind === "text") {
+        const uri = attachmentUri(attachment.id);
+        const whole = await wholeText(await attachmentText(rm, attachment, redact), uri);
+        const structured = cutText(whole, 0, budget, "offset", true, (text, text_range, cut) => ({
+          attachment: metadata,
+          content: "text" as const,
+          text,
+          ...(cut ? { text_range } : {}),
+        }));
+        return { structured, extra: "text_range" in structured ? [textLink(uri)] : [] };
       }
       const download = thumbnail
         ? await rm.attachments.thumbnail({
@@ -394,15 +415,6 @@ export function downloadTool(files: boolean): ToolSpec {
       const bytes = await download.bytes();
       if (bytes.byteLength > cap) {
         return tooLarge(bytes.byteLength);
-      }
-      if (kind === "text") {
-        return {
-          structured: {
-            attachment: metadata,
-            content: "text" as const,
-            text: new TextDecoder().decode(bytes),
-          },
-        };
       }
       const mimeType =
         (thumbnail ? mediaType(download.content_type ?? null) : imageType(attachment)) ??
