@@ -6,4 +6,4 @@
 
 - The output schema changes: `text` can hold the first range of the text, and `text_range` is new.
 - The `tools` option lists `text_read` beside `attachments_download`.
-- The server's credential is hidden in the whole text of an attachment before it is cut, so no range holds part of it. A read of `redmine://attachments/{id}` through `readText` now hides it too.
+- The server's credential is hidden in the whole text of an attachment before it is cut, so no range holds part of it. `text_read` and `readText` read it the same way.
