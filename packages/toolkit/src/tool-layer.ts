@@ -20,6 +20,8 @@ import {
   inlineChars,
   resultBudget,
 } from "./result-budget.ts";
+import { checkPlugins } from "./plugins.ts";
+import type { Plugin } from "./plugins.ts";
 import { checkTextFormatting, WRITING_TEXT } from "./text-formatting.ts";
 import { readText } from "./text-resources.ts";
 import type { TextFormatting } from "./text-formatting.ts";
@@ -42,7 +44,7 @@ import { UnknownToolError } from "./unknown-tool.ts";
 import type { Validate } from "./validator/validate.ts";
 import { ToolError, WORKFLOW_GROUP } from "./workflow/define.ts";
 import { invalidInput } from "./workflow/invalid-input.ts";
-import { workflowTools } from "./workflow/index.ts";
+import { pluginTools, workflowTools } from "./workflow/index.ts";
 import { issueMarkdown } from "./workflow/issue-context.ts";
 import { createLookups } from "./workflow/lookups.ts";
 import { isJsonObject } from "./json.ts";
@@ -90,6 +92,13 @@ export interface RedmineToolsOptions {
    * TypeError. Without it, attachments_upload tells the model to copy the syntax of the issue's text.
    */
   textFormatting?: TextFormatting;
+  /**
+   * Redmine plugins to add typed support for. `checklists`, for RedmineUP Checklists, lists
+   * checklists_update and adds the checklist to issue_context, at the cost of one more request. An
+   * unknown name throws a TypeError. Default: none.
+   * See https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/plugins.md.
+   */
+  plugins?: ReadonlyArray<Plugin>;
 }
 
 export interface RedmineTool {
@@ -149,9 +158,12 @@ export function createRedmineTools(
     admin,
     tools,
     textFormatting,
+    plugins = [],
   } = options;
   checkResultBytes(maxResultBytes);
   checkTextFormatting(textFormatting);
+  checkPlugins(plugins);
+  const checklists = plugins.includes("checklists");
   const selected = selectedTools(tools);
   const access = config.access ?? "full";
   const reveal = dangerouslyRevealApiKeys === true;
@@ -166,8 +178,9 @@ export function createRedmineTools(
   const lookups = createLookups(rm);
   const budget = resultBudget(maxResultBytes);
   const specs = [
-    ...workflowTools(access, files?.dir, textFormatting, files?.readDirs !== undefined),
+    ...workflowTools(access, files?.dir, textFormatting, files?.readDirs !== undefined, checklists),
     ...catalogTools,
+    ...pluginTools(access),
   ];
   const byName = new Map(specs.map((tool) => [tool.name, tool]));
   const chars = inlineChars(maxResultBytes);
@@ -176,6 +189,13 @@ export function createRedmineTools(
     given: JsonObject,
     signal: AbortSignal | undefined,
   ): Promise<CallToolResult> => {
+    if (tool.plugin !== undefined && !plugins.includes(tool.plugin)) {
+      return failure(
+        redact,
+        `${tool.name} needs the ${tool.plugin} plugin setting (REDMINE_MCP_PLUGINS, --plugins, or the plugins option), which this server leaves out. Nothing was sent.`,
+        { kind: "plugin_off", tool: tool.name, plugin: tool.plugin },
+      );
+    }
     if (selected !== undefined && !selected.has(tool.name)) {
       return failure(
         redact,
@@ -214,6 +234,7 @@ export function createRedmineTools(
   const listed = specs.filter(
     (tool) =>
       (selected?.has(tool.name) ?? true) &&
+      (tool.plugin === undefined || plugins.includes(tool.plugin)) &&
       isListed(tool, access, config.version) &&
       (admin !== false || tool.adminOnly === undefined),
   );
@@ -231,7 +252,8 @@ export function createRedmineTools(
       signal?.throwIfAborted();
       return result;
     },
-    readIssue: (id) => hidingKeysOnError(redact, () => issueMarkdown(rm, lookups(), id)),
+    readIssue: (id) =>
+      hidingKeysOnError(redact, () => issueMarkdown(rm, lookups(), id, checklists)),
     readText: (uri) => hidingKeysOnError(redact, () => readText(rm, uri)),
   };
 }
@@ -490,6 +512,7 @@ function instructions(
       "issues_apply_update writes an issue update by names.",
       "attachments_upload carries a file to Redmine.",
       "attachments_download carries a file from Redmine.",
+      "checklists_update adds, renames, ticks, moves and deletes an issue's checklist items.",
       "raw_request reaches plugin endpoints and fields the typed tools miss.",
     ],
     [

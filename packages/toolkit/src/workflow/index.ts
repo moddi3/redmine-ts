@@ -3,7 +3,8 @@ import type { TextFormatting } from "../text-formatting.ts";
 import type { ToolSpec } from "../tools.ts";
 import { applyUpdateTool, proposeUpdateTool } from "./update-tools.ts";
 import { downloadTool, saveTool, uploadTool } from "./attachments.ts";
-import { issueContextTool } from "./issue-context.ts";
+import { checklistsUpdateTool } from "./checklists.ts";
+import { issueContextTool, issueContextWithChecklistTool } from "./issue-context.ts";
 import { peopleFindTool } from "./people.ts";
 import { rawRequestTool } from "./raw-request.ts";
 import { referenceDataTool } from "./reference-data.ts";
@@ -15,9 +16,10 @@ function build(
   saves: boolean,
   textFormatting?: TextFormatting,
   readsMore = false,
+  checklists = false,
 ): ReadonlyArray<ToolSpec> {
   return [
-    issueContextTool,
+    checklists ? issueContextWithChecklistTool : issueContextTool,
     referenceDataTool,
     peopleFindTool,
     transitionTool(access),
@@ -42,11 +44,12 @@ export function workflowTools(
   dir: string | undefined,
   textFormatting?: TextFormatting,
   readsMore = false,
+  checklists = false,
 ): ReadonlyArray<ToolSpec> {
-  const key = `${access} ${dir} ${textFormatting} ${readsMore}`;
+  const key = `${access} ${dir} ${textFormatting} ${readsMore} ${checklists}`;
   let tools = toolsSharingSchemas.get(key);
   if (tools === undefined) {
-    tools = build(access, dir, dir !== undefined, textFormatting, readsMore);
+    tools = build(access, dir, dir !== undefined, textFormatting, readsMore, checklists);
     for (const oldest of toolsSharingSchemas.keys()) {
       if (toolsSharingSchemas.size < KINDS_SHARING_SCHEMAS) {
         break;
@@ -56,4 +59,16 @@ export function workflowTools(
     toolsSharingSchemas.set(key, tools);
   }
   return tools;
+}
+
+const checklistsTools = new Map<Access, ToolSpec>();
+
+/** The tools of the plugins option, whatever it names; createRedmineTools lists only those it names. */
+export function pluginTools(access: Access): ReadonlyArray<ToolSpec> {
+  let tool = checklistsTools.get(access);
+  if (tool === undefined) {
+    tool = checklistsUpdateTool(access);
+    checklistsTools.set(access, tool);
+  }
+  return [tool];
 }

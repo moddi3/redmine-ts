@@ -1,14 +1,19 @@
 import type { Access, RedmineVersion } from "@redmine-ts/sdk";
 import { catalogTools } from "./catalog-tools.ts";
+import type { Plugin } from "./plugins.ts";
 import { isListed } from "./tools.ts";
 import { saveTool } from "./workflow/attachments.ts";
 import { WORKFLOW_GROUP } from "./workflow/define.ts";
-import { WORKFLOW_TOOL_NAMES, workflowTools } from "./workflow/index.ts";
+import { pluginTools, WORKFLOW_TOOL_NAMES, workflowTools } from "./workflow/index.ts";
 
 export const TOOL_GROUPS: ReadonlyMap<string, ReadonlyArray<string>> = new Map(
   [
     ...Map.groupBy(
-      [...WORKFLOW_TOOL_NAMES.map((name) => ({ name, group: WORKFLOW_GROUP })), ...catalogTools],
+      [
+        ...WORKFLOW_TOOL_NAMES.map((name) => ({ name, group: WORKFLOW_GROUP })),
+        ...catalogTools,
+        ...pluginTools("full"),
+      ],
       (tool) => tool.group,
     ),
   ].map(([group, tools]) => [group, tools.map((tool) => tool.name)]),
@@ -53,12 +58,19 @@ export function noneListed(
   access: Access,
   version: RedmineVersion | undefined,
   dir?: string,
+  plugins: ReadonlyArray<Plugin> = [],
 ): string | undefined {
-  const listable = [...workflowTools(access, dir), ...catalogTools].some(
-    (tool) => tools.has(tool.name) && isListed(tool, access, version),
-  );
-  if (listable) {
+  const selectable = [
+    ...workflowTools(access, dir),
+    ...catalogTools,
+    ...pluginTools(access),
+  ].filter((tool) => tools.has(tool.name) && isListed(tool, access, version));
+  if (selectable.some((tool) => tool.plugin === undefined || plugins.includes(tool.plugin))) {
     return undefined;
+  }
+  const needsPlugin = selectable.find((tool) => tool.plugin !== undefined);
+  if (needsPlugin?.plugin !== undefined) {
+    return `no tool that is listed without the ${needsPlugin.plugin} plugin setting (REDMINE_MCP_PLUGINS, --plugins, or the plugins option), which ${needsPlugin.name} needs`;
   }
   if (dir === undefined && tools.has(saveTool.name) && isListed(saveTool, access, version)) {
     return `no tool that is listed without a files directory, which ${saveTool.name} needs.`;

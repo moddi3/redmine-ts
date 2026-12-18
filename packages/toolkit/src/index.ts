@@ -8,6 +8,8 @@ export {
   MAX_RESULT_BYTES,
   MIN_RESULT_BYTES,
 } from "./result-budget.ts";
+export { checkPlugins, PLUGINS } from "./plugins.ts";
+export type { Plugin } from "./plugins.ts";
 export { checkTextFormatting, TEXT_FORMATTINGS } from "./text-formatting.ts";
 export { TEXT_TEMPLATES } from "./text-resources.ts";
 export type { TextTemplate } from "./text-resources.ts";
