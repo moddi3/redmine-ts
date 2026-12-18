@@ -1668,6 +1668,7 @@ export const updateIssue: Op<"updateIssue", UpdateIssueInput, Promise<void>> = {
     clear: ["assigned_to_id"],
     uploads: "uploads",
   },
+  journalProof: "expect",
   response: { kind: "empty" },
   includes: [],
   since: "6.1",

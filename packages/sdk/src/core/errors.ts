@@ -1,6 +1,7 @@
 import type { RedmineVersion } from "../generated/versions.ts";
 import type { Access } from "./config.ts";
 import type { UploadEntry } from "./files.ts";
+import type { Journal, JournalRefusal } from "./journals.ts";
 import type { HttpMethod } from "./op.ts";
 
 export type RedmineErrorData =
@@ -16,6 +17,21 @@ export type RedmineErrorData =
    * array, so a 422 is a conflict only when the request carried `lock_version`. Re-read, merge, resend.
    */
   | { kind: "conflict"; status: 409 | 422 }
+  /**
+   * Nothing was sent: an update with `expect` found journals the caller had not seen. "journals_since" means a
+   * journal above `last_journal_id` is visible. "journal_unknown" means `last_journal_id` is not 0 and names no
+   * journal of the issue that this user can see, because it was deleted, hidden or belongs to another issue.
+   * `journals` holds the visible journals above `last_journal_id`, ascending by id. It is left out of toJSON and
+   * of the enumerable properties, because notes are user text. Read them and retry with `newest_journal_id`.
+   */
+  | {
+      kind: "conflict";
+      reason: JournalRefusal;
+      issue_id: number;
+      last_journal_id: number;
+      newest_journal_id: number | null;
+      journals: ReadonlyArray<Journal>;
+    }
   /** Nothing was sent: the key is not an admin's, and Redmine would silently run the request as the key's own user. */
   | { kind: "switch_user_rejected"; login: string; reason: "not_admin" }
   /** Redmine answered 412: X-Redmine-Switch-User named an unknown or inactive login. */
@@ -84,6 +100,8 @@ export interface ErrorContext {
   uploads?: Array<UploadEntry>;
 }
 
+type WithoutJournals<D> = D extends { journals: unknown } ? Omit<D, "journals"> : D;
+
 const CROSS_COPY_BRAND = Symbol.for("@redmine-ts/sdk/RedmineError");
 
 export class RedmineError<D extends RedmineErrorData = RedmineErrorData> extends Error {
@@ -127,20 +145,25 @@ export class RedmineError<D extends RedmineErrorData = RedmineErrorData> extends
     return isRedmineError(e) && (kind === undefined || e.data.kind === kind);
   }
 
-  /** `cause` is dropped: exotic fetch implementations may attach request details to it. `uploads` is dropped too. */
+  /**
+   * `cause` is dropped: exotic fetch implementations may attach request details to it. `uploads` is dropped too,
+   * and so are the `journals` of a journal conflict.
+   */
   toJSON(): {
     name: string;
     message: string;
     op: string | undefined;
     request_id: string | undefined;
-  } & D {
+  } & WithoutJournals<D> {
+    // The spread copies only enumerable properties, and a journal conflict's `journals` is not one.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     return {
       name: this.name,
       message: this.message,
       op: this.op,
       request_id: this.request_id,
       ...this.data,
-    };
+    } as ReturnType<RedmineError<D>["toJSON"]>;
   }
 }
 
@@ -156,7 +179,9 @@ function describe(data: RedmineErrorData, op: string | undefined): string {
     case "not_found":
       return `Redmine answered 404${where}${data.hint ? `: ${data.hint}` : ""}`;
     case "conflict":
-      return `Redmine reported a conflicting edit${where} (${data.status}): re-read the record and retry`;
+      return "reason" in data
+        ? journalConflict(data, op)
+        : `Redmine reported a conflicting edit${where} (${data.status}): re-read the record and retry`;
     case "switch_user_rejected":
       return data.reason === "not_admin"
         ? `Cannot act as ${data.login}${where}: the API key does not belong to an admin, so Redmine would ignore the switch`
@@ -192,6 +217,23 @@ function describe(data: RedmineErrorData, op: string | undefined): string {
       return String(exhaustive);
     }
   }
+}
+
+/** Names ids and a count, never notes: messages end up in logs. */
+function journalConflict(
+  data: Extract<RedmineErrorData, { reason: JournalRefusal }>,
+  op: string | undefined,
+): string {
+  const { issue_id, last_journal_id: last, newest_journal_id: newest } = data;
+  const refused = `Refused ${op ?? "the update"}, and nothing was sent`;
+  const retry = `retry with expect.last_journal_id ${newest ?? 0}`;
+  if (data.reason === "journal_unknown") {
+    return `${refused}: journal ${last} is not a journal of issue ${issue_id} that this user can see. Read the issue again, then ${retry}`;
+  }
+  // forLog-style copies rebuild the error from its enumerable data, which leaves journals out.
+  const count = data.journals?.length;
+  const some = count === undefined ? "journals" : count === 1 ? "1 journal" : `${count} journals`;
+  return `${refused}: issue ${issue_id} has ${some} newer than journal ${last}, the newest ${newest}. Read them, then ${retry}`;
 }
 
 export function isRedmineError(e: unknown): e is RedmineError {

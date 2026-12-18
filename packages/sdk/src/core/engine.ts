@@ -23,7 +23,8 @@ export type Dispatched = Listing<JsonValue> | Promise<Settled>;
 export interface Engine {
   readonly config: ResolvedConfig;
   call<O extends Op>(op: O, input: InputOf<O>, options?: CallOptions): ReturnOf<O>;
-  dispatch(op: Op, input: unknown, options: CallOptions): Dispatched;
+  /** `before` runs once the write's local checks pass, before its first attempt, as a journal check needs. */
+  dispatch(op: Op, input: unknown, options: CallOptions, before?: () => Promise<void>): Dispatched;
   assertAllowed(...steps: ReadonlyArray<Op>): void;
   checkDeletion(op: Op, plan: Plan, options: CallOptions): Promise<RedmineError | undefined>;
 }
@@ -233,6 +234,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     options: CallOptions,
     query: Readonly<Record<string, string>> | undefined,
     body: "parsed",
+    before?: () => Promise<void>,
   ): Promise<Parsed>;
   function run(
     op: Op,
@@ -247,6 +249,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     options: CallOptions,
     query: Readonly<Record<string, string>> | undefined,
     body: Delivered["body"],
+    before?: () => Promise<void>,
   ): Promise<Delivered> {
     const plan = planRequest(config.base, op, input, {
       query,
@@ -272,6 +275,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         ),
       );
     }
+    await before?.();
     const policy = callPolicy(options);
     let retries = 0;
     let attemptNo = 0;
@@ -353,12 +357,18 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
     input: Readonly<RawRecord>,
     options: CallOptions,
     query?: Readonly<Record<string, string>>,
+    before?: () => Promise<void>,
   ): Promise<JsonValue | undefined> {
-    const { value } = await run(op, input, options, query, "parsed");
+    const { value } = await run(op, input, options, query, "parsed", before);
     return value;
   }
 
-  function dispatch(op: Op, input: unknown, options: CallOptions): Dispatched {
+  function dispatch(
+    op: Op,
+    input: unknown,
+    options: CallOptions,
+    before?: () => Promise<void>,
+  ): Dispatched {
     const refused = refusal(op);
     const asRecord = (): Readonly<RawRecord> => {
       if (input === undefined || input === null) {
@@ -402,7 +412,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         const { response } = await run(op, record, options, undefined, "unread");
         return toDownload(response, filename);
       }
-      return decode(op, await execute(op, record, options), config.normalize);
+      return decode(op, await execute(op, record, options, undefined, before), config.normalize);
     };
     return start();
   }

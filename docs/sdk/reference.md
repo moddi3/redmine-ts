@@ -45,6 +45,8 @@ Some Redmine endpoints have no method because another method does the same job. 
 
 The package exports a type for every input and every schema. Input types take their names from the spec's operation ids, such as `GetIssuesInput`, `GetIssuesWhere`, `GetIssueInclude`, and `CreateIssueInput`. Schema types use the schema name, such as `Issue`, `Project`, and `TimeEntry`.
 
+`JournalProof` is the type of `expect` on `issues.update` and `issues.transition`, and `Journal` is one journal of an issue read with `include=journals`. `journalsAfter(journals, lastJournalId)` compares journals you already read with a `last_journal_id`, and `JournalsAfter` and `JournalRefusal` type its result. [Refuse an update over journals you have not read](writes.md#refuse-an-update-over-journals-you-have-not-read) describes them.
+
 ## Call an endpoint the spec does not cover
 
 `rm.request` sends an untyped request with the same auth, retries, timeouts, and errors as typed calls. Use it for plugin endpoints. `path` is relative to `baseUrl`, without a leading slash. The result is the parsed JSON as `unknown`, or `undefined` for an empty body.
@@ -114,6 +116,7 @@ console.log(listIssues?.output.kind); // "list": output.schema describes one iss
 - `title`, `description`, and `docsUrl`, from the spec.
 - `method`, `safety`, `since`, `until`, and `stability`. `method` is what `access` checks.
 - `inputSchema`, a JSON Schema (draft 2020-12) of the method's input object. It refuses unknown keys and requires what the TypeScript input requires. For a list, `where` accepts each filter in the forms the client compiles, with only the operators the spec documents for that filter. It also accepts `cf_<id>` keys where custom field filters apply.
+- `inputSchema` leaves out `expect` on `issues.update` and `issues.transition`, which the client reads before the write and never sends, so a tool layer does not offer it unless it adds it.
 - `inlineUploads`, the input key whose entries may also carry file bytes, such as `"uploads"` on `issues.create`, or `null`. `inputSchema` describes only the JSON form of those entries, `{ token, filename, content_type, description }`, so a tool layer that accepts file content adds its own form for that key.
 - `output`, with `kind` `"item"`, `"list"`, `"empty"`, or `"binary"`. For an item or a list, `schema` describes one returned record. Output schemas allow properties they do not name and require only what the types require. The contract tests validate real responses from Redmine 6.1 and 7.0 against them. `optional: true` on an item means Redmine can answer with no body, as `wiki.update` does for an existing page.
 

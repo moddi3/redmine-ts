@@ -58,6 +58,11 @@ export interface Op<Id extends string = string, In = unknown, Ret = unknown> {
   readonly customFieldFilters: boolean;
   readonly queryIdIgnores?: ReadonlyArray<string>;
   readonly body: RequestBody;
+  /**
+   * A client-only input key that takes a JournalProof: the update reads the issue's journals first and refuses
+   * when they moved on. The client strips it before it plans the request, so it never reaches Redmine.
+   */
+  readonly journalProof?: string;
   readonly response: ResponseShape;
   readonly includes: ReadonlyArray<string>;
   readonly since: RedmineVersion;

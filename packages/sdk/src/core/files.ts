@@ -148,6 +148,7 @@ export type UploadingCall = (
   op: Op,
   input: unknown,
   options: CallOptions,
+  before?: () => Promise<void>,
 ) => Promise<Awaited<Dispatched>>;
 
 export function createUploadingCall(engine: Engine, upload: Op): UploadingCall {
@@ -156,17 +157,17 @@ export function createUploadingCall(engine: Engine, upload: Op): UploadingCall {
   const dryRunUpload = ({ file, filename, content_type }: FileEntry): void => {
     planRequest(engine.config.base, upload, { [fileKey]: file, filename, content_type }, {});
   };
-  return async (op, input, options) => {
+  return async (op, input, options, before) => {
     const key = uploadKey(op);
     const list = key === undefined || !isRecord(input) ? undefined : input[key];
     if (key === undefined || !isRecord(input) || !Array.isArray(list)) {
-      return engine.dispatch(op, input, options);
+      return engine.dispatch(op, input, options, before);
     }
     const inline = list.some(isInline);
     engine.assertAllowed(op, ...(inline ? [upload] : []));
     uploadIds(list, named(key), op.id);
     if (!inline) {
-      return engine.dispatch(op, input, options);
+      return engine.dispatch(op, input, options, before);
     }
     const { entries, streams } = checkEntries(list, key, op.id, dryRunUpload);
     const placeholders = entries.map((e) => (e.file === undefined ? e : refOf("0.0", e)));
@@ -179,6 +180,7 @@ export function createUploadingCall(engine: Engine, upload: Op): UploadingCall {
       if (deleting) {
         throw deleting;
       }
+      await before?.();
       for (const [at, entry] of entries.entries()) {
         if (entry.file !== undefined) {
           resolved[at] = await send(entry, options);

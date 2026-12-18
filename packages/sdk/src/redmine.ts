@@ -5,6 +5,8 @@ import type { Engine } from "./core/engine.ts";
 import { RedmineError } from "./core/errors.ts";
 import { createAttachmentFiles, createUploadingCall } from "./core/files.ts";
 import type { AttachmentFiles } from "./core/files.ts";
+import { checkJournals, createJournalCheck, readProof } from "./core/journals.ts";
+import type { JournalProof } from "./core/journals.ts";
 import { uploadKey } from "./core/op.ts";
 import type { Op, HttpMethod } from "./core/op.ts";
 import { invalidInput, isRecord, own } from "./core/util.ts";
@@ -20,10 +22,11 @@ export interface Extras {
     /**
      * Validated status change: reads include=allowed_statuses, refuses locally with kind
      * "transition_not_allowed" listing the allowed ids, then updates. Sends nothing when the issue is
-     * already in the target status and there are no notes.
+     * already in the target status and there are no notes. With `expect`, the same read also asks for
+     * journals, and the call refuses with kind "conflict" when the issue has journals the caller has not seen.
      */
     transition(
-      input: { issue_id: number; status_id: number; notes?: string },
+      input: { issue_id: number; status_id: number; notes?: string; expect?: JournalProof },
       options?: CallOptions,
     ): Promise<void>;
   };
@@ -125,6 +128,11 @@ export function createRedmine<
   const resolved = resolveConfig(config);
   const engine = createEngine(resolved, { currentUser: ops.getCurrentUser });
   const uploading = createUploadingCall(engine, ops.uploadAttachmentFile);
+  const call = createJournalCheck(engine, ops.getIssue, (op, input, options, before) =>
+    uploadKey(op) === undefined
+      ? engine.dispatch(op, input, options, before)
+      : uploading(op, input, options, before),
+  );
 
   const build = (defaults: CallOptions): Redmine<V, A> => {
     const merge = (options?: CallOptions): CallOptions => ({ ...defaults, ...options });
@@ -133,10 +141,7 @@ export function createRedmine<
       namespaces[namespace] = Object.fromEntries(
         Object.entries(verbs).map(([verb, op]) => [
           verb,
-          uploadKey(op) === undefined
-            ? (input: unknown, options?: CallOptions) =>
-                engine.call(op, input ?? {}, merge(options))
-            : (input: unknown, options?: CallOptions) => uploading(op, input ?? {}, merge(options)),
+          (input: unknown, options?: CallOptions) => call(op, input ?? {}, merge(options)),
         ]),
       );
     }
@@ -183,9 +188,16 @@ export function createIssueTransition(
   engine: Engine,
   { get, update }: TransitionOps,
 ): Extras["issues"]["transition"] {
-  return async ({ issue_id, status_id, notes }, options) => {
+  return async ({ issue_id, status_id, notes, expect }, options) => {
+    const last_journal_id =
+      expect === undefined ? undefined : readProof(expect, "expect", update.id);
     engine.assertAllowed(update, get);
-    const issue = await engine.call(get, { issue_id, include: ["allowed_statuses"] }, options);
+    const include =
+      last_journal_id === undefined ? ["allowed_statuses"] : ["journals", "allowed_statuses"];
+    const issue = await engine.call(get, { issue_id, include }, options);
+    if (last_journal_id !== undefined) {
+      checkJournals(issue, { issue_id, last_journal_id }, update.id, get.id);
+    }
     const { current, allowed } = readStatuses(issue, get.id);
     const hasNotes = notes !== undefined && notes !== "";
     if (current === status_id && !hasNotes) {
