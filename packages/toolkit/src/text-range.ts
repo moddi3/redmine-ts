@@ -44,9 +44,9 @@ export interface WholeText<Uri extends string | null = string> {
 }
 
 /** A part of a whole text, with the range that places it there. */
-export interface TextPart<Uri extends string | null = string> {
+export interface TextPart {
   readonly text: string;
-  readonly range: TextRange<Uri>;
+  readonly range: TextRange;
 }
 
 const HASH_CHARS = 12;
