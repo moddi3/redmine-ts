@@ -4,10 +4,10 @@ import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { defineTool } from "./define.ts";
-import { invalidInput } from "./invalid-input.ts";
-import { MAX_MEMBERS, MEMBER_PAGE_SIZE, membersUntilFailure } from "./lookups.ts";
-import { nameMatch, nameWords, RANK } from "./names.ts";
-import type { Rank } from "./names.ts";
+import { invalidInput } from "../workflows/invalid-input.ts";
+import { MAX_MEMBERS, MEMBER_PAGE_SIZE, membersUntilFailure } from "../workflows/lookups.ts";
+import { nameMatch, nameWords, RANK } from "../workflows/names.ts";
+import type { Rank } from "../workflows/names.ts";
 
 export const MAX_MATCHES = 10;
 

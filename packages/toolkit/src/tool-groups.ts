@@ -3,11 +3,11 @@ import { catalogTools } from "./catalog-tools.ts";
 import type { Plugin } from "./plugins.ts";
 import { isListed } from "./tools.ts";
 import type { ToolSpec } from "./tools.ts";
-import { saveTool } from "./workflow/attachments.ts";
-import { WORKFLOW_GROUP } from "./workflow/define.ts";
-import { pluginTools, WORKFLOW_TOOL_NAMES, workflowTools } from "./workflow/index.ts";
-import type { WorkflowSettings } from "./workflow/index.ts";
-import { textReadTool } from "./workflow/text-read.ts";
+import { saveTool } from "./tools/attachments.ts";
+import { WORKFLOW_GROUP } from "./tools/define.ts";
+import { pluginTools, WORKFLOW_TOOL_NAMES, workflowTools } from "./tools/index.ts";
+import type { WorkflowSettings } from "./tools/index.ts";
+import { textReadTool } from "./tools/text-read.ts";
 
 export const TOOL_GROUPS: ReadonlyMap<string, ReadonlyArray<string>> = new Map(
   [

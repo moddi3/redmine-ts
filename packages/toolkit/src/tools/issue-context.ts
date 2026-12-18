@@ -10,12 +10,19 @@ import type { Client, ToolSpec } from "../tools.ts";
 import { UNTRUSTED } from "../user-text.ts";
 import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
 import { ChecklistItem, checklistOf } from "./checklists.ts";
-import { bestEffort, defineTool } from "./define.ts";
-import { CHANGE_CAP, LINE_CAP } from "./diff.ts";
+import { defineTool } from "./define.ts";
+import { bestEffort } from "../workflows/errors.ts";
+import { CHANGE_CAP, LINE_CAP } from "../workflows/diff.ts";
 import { journalBody, journalHeading, quote } from "./journal-markdown.ts";
-import { FROM_TO_CAP, journalEntry, labelsOf, RELATION_PHRASES, resolveNames } from "./journals.ts";
-import type { JournalEntry } from "./journals.ts";
-import type { Lookups } from "./lookups.ts";
+import {
+  FROM_TO_CAP,
+  journalEntry,
+  labelsOf,
+  RELATION_PHRASES,
+  resolveNames,
+} from "../workflows/journals.ts";
+import type { JournalEntry } from "../workflows/journals.ts";
+import type { Lookups } from "../workflows/lookups.ts";
 import { overview, overviewLine } from "./overview.ts";
 import type { Overview } from "./overview.ts";
 

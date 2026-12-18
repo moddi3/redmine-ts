@@ -4,7 +4,7 @@ import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import type { Redact } from "./api-keys.ts";
 import type { Plugin } from "./plugins.ts";
 import type { ResultBudget } from "./result-budget.ts";
-import type { Lookups } from "./workflow/lookups.ts";
+import type { Lookups } from "./workflows/lookups.ts";
 import type { JsonObject } from "./json.ts";
 
 export type Client = Redmine<RedmineVersion>;

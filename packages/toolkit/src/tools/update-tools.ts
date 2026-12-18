@@ -4,16 +4,21 @@ import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import type { ToolSpec } from "../tools.ts";
 import { AddedJournal, RETURNS_JOURNAL, writeAndReadBack } from "./added-journal.ts";
-import { defineTool, ToolError } from "./define.ts";
-import { MAX_LISTED_PEOPLE, MAX_LOGIN_LOOKUPS, resolveIssueUpdate } from "./issue-update.ts";
+import { defineTool } from "./define.ts";
+import { ToolError } from "../workflows/errors.ts";
+import {
+  MAX_LISTED_PEOPLE,
+  MAX_LOGIN_LOOKUPS,
+  resolveIssueUpdate,
+} from "../workflows/issue-update.ts";
 import type {
   Candidate as CandidateValue,
   FieldChange,
   FieldValue,
   Refusal as RefusalValue,
   ResolvedIssueUpdate,
-} from "./issue-update.ts";
-import { MAX_MEMBERS } from "./lookups.ts";
+} from "../workflows/issue-update.ts";
+import { MAX_MEMBERS } from "../workflows/lookups.ts";
 
 const IdName = z.object({ id: z.int(), name: z.string() });
 

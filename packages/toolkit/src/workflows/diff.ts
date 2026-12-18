@@ -1,4 +1,4 @@
-import { snap } from "../text-range.ts";
+import { snap } from "./text-units.ts";
 
 type Sign = " " | "-" | "+";
 

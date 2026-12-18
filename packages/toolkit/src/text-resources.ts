@@ -2,12 +2,12 @@ import { RedmineError } from "@redmine-ts/sdk";
 import type { Attachment, Issue } from "@redmine-ts/sdk";
 import type { Redact } from "./api-keys.ts";
 import type { Client, ResourceLink, ToolContext } from "./tools.ts";
-import { kindOf } from "./workflow/attachment-kind.ts";
-import { humanLimit, humanSize, MAX_UPLOAD_BYTES } from "./workflow/file-size.ts";
-import { invalidInput } from "./workflow/invalid-input.ts";
-import { journalMarkdown } from "./workflow/journal-markdown.ts";
-import { journalEntry, labelsOf, resolveNames } from "./workflow/journals.ts";
-import type { Journal } from "./workflow/journals.ts";
+import { kindOf } from "./tools/attachment-kind.ts";
+import { humanLimit, humanSize, MAX_UPLOAD_BYTES } from "./tools/file-size.ts";
+import { invalidInput } from "./workflows/invalid-input.ts";
+import { journalMarkdown } from "./tools/journal-markdown.ts";
+import { journalEntry, labelsOf, resolveNames } from "./workflows/journals.ts";
+import type { Journal } from "./workflows/journals.ts";
 
 export interface TextTemplate {
   readonly uriTemplate: string;
