@@ -37,6 +37,19 @@ export interface ReadBack {
   readonly notesFound?: number;
   /** With uploads, which were attached. "unread" when reading the issue back failed. */
   readonly files?: UploadsAttached | "unread";
+  /** With `seen`, what the journals held after the write. Absent when reading them back failed. */
+  readonly journals?: JournalsAfterWrite;
+}
+
+/** The journals after a write whose check named the newest journal the caller had seen. */
+export interface JournalsAfterWrite {
+  /** The highest journal id after the write, for the next write's check. */
+  readonly newest: number;
+  /**
+   * The journals above the one the caller had seen, other than this write's own, ascending by id, such as one
+   * added between the check and the write.
+   */
+  readonly unseen: Array<Journal>;
 }
 
 interface Upload {
@@ -46,8 +59,9 @@ interface Upload {
 
 /**
  * Sends `write`, then reads the issue back to find the journal of the notes and the attached uploads. With
- * `readIssue`, it reads the issue even when the write sends neither. A failed read leaves its part out of the
- * result and never fails the write, which Redmine has saved by then.
+ * `readIssue`, it reads the issue even when the write sends neither. With `seen`, the id of the newest journal
+ * that the write's check found, it also reports the journals above it that are not this write's. A failed read
+ * leaves its part out of the result and never fails the write, which Redmine has saved by then.
  */
 export async function writeAndReadBack(
   rm: Client,
@@ -57,30 +71,35 @@ export async function writeAndReadBack(
     notes?: string | undefined;
     uploads?: ReadonlyArray<Upload> | undefined;
     readIssue?: true;
+    seen?: number | undefined;
   },
   write: () => Promise<void>,
 ): Promise<ReadBack> {
   // Redmine adds no journal for notes that are blank.
   const notes = sent.notes?.trim() ? sent.notes : undefined;
   const uploads = checkUploads(sent.uploads ?? []);
-  if (notes === undefined && uploads.length === 0 && !sent.readIssue) {
+  const { seen } = sent;
+  if (notes === undefined && uploads.length === 0 && !sent.readIssue && seen === undefined) {
     await write();
     return {};
   }
+  // The check found no visible journal above `seen`, so any journal of this user above it is this write's.
   const before =
-    notes === undefined
+    seen ??
+    (notes === undefined
       ? undefined
       : await bestEffort(
-          async () => (await rm.issues.get({ issue_id, include: ["journals"] })).journals ?? [],
+          async () =>
+            newestOf((await rm.issues.get({ issue_id, include: ["journals"] })).journals ?? []),
           undefined,
-        );
+        ));
   await write();
   if (before === undefined && uploads.length === 0 && !sent.readIssue) {
     return {};
   }
   const include = uploads.length > 0 ? (["attachments"] as const) : [];
   const { issue, matching, added } =
-    before === undefined || notes === undefined
+    before === undefined
       ? {
           issue: await withoutFailingTheWrite(rm.issues.get({ issue_id, include })),
           matching: undefined,
@@ -90,17 +109,35 @@ export async function writeAndReadBack(
           rm,
           lookups,
           issue_id,
-          newestOf(before),
-          (journal) => journal.notes === notes,
+          before,
+          (journal) => notes === undefined || journal.notes === notes,
           include,
         );
   return {
     ...(issue !== undefined && { issue }),
-    ...(matching !== undefined && { notesFound: matching.length }),
-    ...(added !== undefined && { journal: { id: added.journal.id, note: added.note } }),
+    ...(notes !== undefined && matching !== undefined && { notesFound: matching.length }),
+    ...(notes !== undefined &&
+      added !== undefined && { journal: { id: added.journal.id, note: added.note } }),
     ...(uploads.length > 0 && {
       files: issue === undefined ? ("unread" as const) : filesAttached(issue, uploads),
     }),
+    ...(seen !== undefined &&
+      issue !== undefined && { journals: journalsAfterWrite(issue, seen, added?.journal) }),
+  };
+}
+
+/** The journals of `issue`, read after a write, above `seen` and other than `own`, the write's own journal. */
+export function journalsAfterWrite(
+  issue: Issue,
+  seen: number,
+  own: Journal | undefined,
+): JournalsAfterWrite {
+  const journals = issue.journals ?? [];
+  return {
+    newest: newestOf(journals),
+    unseen: journals
+      .filter((journal) => journal.id > seen && journal.id !== own?.id)
+      .toSorted((a, b) => a.id - b.id),
   };
 }
 

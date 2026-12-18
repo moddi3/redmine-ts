@@ -82,6 +82,7 @@ Each journal's `note` is its N in the issue page's `#note-N`, and the issue reso
 - `hash` is required. It is the hash of the text the agent read: a `<field>_hash` beside a whole text, the `hash` of a `<field>_range`, the `range.hash` of `text_read`, or the `hash` of the last `text_edit` of that text. [Read long text in ranges](tools.md#read-long-text-in-ranges) lists the fields.
 - `edits` is a list of `{old, new, count}`. `old` is not empty. `count` is 1 by default.
 - `comment` becomes the notes of the journal that records a description edit, in the same write. For a wiki page, it becomes the comment of the new version. A journal's notes have no place for it, so `comment` on them is refused with kind `invalid_input`.
+- `seen_journal_id` is for a description only. It refuses the edit when the issue has journals the agent has not read, as [Refuse a write over journals you have not read](#refuse-a-write-over-journals-you-have-not-read) describes.
 
 `text_edit` is a write tool in the `workflow` group. `read-only` does not list it. Its hints are those of a `PUT`, so its `idempotentHint` is `false`.
 
@@ -122,7 +123,7 @@ The edits apply all or none. When one is refused, nothing is written. Each refus
 
 - `hash` and `total_length` describe the text after the edit. The next `text_edit` takes this `hash`, so a chain of edits needs no read between them.
 - `diff` has the format of a description change in [Read what changed](#read-what-changed), cut to about 1000 characters.
-- For a description, `journal` names the journal that records the edit, found as `issues_apply_update` finds one. When the diff leaves anything out, `journal_uri` names that journal as Markdown with the whole diff. When the journal cannot be read back, both are absent, and the edit was saved all the same.
+- For a description, `journal` names the journal that records the edit, found as `issues_apply_update` finds one. With `seen_journal_id`, the result adds `seen_journal_id` and `unseen_after_write`. When the diff leaves anything out, `journal_uri` names that journal as Markdown with the whole diff. When the journal cannot be read back, both are absent, and the edit was saved all the same.
 - For a wiki page, `version` is the new version, and `uri` names it, such as `redmine://projects/web/wiki/Install?version=5`.
 - For a journal's notes, the result has no journal and no version. Editing notes adds no journal.
 
@@ -133,7 +134,7 @@ Before it writes, `text_edit` reads the text again and compares its hash with `h
 | Text              | Guard                                                                                                                                                                       | Window between the read and the write                                                                                                                                                                                                      |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | A wiki page       | The write sends `version`: the one in `uri`, or the one the read found. Redmine answers 409 when the page has a newer version, and `text_edit` refuses with `text_changed`. | None. Redmine checks and saves in one request.                                                                                                                                                                                             |
-| A description     | The hash check. Redmine does not return the issue's `lock_version` over REST, so the write cannot carry it.                                                                 | A save that lands between the read and the write is replaced. `text_edit` then finds it in the journal of its own write and returns it as `overwrote: {diff}`, the change it replaced, in the same diff format. It does not undo anything. |
+| A description     | The hash check, and with `seen_journal_id` the journal check. Redmine does not return the issue's `lock_version` over REST, so the write cannot carry it.                   | A save that lands between the read and the write is replaced. `text_edit` then finds it in the journal of its own write and returns it as `overwrote: {diff}`, the change it replaced, in the same diff format. It does not undo anything. |
 | A journal's notes | The hash check. Redmine keeps no version of a journal and answers every write with 204.                                                                                     | A save that lands between the read and the write is replaced, and nothing reports it.                                                                                                                                                      |
 
 A wiki page with `?version=N` that is no longer the newest is refused with `text_changed`, because Redmine answers 409.
@@ -317,7 +318,7 @@ When any name is refused, it writes nothing and returns an error result with `is
 Nothing was changed on issue 7. status: "Closed" is a status the workflow does not allow. Allowed: "In Progress" (2). assignee: "Ivan" matches several: "Ivan Petrov" (ipetrov, 10), "Ivan Sidorov" (isidorov, 11). Pass names from these lists. people_find returns the ids of people by name.
 ```
 
-When every name resolves, it sends one `issues_update` with the ids, `subject` and `notes`, and sends none when nothing changes. It returns `{message, ok, issue, diff, not_applied, unverified, picks, journal, custom_fields_from, more_members}`, and `diff` shows a new subject as `issues_propose_update` does. `journal` is `{id, note}`, the journal that holds the notes, as `issues_transition` returns it. The message adds "Pass names from these lists." when a refusal lists names, and leaves it out for kinds such as `not_multiple`. It adds "people_find returns the ids of people by name." when a refusal is of a person, because the assignee and user custom fields take a user id.
+When every name resolves, it sends one `issues_update` with the ids, `subject` and `notes`, and sends none when nothing changes. It returns `{message, ok, issue, diff, not_applied, unverified, picks, journal, custom_fields_from, more_members}`, and `seen_journal_id` and `unseen_after_write` when the call passed `seen_journal_id`, and `diff` shows a new subject as `issues_propose_update` does. `journal` is `{id, note}`, the journal that holds the notes, as `issues_transition` returns it. The message adds "Pass names from these lists." when a refusal lists names, and leaves it out for kinds such as `not_multiple`. It adds "people_find returns the ids of people by name." when a refusal is of a person, because the assignee and user custom fields take a user id.
 
 ### Check what Redmine applied
 
@@ -346,6 +347,63 @@ So after the write, the tool reads the issue once, in the read that finds the jo
 When the issue cannot be read back, the result has `unverified: true`, and `diff` lists what was sent, unchecked. When the journals cannot be read before or after the write, the result has `unverified: true` too, and `message` says the notes are unchecked. `ok` is then `true`, because Redmine answered success.
 
 Redmine still checks the values on the write. Without an admin key, a custom field value passes unchecked, and Redmine answers 422 to a value the field does not take. The result is then an error with Redmine's messages, as for the other write tools, and Redmine changes nothing.
+
+## Refuse a write over journals you have not read
+
+Someone can comment on an issue, change its status, or reassign it between the agent's read and its write, and Redmine writes the change anyway. `issues_update`, `issues_apply_update`, `issues_transition`, and `text_edit` on a description take `seen_journal_id` to refuse such a write. It is the id of the newest journal the agent read, from `issue_context` or `issues_get` with journals, or `0` when the issue had none. Each tool's description asks for it. Without it, the tools write as before.
+
+```json
+{ "issue_id": 7, "status": "Resolved", "notes": "Fixed in 2.4.1.", "seen_journal_id": 812 }
+```
+
+- The tools pass the id to the SDK as `expect: { last_journal_id }`, so the write first reads the issue's journals. [Refuse an update over journals you have not read](../sdk/writes.md#refuse-an-update-over-journals-you-have-not-read) describes that read, what it costs, and the changes it cannot see.
+- `text_edit` compares the journals of the read it already makes, so the check adds no request. For a journal's notes or a wiki page, it refuses `seen_journal_id` with kind `invalid_input` before it reads anything.
+- `read-only` refuses each of these tools before any request.
+- With notes, the tools skip the read before the write that finds the journal of the notes. The check found no journal above `seen_journal_id`, so a journal of the key's user above it that holds the notes is this write's.
+
+### What a refusal holds
+
+A visible journal with a higher id refuses the write, and so does a `seen_journal_id` that names no journal of the issue that the key's user can see. Nothing is written. The result is an error, and its JSON has the kind `unseen_journals`:
+
+```text
+Nothing was written to issue 7. It has 1 journal newer than 3. Read them, decide again, and pass seen_journal_id 8 to write.
+```
+
+```json
+{
+  "kind": "unseen_journals",
+  "reason": "journals_since",
+  "issue_id": 7,
+  "seen_journal_id": 3,
+  "newest_journal_id": 8,
+  "journals": [
+    {
+      "id": 8,
+      "note": 2,
+      "user": "Ivan Petrov",
+      "created_on": "2026-12-18T10:08:00Z",
+      "notes": "Already fixed in 2.4",
+      "private_notes": false,
+      "changes": [{ "field": "Status", "from": "New", "to": "In Progress" }]
+    }
+  ]
+}
+```
+
+- `reason` is `journals_since` when a journal has a higher id. It is `journal_unknown` when `seen_journal_id` is not 0 and names no visible journal of the issue, such as a journal whose notes someone emptied. The message then says that the id counts as stale.
+- `journals` lists the journals above `seen_journal_id`, oldest first, each as `issue_context` lists a journal, with names in place of ids and the notes whole. A journal of the key's user also carries `own: true`. The tool reads the issue once more for these names, so a refusal sends one request more than the check.
+- `journals` stays within the [result budget](tools.md#result-size). When the journals do not all fit, the tool keeps the oldest that fit and sets `journals_omitted`, and the message names `issue_context` with `journals_after` for the rest. A journal whose notes alone pass the budget leaves `journals` empty.
+- The notes show the placeholder in place of the server's credential, as every result does.
+- A conflict that Redmine answers, a 409 or a 422 with `lock_version`, keeps its own message.
+
+### What a write returns with it
+
+The check and the write are two requests, so a journal can land between them. After a write with `seen_journal_id`, the tool reads the journals back, in the read it makes after every write, and its result adds two fields:
+
+- `seen_journal_id` is the newest journal id after the write. The next write passes it.
+- `unseen_after_write` lists the ids of the journals above the `seen_journal_id` sent that are not this write's own. Read them with `issue_context` and `journals_after` before the next write. The field is absent when there are none.
+
+The tool knows its own journal by the notes, and `text_edit` by its description change. Without notes, the one journal of the key's user above `seen_journal_id` is the write's own. When it cannot tell, such as with two such journals, it lists both. When the read back fails, both fields are absent, and the write was saved all the same.
 
 ## Attach and save files
 
