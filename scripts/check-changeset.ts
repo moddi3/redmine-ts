@@ -56,7 +56,7 @@ if (process.argv[1] === import.meta.filename) {
       console.error(`  ${file}`);
     }
     console.error(
-      "Run `vp run changeset` to add one, or `vp run changeset --empty` when the change needs no release.",
+      "Run `vp run changeset` to add one, or label the pull request `no-release` when the change needs no release.",
     );
     process.exit(1);
   }
