@@ -12,18 +12,18 @@ The typed tools cover Redmine itself. Plugins add their own REST routes and fiel
 | [RedmineUP Checklists](#manage-checklist-items-with-redmineup-checklists) | 4.1.1           | RedmineUP's help pages                    | No                                                                      |
 | [RedmineUP Helpdesk](#read-and-create-tickets-with-redmineup-helpdesk)    | 4.6.2           | RedmineUP's help pages                    | No                                                                      |
 
-RedmineUP sends its free editions only to an email address, and its Helpdesk is sold only as PRO. So the RedmineUP recipes follow the vendor's help pages, at the version each help page states, and nobody ran them. Where those pages leave something out, the recipe says so.
+RedmineUP sends its free editions only to an email address, and sells Helpdesk only as PRO. So nobody ran the RedmineUP recipes. They follow the vendor's help pages and say where those pages leave something out.
 
 ## What `raw_request` can send
 
-The recipes use only what the tool supports. These limits decide which plugin routes an agent can use.
+These limits decide which plugin routes an agent can use.
 
 - `method` is `GET`, `POST`, `PUT`, `PATCH`, or `DELETE`. `path` is relative to `REDMINE_URL`, with no leading slash.
 - End the path in `.json`. Redmine accepts the API key only on its REST formats. Without the ending, the live runs got 401 or 406.
 - `query` takes strings, numbers, booleans, and arrays of strings or numbers. An array goes out as `key[]=a&key[]=b` unless `array_format` says `comma` or `repeat`. A key such as `"fields[status_id]"` goes out as written.
 - `body` is any JSON value, sent as `application/json`. Send a JSON object, not a string that holds JSON. A `GET` takes no body.
 - The tool sends no XML and no binary body. A route that takes only XML, or a raw file upload, is out of reach.
-- The tool asks for JSON and returns parsed JSON under `response`, or `null` for an empty body. Any other answer is an error, even when Redmine finished the work first. So a write whose answer is a redirect or an HTML page fails after it ran. A file download fails the same way.
+- The tool asks for JSON and returns parsed JSON under `response`, or `null` for an empty body. Any other answer is an error, even when Redmine finished the work first. A write that answers with a redirect or an HTML page fails after it ran. A file download fails too.
 - On a plugin route, the [access mode](tools.md#access-modes) checks only the method. `read-only` sends only `GET`, and `no-delete` refuses `DELETE`. A plugin route that deletes on a `POST` or `PUT` goes through in `no-delete`, as [Security model](security.md#what-limits-the-agent) explains. The recipes name each such route.
 - A response over the [result budget](tools.md#result-size) comes back cut. Ask for smaller pages.
 
@@ -72,7 +72,7 @@ Redmine answers 204, so the result is `{"response": null}`. Read the issue to se
 
 ## Manage documents with DMSF
 
-[DMSF](https://github.com/danmunn/redmine_dmsf) replaces Redmine's Documents module with folders, files, and revisions. Version 4.1.3 needs Redmine 6.0 or later. The live run used Redmine 6.1.7.
+[DMSF](https://github.com/danmunn/redmine_dmsf) replaces Redmine's Documents module with folders, files, and revisions. Version 4.1.3 needs Redmine 6.0 or later.
 
 ### Turn it on
 
@@ -81,7 +81,7 @@ Redmine answers 204, so the result is `{"response": null}`. Read the issue to se
 
 ### Endpoints
 
-All paths are relative to `REDMINE_URL`. DMSF wraps each body in a root key, shown in the table.
+DMSF wraps each body in a root key, shown in the table.
 
 | Task                          | Method   | Path                                   | Query and body                                                                                                               |
 | ----------------------------- | -------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -226,7 +226,7 @@ Give roles View checklist and Edit checklist items, under Issue tracking in Role
 
 | Task                            | Method | Path                               | Query and body                                                                                                            |
 | ------------------------------- | ------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Read a ticket                   | `GET`  | `helpdesk_tickets/{issue_id}.json` | The issue id. The help pages show no response.                                                                            |
+| Read a ticket                   | `GET`  | `helpdesk_tickets/{issue_id}.json` | The help pages show no response.                                                                                          |
 | Read a contact with its tickets | `GET`  | `contacts/{id}.json`               | `include=tickets`                                                                                                         |
 | Create a ticket                 | `POST` | `helpdesk_tickets.json`            | `{"helpdesk_ticket": {"issue": {"project_id", "subject", "description"}, "contact": {"email", "first_name"}, "send_as"}}` |
 | Reply to the contact by email   | `POST` | `helpdesk/email_note.xml`          | XML only. `raw_request` cannot send it.                                                                                   |
@@ -253,9 +253,9 @@ Give roles View checklist and Edit checklist items, under Issue tracking in Role
 ### Pitfalls
 
 - `"send_as": "auto_answer"` emails the contact. Leave it out to create the ticket without an email. The help page names no other value.
-- Helpdesk finds an existing contact by `email`, as the help page says.
+- Helpdesk finds an existing contact by `email`.
 - The help page's examples pass `project_id` as an identifier such as `"support"` and as `"1"`.
-- The only documented reply route is `helpdesk/email_note.xml`, which takes an XML body. No JSON form is documented, so an agent cannot reply to a contact through `raw_request`.
+- The help pages document no JSON form of the reply route.
 - The help pages document no route to change or delete a ticket.
 - `contacts/{id}.json` belongs to the CRM plugin's API. The help pages do not say whether Helpdesk needs CRM.
 
