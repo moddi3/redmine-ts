@@ -1,8 +1,6 @@
 import type { Client, Tool } from "@modelcontextprotocol/client";
+import { MAX_RESULT_BYTES, MIN_RESULT_BYTES } from "@redmine-ts/toolkit";
 import { describe, expect, it } from "vite-plus/test";
-import { MAX_RESULT_BYTES, MIN_RESULT_BYTES } from "../../../toolkit/src/result-budget.ts";
-import { wholeText } from "../../../toolkit/src/text-range.ts";
-import { UNTRUSTED } from "../../../toolkit/src/user-text.ts";
 import { lastJson, textContents, texts } from "../connect.ts";
 import type { JsonObject, ToolArgs } from "../connect.ts";
 import { checkedOutput, createAjv } from "../output.ts";
@@ -10,10 +8,12 @@ import {
   callError,
   callOk,
   checkOutputSchemaOnce,
+  hashOf,
   json,
   outputOf,
   sent,
   serve,
+  UNTRUSTED,
 } from "./harness.ts";
 import type { Route, Routes } from "./harness.ts";
 
@@ -69,7 +69,7 @@ function overviewEnd(text: string, budget: number): number {
 
 async function overview(text: string, uri: string, budget: number) {
   const end = overviewEnd(text, budget);
-  const { hash } = await wholeText(text, uri);
+  const hash = hashOf(text);
   return {
     part: text.slice(0, end),
     range: {
@@ -1599,7 +1599,7 @@ describe("journals under the result budget", () => {
   it("keeps a note whole when its range takes as many bytes as the part it replaces with its hash, and cuts one a character longer", async () => {
     const TIE = 118;
     const tied = "t".repeat(overviewLetters(1000) + TIE);
-    const { hash } = await wholeText(tied, "redmine://issues/7/journals/1/notes");
+    const hash = hashOf(tied);
     expect(bytes(await notesOverview(tied, 1, 1000))).toBe(
       bytes({ notes: tied, notes_hash: hash }),
     );

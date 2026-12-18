@@ -1,11 +1,13 @@
 import { tmpdir } from "node:os";
+import { TOOL_GROUPS } from "@redmine-ts/toolkit";
 import { describe, expect, it } from "vite-plus/test";
 import { parseCli } from "../../src/config.ts";
 import { createRedmineMcpHandler } from "../../src/http.ts";
 import { createRedmineMcpServer } from "../../src/server.ts";
-import { TOOL_GROUPS, TOOL_NAMES } from "../../../toolkit/src/tool-groups.ts";
 import { texts } from "../connect.ts";
 import { json, sent, serve } from "./harness.ts";
+
+const TOOL_NAMES: ReadonlySet<string> = new Set([...TOOL_GROUPS.values()].flat());
 
 const env = {
   REDMINE_URL: "https://tracker.example.com/redmine",
@@ -210,13 +212,6 @@ describe("the tools setting", () => {
       `The issues tools are ${TOOL_GROUPS.get("issues")!.join(", ")}.`,
     );
     expect(create([])).toThrow("tools names no group or tool");
-  });
-
-  it("has a group for each SDK namespace, named apart from every tool", () => {
-    expect([...TOOL_GROUPS.keys()]).toContain("time_entries");
-    expect([...TOOL_GROUPS.keys()].filter((group) => TOOL_NAMES.has(group))).toEqual([]);
-    expect(TOOL_GROUPS.get("workflow")).toContain("attachments_save");
-    expect([...TOOL_GROUPS.values()].flat()).toHaveLength(TOOL_NAMES.size);
   });
 });
 

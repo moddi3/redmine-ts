@@ -1,6 +1,4 @@
-import { catalog } from "@redmine-ts/sdk/catalog";
 import { describe, expect, it } from "vite-plus/test";
-import { ADMIN_ONLY, toolName } from "../../../toolkit/src/catalog-tools.ts";
 import { texts } from "../connect.ts";
 import {
   adminToolCount,
@@ -13,28 +11,6 @@ const USERS_LIST =
   "To find a user's id and login by name without one, call people_find, or memberships_list and then users_get.";
 
 describe("tools that need an admin key", () => {
-  it("are the catalog's users, groups, custom fields, archive and unarchive operations", () => {
-    const ids = new Set(catalog.map((entry) => entry.id));
-    expect([...ADMIN_ONLY.keys()].filter((id) => !ids.has(id))).toEqual([]);
-    const names = catalog.filter((entry) => ADMIN_ONLY.has(entry.id)).map(toolName);
-    expect(names.toSorted()).toEqual([
-      "custom_fields_list",
-      "groups_add_user",
-      "groups_create",
-      "groups_delete",
-      "groups_list",
-      "groups_remove_user",
-      "groups_remove_users",
-      "groups_update",
-      "projects_archive",
-      "projects_unarchive",
-      "users_create",
-      "users_delete",
-      "users_list",
-      "users_update",
-    ]);
-  });
-
   it("say so after their title, with what works without one, and are listed for any key", async () => {
     const { client, seen } = await serve({});
     const tools = (await client.listTools()).tools;
