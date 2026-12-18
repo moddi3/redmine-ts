@@ -96,7 +96,7 @@ export function leavesOutUndefined(
     expect(result).toEqual(await tools.call("issues_get", asInput({ issue_id: 1, self: {} })));
     expect(result.content[0]).toEqual({
       type: "text",
-      text: 'Invalid input for issues_get: unknown argument "self"; issues_get takes issue_id, include. Nothing was sent.',
+      text: 'Invalid input for issues_get: unknown argument "self"; issues_get takes issue_id, include, description_offset. Nothing was sent.',
     });
     expect(sent).toEqual([]);
   });
@@ -226,7 +226,7 @@ export function leavesOutUndefined(
       sent.length = 0;
       expect((await tools.call("issues_get", asInput({ issue_id: 1, bogus }))).content[0]).toEqual({
         type: "text",
-        text: 'Invalid input for issues_get: unknown argument "bogus"; issues_get takes issue_id, include. Nothing was sent.',
+        text: 'Invalid input for issues_get: unknown argument "bogus"; issues_get takes issue_id, include, description_offset. Nothing was sent.',
       });
       expect(sent).toEqual([]);
     }

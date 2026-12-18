@@ -4,11 +4,14 @@ import { BY_METHOD } from "../catalog-tools.ts";
 import { roundHours } from "../hours.ts";
 import { fittingCount, jsonBytes } from "../result-budget.ts";
 import type { ResultBudget } from "../result-budget.ts";
-import type { Client, ToolSpec } from "../tools.ts";
+import { notesLink } from "../text-resources.ts";
+import { windowText } from "../text-window.ts";
+import type { Client, ResourceLink, ToolSpec } from "../tools.ts";
 import { UNTRUSTED } from "../user-text.ts";
 import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
 import { clip, journalRest, NEVER_CLIP, TEXT_CAP } from "./clip.ts";
 import { bestEffort, defineTool, ToolError } from "./define.ts";
+import { invalidInput } from "./invalid-input.ts";
 import { LINE_CAP } from "./diff.ts";
 import { changesOf, FROM_TO_CAP, noteNumber, RELATION_PHRASES, resolveNames } from "./journals.ts";
 import type { Lookups } from "./lookups.ts";
@@ -40,6 +43,12 @@ const REVERSE = new Map([
 ]);
 
 const Ref = z.looseObject({ id: z.int(), name: z.string() });
+
+const Window = z.object({
+  offset: z.int(),
+  next_offset: z.int().nullable(),
+  total_length: z.int(),
+});
 const day = z.string().nullable().optional();
 
 const IssueSchema = z
@@ -149,6 +158,9 @@ const IssueContextSchema = z.object({
         user: z.string().nullable(),
         created_on: z.string(),
         notes: z.string(),
+        notes_window: Window.optional().describe(
+          "A window over the result budget of the notes of a journal in full: pass next_offset as notes_offset with the same full; null at the end.",
+        ),
         private_notes: z.boolean(),
         changes: z.array(
           z.union([
@@ -250,6 +262,13 @@ export const issueContextTool: ToolSpec = defineTool({
       .describe(
         "Ids of journals to return unclipped, even if older than the newest `journals`. The page takes in those just before its oldest journal. One that the page does not reach still counts in journals_omitted and comes again on its own page. With journals 0, as a clip marker names, returns the issue as {id, updated_on} only.",
       ),
+    notes_offset: z
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        "With one id in full: notes_window.next_offset of the last result, for the next window of its notes.",
+      ),
     notes_only: z
       .boolean()
       .default(false)
@@ -261,10 +280,46 @@ export const issueContextTool: ToolSpec = defineTool({
   ...BY_METHOD.GET,
   budgeted: true,
   alwaysLoad: true,
-  run: async (rm, input, { lookups, budget }) => ({
-    structured: await issueContext(rm, lookups, input, budget),
-  }),
+  run: async (rm, input, { lookups, budget }) => {
+    if (input.notes_offset !== undefined && input.full.length !== 1) {
+      throw invalidInput(
+        `notes_offset needs exactly one journal id in full, and full has ${input.full.length}`,
+      );
+    }
+    const context = await issueContext(rm, lookups, input, budget);
+    const { structured, links } = windowNotes(context, input, budget);
+    return { structured, extra: links };
+  },
 });
+
+/** Windows the notes of journals in full, the one notes_offset names from there, while the result passes the budget. */
+function windowNotes(
+  context: IssueContext,
+  { issue_id, full, notes_offset = 0 }: ContextInput,
+  budget: ResultBudget,
+) {
+  const links: Array<ResourceLink> = [];
+  let structured = context;
+  for (const [at, journal] of context.journals.entries()) {
+    if (!full.includes(journal.id)) {
+      continue;
+    }
+    const start = structured;
+    const offset = full.length === 1 ? notes_offset : 0;
+    if (offset === 0 && budget.size(start) <= budget.bytes) {
+      continue;
+    }
+    structured = windowText(journal.notes, offset, budget, "notes_offset", (notes, notes_window) =>
+      notes_window === undefined
+        ? start
+        : { ...start, journals: start.journals.with(at, { ...journal, notes, notes_window }) },
+    );
+    if (structured !== start) {
+      links.push(notesLink(issue_id, journal.id));
+    }
+  }
+  return { structured, links };
+}
 
 interface ContextInput {
   readonly issue_id: number;
@@ -273,6 +328,7 @@ interface ContextInput {
   readonly journals_before?: number | undefined;
   readonly journals_after?: number | undefined;
   readonly notes_only?: boolean | undefined;
+  readonly notes_offset?: number | undefined;
 }
 
 async function issueContext(

@@ -6,8 +6,20 @@ import { z } from "zod";
 import { roundHours } from "./hours.ts";
 import { portable } from "./portable.ts";
 import { fitJournals, fitPage } from "./result-budget.ts";
-import type { AdminOnly, Annotations, Client, Schema, Tier, ToolSpec } from "./tools.ts";
+import type { ResultBudget } from "./result-budget.ts";
+import { descriptionLink, notesLink, wikiLink } from "./text-resources.ts";
+import { offsetInput, windowField, windowOutput, windowText } from "./text-window.ts";
+import type {
+  AdminOnly,
+  Annotations,
+  Client,
+  ResourceLink,
+  Schema,
+  Tier,
+  ToolSpec,
+} from "./tools.ts";
 import { allowWarning } from "./user-text.ts";
+import { isJsonObject } from "./json.ts";
 import {
   Added,
   RETURNS_ATTACHMENTS,
@@ -182,6 +194,8 @@ const JOURNAL_CURSOR = {
   },
 } satisfies Readonly<Record<string, JsonSchema>>;
 
+const WIKI_PAGES = new Set(["getWikiPage", "getWikiPageByVersion", "getWikiStartPage"]);
+
 const OK: JsonSchema = {
   type: "object",
   properties: { ok: { const: true } },
@@ -313,15 +327,48 @@ function toolFor(entry: CatalogEntry): ToolSpec {
         return roundHours((await result) ?? { ok: true });
       };
       if (entry.id === "getIssue") {
-        const { properties } = output.schema;
         return {
           ...common,
-          inputSchema: entry.inputSchema,
-          outputSchema: { ...output.schema, properties: { ...properties, ...JOURNAL_CURSOR } },
-          budgeted: true,
-          run: async (rm, input, { budget }) => ({
-            structured: fitJournals(await record(rm, input), budget),
+          inputSchema: withProperties(entry.inputSchema, {
+            description_offset: offsetInput("description"),
           }),
+          outputSchema: issueOutput(output.schema),
+          budgeted: true,
+          run: async (rm, input, { budget }) =>
+            windowIssue(
+              fitJournals(await record(rm, without(input, "description_offset")), budget),
+              Number(input.description_offset ?? 0),
+              budget,
+            ),
+        };
+      }
+      if (WIKI_PAGES.has(entry.id)) {
+        return {
+          ...common,
+          inputSchema: withProperties(entry.inputSchema, {
+            text_offset: offsetInput("text"),
+          }),
+          outputSchema: withProperties(output.schema, { text_window: windowOutput("text_offset") }),
+          budgeted: true,
+          run: async (rm, input, { budget }) => {
+            const page = windowField(
+              await record(rm, without(input, "text_offset")),
+              "text",
+              Number(input.text_offset ?? 0),
+              budget,
+              "text_offset",
+            );
+            const { title, version } = page;
+            return {
+              structured: page,
+              extra:
+                page.text_window === undefined ||
+                typeof title !== "string" ||
+                typeof version !== "number"
+                  ? []
+                  : [wikiLink(String(input.project_id), title, version)],
+            };
+          },
         };
       }
       return {
@@ -367,6 +414,72 @@ function toolFor(entry: CatalogEntry): ToolSpec {
     case "binary":
       throw new Error(`${entry.id} returns a file and needs a hand-written tool`);
   }
+}
+
+/** Keeps `input` itself when it lacks `key`, so properties it inherits still reach the client. */
+function without(input: JsonObject, key: string): JsonObject {
+  if (!(key in input)) {
+    return input;
+  }
+  const { [key]: _, ...rest } = input;
+  return rest;
+}
+
+function withProperties(
+  schema: JsonSchema,
+  added: Readonly<Record<string, JsonSchema>>,
+): JsonSchema {
+  return { ...schema, properties: { ...schema.properties, ...added } };
+}
+
+function issueOutput(schema: JsonSchema): JsonSchema {
+  const journals = schema.properties?.journals;
+  const journal = journals?.items;
+  return withProperties(schema, {
+    description_window: windowOutput("description_offset"),
+    ...JOURNAL_CURSOR,
+    ...(journal === undefined
+      ? {}
+      : {
+          journals: {
+            ...journals,
+            items: withProperties(journal, {
+              notes_window: windowOutput("notes_offset to issue_context with full [id]"),
+            }),
+          },
+        }),
+  });
+}
+
+/** Windows the description from `offset`, then the notes of kept journals, newest first, while the record passes the budget. */
+function windowIssue(record: Item, offset: number, budget: ResultBudget) {
+  const links: Array<ResourceLink> = [];
+  let issue = windowField(record, "description", offset, budget, "description_offset");
+  const id = Number(issue.id);
+  if (issue.description_window !== undefined) {
+    links.push(descriptionLink(id));
+  }
+  let journals = Array.isArray(issue.journals) ? issue.journals.filter(isJsonObject) : [];
+  for (let at = journals.length - 1; at >= 0 && budget.size(issue) > budget.bytes; at -= 1) {
+    const start = { issue, journals };
+    const journal = journals[at] ?? {};
+    const notes = typeof journal.notes === "string" ? journal.notes : "";
+    ({ issue, journals } = windowText(notes, 0, budget, "notes_offset", (window, notes_window) => {
+      if (notes_window === undefined) {
+        return start;
+      }
+      const kept = start.journals.with(at, {
+        ...journal,
+        notes: window,
+        notes_window: { ...notes_window },
+      });
+      return { issue: { ...start.issue, journals: kept }, journals: kept };
+    }));
+    if (journals !== start.journals) {
+      links.push(notesLink(id, Number(journal.id)));
+    }
+  }
+  return { structured: issue, extra: links };
 }
 
 const UpdateIssueInput = z.looseObject({

@@ -27,7 +27,13 @@ interface Created {
 interface IssueContext {
   issue: JsonObject;
   allowed_statuses: Array<JsonObject>;
-  journals: Array<{ id: number; note: number; notes: string; changes: Array<Change> }>;
+  journals: Array<{
+    id: number;
+    note: number;
+    notes: string;
+    notes_window?: { offset: number; next_offset: number | null; total_length: number };
+    changes: Array<Change>;
+  }>;
   journals_total: number;
   attachments: Array<{ id: number; filename: string }>;
   attachments_total: number;
@@ -481,7 +487,7 @@ describeServers("workflow tools", (server) => {
     expect(context.journals).toEqual([expect.objectContaining({ notes })]);
   });
 
-  it("clips a note that takes the result over the budget, with a marker that names the issue_context call returning it whole", async () => {
+  it("clips a note that takes the result over the budget, with a marker that names the issue_context call returning it in windows", async () => {
     const issue = await sdk.issues.create({
       project_id: server.projectIdentifier,
       subject: `MCP long note ${marker}`,
@@ -505,7 +511,20 @@ describeServers("workflow tools", (server) => {
       journals: Number(call![2]),
       full: [Number(call![3])],
     });
-    expect(whole.journals).toEqual([expect.objectContaining({ id: first.id, notes: long })]);
+    const [window] = whole.journals;
+    expect(window).toMatchObject({
+      id: first.id,
+      notes: long.slice(0, window?.notes.length),
+      notes_window: { offset: 0, next_offset: window?.notes.length, total_length: long.length },
+    });
+    const rest = await value<IssueContext>("issue_context", {
+      issue_id: issue.id,
+      journals: 0,
+      full: [first.id],
+      notes_offset: window!.notes_window!.next_offset,
+    });
+    expect(`${window!.notes}${rest.journals[0]!.notes}`).toBe(long);
+    expect(rest.journals[0]!.notes_window?.next_offset).toBeNull();
     expect(whole).toMatchObject({ journals_total: 2, journals_omitted: 2 });
     expect(whole.issue).toEqual({ id: issue.id, updated_on: expect.any(String) });
     expect(whole).not.toHaveProperty("allowed_statuses");
