@@ -49,11 +49,13 @@ Redmine itself sends none of these. Each needs a plugin, a proxy, or a file that
 
 [`attachments_upload_link`](workflow-tools.md#send-a-file-over-http-with-an-upload-link) hands the agent a URL that uploads one file to Redmine as the user who asked for it. Anyone who holds the URL can make that one upload, so the server limits what a link can do:
 
-- A link works once. The server takes its record out of the store before it reads the body, and the store's `take` is atomic, so of two requests at once only one gets the record. Any request uses the link up, a refused one included.
+- A link works once. The server takes its record out of the store before it reads the body, and the store's `take` is atomic, so of two requests at once only one gets the record. Any `POST` uses the link up, a refused one included. Another method gets 405 and leaves the link working.
 - A link expires after 5 minutes by default, and after at most an hour. The record carries its expiry, so an expired link fails even in a store that keeps it.
 - A link can only upload. It creates one unattached upload in Redmine and returns its token. It cannot read, change, attach, or delete anything, and the token it returns is useful only to the same user.
 - A link takes at most 5 MiB by default. The server counts the bytes while they stream and stops sending at the limit.
 - The upload runs as the user who asked, never as a shared account. A request that carries an `X-Redmine-API-Key` or a bearer token other than the one that asked gets 403. A request with no credential runs as the user who asked, because the link is the credential.
+- One credential can have at most 100 links waiting in a process, so it cannot fill the store that every user shares.
+- A link keeps working until it expires, even when the OAuth grant or API key that made it is revoked first, because its record holds a copy of the credential.
 - The token is 256 random bits, so it cannot be guessed. Over the API key, the server asks Redmine whether it accepts the key before it hands out a link, so a wrong key fills no store.
 
 The URL never holds the Redmine API key or an OAuth token. The store never holds a usable credential either. It keeps each record under the SHA-256 of the link's token, sealed with AES-GCM under a key made from the token itself. Someone who reads the store learns neither the links nor the credentials. Only the request that brings the token can open its record.

@@ -55,7 +55,7 @@ With an https `REDMINE_MCP_PUBLIC_URL`, or `publicUrl` in the handler, the serve
 | No answer from Redmine                                               | 502.                                                            |
 | A store that fails, in the handler                                   | 503.                                                            |
 
-Every answer is JSON, and a refusal is `{error}`. The first request to a link uses it up, even when the server refuses it, so the agent asks for a new link after any refusal. The upload ignores the request's `Content-Type`, which is `application/x-www-form-urlencoded` from curl, and sends the `content_type` given to the tool.
+Every answer is JSON, and a refusal is `{error}`. Any `POST` to a link uses it up, even when the server refuses it, so the agent asks for a new link after any refusal. The upload ignores the request's `Content-Type`, which is `application/x-www-form-urlencoded` from curl, and sends the `content_type` given to the tool.
 
 | Setting                              | Handler option           | Default                   |
 | ------------------------------------ | ------------------------ | ------------------------- |
@@ -65,7 +65,7 @@ Every answer is JSON, and a refusal is `{error}`. The first request to a link us
 
 The body streams through the server to Redmine. The server holds no copy and writes nothing to disk, so links work on Workers, and the body budget does not count them. The upload must reach Redmine within `bodyTimeoutMs`, 300 seconds by default. A raised `maxBytes` helps only when Redmine's own attachment limit is higher too.
 
-The default store lives in the process's memory and holds at most 10,000 links. Several processes, or Worker isolates, each have their own, so a link made in one fails in another. Give them one shared `UploadLinkStore`, whose `take` removes and returns a record atomically. [Share the upload link store on Workers](embedding.md#share-the-upload-link-store-on-workers) shows one on Durable Objects.
+The default store lives in the process's memory and holds at most 10,000 links. One credential can have at most 100 links waiting in each process, and a link it uses or that expires frees its place. Past that, `attachments_upload_link` returns an error that names the limit. Several processes, or Worker isolates, each have their own, so a link made in one fails in another. Give them one shared `UploadLinkStore`, whose `take` removes and returns a record atomically. [Share the upload link store on Workers](embedding.md#share-the-upload-link-store-on-workers) shows one on Durable Objects.
 
 ## Browser clients and CORS
 
