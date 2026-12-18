@@ -452,7 +452,7 @@ function definition(tool: ToolSpec, chars: number): Omit<RedmineTool, "tier"> {
     inputSchema: tool.listedInputSchema ?? tool.inputSchema,
     outputSchema: tool.outputSchema,
     annotations: { title: tool.title, ...tool.annotations },
-    ...(tool.alwaysLoad ? { alwaysLoad: true as const } : {}),
+    ...(tool.alwaysLoad ? { alwaysLoad: true } : {}),
     ...(tool.budgeted ? { maxResultChars: chars } : {}),
   };
 }
