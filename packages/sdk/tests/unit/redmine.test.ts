@@ -295,6 +295,29 @@ describe("rm.with", () => {
 
     expect(peak).toBe(1);
   });
+
+  test("a derived client with its own fetch sends through it under the shared concurrency limit", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const counted = (via: Array<string>, name: string) => async () => {
+      via.push(name);
+      peak = Math.max(peak, ++inFlight);
+      await sleep(5);
+      inFlight--;
+      return json({ issue });
+    };
+    const via: Array<string> = [];
+    const { rm } = client(counted(via, "client"), { maxConcurrent: 1 });
+    const own = fakeFetch(counted(via, "call"));
+    await Promise.all([
+      rm.issues.get({ issue_id: 1 }),
+      rm.with({ fetch: own.fetch }).issues.get({ issue_id: 2 }),
+    ]);
+
+    expect(via.toSorted()).toEqual(["call", "client"]);
+    expect(own.requests[0]?.url.href).toBe(`${BASE_URL}/issues/2.json`);
+    expect(peak).toBe(1);
+  });
 });
 
 describe("rm.request", () => {

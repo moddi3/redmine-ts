@@ -44,6 +44,7 @@ describe("the tools setting", () => {
     expect(await names(["issues_get", "workflow"])).toEqual([
       "issue_context",
       "text_read",
+      "text_edit",
       "reference_data",
       "people_find",
       "issues_transition",

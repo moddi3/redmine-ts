@@ -212,7 +212,7 @@ The client retries a 429 for every method. It retries 502, 503, 504, network err
 
 ### Options for one call
 
-Every method takes call options as its second argument: `signal`, `timeoutMs`, `retry`, `as`, and `onResponse`. `onResponse` gets the status of each response the call receives, retries included, so the last one is the response the call resolved with. `onEvent` receives `request`, `response`, `retry`, and `error` events. A read that [follows a redirect](#handle-redirects) sends one request per hop in one attempt. Each hop gives a `request` event with its URL and a `response` event, with the same attempt number, and `onResponse` gets every status, the last one from the answer the call resolves with. A download redirected to signed storage gives that storage URL, signature included, so an `onEvent` that logs URLs logs it too.
+Every method takes call options as its second argument: `signal`, `timeoutMs`, `retry`, `as`, `onResponse`, and `fetch`. `fetch` sends the call's requests in place of the client's own `fetch`. The call still counts against `maxConcurrent`. `onResponse` gets the status of each response the call receives, retries included, so the last one is the response the call resolved with. `onEvent` receives `request`, `response`, `retry`, and `error` events. A read that [follows a redirect](#handle-redirects) sends one request per hop in one attempt. Each hop gives a `request` event with its URL and a `response` event, with the same attempt number, and `onResponse` gets every status, the last one from the answer the call resolves with. A download redirected to signed storage gives that storage URL, signature included, so an `onEvent` that logs URLs logs it too.
 
 ## Bring your own fetch
 

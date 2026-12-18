@@ -10,6 +10,7 @@ import { issueContextTool, issueContextWithChecklistTool } from "./issue-context
 import { peopleFindTool } from "./people.ts";
 import { rawRequestTool } from "./raw-request.ts";
 import { referenceDataTool } from "./reference-data.ts";
+import { textEditTool } from "./text-edit.ts";
 import { textReadTool } from "./text-read.ts";
 import { transitionTool } from "./transition.ts";
 
@@ -30,6 +31,7 @@ function build(
   return [
     plugins.includes("checklists") ? issueContextWithChecklistTool : issueContextTool,
     textReadTool,
+    textEditTool,
     referenceDataTool,
     peopleFindTool,
     transitionTool(access),

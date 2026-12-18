@@ -1,0 +1,290 @@
+import { RedmineError } from "@redmine-ts/sdk";
+import { z } from "zod";
+import { HIDDEN, hideKeys } from "../api-keys.ts";
+import { BY_METHOD } from "../catalog-tools.ts";
+import { wholeText } from "../text-range.ts";
+import { journalOf, journalUri, parseTextUri, wikiUri } from "../text-resources.ts";
+import type { Client, ToolContext, ToolSpec } from "../tools.ts";
+import { bestEffort, defineTool, ToolError } from "./define.ts";
+import { lineDiff } from "./diff.ts";
+import { invalidInput } from "./invalid-input.ts";
+import { noteNumber } from "./journals.ts";
+import type { Journal } from "./journals.ts";
+import { applyEdits, lf } from "./text-edits.ts";
+
+type Target =
+  | { readonly kind: "description"; readonly issueId: number }
+  | { readonly kind: "notes"; readonly issueId: number; readonly journalId: number }
+  | {
+      readonly kind: "wiki";
+      readonly projectId: string;
+      readonly title: string;
+      readonly version: number | undefined;
+    };
+
+const EDITABLE =
+  "redmine://issues/{id}/description, redmine://issues/{id}/journals/{journal_id}/notes and redmine://projects/{project_id}/wiki/{title}{?version}";
+
+function targetOf(uri: string): Target {
+  const { name, segments: [first = "", second = "", third] = [] } = parseTextUri(uri) ?? {};
+  switch (name) {
+    case "issue_description":
+      return { kind: "description", issueId: Number(first) };
+    case "journal_notes":
+      return { kind: "notes", issueId: Number(first), journalId: Number(second) };
+    case "wiki_page_text":
+      return {
+        kind: "wiki",
+        projectId: first,
+        title: second,
+        version: third === undefined ? undefined : Number(third),
+      };
+    default:
+      throw invalidInput(`uri ${uri} is not editable. text_edit edits ${EDITABLE}`);
+  }
+}
+
+const Overwrote = z
+  .object({
+    diff: z.string().describe("The change this edit replaced."),
+  })
+  .describe(
+    "Present when another save changed the description between text_edit's hash check and its write, so this edit replaced it. Nothing was undone; apply that change again if it is still wanted.",
+  );
+
+export const textEditTool: ToolSpec = defineTool({
+  name: "text_edit",
+  title: "Edit a long text",
+  description: [
+    "Changes part of a description, a journal's notes or a wiki page by old and new text, without sending the whole text.",
+    "A text changed since the read that gave hash is refused with text_changed.",
+    "All edits apply or none: edit_not_found shows the closest lines, edit_ambiguous and edit_count_mismatch the line of each match.",
+    "Returns {uri, hash, total_length, diff}, with journal for a description, version for a wiki page, and overwrote when another save landed between its read and write.",
+  ].join(" "),
+  input: z.strictObject({
+    uri: z
+      .string()
+      .min(1)
+      .describe(`The text to edit: a <field>_range.uri, or one of ${EDITABLE}.`),
+    hash: z
+      .string()
+      .min(1)
+      .describe(
+        "The text's hash from the read: <field>_hash, <field>_range.hash, text_read's range.hash, or the hash of the last text_edit.",
+      ),
+    edits: z
+      .array(
+        z.strictObject({
+          old: z
+            .string()
+            .min(1)
+            .describe("Text to find, exactly as the text has it; CRLF and LF compare equal."),
+          new: z.string().describe("Text to put in its place; empty removes old."),
+          count: z
+            .int()
+            .min(1)
+            .optional()
+            .describe(
+              "How many times old occurs, 1 by default; each is replaced. Count it in the whole text, not only in the part read.",
+            ),
+        }),
+      )
+      .min(1)
+      .describe("Applied in order, each to the text the edits before it left."),
+    comment: z
+      .string()
+      .optional()
+      .describe(
+        "A description edit's journal notes, or a wiki version's comment. Refused for a journal's notes.",
+      ),
+  }),
+  output: z.object({
+    uri: z.string().describe("The edited text; for a wiki page, its new version."),
+    hash: z.string().describe("The edited text's hash, for the next text_edit or text_read."),
+    total_length: z.int().describe("The length of the edited text."),
+    diff: z
+      .string()
+      .describe(
+        "The changed lines, as issue_context shows a description change, cut to about 1000 characters.",
+      ),
+    journal_uri: z
+      .string()
+      .optional()
+      .describe(
+        "Present when diff leaves anything out: the journal of the edit as Markdown with the whole diff, for text_read.",
+      ),
+    journal: z
+      .object({
+        id: z.int().describe("The journal's id, which journals_update takes."),
+        note: z
+          .int()
+          .describe("N in the issue page's #note-N, counted as issue_context counts it."),
+      })
+      .optional()
+      .describe(
+        "For a description: the journal that records the edit. Absent when reading it back failed; the edit was saved all the same.",
+      ),
+    version: z.int().optional().describe("For a wiki page: the new version."),
+    overwrote: Overwrote.optional(),
+  }),
+  ...BY_METHOD.PUT,
+  run: async (rm, { uri, hash, edits, comment }, context) => {
+    const target = targetOf(uri);
+    if (target.kind === "notes" && comment !== undefined) {
+      throw invalidInput(
+        "comment is for a description or a wiki page. An edit of a journal's notes keeps no comment",
+      );
+    }
+    for (const [index, edit] of edits.entries()) {
+      if (edit.old.includes(HIDDEN) || edit.new.includes(HIDDEN)) {
+        throw invalidInput(
+          `edits[${index}] holds ${HIDDEN}, which stands for the server's credential in what the tools return. text_edit keeps the credential where the text has it, so leave the placeholder out of old and new`,
+        );
+      }
+    }
+    const note = comment === "" ? undefined : comment;
+    const { redact, unhidden } = context;
+    // Redmine stores a description with CRLF, so writing CRLF keeps the returned hash equal to the next read's.
+    const crlf = (text: string) => target.kind === "description" || text.includes("\r\n");
+    const prepare = async (text: string) => {
+      const { text: shown, hidden } = hideKeys(text, redact);
+      const current = await wholeText(shown, uri);
+      if (current.hash !== hash) {
+        throw textChanged(uri, hash, current.hash);
+      }
+      const changed = applyEdits(shown, edits);
+      if (changed === lf(shown)) {
+        throw invalidInput("the edits leave the text as it was, so nothing was written");
+      }
+      const after = crlf(text) ? changed.replaceAll("\n", "\r\n") : changed;
+      const parts = after.split(HIDDEN);
+      if (parts.length !== hidden.length + 1) {
+        throw invalidInput(
+          `the edits would form ${HIDDEN}, which stands for the server's credential, so nothing was written`,
+        );
+      }
+      const edited = parts.reduce((real, part, index) => `${real}${hidden[index - 1]}${part}`);
+      return { shown, edited, after, ...lineDiff(shown, after, true) };
+    };
+    switch (target.kind) {
+      case "notes": {
+        const issue = await unhidden.issues.get({
+          issue_id: target.issueId,
+          include: ["journals"],
+        });
+        const edit = await prepare(journalOf(issue, target.journalId).notes ?? "");
+        await rm.journals.update({ journal_id: target.journalId, notes: edit.edited });
+        return { structured: await result(uri, edit.after, edit.diff) };
+      }
+      case "wiki": {
+        const page = { project_id: target.projectId, wiki_page_title: target.title };
+        const { text, version } =
+          target.version === undefined
+            ? await unhidden.wiki.get(page)
+            : await unhidden.wiki.getVersion({ ...page, version_id: target.version });
+        const edit = await prepare(text);
+        try {
+          await rm.wiki.update({
+            ...page,
+            text: edit.edited,
+            version,
+            ...(note === undefined ? {} : { comments: note }),
+          });
+        } catch (error) {
+          if (RedmineError.is(error, "conflict")) {
+            const now = await bestEffort(
+              async () => (await wholeText(redact((await unhidden.wiki.get(page)).text), uri)).hash,
+              undefined,
+            );
+            throw textChanged(uri, hash, now);
+          }
+          throw error;
+        }
+        const next = wikiUri(target.projectId, target.title, version + 1);
+        return {
+          structured: { ...(await result(next, edit.after, edit.diff)), version: version + 1 },
+        };
+      }
+      case "description": {
+        const issue = await unhidden.issues.get({
+          issue_id: target.issueId,
+          include: ["journals"],
+        });
+        const newest = Math.max(0, ...(issue.journals ?? []).map((journal) => journal.id));
+        const edit = await prepare(issue.description ?? "");
+        await rm.issues.update({
+          issue_id: target.issueId,
+          description: edit.edited,
+          ...(note === undefined ? {} : { notes: note }),
+        });
+        const found = await ownJournal(rm, context, target.issueId, newest, edit.after);
+        if (found === undefined) {
+          return { structured: await result(uri, edit.after, edit.diff) };
+        }
+        const { journal, note: number, stored, replaced } = found;
+        const overwrote = (await wholeText(replaced, uri)).hash !== hash;
+        return {
+          structured: {
+            ...(await result(uri, stored, edit.diff)),
+            journal: { id: journal.id, note: number },
+            ...(edit.cut ? { journal_uri: journalUri(target.issueId, journal.id) } : {}),
+            ...(overwrote
+              ? { overwrote: { diff: lineDiff(edit.shown, replaced, true).diff } }
+              : {}),
+          },
+        };
+      }
+    }
+  },
+});
+
+async function result(uri: string, text: string, diff: string) {
+  return { uri, hash: (await wholeText(text, uri)).hash, total_length: text.length, diff };
+}
+
+function textChanged(uri: string, sent: string, now: string | undefined): ToolError {
+  return new ToolError(
+    `The text at ${uri} changed since the read with hash ${sent}. Nothing was written. Read it again, such as with text_read, and send the edits with its new hash.`,
+    { kind: "text_changed", uri, ...(now === undefined ? {} : { hash: now }) },
+  );
+}
+
+/**
+ * The journal of the key's user, newer than `newest`, that set the description to `after`, with the
+ * description as Redmine stored it and the one it replaced. Undefined when reading it back fails or more than
+ * one journal matches.
+ */
+async function ownJournal(
+  rm: Client,
+  { lookups }: ToolContext,
+  issueId: number,
+  newest: number,
+  after: string,
+): Promise<{ journal: Journal; note: number; stored: string; replaced: string } | undefined> {
+  const [issue, me] = await Promise.all([
+    bestEffort(() => rm.issues.get({ issue_id: issueId, include: ["journals"] }), undefined),
+    bestEffort(() => lookups.currentUser(), undefined),
+  ]);
+  if (issue === undefined || me === undefined) {
+    return undefined;
+  }
+  const journals = issue.journals ?? [];
+  const matching = journals.flatMap((journal) => {
+    const detail = journal.details.find(
+      (change) => change.property === "attr" && change.name === "description",
+    );
+    return journal.id > newest &&
+      journal.user?.id === me.id &&
+      detail !== undefined &&
+      stored(detail.new_value ?? "") === stored(after)
+      ? [{ journal, stored: detail.new_value ?? "", replaced: detail.old_value ?? "" }]
+      : [];
+  });
+  const [only, ...more] = matching;
+  return only === undefined || more.length > 0
+    ? undefined
+    : { ...only, note: noteNumber(journals, only.journal) };
+}
+
+/** As Redmine compares a stored description: every line break as LF. */
+const stored = (text: string): string => text.replaceAll(/\r\n?/g, "\n");

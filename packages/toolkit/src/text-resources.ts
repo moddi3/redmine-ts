@@ -7,6 +7,7 @@ import { humanLimit, humanSize, MAX_UPLOAD_BYTES } from "./workflow/file-size.ts
 import { invalidInput } from "./workflow/invalid-input.ts";
 import { journalMarkdown } from "./workflow/journal-markdown.ts";
 import { journalEntry, labelsOf, resolveNames } from "./workflow/journals.ts";
+import type { Journal } from "./workflow/journals.ts";
 
 export interface TextTemplate {
   readonly uriTemplate: string;
@@ -117,7 +118,7 @@ export const TEXT_TEMPLATES: ReadonlyArray<TextTemplate> = SOURCES.map(
   }),
 );
 
-function journalOf(issue: Issue, journalId: number) {
+export function journalOf(issue: Issue, journalId: number): Journal {
   const journal = issue.journals?.find((entry) => entry.id === journalId);
   if (journal === undefined) {
     throw new RedmineError({
@@ -186,6 +187,13 @@ function sourceOf(
     }
   }
   return undefined;
+}
+
+export function parseTextUri(
+  uri: string,
+): { readonly name: string; readonly segments: ReadonlyArray<string | undefined> } | undefined {
+  const found = sourceOf(uri);
+  return found && { name: found.source.name, segments: found.segments };
 }
 
 export function textLink(uri: string): ResourceLink {

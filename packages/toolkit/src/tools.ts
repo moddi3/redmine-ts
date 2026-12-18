@@ -68,6 +68,8 @@ export interface ToolContext {
   readonly access: Access;
   readonly lookups: Lookups;
   readonly redact: Redact;
+  /** The client that leaves the credential in 2xx responses, so a text read to be written back keeps it. Error responses hide it. */
+  readonly unhidden: Client;
   readonly files: LocalFiles | undefined;
   readonly uploadLinks: UploadLinks | undefined;
   readonly budget: ResultBudget;

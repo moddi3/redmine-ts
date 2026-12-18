@@ -185,6 +185,7 @@ export function createRedmineTools(
     normalize: true,
     fetch: reveal ? send : hidingKeys(send, redact),
   });
+  const unhiddenFetch = reveal ? send : hidingKeys(send, redact, { errorsOnly: true });
   const lookups = createLookups(rm);
   const budget = resultBudget(maxResultBytes);
   const specs = [
@@ -248,15 +249,16 @@ export function createRedmineTools(
     if (reason !== undefined) {
       return redmineFailure(tool, invalidInput(reason), redact);
     }
+    const client = signal === undefined ? rm : rm.with({ signal });
     const context: ToolContext = {
       access,
       lookups: lookups(signal),
       redact,
+      unhidden: client.with({ fetch: unhiddenFetch }),
       files,
       uploadLinks,
       budget,
     };
-    const client = signal === undefined ? rm : rm.with({ signal });
     return run(tool, client, args, context, observe, redact, signal);
   };
   const listed = specs.filter((tool) => (selected?.has(tool.name) ?? true) && shown(tool));
@@ -547,6 +549,7 @@ function instructions(
     [
       "issues_transition changes a status by name and lists the allowed ones when refused.",
       "issues_apply_update writes an issue update by names.",
+      "text_edit changes part of a description, a journal's notes or a wiki page by old and new text, with the hash its read gave.",
       "attachments_upload carries a file to Redmine.",
       "attachments_upload_link returns a one-time link that sends a file on your machine with curl.",
       "attachments_download carries a file from Redmine.",

@@ -182,6 +182,8 @@ export interface CallOptions {
    * response the call resolved with, such as 201 for a create through `rm.request`.
    */
   onResponse?: (response: { readonly status: number }) => void;
+  /** Sends this call's requests in place of the client's `fetch`, under the same concurrency limit. */
+  fetch?: typeof fetch;
 }
 
 declare const endsWithSlash: unique symbol;
