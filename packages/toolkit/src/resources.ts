@@ -28,7 +28,7 @@ export async function readText(
   if (id !== undefined) {
     const { lookups, checklists, budget } = reading;
     const text = await issueMarkdown(rm, lookups, Number(id), checklists, budget);
-    return { mimeType: ISSUE_TEMPLATE.mimeType, text };
+    return { text, mimeType: ISSUE_TEMPLATE.mimeType };
   }
   const read = await readPinned(rm, reading, uri);
   return read && { text: read.text, mimeType: read.mimeType };

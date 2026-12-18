@@ -34,5 +34,5 @@ export async function readResource(
       `Unknown resource ${uri}: this server serves ${templates}, such as redmine://issues/123`,
     );
   }
-  return { contents: [{ uri, ...read }] };
+  return { contents: [{ uri, mimeType: read.mimeType, text: read.text }] };
 }
