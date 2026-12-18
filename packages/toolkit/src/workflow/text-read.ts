@@ -16,7 +16,7 @@ export const textReadTool: ToolSpec = defineTool({
     "Pass the uri of a <field>_range from issues_get, issue_context, attachments_download or a wiki page tool, or one of these templates:",
     `${TEMPLATES}.`,
     "Returns {uri, text, range: {offset, next_offset, total_length, remaining, uri, hash}}. Call again with offset = range.next_offset and the same hash until remaining is 0.",
-    "from_end: true returns the last part instead, for a log or build output whose error is at the end.",
+    "from_end: true returns the last part instead, where a log shows its error.",
     "If the client saves large results to a file, reading uri as a resource returns the whole text at once; otherwise page with text_read.",
   ].join(" "),
   input: z.strictObject({
@@ -25,7 +25,7 @@ export const textReadTool: ToolSpec = defineTool({
       .int()
       .min(0)
       .optional()
-      .describe("range.next_offset of the last result; 0 for the start, when omitted."),
+      .describe("range.next_offset of the last result; 0 for the start."),
     from_end: z
       .boolean()
       .optional()
@@ -45,7 +45,7 @@ export const textReadTool: ToolSpec = defineTool({
   ...BY_METHOD.GET,
   budgeted: true,
   run: async (rm, { uri, offset, from_end, hash }, { lookups, redact, budget }) => {
-    if (from_end === true && offset !== undefined) {
+    if (from_end && offset !== undefined) {
       throw invalidInput("from_end takes no offset. Pass one or the other.");
     }
     const read = await readPinned(rm, { lookups, redact }, uri);
@@ -61,10 +61,9 @@ export const textReadTool: ToolSpec = defineTool({
     }
     const build = (text: string, range: TextRange) => ({ uri, text, range });
     return {
-      structured:
-        from_end === true
-          ? cutTail(whole, budget, build)
-          : cutText(whole, offset ?? 0, budget, "offset", true, build),
+      structured: from_end
+        ? cutTail(whole, budget, build)
+        : cutText(whole, offset ?? 0, budget, "offset", true, build),
     };
   },
 });

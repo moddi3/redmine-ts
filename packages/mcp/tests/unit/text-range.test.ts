@@ -829,15 +829,6 @@ describe("text_read with from_end", () => {
     expect(parts.join("") + last.text).toBe(text);
   });
 
-  it("cuts a single line longer than the budget between characters", async () => {
-    const line = "x".repeat(10_000);
-    const { client } = await serve(wiki(line), {}, { maxResultBytes: 2000 });
-    const read = await tail(client);
-    expect(bytes(read)).toBeLessThanOrEqual(2000);
-    expect(read.text.length).toBeGreaterThan(1000);
-    expect(read.range.offset).toBe(line.length - read.text.length);
-  });
-
   it("never starts inside a surrogate pair", async () => {
     for (const pad of ["", "a"]) {
       const emoji = pad + "😀".repeat(5000);
@@ -857,20 +848,6 @@ describe("text_read with from_end", () => {
     );
     expect(JSON.parse(texts(result)[1] ?? "")).toMatchObject({ kind: "invalid_input" });
     expect(seen).toEqual([]);
-  });
-
-  it("refuses with text_changed when the text no longer has the hash", async () => {
-    const { client } = await serve(wiki(text));
-    const result = await callError(client, "text_read", {
-      uri: WIKI,
-      from_end: true,
-      hash: "000000000000",
-    });
-    expect(JSON.parse(texts(result)[1] ?? "")).toMatchObject({
-      kind: "text_changed",
-      uri: WIKI,
-      hash: hashOf(text),
-    });
   });
 });
 

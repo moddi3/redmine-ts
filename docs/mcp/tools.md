@@ -108,24 +108,24 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 
 | Tools setting                  | Plugins      | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
 | ------------------------------ | ------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |
-| (every tool)                   | (none)       | full      |   102 | 302,610 |        136,300 |       103,122 |       39,371 |
-| (every tool)                   | (none)       | no-delete |    83 | 285,449 |        133,336 |        97,359 |       35,415 |
-| (every tool)                   | (none)       | read-only |    47 | 179,256 |         98,281 |        46,564 |       23,439 |
-| `workflow`                     | (none)       | full      |    11 |  63,374 |         41,508 |         9,621 |        9,525 |
-| `workflow`                     | (none)       | no-delete |    11 |  63,476 |         41,508 |         9,621 |        9,627 |
-| `workflow`                     | (none)       | read-only |     7 |  45,913 |         31,477 |         6,378 |        6,296 |
-| `issues,time_entries`          | (none)       | full      |    15 |  64,750 |         30,542 |        24,117 |        6,658 |
-| `issues,time_entries`          | (none)       | no-delete |    10 |  59,478 |         29,762 |        21,892 |        5,556 |
-| `issues,time_entries`          | (none)       | read-only |     5 |  33,320 |         18,582 |        10,424 |        3,192 |
-| `workflow,issues,time_entries` | (none)       | full      |    25 | 125,102 |         70,814 |        33,098 |       15,263 |
-| `workflow,issues,time_entries` | (none)       | no-delete |    20 | 119,932 |         70,034 |        30,873 |       14,263 |
-| `workflow,issues,time_entries` | (none)       | read-only |    11 |  76,211 |         48,823 |        16,162 |        8,568 |
-| (every tool)                   | `checklists` | full      |   103 | 306,838 |        137,653 |       104,970 |       40,142 |
-| (every tool)                   | `checklists` | no-delete |    84 | 289,697 |        134,689 |        99,207 |       36,206 |
-| (every tool)                   | `checklists` | read-only |    47 | 179,932 |         98,906 |        46,564 |       23,490 |
-| `workflow,checklists`          | `checklists` | full      |    12 |  67,602 |         42,861 |        11,469 |       10,296 |
-| `workflow,checklists`          | `checklists` | no-delete |    12 |  67,724 |         42,861 |        11,469 |       10,418 |
-| `workflow,checklists`          | `checklists` | read-only |     7 |  46,589 |         32,102 |         6,378 |        6,347 |
+| (every tool)                   | (none)       | full      |   102 | 302,572 |        136,300 |       103,108 |       39,347 |
+| (every tool)                   | (none)       | no-delete |    83 | 285,411 |        133,336 |        97,345 |       35,391 |
+| (every tool)                   | (none)       | read-only |    47 | 179,218 |         98,281 |        46,550 |       23,415 |
+| `workflow`                     | (none)       | full      |    11 |  63,336 |         41,508 |         9,607 |        9,501 |
+| `workflow`                     | (none)       | no-delete |    11 |  63,438 |         41,508 |         9,607 |        9,603 |
+| `workflow`                     | (none)       | read-only |     7 |  45,875 |         31,477 |         6,364 |        6,272 |
+| `issues,time_entries`          | (none)       | full      |    15 |  64,712 |         30,542 |        24,103 |        6,634 |
+| `issues,time_entries`          | (none)       | no-delete |    10 |  59,440 |         29,762 |        21,878 |        5,532 |
+| `issues,time_entries`          | (none)       | read-only |     5 |  33,282 |         18,582 |        10,410 |        3,168 |
+| `workflow,issues,time_entries` | (none)       | full      |    25 | 125,064 |         70,814 |        33,084 |       15,239 |
+| `workflow,issues,time_entries` | (none)       | no-delete |    20 | 119,894 |         70,034 |        30,859 |       14,239 |
+| `workflow,issues,time_entries` | (none)       | read-only |    11 |  76,173 |         48,823 |        16,148 |        8,544 |
+| (every tool)                   | `checklists` | full      |   103 | 306,800 |        137,653 |       104,956 |       40,118 |
+| (every tool)                   | `checklists` | no-delete |    84 | 289,659 |        134,689 |        99,193 |       36,182 |
+| (every tool)                   | `checklists` | read-only |    47 | 179,894 |         98,906 |        46,550 |       23,466 |
+| `workflow,checklists`          | `checklists` | full      |    12 |  67,564 |         42,861 |        11,455 |       10,272 |
+| `workflow,checklists`          | `checklists` | no-delete |    12 |  67,686 |         42,861 |        11,455 |       10,394 |
+| `workflow,checklists`          | `checklists` | read-only |     7 |  46,551 |         32,102 |         6,364 |        6,323 |
 
 ### Choose tools by group
 
@@ -316,7 +316,7 @@ The text is cut by bytes first and by lines second, because the budget counts by
 
 `text_read` takes `{uri, offset, from_end, hash}` and returns `{uri, text, range}`, with `range` as above. `uri` is a range's `uri` or any URI of the templates below, `offset` is `0` by default, and `hash` is optional. It is a read tool in the `workflow` group, so every access mode lists it. A [`tools` setting](#choose-tools-by-group) that lists any tool in the table above lists `text_read` too. It holds to the result budget and cuts the text as the tools in the table do. A text that fits comes whole, with `next_offset` `null` and `remaining` `0`. For a wiki page URI without `?version`, `range.uri` names the version it read, so the next call with `range.uri` reads the same version. Call it again with `offset` set to `range.next_offset` and the same `hash` until `remaining` is `0`.
 
-- `from_end: true` returns the last part of the text that fits, so a log or build output shows its error first. The part starts at a line start when one falls in its first half, and otherwise at the first whole character that fits. Its `range.offset` is where it starts, `next_offset` is `null`, and `remaining` is `0`. To read the text before it, page from offset 0 up to that `range.offset` with the same `hash`. `from_end` takes no `offset`, so a call with both is refused as invalid input.
+- `from_end: true` returns the last part of the text that fits, where a log shows its error. The part starts at a line start when one falls in its first half. Otherwise it starts at the first whole character that fits. `range.offset` names where the part starts. Its `next_offset` is `null`, and its `remaining` is `0`. To read the text before the part, page from offset 0 up to that `range.offset` with the same `hash`. `text_read` refuses a call with both `from_end` and `offset` with kind `invalid_input`.
 - When `hash` is given and the text no longer has it, such as after an edit to the wiki page, `text_read` refuses with kind `text_changed`. Its message says to start again from offset 0 without `hash`, and its JSON carries the new `hash`.
 - An offset past the end of the text, or one inside a character, is refused with kind `invalid_input`.
 - A URI that no template matches is refused with kind `invalid_input`, and nothing is sent.
