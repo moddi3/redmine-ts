@@ -341,7 +341,6 @@ type Operation = {
   [N in keyof Namespaces & string]: `${N}.${keyof Namespaces[N] & string}`;
 }[keyof Namespaces & string];
 
-/** The catalog's output kind of an operation, read from what its client method returns. */
 type OutputKind<O extends Operation> = O extends `${infer N extends keyof Namespaces}.${infer V}`
   ? V extends keyof Namespaces[N]
     ? Namespaces[N][V] extends (...args: never) => infer R
@@ -373,12 +372,10 @@ interface ItemParts {
 
 interface Notes {
   readonly notes?: ReadonlyArray<string>;
-  /** Where the tool's user_id comes from, in place of people_find. */
   readonly userIdSource?: string;
   readonly idsNote?: string;
 }
 
-/** `item` builds an operation that returns a record, `empty` one that returns nothing. */
 type Override<K = "item" | "empty"> = Notes & {
   readonly item?: K extends "item" ? (parts: ItemParts) => Built : never;
   readonly empty?: K extends "empty" ? (parts: OperationParts) => Built : never;

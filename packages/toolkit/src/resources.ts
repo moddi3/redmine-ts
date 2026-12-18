@@ -28,7 +28,6 @@ export async function readText(
   if (id !== undefined) {
     const { lookups, checklists, budget } = reading;
     const text = await issueMarkdown(rm, lookups, Number(id), checklists, budget);
-    // The MCP server sends the keys in this order, as the issue resource always has.
     return { mimeType: ISSUE_TEMPLATE.mimeType, text };
   }
   const read = await readPinned(rm, reading, uri);
