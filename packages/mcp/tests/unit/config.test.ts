@@ -1,7 +1,7 @@
-import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { parseCli } from "../../src/config.ts";
 import { createRedmineMcpHandler } from "../../src/http.ts";
 import { publicFetch } from "../../src/node.ts";
@@ -61,6 +61,7 @@ describe("parseCli", () => {
 
   it("reads REDMINE_MCP_FILES_DIR as an absolute directory", () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "redmine-mcp-config-")));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     expect(parseCli([], { ...env, REDMINE_MCP_FILES_DIR: dir })).toMatchObject({
       kind: "serve",
       filesDir: dir,
@@ -75,6 +76,7 @@ describe("parseCli", () => {
 
   it.each(["missing", "file"])("refuses a REDMINE_MCP_FILES_DIR that is a %s", (what) => {
     const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-config-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     const path = join(dir, what);
     if (what === "file") {
       writeFileSync(path, "");

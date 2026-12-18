@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Client, Tool } from "@modelcontextprotocol/client";
@@ -90,6 +90,7 @@ describeServers("workflow tools", (server) => {
     for (const undo of cleanup) {
       await undo().catch(() => {});
     }
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it("lists every workflow tool, attachments_save included with a files directory", () => {

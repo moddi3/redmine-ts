@@ -1,9 +1,9 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/client";
 import type { Access } from "@redmine-ts/sdk";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { workflowTools } from "../../../toolkit/src/workflow/index.ts";
 import { DEFAULT_RESULT_BYTES, MIN_RESULT_BYTES } from "../../../toolkit/src/result-budget.ts";
 import { UNTRUSTED } from "../../../toolkit/src/user-text.ts";
@@ -117,6 +117,9 @@ async function names(access: Access, filesDir?: string): Promise<Array<string>> 
 
 describe("workflow tools in tools/list", () => {
   const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-list-"));
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
 
   it.each([
     [

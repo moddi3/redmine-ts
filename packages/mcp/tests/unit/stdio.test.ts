@@ -1,9 +1,9 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vite-plus/test";
 import { parseCli } from "../../src/config.ts";
 import { stdioServer } from "../../src/stdio.ts";
 import { portOf } from "../../../toolkit/tests/input.ts";
@@ -53,9 +53,11 @@ async function connect(argv: Array<string>, settings: Record<string, string>) {
 
 describe("the stdio server", () => {
   it("takes the result budget, the files directory and --dangerously-reveal-api-keys from the settings", async () => {
+    const filesDir = mkdtempSync(join(tmpdir(), "redmine-mcp-stdio-"));
+    onTestFinished(() => rmSync(filesDir, { recursive: true, force: true }));
     const client = await connect(["--dangerously-reveal-api-keys"], {
       REDMINE_MCP_MAX_RESULT_BYTES: "60000",
-      REDMINE_MCP_FILES_DIR: mkdtempSync(join(tmpdir(), "redmine-mcp-stdio-")),
+      REDMINE_MCP_FILES_DIR: filesDir,
     });
     const { tools } = await client.listTools();
     expect(tools.find((tool) => tool.name === "issue_context")?._meta).toEqual({

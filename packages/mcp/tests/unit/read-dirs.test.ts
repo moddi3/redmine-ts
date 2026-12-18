@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
 import { parseCli } from "../../src/config.ts";
 import { stdioServer } from "../../src/stdio.ts";
 import { portOf } from "../../../toolkit/tests/input.ts";
@@ -63,6 +63,10 @@ beforeEach(() => {
   writeFileSync(join(other, "notes.txt"), "notes");
   writeFileSync(join(base, "secret.txt"), "secret");
   symlinkSync(join(base, "secret.txt"), join(project, "link.txt"));
+});
+
+afterEach(() => {
+  rmSync(base, { recursive: true, force: true });
 });
 
 type Era = "legacy" | "modern";

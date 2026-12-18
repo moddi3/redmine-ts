@@ -2,10 +2,14 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { acquireContractLock, readPidFile } from "../../../../scripts/contract-lock.ts";
 
-const fresh = () => join(mkdtempSync(join(tmpdir(), "contract-lock-")), "contract.lock");
+const fresh = () => {
+  const dir = mkdtempSync(join(tmpdir(), "contract-lock-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  return join(dir, "contract.lock");
+};
 const pidIn = (lock: string) => readPidFile(lock).pid;
 const fast = { pollMs: 20, log: () => {} };
 

@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, test } from "vite-plus/test";
+import { describe, expect, onTestFinished, test } from "vite-plus/test";
 import pkg from "../../package.json" with { type: "json" };
 import server from "../../server.json" with { type: "json" };
 import { TEXT_FORMATTINGS } from "@redmine-ts/toolkit";
@@ -55,7 +55,9 @@ describe("MCP Registry entry", () => {
   });
 
   test("the sync script sets the entry version, the npm version, and the image tag, and no other version key", () => {
-    const file = join(mkdtempSync(join(tmpdir(), "server-json-")), "server.json");
+    const dir = mkdtempSync(join(tmpdir(), "server-json-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const file = join(dir, "server.json");
     const stale = {
       ...server,
       version: "0.0.1",
