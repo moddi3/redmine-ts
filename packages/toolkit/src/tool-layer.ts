@@ -36,6 +36,7 @@ import type {
   ToolContext,
   ToolResult,
   ToolSpec,
+  UploadLinks,
 } from "./tools.ts";
 import { UNTRUSTED, USER_TEXT_FIELDS, withWarning } from "./user-text.ts";
 import { UnknownToolError } from "./unknown-tool.ts";
@@ -61,6 +62,8 @@ export type Observation =
 export interface RedmineToolsOptions {
   /** Without it, no tool touches the local file system, and attachments_save is not listed. */
   files?: LocalFiles;
+  /** Without it, attachments_upload_link is not listed. */
+  uploadLinks?: UploadLinks;
   observe?: (observation: Observation) => void;
   /**
    * Without it, results show `[hidden by @redmine-ts/toolkit]` in place of each API key and of the credential.
@@ -143,6 +146,7 @@ export function createRedmineTools(
 ): RedmineTools {
   const {
     files,
+    uploadLinks,
     observe,
     dangerouslyRevealApiKeys,
     maxResultBytes = DEFAULT_RESULT_BYTES,
@@ -166,7 +170,12 @@ export function createRedmineTools(
   const lookups = createLookups(rm);
   const budget = resultBudget(maxResultBytes);
   const specs = [
-    ...workflowTools(access, files?.dir, textFormatting, files?.readDirs !== undefined),
+    ...workflowTools(access, {
+      dir: files?.dir,
+      textFormatting,
+      readsMore: files?.readDirs !== undefined,
+      uploadLinks,
+    }),
     ...catalogTools,
   ];
   const byName = new Map(specs.map((tool) => [tool.name, tool]));
@@ -207,7 +216,7 @@ export function createRedmineTools(
     if (reason !== undefined) {
       return redmineFailure(tool, invalidInput(reason), redact);
     }
-    const context: ToolContext = { access, lookups: lookups(signal), files, budget };
+    const context: ToolContext = { access, lookups: lookups(signal), files, uploadLinks, budget };
     const client = signal === undefined ? rm : rm.with({ signal });
     return run(tool, client, args, context, observe, redact, signal);
   };
@@ -489,6 +498,7 @@ function instructions(
       "issues_transition changes a status by name and lists the allowed ones when refused.",
       "issues_apply_update writes an issue update by names.",
       "attachments_upload carries a file to Redmine.",
+      "attachments_upload_link returns a one-time link that sends a file on your machine with curl.",
       "attachments_download carries a file from Redmine.",
       "raw_request reaches plugin endpoints and fields the typed tools miss.",
     ],

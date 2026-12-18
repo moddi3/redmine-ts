@@ -11,7 +11,11 @@ import type { OAuthClientProvider } from "@modelcontextprotocol/client";
 import { afterEach, assert, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import pkg from "../../package.json" with { type: "json" };
-import { nonAdminToolCount, toolCount } from "../../../toolkit/tests/tool-counts.ts";
+import {
+  nonAdminToolCount,
+  toolCount,
+  withUploadLink,
+} from "../../../toolkit/tests/tool-counts.ts";
 import { createRedmineMcpHandler, memoryGrantStore } from "../../src/index.ts";
 import type { GrantStore, RedmineMcpHandlerOptions, RedmineOAuthOptions } from "../../src/index.ts";
 import {
@@ -3132,7 +3136,7 @@ describe("admin rights in the grant", () => {
       const setupped = setup({}, {}, fakeRedmine({ user }));
       const issued = await tokens(setupped);
       const first = await listed(setupped.handle, issued.access_token);
-      expect(first.count).toBe(nonAdminToolCount());
+      expect(first.count).toBe(withUploadLink(nonAdminToolCount()));
       expect(first.instructions).not.toContain(ADMIN_SENTENCE);
       const renewed = IssuedSchema.parse(
         await (
@@ -3143,14 +3147,16 @@ describe("admin rights in the grant", () => {
           })
         ).json(),
       );
-      expect((await listed(setupped.handle, renewed.access_token)).count).toBe(nonAdminToolCount());
+      expect((await listed(setupped.handle, renewed.access_token)).count).toBe(
+        withUploadLink(nonAdminToolCount()),
+      );
       expect(setupped.redmine.apiCalls).toEqual([]);
     },
   );
 
   it.each([
-    ["jsmith-api-key", nonAdminToolCount()],
-    ["admin-api-key", toolCount("full")],
+    ["jsmith-api-key", withUploadLink(nonAdminToolCount())],
+    ["admin-api-key", withUploadLink(toolCount("full"))],
   ])(
     "lists %s, signed in with the key, %i tools, from the check at consent",
     async (key, count) => {
@@ -3208,7 +3214,7 @@ describe("admin rights in the grant", () => {
       3600,
     );
     const { count, instructions } = await listed(handle, older);
-    expect(count).toBe(toolCount("full"));
+    expect(count).toBe(withUploadLink(toolCount("full")));
     expect(instructions).toContain(ADMIN_SENTENCE);
   });
 });

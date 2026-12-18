@@ -79,6 +79,7 @@ export interface PublicPaths {
   callback: string;
   token: string;
   register: string;
+  uploads: string;
 }
 
 export function publicPaths(publicUrl: URL): PublicPaths {
@@ -101,5 +102,6 @@ export function publicPaths(publicUrl: URL): PublicPaths {
     callback: `${base}/oauth/redmine/callback`,
     token: `${base}/oauth/token`,
     register: `${base}/oauth/register`,
+    uploads: `${base}/uploads/`,
   };
 }
