@@ -17,13 +17,14 @@ const TIERS: Record<Access, ReadonlyArray<Tier>> = {
 };
 
 const REFUSED_BEFORE_SENDING: Record<Access, ReadonlyArray<string>> = {
-  full: ["text_read", "text_edit", "people_find", "attachments_upload"],
+  full: ["text_read", "text_edit", "people_find", "attachments_upload", "files_create"],
   "no-delete": [
     "text_read",
     "text_edit",
     "people_find",
     "attachments_upload",
     "memberships_update",
+    "files_create",
   ],
   "read-only": ["text_read", "people_find"],
 };

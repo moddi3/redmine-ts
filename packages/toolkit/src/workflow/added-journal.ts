@@ -1,4 +1,4 @@
-import type { Issue } from "@redmine-ts/sdk";
+import type { Attachment, Issue } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { allows } from "../tools.ts";
 import type { Client, ToolContext } from "../tools.ts";
@@ -19,7 +19,7 @@ export const AddedJournal: z.ZodObject<{ id: z.ZodInt; note: z.ZodInt }> = z
 
 export type AddedJournal = z.output<typeof AddedJournal>;
 
-const DROPPED =
+export const DROPPED =
   "Redmine answered success and dropped such a file because of its new filename. The server's settings block its extension, the name is over 255 characters, or no name is left once the path is removed, such as logs/.";
 
 const UNREAD =
@@ -75,8 +75,10 @@ export const CreatedFiles: z.ZodObject<{
 export const RETURNS_JOURNAL =
   "With notes, journal: {id, note} is the journal they were added in, its id for journals_update and its N in #note-N.";
 
-export const RETURNS_ATTACHMENTS =
-  "With uploads, attachments lists the files they attached, in the order of uploads, and not_attached the indexes of the rest. A file Redmine dropped for its new filename attaches when sent to issues_update without filename. Each entry needs a token from attachments_upload, once, and a description of at most 255 characters.";
+/** What a tool that takes `uploads` says it returns, where `retry` is the tool that attaches a dropped file. */
+export function returnsAttachments(retry: string): string {
+  return `With uploads, attachments lists the files they attached, in the order of uploads, and not_attached the indexes of the rest. A file Redmine dropped for its new filename attaches when sent to ${retry} without filename. Each entry needs a token from attachments_upload, once, and a description of at most 255 characters.`;
+}
 
 /**
  * The pattern Redmine's Attachment.find_by_token reads a token with. In Ruby, ^ and $ also match at a line
@@ -163,22 +165,30 @@ export async function writeAndReadBack(
   };
 }
 
-function withoutFailingTheWrite<T>(read: Promise<T>): Promise<T | undefined> {
+export function withoutFailingTheWrite<T>(read: Promise<T>): Promise<T | undefined> {
   return read.catch(() => undefined);
 }
 
-export function uploadIds(uploads: ReadonlyArray<Upload>): Array<number> {
+/**
+ * The attachment ids in the tokens of `uploads`, refusing an entry Redmine would skip or refuse. `at` names
+ * an entry, or one of its fields, in a refusal.
+ */
+export function uploadIds(
+  uploads: ReadonlyArray<Upload>,
+  at = (index: number, field?: string): string =>
+    field === undefined ? `uploads[${index}]` : `uploads[${index}].${field}`,
+): Array<number> {
   const seen = new Map<number, number>();
   return uploads.map(({ token, description }, index) => {
     if (!token) {
       throw invalidInput(
-        `uploads[${index}] has no token, and Redmine attaches nothing for it. attachments_upload returns the reference to pass`,
+        `${at(index)} has no token, and Redmine attaches nothing for it. attachments_upload returns the reference to pass`,
       );
     }
     const digits = TOKEN.exec(token)?.[1];
     if (digits === undefined) {
       throw invalidInput(
-        `uploads[${index}].token is not a token attachments_upload returns, such as 12.9f86d081884c7d65`,
+        `${at(index, "token")} is not a token attachments_upload returns, such as 12.9f86d081884c7d65`,
       );
     }
     const id = Number(digits);
@@ -192,7 +202,7 @@ export function uploadIds(uploads: ReadonlyArray<Upload>): Array<number> {
     const length = Array.from(stripped(description ?? "")).length;
     if (length > MAX_DESCRIPTION) {
       throw invalidInput(
-        `uploads[${index}].description is ${length} characters once Redmine strips its ends. Redmine keeps at most ${MAX_DESCRIPTION}, and over that it answers success but drops the file. Shorten it`,
+        `${at(index, "description")} is ${length} characters once Redmine strips its ends. Redmine keeps at most ${MAX_DESCRIPTION} and drops a file with a longer one. Shorten it`,
       );
     }
     return id;
@@ -218,10 +228,10 @@ function journalsHolding(
 }
 
 export function filesAttached(
-  issue: Pick<Issue, "attachments">,
+  record: { attachments?: ReadonlyArray<Attachment> | undefined },
   uploads: ReadonlyArray<number>,
 ): Added {
-  const files = new Map((issue.attachments ?? []).map((file) => [file.id, file]));
+  const files = new Map((record.attachments ?? []).map((file) => [file.id, file]));
   const attachments: Array<AttachmentEntry> = [];
   const not_attached: Array<number> = [];
   for (const [index, id] of uploads.entries()) {

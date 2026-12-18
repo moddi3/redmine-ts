@@ -1,0 +1,5 @@
+---
+"@redmine-ts/toolkit": minor
+---
+
+`news_create`, `news_update` and `wiki_update` with `uploads` now return `attachments`, in the order of `uploads`, and `not_attached`, with the indexes of the uploads Redmine dropped, as `issues_create` and `issues_update` do. `files_create` returns its file in `attachments`. `news_update` and `files_create` read the record once after the write. `wiki_update` reads a new page's files from Redmine's 201 response and reads an updated page once after its 204. `news_create` gets no id back from Redmine, so it reads the project's newest news before the write and the news with the same title after it. When a read after a saved write fails, the result has `attachments_unread` in place of the files, and the write still succeeds. The four tools now refuse an upload with no token, a malformed token, two tokens with the same id, or a description over 255 characters before they send anything. `wiki_update` with `include: ["attachments"]` lists a new page's files in the short `issue_context` form.

@@ -316,6 +316,10 @@ const EXTRA_ARGS = new Map<string, JsonObject>([
     { uri: "redmine://issues/1/description", hash: "0", edits: [{ old: "a", new: "b" }] },
   ],
   ["attachments_upload", { files: [{ filename: "x", content_text: "x" }] }],
+  ["files_create", { token: "1.0a" }],
+  ["news_create", { uploads: [{ token: "1.0a" }] }],
+  ["news_update", { uploads: [{ token: "1.0a" }] }],
+  ["wiki_update", { uploads: [{ token: "1.0a" }] }],
 ]);
 
 describe("a cancelled call of any listed tool", () => {
