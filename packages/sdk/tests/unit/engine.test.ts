@@ -488,6 +488,28 @@ describe("interpreting responses", () => {
     expect(error.data).toMatchObject({ kind: "protocol", reason: "bad_json" });
   });
 
+  test.each([[{ errors: ["x"] }], [{ issue: null }], [{ issue: "7" }]])(
+    "a GET 200 of %j, without an object under the root key, is protocol/missing_record with the status and the body",
+    async (body) => {
+      const { call } = testEngine(() => json(body));
+      const error = await failure(call(ops.getIssue, { issue_id: 1 }));
+
+      expect(error.data).toEqual({
+        kind: "protocol",
+        reason: "missing_record",
+        hint: 'expected an object under "issue"',
+        status: 200,
+        body: JSON.stringify(body),
+      });
+    },
+  );
+
+  test("a write 2xx without the root key still decodes, because the write went through", async () => {
+    const { call } = testEngine(() => json({}, 201));
+
+    expect(await call(ops.createIssue, { subject: "s" })).toBeUndefined();
+  });
+
   test("an empty 200 on an item operation decodes to undefined", async () => {
     const { call } = testEngine(() => new Response("", { status: 200 }));
 
@@ -726,7 +748,6 @@ describe("the impersonation guard", () => {
   test.each([
     ["admin: false", { user: { id: 2, admin: false } }],
     ["no admin field", { user: { id: 2 } }],
-    ["an unexpected shape", { surprise: true }],
   ])(
     "a key whose user reports %s is refused, and nothing impersonated is sent",
     async (_name, user) => {
@@ -746,6 +767,17 @@ describe("the impersonation guard", () => {
       expect(requests[0]?.method).toBe("GET");
     },
   );
+
+  test("a key whose user check answers without a user fails with what Redmine answered, and nothing impersonated is sent", async () => {
+    const { call, requests } = testEngine(() => json({ surprise: true }));
+    const error = await failure(
+      call(ops.updateIssue, { issue_id: 1, notes: "n" }, { as: "admin" }),
+    );
+
+    expect(error.data).toMatchObject({ kind: "protocol", reason: "missing_record", status: 200 });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.headers.has("x-redmine-switch-user")).toBe(false);
+  });
 
   test("the not-admin verdict is cached: later calls are refused without another check", async () => {
     const { call, requests } = testEngine(keyOf("member", ok));

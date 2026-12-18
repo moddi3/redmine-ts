@@ -47,6 +47,8 @@ export type RedmineErrorData =
         | "page_cap";
       hint: string;
     }
+  /** A 2xx read without the record under its root key, such as a proxy's own JSON. `body` is truncated to 2 KiB. */
+  | { kind: "protocol"; reason: "missing_record"; hint: string; status: number; body: string }
   | { kind: "network"; message: string }
   /**
    * A bearer `token()` threw or rejected, so this request was not sent. Earlier requests of the same call, such as
