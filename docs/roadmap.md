@@ -69,6 +69,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Done                              | [Spec fixes upstream](#spec-fixes-upstream)                                                         | SDK          | #65, d-yoshi/redmine-openapi#9, d-yoshi/redmine-openapi#14 |
 | Done                              | [Text formatting as config](#text-formatting-as-config)                                             | Toolkit, MCP |                                                            |
 | Done                              | [Upload files from local directories](#upload-files-from-local-directories)                         | Toolkit, MCP | #139                                                       |
+| Done                              | [Upload files over HTTP with a link](#upload-files-over-http-with-a-link)                           | Toolkit, MCP | #246                                                       |
 
 ## Next
 
@@ -373,6 +374,17 @@ The API does not say whether an instance uses Textile or CommonMark, so an agent
 Agents make screenshots in the project they work on, but `attachments_upload` read only from the files directory. In Claude Code sessions from Oct 30 to Nov 6, both sessions that attached screenshots copied them into the files directory first, then made 6 and 16 upload calls in a row.
 
 One `attachments_upload` call now takes up to 20 files and returns one reference per file, in order. [Attach and save files](mcp/workflow-tools.md#attach-and-save-files) describes it, and what a retry sends when a file fails partway. `REDMINE_MCP_READ_DIRS` and `REDMINE_MCP_READ_ROOTS=true` let it read absolute paths in named directories and, over stdio, in the client's MCP roots. Both are off by default, because an upload sends a local file off the machine, and both stay read-only. [Read files from other directories](mcp/workflow-tools.md#read-files-from-other-directories) describes them, and [MCP roots](compatibility.md#mcp-roots) lists which clients share roots.
+
+### Upload files over HTTP with a link
+
+Over `--http` and on Workers, the server has no files directory and no client roots, so a screenshot travelled as base64 inside a tool call. It grew by a third and filled the agent's context. `attachments_upload_link` returns one-time links instead. The agent sends each file with curl, and the server streams it to Redmine's `uploads.json` as the user who asked, with nothing staged. [Send a file over HTTP with an upload link](mcp/workflow-tools.md#send-a-file-over-http-with-an-upload-link) describes the tool, and [Upload links](mcp/security.md#upload-links) the threat model.
+
+- It is a tool of its own, not a mode of `attachments_upload`, because it returns links rather than upload tokens.
+- A link carries a random 256-bit token, not an HMAC. One-time use needs server state anyway, so the store holds the record, sealed under a key made from the token.
+- The server lists it only with an https public URL, or on localhost, and never over stdio, where the server can read the files itself.
+- Workers share links through a Durable Object store. [Workers outside CI](#workers-outside-ci) applies: no test runs the upload in workerd.
+
+The MCP files extension would let a client upload without a shell. The upload route fits a target its draft allows, and the server can offer the extension once a client uses it with a server added by URL. [Upload links](compatibility.md#upload-links) lists the clients.
 
 ## MCP server package
 

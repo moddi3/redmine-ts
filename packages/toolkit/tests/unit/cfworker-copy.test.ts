@@ -39,7 +39,7 @@ function snapshot(root: unknown, ids = new Map<unknown, number>()): Snapshot {
 }
 
 test("compiling and running every tool's schemas with @cfworker/json-schema changes none of them", () => {
-  const specs = [...workflowTools("full", "/srv/files"), ...catalogTools];
+  const specs = [...workflowTools("full", { dir: "/srv/files" }), ...catalogTools];
   const schemas = specs.flatMap((tool) => [
     tool.inputSchema,
     tool.outputSchema,

@@ -26,3 +26,7 @@ export function nonAdminToolCount(
 ): number {
   return toolCount(access, version) - adminToolCount(access, version);
 }
+
+export function withUploadLink(count: number, access: Access = "full"): number {
+  return access === "read-only" ? count : count + 1;
+}

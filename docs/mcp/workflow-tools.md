@@ -281,6 +281,19 @@ These directories are read-only. `attachments_save` still writes only to the fil
 
 The server reads roots over stdio only, since over `--http` the client's files are not on the server's machine. It asks a client on a 2025 protocol revision for its roots once the client initializes, and again on `notifications/roots/list_changed`. The server looks in the files directory and `REDMINE_MCP_READ_DIRS` first, and uses the roots only for an absolute path in neither, so a client that never answers `roots/list` delays no other path. The 2026-07-28 revision has no request from server to client. On it, `attachments_upload` with such a path first answers with an input-required result that asks for the roots, and the client calls again with them. The roots in that answer apply to that one call, so the next call asks again. A call with only relative paths, or with absolute paths in the files directory or `REDMINE_MCP_READ_DIRS`, asks for nothing. A call that answers other input but not the roots goes ahead without them and is not asked again, so a client that never sends roots cannot loop. A root that is not a local `file:` URL names no directory, and a root that does not exist is skipped.
 
+### Send a file over HTTP with an upload link
+
+Over `--http` the server has no files directory, so `attachments_upload` takes only `content_text` or `content_base64`. A screenshot then travels as base64 inside the tool call. It grows by a third, and it fills the agent's context. `attachments_upload_link` sends the bytes outside the conversation instead:
+
+1. The agent calls `attachments_upload_link` with `files`, 1 to 20 entries of `filename` and optional `content_type` and `description`. The tool returns `{links, expires_at, max_bytes}`, one `{filename, url}` per entry.
+2. The agent sends each file with its shell, such as `curl -sS --data-binary @shot.png '<url>'`.
+3. The server streams the body to Redmine's `uploads.json` as the user who asked for the link. It answers `{token, filename, content_type, description}`, the reference `attachments_upload` returns.
+4. The agent passes the references in `uploads` of the create or update tool, as with `attachments_upload`.
+
+A link works for one request and expires after 5 minutes. It takes at most 5 MiB, Redmine's default attachment limit. The server counts the bytes while they stream and stops at the limit, so Redmine never gets all of a larger body. A refused upload answers `{error}`, and the agent asks for a new link. Redmine keeps an upload that nothing attaches until an admin prunes it, as with `attachments_upload`.
+
+The server lists the tool only over HTTP with an https `REDMINE_MCP_PUBLIC_URL`, or with an http one on localhost. A link carries a sign-in's worth of upload rights, so it must not cross the network in clear text. `read-only` mode does not list it, and `no-delete` does. The client needs a shell to run curl. [Upload links](../compatibility.md#upload-links) lists which clients have one. [Upload links](http-server.md#upload-links) in the HTTP reference lists the answers and settings, and [Upload links](security.md#upload-links) explains the threat model.
+
 ### Name the text format
 
 `REDMINE_MCP_TEXT_FORMATTING`, or `textFormatting` when you [embed the server](embedding.md), declares Redmine's Text formatting setting, which an admin sets under Administration, Settings, General. It takes Redmine's own names for the three choices that Redmine 6.1 and 7.0 offer:

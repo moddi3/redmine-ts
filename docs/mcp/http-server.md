@@ -40,6 +40,33 @@ The 401 for a missing key and the 403s for `Origin` and `Host` are JSON-RPC erro
 
 [HTTP server limits and the measurements behind them](../../packages/mcp/docs/limits.md) explains why each limit exists and what it costs. It covers the memory under stalled uploads, the connection after a refusal, and the peaks measured on Workers.
 
+## Upload links
+
+With an https `REDMINE_MCP_PUBLIC_URL`, or `publicUrl` in the handler, the server lists [`attachments_upload_link`](workflow-tools.md#send-a-file-over-http-with-an-upload-link). An http public URL on `localhost`, `127.0.0.1`, or `[::1]` counts too. Each link is the public URL followed by `/uploads/` and a random 256-bit token, such as `https://mcp.example.com/mcp/uploads/<token>`. A server under a subpath builds its links from that subpath, because the public URL carries it.
+
+| Request to a link                                                    | Answer                                                          |
+| -------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `POST` with the file as the body                                     | 201 with `{token, filename, content_type, description}`.        |
+| A method other than `POST`                                           | 405. The link still works.                                      |
+| A token that is unknown, used, or expired                            | 404.                                                            |
+| An `X-Redmine-API-Key` or bearer token other than the one that asked | 403.                                                            |
+| A `Content-Length` over the limit, or a body that grows past it      | 413. The server stops sending the body to Redmine at the limit. |
+| A refusal from Redmine, such as 422 for its own size limit           | Redmine's status, with its message.                             |
+| No answer from Redmine                                               | 502.                                                            |
+| A store that fails, in the handler                                   | 503.                                                            |
+
+Every answer is JSON, and a refusal is `{error}`. Any `POST` to a link uses it up, even when the server refuses it, so the agent asks for a new link after any refusal. The upload ignores the request's `Content-Type`, which is `application/x-www-form-urlencoded` from curl, and sends the `content_type` given to the tool.
+
+| Setting                              | Handler option           | Default                   |
+| ------------------------------------ | ------------------------ | ------------------------- |
+| `REDMINE_MCP_UPLOAD_LINK_MAX_BYTES`  | `uploadLinks.maxBytes`   | 5,242,880 bytes           |
+| `REDMINE_MCP_UPLOAD_LINK_SECONDS`    | `uploadLinks.ttlSeconds` | 300, at most 3600         |
+| None. The CLI keeps links in memory. | `uploadLinks.store`      | `memoryUploadLinkStore()` |
+
+The body streams through the server to Redmine. The server holds no copy and writes nothing to disk, so links work on Workers, and the body budget does not count them. The upload must reach Redmine within `bodyTimeoutMs`, 300 seconds by default. A raised `maxBytes` helps only when Redmine's own attachment limit is higher too.
+
+The default store lives in the process's memory and holds at most 10,000 links. One Redmine credential can have at most 100 links waiting in each process, and a link it uses or that expires frees its place. With a shared store the count is still per process, so a link used in another process frees its place only when it expires. A call that asks for more links than fit gets none, and `attachments_upload_link` returns an error that names the limit. [Upload links](security.md#upload-links) says which credential counts. Several processes, or Worker isolates, each have their own, so a link made in one fails in another. Give them one shared `UploadLinkStore`, whose `take` removes and returns a record atomically. [Share the upload link store on Workers](embedding.md#share-the-upload-link-store-on-workers) shows one on Durable Objects.
+
 ## Browser clients and CORS
 
 A page in a browser can call the server only when the server answers its CORS preflight. `--allow-origin` enables that. A request from a listed origin gets 204 for its `OPTIONS` preflight and CORS headers on every response, so a web inspector or a web app can call `/mcp` directly.
