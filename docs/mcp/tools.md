@@ -52,7 +52,7 @@ Four settings decide which tools `tools/list` returns: the [tools setting](#choo
 
 The counts on this page are for an admin's key, Redmine 7.0 or no declared version, no files directory, and no plugins.
 
-Wherever the server lists `issue_context` and `reference_data`, they carry `_meta["anthropic/alwaysLoad"]`, so Claude Code loads them without a tool search. [Choose which tools Claude Code loads upfront](clients.md#choose-which-tools-claude-code-loads-upfront) describes the key and the client's settings.
+Wherever the server lists `issue_context` and `reference_data`, they carry `_meta["anthropic/alwaysLoad"]`, from the toolkit's `alwaysLoad`, so Claude Code loads them without a tool search. [Choose which tools Claude Code loads upfront](clients.md#choose-which-tools-claude-code-loads-upfront) describes the key and the client's settings.
 
 ### Access modes
 
@@ -283,7 +283,7 @@ To fit under the limits in the table, list tools, `issue_context`, `reference_da
 
 The budget counts UTF-8 bytes, so it holds for a limit in characters too. A text never has more characters than UTF-8 bytes. A Cyrillic letter takes 2 bytes. Pages with long Russian text measured 1.6 to 1.75 bytes per character. The budget counts one copy of the JSON, because most clients read one copy. Claude Code, Codex, and VS Code read only `structuredContent`. The Grok Build desktop app, OpenCode, Antigravity CLI, Pi, and the Grok Build TUI read only the text blocks. Cline reads both. The server measures the result as it sends it, with API keys hidden and with the `warning` field on user-written text. The warning's own text block adds about 140 characters on top.
 
-`REDMINE_MCP_MAX_RESULT_BYTES`, or `maxResultBytes` when you [embed the server](embedding.md), raises the budget for a client that takes more, or lowers it. The value must be from 1,000 to 499,000 bytes. Above 49,000, those tools also carry `_meta["anthropic/maxResultSizeChars"]` in `tools/list`, set to the budget plus 1,000 characters for the warning. With it, Claude Code keeps their results inline instead of saving those over 50,000 characters to a file. Claude Code takes at most 500,000 there, so a larger budget would not keep a result inline.
+`REDMINE_MCP_MAX_RESULT_BYTES`, or `maxResultBytes` when you [embed the server](embedding.md), raises the budget for a client that takes more, or lowers it. The value must be from 1,000 to 499,000 bytes. Above 49,000, those tools also carry `_meta["anthropic/maxResultSizeChars"]` in `tools/list`, set to the budget plus 1,000 characters for the warning, which is the toolkit's `maxResultChars`. With it, Claude Code keeps their results inline instead of saving those over 50,000 characters to a file. Claude Code takes at most 500,000 there, so a larger budget would not keep a result inline.
 
 `issues_get` with `include: ["journals"]` leaves out the oldest journals that do not fit. It adds `journals_omitted`, which counts them, and `journals_before`, as an `issue_context` page does. Pass that `journals_before` to `issue_context` to get the journals left out. Both fields come with every record that has journals. They are `0` and `null` when no journal is left out.
 

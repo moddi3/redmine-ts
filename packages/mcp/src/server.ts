@@ -12,7 +12,7 @@ import type {
 import type { RedmineConfig } from "@redmine-ts/sdk";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { createRedmineTools, UnknownToolError } from "@redmine-ts/toolkit";
-import type { CallToolResult, RedmineToolsOptions } from "@redmine-ts/toolkit";
+import type { CallToolResult, RedmineTool, RedmineToolsOptions } from "@redmine-ts/toolkit";
 import pkg from "../package.json" with { type: "json" };
 import { withSettings } from "./host-texts.ts";
 import { readResource, RESOURCE_TEMPLATES } from "./resources.ts";
@@ -35,6 +35,9 @@ export interface ClientRoots {
 
 const LIST_CACHE_HINT: CacheHint = { ttlMs: 5 * 60_000, cacheScope: "private" };
 
+/** Claude Code saves a result over this many characters to a file, unless the tool raises the limit. */
+const CLAUDE_CODE_FILE_CHARS = 50_000;
+
 /**
  * An MCP server for one Redmine instance. It lists and calls the tools of `createRedmineTools` from
  * `@redmine-ts/toolkit`, built from the same config and options.
@@ -53,11 +56,7 @@ export function redmineMcpServer(
   roots?: ClientRoots,
 ): Server {
   const redmine = createRedmineTools({ ...config, fetch: withUserAgent(config.fetch) }, options);
-  const listed = redmine.tools.map(({ tier, ...tool }) => ({
-    ...tool,
-    inputSchema: objectSchema(tool.name, tool.inputSchema),
-    outputSchema: objectSchema(tool.name, tool.outputSchema),
-  }));
+  const listed = redmine.tools.map(listing);
   const server = new Server(
     { name: "redmine", title: "Redmine", version: pkg.version },
     {
@@ -90,6 +89,21 @@ export function redmineMcpServer(
     readResource(redmine, request.params.uri),
   );
   return server;
+}
+
+function listing({ tier, alwaysLoad, maxResultChars, ...tool }: RedmineTool): Tool {
+  const meta = {
+    ...(alwaysLoad ? { "anthropic/alwaysLoad": true } : {}),
+    ...(maxResultChars !== undefined && maxResultChars > CLAUDE_CODE_FILE_CHARS
+      ? { "anthropic/maxResultSizeChars": maxResultChars }
+      : {}),
+  };
+  return {
+    ...tool,
+    inputSchema: objectSchema(tool.name, tool.inputSchema),
+    outputSchema: objectSchema(tool.name, tool.outputSchema),
+    ...(Object.keys(meta).length > 0 ? { _meta: meta } : {}),
+  };
 }
 
 const isObjectSchema = (schema: JsonSchema): schema is JsonSchema & Tool["inputSchema"] =>

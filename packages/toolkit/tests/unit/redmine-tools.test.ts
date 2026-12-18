@@ -247,7 +247,7 @@ describe("createRedmineTools", () => {
   );
 
   test.each(ACCESS)(
-    "asks Claude Code to load issue_context and reference_data upfront, and no other tool, in %s access",
+    "marks issue_context and reference_data to load upfront, and no other tool, in %s access",
     (access) => {
       const both = ["issue_context", "reference_data"];
       for (const [selection, expected] of [
@@ -261,12 +261,55 @@ describe("createRedmineTools", () => {
           { tools: selection },
         );
         const upfront = redmine.tools
-          .filter((tool) => tool._meta?.["anthropic/alwaysLoad"] === true)
+          .filter((tool) => tool.alwaysLoad === true)
           .map((tool) => tool.name);
         expect(upfront, `${selection}`).toEqual(expected);
       }
     },
   );
+
+  test("gives the tools that the result budget cuts the budget plus 1,000 characters, and no other tool", () => {
+    for (const [maxResultBytes, chars] of [
+      [undefined, 33_000],
+      [1000, 2000],
+      [60_000, 61_000],
+      [499_000, 500_000],
+    ] as const) {
+      const { tools } = createRedmineTools(
+        { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" }, fetch: refuse },
+        { maxResultBytes },
+      );
+      const budgeted = tools.filter(
+        (tool) =>
+          [
+            "issue_context",
+            "text_read",
+            "reference_data",
+            "issues_get",
+            "raw_request",
+            "wiki_get",
+            "wiki_get_version",
+            "wiki_get_start_page",
+            "attachments_download",
+          ].includes(tool.name) || Object.hasOwn(tool.outputSchema.properties ?? {}, "next_offset"),
+      );
+      expect(budgeted.map((tool) => tool.name)).toEqual(
+        expect.arrayContaining([
+          "issue_context",
+          "reference_data",
+          "issues_get",
+          "raw_request",
+          "wiki_get",
+          "attachments_download",
+          "issues_list",
+          "time_entries_list",
+        ]),
+      );
+      for (const tool of tools) {
+        expect(tool.maxResultChars, tool.name).toBe(budgeted.includes(tool) ? chars : undefined);
+      }
+    }
+  });
 
   test.each(ACCESS)(
     "lists text_read in %s mode beside any tool that returns ranges, and only then",

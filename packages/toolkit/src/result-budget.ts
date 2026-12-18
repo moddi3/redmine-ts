@@ -6,8 +6,6 @@ export const DEFAULT_RESULT_BYTES = 32_000;
 
 export const MIN_RESULT_BYTES = 1000;
 
-const CLAUDE_CODE_FILE_CHARS = 50_000;
-
 const CLAUDE_CODE_MAX_CHARS = 500_000;
 
 const UNTRUSTED_WARNING_ROOM = 1000;
@@ -40,9 +38,8 @@ export function checkResultBytes(bytes: number): void {
   }
 }
 
-export function inlineChars(bytes: number): number | undefined {
-  const chars = bytes + UNTRUSTED_WARNING_ROOM;
-  return chars > CLAUDE_CODE_FILE_CHARS ? chars : undefined;
+export function resultChars(bytes: number): number {
+  return bytes + UNTRUSTED_WARNING_ROOM;
 }
 
 export function fittingCount<T>(

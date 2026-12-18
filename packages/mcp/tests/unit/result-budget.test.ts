@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { createRedmineTools } from "@redmine-ts/toolkit";
 import { createRedmineMcpServer } from "../../src/index.ts";
 import { UNTRUSTED } from "../../../toolkit/src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
@@ -190,57 +191,31 @@ describe("the result budget setting", () => {
 });
 
 describe("anthropic/maxResultSizeChars", () => {
-  async function meta(maxResultBytes?: number) {
+  async function listed(maxResultBytes?: number) {
     const { client } = await serve({}, {}, { maxResultBytes });
-    const { tools } = await client.listTools();
-    const budgeted = tools.filter(
-      (tool) =>
-        [
-          "issue_context",
-          "text_read",
-          "reference_data",
-          "issues_get",
-          "raw_request",
-          "wiki_get",
-          "wiki_get_version",
-          "wiki_get_start_page",
-          "attachments_download",
-        ].includes(tool.name) || Object.hasOwn(tool.outputSchema?.properties ?? {}, "next_offset"),
-    );
-    return { tools, budgeted };
+    return (await client.listTools()).tools;
   }
 
   it("is left out while Claude Code keeps a result at the budget inline anyway", async () => {
     for (const maxResultBytes of [undefined, 32_000, 49_000]) {
-      const { tools } = await meta(maxResultBytes);
+      const tools = await listed(maxResultBytes);
       expect(
         tools.filter((tool) => tool._meta?.["anthropic/maxResultSizeChars"] !== undefined),
       ).toEqual([]);
     }
   });
 
-  it("raises Claude Code's limit to the budget plus 1,000 characters on the budgeted tools only", async () => {
-    for (const [maxResultBytes, chars] of [
-      [49_001, 50_001],
-      [60_000, 61_000],
-      [499_000, 500_000],
-    ] as const) {
-      const { tools, budgeted } = await meta(maxResultBytes);
-      expect(budgeted.map((tool) => tool.name)).toEqual(
-        expect.arrayContaining([
-          "issue_context",
-          "reference_data",
-          "issues_get",
-          "raw_request",
-          "wiki_get",
-          "attachments_download",
-          "issues_list",
-          "time_entries_list",
-        ]),
+  it("raises Claude Code's limit to the toolkit's maxResultChars on the tools that have it", async () => {
+    for (const maxResultBytes of [49_001, 60_000, 499_000]) {
+      const tools = await listed(maxResultBytes);
+      const host = createRedmineTools(
+        { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" } },
+        { maxResultBytes },
       );
-      for (const tool of tools) {
+      expect(tools.map((tool) => tool.name)).toEqual(host.tools.map((tool) => tool.name));
+      for (const [index, tool] of tools.entries()) {
         expect(tool._meta?.["anthropic/maxResultSizeChars"], tool.name).toBe(
-          budgeted.includes(tool) ? chars : undefined,
+          host.tools[index]?.maxResultChars,
         );
       }
     }
