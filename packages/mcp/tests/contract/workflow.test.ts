@@ -948,7 +948,7 @@ describeServers("workflow tools", (server) => {
     cleanup.push(() => sdk.news.delete({ news_id }));
     const second = await droppable();
     const updated = await value<Reported>("news_update", { news_id, uploads: second.uploads });
-    // A token already attached refuses the whole update, as it does on an issue.
+    // Redmine refuses the whole update for a token already attached, as it does on an issue.
     const refused = await client.callTool({
       name: "news_update",
       arguments: { news_id, uploads: [await upload("h.txt", "h"), first.refs.a] },
@@ -990,7 +990,7 @@ describeServers("workflow tools", (server) => {
       text: "Updated.",
       uploads: second.uploads,
     });
-    // Unlike an issue, a wiki page skips a token already attached elsewhere and answers success.
+    // On a wiki page, Redmine skips a token already attached elsewhere and answers success.
     const onIssue = await upload("i.txt", "ii");
     await sdk.issues.update({ issue_id, uploads: [onIssue] });
     const elsewhere = await value<Reported>("wiki_update", {

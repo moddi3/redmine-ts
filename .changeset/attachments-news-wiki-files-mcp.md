@@ -2,4 +2,9 @@
 "@redmine-ts/mcp": minor
 ---
 
-The descriptions and output schemas of `news_create`, `news_update`, `wiki_update` and `files_create` now describe the files these tools report. They add 5,714 bytes to the `full` listing, from 308,045 to 313,759.
+Four more tools tell the agent which uploaded files they attached, with the ids that `attachments_download` takes, so the agent need not read the record again.
+
+- `news_create`, `news_update` and `wiki_update` with `uploads` return `attachments` and `not_attached`, as `issues_update` does.
+- `files_create` returns its file in `attachments`.
+- When the read after a saved write fails, the result has `attachments_unread`, and the call still succeeds.
+- The four tools refuse an upload that `issues_update` refuses before they send anything.

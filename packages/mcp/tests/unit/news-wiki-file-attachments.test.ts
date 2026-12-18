@@ -27,7 +27,6 @@ const UPLOADED = new Map([
   [145, "q.txt"],
 ]);
 
-/** Redmine's own form of a file, which issue_context lists in a shorter one. */
 const redmineFile = (id: number, filename: string, description = "") => ({
   id,
   filename,
@@ -49,7 +48,6 @@ const listed = (id: number, filename: string, description?: string) => ({
 
 const OLDER = redmineFile(30, "older.log");
 
-/** The files Redmine attaches from `uploads`, renamed as it renames them, skipping those `attach` refuses. */
 function attached(uploads: ReadonlyArray<Upload>, attach: (upload: Upload) => boolean) {
   return uploads.flatMap((upload) => {
     if (!attach(upload)) {

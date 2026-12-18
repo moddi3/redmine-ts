@@ -2,4 +2,12 @@
 "@redmine-ts/toolkit": minor
 ---
 
-`news_create`, `news_update` and `wiki_update` with `uploads` now return `attachments`, in the order of `uploads`, and `not_attached`, with the indexes of the uploads Redmine dropped, as `issues_create` and `issues_update` do. `files_create` returns its file in `attachments`. `news_update` and `files_create` read the record once after the write. `wiki_update` reads a new page's files from Redmine's 201 response and reads an updated page once after its 204. `news_create` gets no id back from Redmine, so it reads the project's newest news before the write and the news with the same title after it. When a read after a saved write fails, the result has `attachments_unread` in place of the files, and the write still succeeds. The four tools now refuse an upload with no token, a malformed token, two tokens with the same id, or a description over 255 characters before they send anything. `wiki_update` with `include: ["attachments"]` lists a new page's files in the short `issue_context` form.
+Four more tools report the files their uploads attached, as `issues_create` and `issues_update` do.
+
+- `news_update` with `uploads` returns `attachments`, in the order of `uploads`, and `not_attached`, the indexes of the uploads Redmine dropped. It reads the news once after the write.
+- `news_create` with `uploads` returns the same fields. Redmine answers it with no id. So the tool lists the project's newest news before the write. After the write, it lists the news again and reads each newer news with the same title.
+- `wiki_update` with `uploads` returns the same fields. It adds `attachments` to `include`. For a new page, it reads the files from Redmine's 201 response. For a page that exists, it reads the page once after the 204.
+- `files_create` returns its file in `attachments`. It reads the file once after the write.
+- When a read after a saved write fails, the result has `attachments_unread` in place of the files, and the call still succeeds.
+- The four tools refuse an upload before they send anything when it has no token, a malformed token, the same id as another token, or a description over 255 characters.
+- `wiki_update` with `include: ["attachments"]` lists a new page's files in the short form of `issue_context`.
