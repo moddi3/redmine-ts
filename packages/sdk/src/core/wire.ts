@@ -505,8 +505,8 @@ export function interpret(
     REDIRECTS.has(status) && response.location ? parseUrl(response.location, response.url) : null;
   if (location !== null) {
     const hop = redirect(op, response.url, location, response);
-    return "follow" in hop
-      ? { type: "follow", url: hop.follow, bare: hop.bare }
+    return "url" in hop
+      ? { type: "follow", ...hop }
       : fail({ kind: "moved", status, location: location.href, ...hop });
   }
 
@@ -558,22 +558,22 @@ function redirect(
   to: URL,
   { base, hops, bare }: { base: BaseUrl; hops: number; bare: boolean },
 ):
-  | { follow: URL; bare: boolean }
+  | { url: URL; bare: boolean }
   | { page: { project_id: string; wiki_page_title: string } }
   | { hint: string } {
   const page = wikiPage(to, base);
   if (page !== undefined) {
     return { page };
   }
-  const address = bare ? undefined : serverAddress(from, to, base);
   if (hops >= MAX_REDIRECTS) {
     return { hint: `The client follows at most ${MAX_REDIRECTS} redirects.` };
   }
+  const address = bare ? undefined : serverAddress(from, to, base);
   if (op.method !== "GET") {
     return { hint: withAddress(`The client follows no redirect for a ${op.method}.`, address) };
   }
   if (!bare && withinBase(to, base)) {
-    return { follow: to, bare: false };
+    return { url: to, bare: false };
   }
   if (base.protocol === "http:" && to.protocol === "https:" && to.hostname === base.hostname) {
     return {
@@ -582,7 +582,7 @@ function redirect(
   }
   if (op.response.kind === "binary") {
     return to.protocol === "https:"
-      ? { follow: to, bare: true }
+      ? { url: to, bare: true }
       : { hint: "A download follows a redirect outside baseUrl only to https." };
   }
   return { hint: withAddress("The client follows a redirect only within baseUrl.", address) };

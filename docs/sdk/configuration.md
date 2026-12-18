@@ -243,7 +243,7 @@ To use an HTTP proxy in Node, pass the `fetch` from [undici](https://github.com/
 
 ## Handle redirects
 
-The client sends every request with `redirect: "manual"` and decides on each redirect itself, checking each hop again:
+The client sends every request with `redirect: "manual"` and decides each redirect itself. It checks every hop again:
 
 | Request                             | Redirect to                                                       | The client                                                                                                                      |
 | ----------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |

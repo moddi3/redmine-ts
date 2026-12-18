@@ -310,32 +310,21 @@ describe("the hop limit", () => {
     ]);
   });
 
-  test("a sixth redirect is moved and sent nowhere", async () => {
-    const server = await listen(chain(6));
-    const error = await failure(
-      engineAt(`${server.origin}/redmine`).call(ops.getIssue, { issue_id: 1 }),
-    );
-
-    expect(error.data).toEqual({
-      kind: "moved",
-      status: 302,
-      location: `${server.origin}/redmine/hop6`,
-      hint: "The client follows at most 5 redirects.",
-    });
-    expect(server.seen.map((s) => s.path)).not.toContain("/redmine/hop6");
-    expect(server.seen).toHaveLength(6);
-  });
-
-  test("a redirect loop stops after 5 hops", async () => {
-    const server = await listen((path) =>
-      to(path === "/redmine/loop" ? "/redmine/issues/1.json" : "/redmine/loop"),
-    );
+  test.each([
+    ["a sixth redirect", chain(6)],
+    [
+      "a redirect loop",
+      (path: string) => to(path === "/redmine/loop" ? "/redmine/issues/1.json" : "/redmine/loop"),
+    ],
+  ])("%s is moved after 5 hops and sent nowhere", async (_name, route) => {
+    const server = await listen(route);
     const error = await failure(
       engineAt(`${server.origin}/redmine`).call(ops.getIssue, { issue_id: 1 }),
     );
 
     expect(error.data).toMatchObject({
       kind: "moved",
+      status: 302,
       hint: "The client follows at most 5 redirects.",
     });
     expect(server.seen).toHaveLength(6);

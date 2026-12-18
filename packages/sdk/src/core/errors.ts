@@ -22,11 +22,10 @@ export type RedmineErrorData =
   | { kind: "switch_user_rejected"; login: string; reason: "rejected_by_server"; status: 412 }
   | { kind: "not_acceptable"; status: 406 }
   /**
-   * A redirect to `location` that the client did not follow, so nothing was sent there. A GET follows a redirect
-   * within `baseUrl`, at most 5 in a row, and a download also follows one to https elsewhere without credentials.
-   * `page` names the wiki page of this Redmine that `location` points at: call again with it. `hint` says why the
-   * client stopped, and names the `baseUrl` to set when `location` is this API path at another address.
-   * `location` is absent in a browser, which hides it, and `status` is then 0.
+   * A redirect to `location` that the client did not follow, so nothing was sent there. `page` names the wiki page
+   * of this Redmine that `location` points at: call again with it. `hint` says why the client stopped, and names the
+   * `baseUrl` to set when `location` is this API path at another address. A browser hides `location`, and `status`
+   * is then 0.
    */
   | {
       kind: "moved";
