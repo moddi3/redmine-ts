@@ -134,41 +134,27 @@ type Entry = Readonly<Record<string, string | number | boolean>>;
 
 type Slot = Stored | number;
 
+interface Write {
+  attributes: Record<string, Entry>;
+  /** The order the call asks for, as items read before it and indexes into add; absent when nothing is placed. */
+  order?: ReadonlyArray<Slot>;
+}
+
 /**
  * The plugin's `checklists_attributes`. On an existing issue it must be an object keyed by index, as
  * Redmine answers 500 to an array, and every entry for an existing item names its subject again, as
  * the plugin's `reject_if` drops an entry without one. Positions are rewritten only when the call
  * places an item, since the plugin neither shifts the other items nor honors a taken position.
  */
-function checklistAttributes(
+function checklistWrite(
   before: ReadonlyArray<Stored>,
   { add, change, delete: removed }: ChecklistInput,
-): Record<string, Entry> {
+): Write {
   const changes = new Map(change.map((item) => [item.id, item]));
-  const placing = [...add, ...change].some((item) => item.position !== undefined);
-  const positions = new Map<Slot, number>();
-  if (placing) {
-    const placed: Array<{ slot: Slot; position: number }> = [
-      ...before.flatMap((item) => {
-        const position = changes.get(item.id)?.position;
-        return position === undefined ? [] : [{ slot: item, position }];
-      }),
-      ...add.flatMap(({ position }, index) =>
-        position === undefined ? [] : [{ slot: index, position }],
-      ),
-    ].toSorted((a, b) => a.position - b.position);
-    const moving = new Set(placed.map(({ slot }) => slot));
-    const order: Array<Slot> = before.filter(
-      (item) => !removed.includes(item.id) && !moving.has(item),
-    );
-    for (const { slot, position } of placed) {
-      order.splice(position - 1, 0, slot);
-    }
-    order.push(...add.flatMap((item, index) => (item.position === undefined ? [index] : [])));
-    for (const [at, slot] of order.entries()) {
-      positions.set(slot, at + 1);
-    }
-  }
+  const order = [...add, ...change].some((item) => item.position !== undefined)
+    ? placedOrder(before, changes, add, removed)
+    : undefined;
+  const positions = new Map((order ?? []).map((slot, at) => [slot, at + 1]));
   const entries: Array<Entry> = [
     ...before.flatMap((item): Array<Entry> => {
       if (removed.includes(item.id)) {
@@ -194,7 +180,38 @@ function checklistAttributes(
       return position === undefined ? item : { ...item, position };
     }),
   ];
-  return Object.fromEntries(entries.map((entry, index) => [String(index), entry]));
+  return {
+    attributes: Object.fromEntries(entries.map((entry, index) => [String(index), entry])),
+    ...(order === undefined ? {} : { order }),
+  };
+}
+
+function placedOrder(
+  before: ReadonlyArray<Stored>,
+  changes: ReadonlyMap<number, { position?: number }>,
+  add: ChecklistInput["add"],
+  removed: ReadonlyArray<number>,
+): Array<Slot> {
+  const placed: Array<{ slot: Slot; position: number }> = [
+    ...before.flatMap((item) => {
+      const position = changes.get(item.id)?.position;
+      return position === undefined ? [] : [{ slot: item, position }];
+    }),
+    ...add.flatMap(({ position }, index) =>
+      position === undefined ? [] : [{ slot: index, position }],
+    ),
+  ].toSorted((a, b) => a.position - b.position);
+  const moving = new Set(placed.map(({ slot }) => slot));
+  const order: Array<Slot> = [
+    ...before.filter((item) => !removed.includes(item.id) && !moving.has(item)),
+    ...add.flatMap((item, index) => (item.position === undefined ? [index] : [])),
+  ];
+  let last = -1;
+  for (const { slot, position } of placed) {
+    last = Math.min(Math.max(position - 1, last + 1), order.length);
+    order.splice(last, 0, slot);
+  }
+  return order;
 }
 
 /** The plugin answers 204 to changes it drops, such as any change by a user without its permissions. */
@@ -202,27 +219,61 @@ function unapplied(
   before: ReadonlyArray<Stored>,
   after: ReadonlyArray<Stored>,
   { add, change, delete: removed }: ChecklistInput,
+  order: ReadonlyArray<Slot> | undefined,
 ): Array<string> {
   const known = new Set(before.map((item) => item.id));
   const added = after.filter((item) => !known.has(item.id));
+  const addedIds = new Map<number, number>();
+  for (const [index, { subject }] of add.entries()) {
+    const match = added.find((item) => item.subject === subject);
+    if (match !== undefined) {
+      addedIds.set(index, match.id);
+      added.splice(added.indexOf(match), 1);
+    }
+  }
+  const misplaced = misplacedIds(after, order, addedIds);
   const byId = new Map(after.map((item) => [item.id, item]));
   return [
-    ...add.flatMap(({ subject }) => {
-      const at = added.findIndex((item) => item.subject === subject);
-      if (at === -1) {
+    ...add.flatMap(({ subject, position }, index) => {
+      const id = addedIds.get(index);
+      if (id === undefined) {
         return [`add "${subject}"`];
       }
-      added.splice(at, 1);
-      return [];
+      return position !== undefined && misplaced.has(id) ? [`move of new item ${id}`] : [];
     }),
-    ...change.flatMap(({ id, position: _, ...fields }) => {
+    ...change.flatMap(({ id, position, ...fields }) => {
       const item = byId.get(id);
       const applied =
         item !== undefined && Object.entries(fields).every(([key, value]) => item[key] === value);
-      return applied ? [] : [`change of item ${id}`];
+      if (!applied) {
+        return [`change of item ${id}`];
+      }
+      return position !== undefined && misplaced.has(id) ? [`move of item ${id}`] : [];
     }),
     ...removed.flatMap((id) => (byId.has(id) ? [`delete of item ${id}`] : [])),
   ];
+}
+
+/**
+ * Ids whose place among the items both lists share differs from the asked order, so an item that
+ * someone else adds meanwhile, or a change that did not apply, does not count as a missed move.
+ */
+function misplacedIds(
+  after: ReadonlyArray<Stored>,
+  order: ReadonlyArray<Slot> | undefined,
+  addedIds: ReadonlyMap<number, number>,
+): Set<number> {
+  if (order === undefined) {
+    return new Set();
+  }
+  const present = new Set(after.map((item) => item.id));
+  const asked = order.flatMap((slot) => {
+    const id = typeof slot === "number" ? addedIds.get(slot) : slot.id;
+    return id !== undefined && present.has(id) ? [id] : [];
+  });
+  const shared = new Set(asked);
+  const got = after.flatMap((item) => (shared.has(item.id) ? [item.id] : []));
+  return new Set(asked.filter((id, at) => got[at] !== id));
 }
 
 const DELETES: Readonly<Record<Access, string>> = {
@@ -282,13 +333,28 @@ export function checklistsUpdateTool(access: Access): ToolSpec {
           { kind: "unknown_item", issue_id, item_ids: unknown, checklist: before.map(shown) },
         );
       }
-      await rm.request({
-        method: "PUT",
-        path: `issues/${issue_id}.json`,
-        body: { issue: { checklists_attributes: checklistAttributes(before, input) } },
-      });
+      const { attributes, order } = checklistWrite(before, input);
+      try {
+        await rm.request({
+          method: "PUT",
+          path: `issues/${issue_id}.json`,
+          body: { issue: { checklists_attributes: attributes } },
+        });
+      } catch (error) {
+        if (RedmineError.is(error, "not_found")) {
+          const now = await readChecklist(rm, issue_id);
+          const gone = named.filter((id) => !now.some((item) => item.id === id));
+          if (gone.length > 0) {
+            throw new ToolError(
+              `Issue ${issue_id} has no checklist item ${gone.join(" or ")} any more: the checklist changed since the tool read it. Nothing was changed. checklist holds the items it has.`,
+              { kind: "unknown_item", issue_id, item_ids: gone, checklist: now.map(shown) },
+            );
+          }
+        }
+        throw error;
+      }
       const after = await readChecklist(rm, issue_id);
-      const missed = unapplied(before, after, input);
+      const missed = unapplied(before, after, input, order);
       if (missed.length > 0) {
         const none = missed.length === add.length + change.length + removed.length;
         throw new ToolError(
@@ -308,11 +374,33 @@ async function readBeforeWriting(rm: Client, issueId: number): Promise<ReadonlyA
     return await readChecklist(rm, issueId);
   } catch (error) {
     if (RedmineError.is(error, "forbidden")) {
+      await issueVisible(rm, issueId);
       throw new ToolError(`${FORBIDDEN(issueId)} Nothing was changed.`, error.toJSON());
     }
     if (RedmineError.is(error, "not_found")) {
-      await rm.issues.get({ issue_id: issueId });
+      await issueVisible(rm, issueId);
       throw new ToolError(`${NOT_INSTALLED(issueId)} Nothing was changed.`, error.toJSON());
+    }
+    throw error;
+  }
+}
+
+/** The plugin finds the issue without Redmine's visibility check, so only the issue's own route tells a hidden issue apart. */
+async function issueVisible(rm: Client, issueId: number): Promise<void> {
+  try {
+    await rm.issues.get({ issue_id: issueId });
+  } catch (error) {
+    if (RedmineError.is(error, "not_found")) {
+      throw new ToolError(`Issue ${issueId} does not exist. Nothing was changed.`, {
+        kind: "not_found",
+        issue_id: issueId,
+      });
+    }
+    if (RedmineError.is(error, "forbidden")) {
+      throw new ToolError(
+        `The key's user may not see issue ${issueId}: Redmine answered 403 for the issue itself. Nothing was changed.`,
+        { kind: "forbidden", issue_id: issueId },
+      );
     }
     throw error;
   }

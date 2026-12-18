@@ -129,6 +129,40 @@ describePluginServers("RedmineUP Checklists", (server) => {
     expect(await checklist()).toEqual(before);
   });
 
+  it("reports a move the plugin drops for a user without either permission", async () => {
+    const before = await checklist();
+    const last = before.at(-1)!;
+    const { message, data } = failure(
+      await tools(server.viewerKey).call("checklists_update", {
+        issue_id: issueId,
+        change: [{ id: last.id, position: 1 }],
+      }),
+    );
+    expect(message).toContain("changed no checklist item");
+    expect(data).toMatchObject({ kind: "not_applied", not_applied: [`move of item ${last.id}`] });
+    expect(await checklist()).toEqual(before);
+  });
+
+  it("tells an issue the user may not see from a missing View checklist", async () => {
+    const identifier = `hidden-${Date.now()}`;
+    const project = await admin.projects.create({ name: identifier, identifier, is_public: false });
+    try {
+      const hidden = await admin.issues.create({ project_id: project.id, subject: "Hidden" });
+      const { message, data } = failure(
+        await tools(server.viewerKey).call("checklists_update", {
+          issue_id: hidden.id,
+          add: [{ subject: "No" }],
+        }),
+      );
+      expect(message).toBe(
+        `The key's user may not see issue ${hidden.id}: Redmine answered 403 for the issue itself. Nothing was changed.`,
+      );
+      expect(data).toEqual({ kind: "forbidden", issue_id: hidden.id });
+    } finally {
+      await admin.projects.delete({ project_id: project.id });
+    }
+  });
+
   it("explains a user without View checklist, in issue_context and in the write", async () => {
     const outsider = tools(server.outsiderKey);
     const context = structured(

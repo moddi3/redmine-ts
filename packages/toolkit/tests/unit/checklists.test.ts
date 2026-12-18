@@ -35,12 +35,20 @@ const ISSUE = { id: 7, subject: "Login fails", description: "", project: { id: 1
 
 /**
  * Issue 7 with the plugin's checklist route. Like Light 4.1.0, PUT drops an entry for an existing item
- * without a subject, stores a position as given, and puts a new item without one at the bottom.
+ * without a subject, stores a position as given, puts a new item without one at the bottom, and
+ * answers 404 to an id the issue lacks. `vanishes` deletes that item just before the PUT.
  */
 function fakeRedmine({
   checklist = "answers",
+  issue = "answers",
   drops = false,
-}: { checklist?: "answers" | "forbidden" | "missing"; drops?: boolean } = {}) {
+  vanishes,
+}: {
+  checklist?: "answers" | "forbidden" | "missing";
+  issue?: "answers" | "hidden" | "missing";
+  drops?: boolean;
+  vanishes?: number;
+} = {}) {
   const items: Array<Stored> = [
     { id: 1, subject: "Reproduce", is_done: false, is_section: false, position: 1 },
     { id: 2, subject: "Fix", is_done: false, is_section: false, position: 2 },
@@ -64,10 +72,21 @@ function fakeRedmine({
       return json({ checklists: sorted.map((item) => ({ ...item, issue_id: 7 })) });
     }
     if (url.pathname === "/issues/7.json" && method === "GET") {
+      if (issue !== "answers") {
+        return new Response(null, { status: issue === "hidden" ? 403 : 404 });
+      }
       return json({ issue: { ...ISSUE, journals: [], allowed_statuses: [] } });
     }
     if (url.pathname === "/issues/7.json" && method === "PUT") {
       const attributes = Put.parse(body).issue.checklists_attributes;
+      const gone = items.findIndex((item) => item.id === vanishes);
+      if (gone !== -1) {
+        items.splice(gone, 1);
+      }
+      const ids = Object.values(attributes).flatMap((entry) => entry.id ?? []);
+      if (ids.some((id) => !items.some((item) => item.id === id))) {
+        return new Response(null, { status: 404 });
+      }
       for (const entry of drops ? [] : Object.values(attributes)) {
         const existing = items.find((item) => item.id === entry.id);
         if (entry._destroy === true) {
@@ -229,6 +248,16 @@ describe("issue_context with checklists", () => {
     expect(result.structuredContent?.checklist_unavailable).toContain(says);
   });
 
+  test("adds a Checklist section to the issue resource only with plugins", async () => {
+    const markdown = await build(fakeRedmine().fetch).readIssue(7);
+    expect(markdown).toContain("## Checklist");
+    expect(markdown).toContain("- [ ] Reproduce");
+    expect(markdown).toContain("- **Release**");
+    const redmine = fakeRedmine();
+    expect(await build(redmine.fetch, {}).readIssue(7)).not.toContain("Checklist");
+    expect(redmine.requests.map(({ path }) => path)).not.toContain("/issues/7/checklists.json");
+  });
+
   test("leaves the checklist out of a later journals page", async () => {
     const redmine = fakeRedmine();
     const result = await build(redmine.fetch).call("issue_context", {
@@ -297,6 +326,31 @@ describe("checklists_update", () => {
       "Reproduce",
       "Fix",
     ]);
+  });
+
+  const subjectsOf = (result: CallToolResult) =>
+    z
+      .array(z.object({ subject: z.string() }))
+      .parse(result.structuredContent?.checklist)
+      .map(({ subject }) => subject);
+
+  test("puts an item placed past the end after the new items without a position", async () => {
+    const result = await build(fakeRedmine().fetch).call("checklists_update", {
+      issue_id: 7,
+      add: [{ subject: "Last?", position: 99 }, { subject: "Unplaced" }],
+    });
+    expect(subjectsOf(result)).toEqual(["Reproduce", "Fix", "Release", "Unplaced", "Last?"]);
+  });
+
+  test("keeps the input order of items placed at the same position", async () => {
+    const result = await build(fakeRedmine().fetch).call("checklists_update", {
+      issue_id: 7,
+      add: [
+        { subject: "A", position: 1 },
+        { subject: "B", position: 1 },
+      ],
+    });
+    expect(subjectsOf(result)).toEqual(["A", "B", "Reproduce", "Fix", "Release"]);
   });
 
   test("refuses a delete in no-delete before any request", async () => {
@@ -400,6 +454,69 @@ describe("checklists_update", () => {
       not_applied: ['add "A"', "change of item 1"],
     });
   });
+
+  test("reports a move the plugin drops", async () => {
+    const { message, data } = failure(
+      await build(fakeRedmine({ drops: true }).fetch).call("checklists_update", {
+        issue_id: 7,
+        change: [{ id: 3, position: 1 }],
+      }),
+    );
+    expect(message).toContain("changed no checklist item");
+    expect(data).toMatchObject({ kind: "not_applied", not_applied: ["move of item 3"] });
+  });
+
+  test("explains an item deleted after the tool read the checklist", async () => {
+    const { message, data } = failure(
+      await build(fakeRedmine({ vanishes: 2 }).fetch).call("checklists_update", {
+        issue_id: 7,
+        change: [{ id: 2, is_done: true }],
+      }),
+    );
+    expect(message).toBe(
+      "Issue 7 has no checklist item 2 any more: the checklist changed since the tool read it. Nothing was changed. checklist holds the items it has.",
+    );
+    expect(data).toMatchObject({
+      kind: "unknown_item",
+      item_ids: [2],
+      checklist: [{ id: 1 }, { id: 3 }],
+    });
+  });
+
+  test.each([
+    {
+      checklist: "forbidden",
+      issue: "hidden",
+      says: "The key's user may not see issue 7: Redmine answered 403 for the issue itself. Nothing was changed.",
+      kind: "forbidden",
+    },
+    {
+      checklist: "forbidden",
+      issue: "missing",
+      says: "Issue 7 does not exist. Nothing was changed.",
+      kind: "not_found",
+    },
+    {
+      checklist: "missing",
+      issue: "missing",
+      says: "Issue 7 does not exist. Nothing was changed.",
+      kind: "not_found",
+    },
+  ] as const)(
+    "says the issue is $issue when the checklist is $checklist",
+    async ({ checklist, issue, says, kind }) => {
+      const redmine = fakeRedmine({ checklist, issue });
+      const { message, data } = failure(
+        await build(redmine.fetch).call("checklists_update", {
+          issue_id: 7,
+          add: [{ subject: "A" }],
+        }),
+      );
+      expect(message).toBe(says);
+      expect(data).toEqual({ kind, issue_id: 7 });
+      expect(redmine.requests.some(({ method }) => method === "PUT")).toBe(false);
+    },
+  );
 
   test.each([
     { checklist: "forbidden", says: "that takes View checklist (view_checklists)" },

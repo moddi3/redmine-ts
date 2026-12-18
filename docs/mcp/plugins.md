@@ -53,7 +53,7 @@ One call changes any number of items on one issue:
 | `change`   | Existing items by `id`, each with any of `subject`, `is_done`, `is_section`, and `position`. The ids come from `checklist` in `issue_context` or in the last result. |
 | `delete`   | Ids of items to delete.                                                                                                                                              |
 
-- `position` is the item's place in the list after the call, counted from 1. A place past the end puts the item last. Without it, a new item goes to the bottom and an existing one stays where it is.
+- `position` is the item's place in the list after the call, counted from 1. A place past the end puts the item last, after the new items without a position. Items given the same place keep the order of the call. Without it, a new item goes to the bottom and an existing one stays where it is.
 - `is_section: true` makes the item a section header, which groups the items below it. The plugin leaves sections out when it sets the issue's done ratio from its items.
 - A subject is 1 to 1,000 characters and not blank. The plugin drops a blank one without an error, and answers 422 to a longer one.
 - The tool reads the list, writes every change with one `PUT issues/{id}.json`, and reads the list again. It returns `{issue_id, checklist}`: every item in order, each as `{id, subject, is_done, is_section}`.
@@ -63,22 +63,24 @@ The tool hides the plugin's traps that the [recipe](#manage-checklist-items-with
 
 - It sends `checklists_attributes` as an object keyed by index, because Redmine answers 500 to an array on an existing issue.
 - It sends each changed item's `subject` again, from the list it read, because the plugin otherwise drops the change without an error.
-- The plugin stores a position as given, without moving the other items, and puts a new item with a taken position at the bottom instead. So when a call places an item, the tool numbers every item from 1 and sends the position of each item whose place changes.
-- It compares the list after the write with what it asked for. The plugin answers 204 to changes it drops, such as every change by a user without the permissions below, so the tool reports those as an error.
+- The plugin stores a position as given, without moving the other items, and puts a new item with a taken position at the bottom instead. So when a call places an item, the tool numbers every item from 1 and sends the position of each item whose place changes. An item that someone else adds between the tool's read and its write can then share a position with one the tool numbered.
+- It compares the list after the write with what it asked for, including where each placed item ended up. The plugin answers 204 to changes it drops, such as every change by a user without the permissions below, so the tool reports those as an error, a dropped move included.
 
 Errors:
 
-| Case                                                              | Result                                                                                                    |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `delete` in `no-delete`                                           | Refused before any request, with kind `access_denied`. Add, change, and tick still work.                  |
-| Any call in `read-only`                                           | Refused before any request. `read-only` does not list the tool.                                           |
-| An id that the issue's checklist lacks                            | Kind `unknown_item`, with the list as it is. Nothing is sent.                                             |
-| The user lacks View checklist                                     | Says that reading the checklist takes `view_checklists`. Nothing is sent.                                 |
-| The user lacks Edit checklist items and Done checklist items      | Kind `not_applied`. Redmine answered 204 and changed nothing.                                             |
-| Some changes did not apply                                        | Kind `not_applied`, which names each change that did not apply, with the list as it is now.               |
-| The plugin is not installed                                       | Says that Redmine answered 404 for `issues/{id}/checklists.json` while the issue exists. Nothing is sent. |
-| The call names no item, or one item in both `change` and `delete` | Kind `invalid_input`. Nothing is sent.                                                                    |
-| The server runs without the plugins setting                       | Kind `plugin_off`, which names the setting. Nothing is sent.                                              |
+| Case                                                              | Result                                                                                                                                                                                                     |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `delete` in `no-delete`                                           | Refused before any request, with kind `access_denied`. Add, change, and tick still work.                                                                                                                   |
+| Any call in `read-only`                                           | Refused before any request. `read-only` does not list the tool.                                                                                                                                            |
+| An id that the issue's checklist lacks                            | Kind `unknown_item`, with the list as it is. Nothing is sent.                                                                                                                                              |
+| An item deleted by someone else after the tool read the list      | Kind `unknown_item`, which says the checklist changed since the read, with the list as it is. Redmine answered 404 and changed nothing.                                                                    |
+| The issue does not exist, or the key's user may not see it        | Kind `not_found` or `forbidden`, which says which. The plugin answers 403 for an issue the user may not see, so the tool asks Redmine for the issue itself before blaming View checklist. Nothing is sent. |
+| The user lacks View checklist                                     | Says that reading the checklist takes `view_checklists`. Nothing is sent.                                                                                                                                  |
+| The user lacks Edit checklist items and Done checklist items      | Kind `not_applied`. Redmine answered 204 and changed nothing.                                                                                                                                              |
+| Some changes did not apply                                        | Kind `not_applied`, which names each change that did not apply, with the list as it is now.                                                                                                                |
+| The plugin is not installed                                       | Says that Redmine answered 404 for `issues/{id}/checklists.json` while the issue exists. Nothing is sent.                                                                                                  |
+| The call names no item, or one item in both `change` and `delete` | Kind `invalid_input`. Nothing is sent.                                                                                                                                                                     |
+| The server runs without the plugins setting                       | Kind `plugin_off`, which names the setting. Nothing is sent.                                                                                                                                               |
 
 The key's user needs View checklist (`view_checklists`), and Edit checklist items (`edit_checklists`) or Done checklist items (`done_checklists`), in the issue's project. Done checklist items alone is enough for every change, as [Turn it on](#turn-it-on-3) explains. The user also needs to be allowed to update the issue, such as with Edit issues, because the write goes through `PUT issues/{id}.json`.
 
