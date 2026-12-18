@@ -42,6 +42,7 @@ describe("the tools setting", () => {
   it("takes tool names beside groups, and lists the workflow tools first", async () => {
     expect(await names(["issues_get", "workflow"])).toEqual([
       "issue_context",
+      "text_read",
       "reference_data",
       "people_find",
       "issues_transition",

@@ -197,6 +197,7 @@ describe("anthropic/maxResultSizeChars", () => {
       (tool) =>
         [
           "issue_context",
+          "text_read",
           "reference_data",
           "issues_get",
           "raw_request",

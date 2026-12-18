@@ -17,9 +17,9 @@ const TIERS: Record<Access, ReadonlyArray<Tier>> = {
 };
 
 const REFUSED_BEFORE_SENDING: Record<Access, ReadonlyArray<string>> = {
-  full: ["people_find", "attachments_upload"],
-  "no-delete": ["people_find", "attachments_upload", "memberships_update"],
-  "read-only": ["people_find"],
+  full: ["text_read", "people_find", "attachments_upload"],
+  "no-delete": ["text_read", "people_find", "attachments_upload", "memberships_update"],
+  "read-only": ["text_read", "people_find"],
 };
 
 const refuse: typeof fetch = () => {

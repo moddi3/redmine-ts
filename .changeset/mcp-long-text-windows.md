@@ -1,5 +1,0 @@
----
-"@redmine-ts/mcp": minor
----
-
-Long text in one record comes in windows that fit the result budget: wiki page text in the wiki page tools, the description and kept notes in `issues_get`, and the notes of a journal in `full` in `issue_context`. Each window comes with a `resource_link` to the whole text. The server lists the resource templates `redmine://projects/{project_id}/wiki/{title}{?version}`, `redmine://issues/{issue_id}/description` and `redmine://issues/{issue_id}/journals/{journal_id}/notes`, and a read returns the whole text.

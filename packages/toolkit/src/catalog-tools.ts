@@ -7,8 +7,8 @@ import { roundHours } from "./hours.ts";
 import { portable } from "./portable.ts";
 import { fitJournals, fitPage } from "./result-budget.ts";
 import type { ResultBudget } from "./result-budget.ts";
-import { descriptionLink, notesLink, wikiLink } from "./text-resources.ts";
-import { offsetInput, windowField, windowOutput, windowText } from "./text-window.ts";
+import { cutField, cutText, offsetInput, rangeOutput, wholeText } from "./text-range.ts";
+import { descriptionUri, notesUri, textLink, wikiUri } from "./text-resources.ts";
 import type {
   AdminOnly,
   Annotations,
@@ -349,7 +349,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           outputSchema: issueOutput(output.schema),
           budgeted: true,
           run: async (rm, input, { budget }) =>
-            windowIssue(
+            cutIssue(
               fitJournals(
                 withDiffs(await record(rm, without(input, "description_offset"))),
                 budget,
@@ -365,23 +365,20 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           inputSchema: withProperties(entry.inputSchema, {
             text_offset: offsetInput("text"),
           }),
-          outputSchema: withProperties(output.schema, { text_window: windowOutput("text_offset") }),
+          outputSchema: withProperties(output.schema, { text_range: rangeOutput("text_offset") }),
           budgeted: true,
           run: async (rm, input, { budget }) => {
-            const page = windowField(
-              await record(rm, without(input, "text_offset")),
+            const page = await record(rm, without(input, "text_offset"));
+            const uri = wikiUri(String(input.project_id), String(page.title), Number(page.version));
+            const cut = await cutField(
+              page,
               "text",
+              uri,
               Number(input.text_offset ?? 0),
               budget,
               "text_offset",
             );
-            return {
-              structured: page,
-              extra:
-                page.text_window === undefined
-                  ? []
-                  : [wikiLink(String(input.project_id), String(page.title), Number(page.version))],
-            };
+            return { structured: cut, extra: cut === page ? [] : [textLink(uri)] };
           },
         };
       }
@@ -460,7 +457,7 @@ function issueOutput(schema: JsonSchema): JsonSchema {
   const details = journal?.properties?.details;
   const detail = details?.items;
   return withProperties(schema, {
-    description_window: windowOutput("description_offset"),
+    description_range: rangeOutput("description_offset"),
     ...JOURNAL_CURSOR,
     ...(journal === undefined
       ? {}
@@ -468,7 +465,7 @@ function issueOutput(schema: JsonSchema): JsonSchema {
           journals: {
             ...journals,
             items: withProperties(journal, {
-              notes_window: windowOutput("notes_offset to issue_context with full [id]"),
+              notes_range: rangeOutput("notes_offset to issue_context with full [id]"),
               ...(detail === undefined
                 ? {}
                 : { details: { ...details, items: { anyOf: [detail, DIFF_DETAIL] } } }),
@@ -482,29 +479,33 @@ function journalsOf(record: JsonObject): Array<JsonObject> {
   return Array.isArray(record.journals) ? record.journals.filter(isJsonObject) : [];
 }
 
-function windowIssue(record: Item, offset: number, budget: ResultBudget) {
-  const links: Array<ResourceLink> = [];
-  let issue = windowField(record, "description", offset, budget, "description_offset");
-  const id = Number(issue.id);
-  if (issue.description_window !== undefined) {
-    links.push(descriptionLink(id));
-  }
-  for (
-    let at = journalsOf(issue).length - 1;
-    at >= 0 && budget.size(issue) > budget.bytes;
-    at -= 1
-  ) {
+async function cutIssue(record: Item, offset: number, budget: ResultBudget) {
+  const id = Number(record.id);
+  const uri = descriptionUri(id);
+  let issue = await cutField(record, "description", uri, offset, budget, "description_offset");
+  const links: Array<ResourceLink> = issue === record ? [] : [textLink(uri)];
+  const notes = await Promise.all(
+    journalsOf(record).map((journal) =>
+      wholeText(
+        typeof journal.notes === "string" ? journal.notes : "",
+        notesUri(id, Number(journal.id)),
+      ),
+    ),
+  );
+  for (const [at, whole] of [...notes.entries()].toReversed()) {
+    if (budget.size(issue) <= budget.bytes) {
+      break;
+    }
     const start = issue;
     const journals = journalsOf(start);
     const journal = journals[at] ?? {};
-    const notes = typeof journal.notes === "string" ? journal.notes : "";
-    issue = windowText(notes, 0, budget, "notes_offset", false, (window, notes_window) =>
-      notes_window === undefined
-        ? start
-        : { ...start, journals: journals.with(at, { ...journal, notes: window, notes_window }) },
+    issue = cutText(whole, 0, budget, "notes_offset", false, (part, notes_range, cut) =>
+      cut
+        ? { ...start, journals: journals.with(at, { ...journal, notes: part, notes_range }) }
+        : start,
     );
     if (issue !== start) {
-      links.push(notesLink(id, Number(journal.id)));
+      links.push(textLink(whole.uri));
     }
   }
   return { structured: issue, extra: links };

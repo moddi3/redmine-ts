@@ -4,8 +4,9 @@ import { BY_METHOD } from "../catalog-tools.ts";
 import { roundHours } from "../hours.ts";
 import { fittingCount, jsonBytes } from "../result-budget.ts";
 import type { ResultBudget } from "../result-budget.ts";
-import { notesLink } from "../text-resources.ts";
-import { windowText } from "../text-window.ts";
+import { cutText, TextRange, wholeText } from "../text-range.ts";
+import type { WholeText } from "../text-range.ts";
+import { notesUri, textLink } from "../text-resources.ts";
 import type { Client, ResourceLink, ToolSpec } from "../tools.ts";
 import { UNTRUSTED } from "../user-text.ts";
 import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
@@ -14,7 +15,8 @@ import { ChecklistItem, checklistOf } from "./checklists.ts";
 import { bestEffort, defineTool, ToolError } from "./define.ts";
 import { invalidInput } from "./invalid-input.ts";
 import { LINE_CAP } from "./diff.ts";
-import { changesOf, FROM_TO_CAP, noteNumber, RELATION_PHRASES, resolveNames } from "./journals.ts";
+import { journalBody, journalHeading, quote } from "./journal-markdown.ts";
+import { FROM_TO_CAP, journalEntry, labelsOf, RELATION_PHRASES, resolveNames } from "./journals.ts";
 import type { Lookups } from "./lookups.ts";
 
 export const DEFAULT_JOURNALS = 20;
@@ -45,12 +47,6 @@ const REVERSE = new Map([
 
 const Ref = z.looseObject({ id: z.int(), name: z.string() });
 const day = z.string().nullable().optional();
-
-const Window = z.object({
-  offset: z.int(),
-  next_offset: z.int().nullable(),
-  total_length: z.int(),
-});
 
 const IssueSchema = z
   .looseObject({
@@ -159,8 +155,8 @@ const IssueContextSchema = z.object({
         user: z.string().nullable(),
         created_on: z.string(),
         notes: z.string(),
-        notes_window: Window.optional().describe(
-          "A window over the result budget of the notes of a journal in full: pass next_offset as notes_offset, with full [id]; null at the end.",
+        notes_range: TextRange.optional().describe(
+          "Present when the notes of a journal in full were cut to fit the result budget: pass uri and next_offset to text_read, or next_offset as notes_offset with full [id].",
         ),
         private_notes: z.boolean(),
         changes: z.array(
@@ -284,7 +280,7 @@ function defineIssueContext(checklists: boolean): ToolSpec {
         .min(0)
         .optional()
         .describe(
-          "With one id in full: notes_window.next_offset of the last result, for the next window of its notes.",
+          "With one id in full: notes_range.next_offset of the last result, for the next part of its notes. text_read with notes_range.uri reads the same text.",
         ),
       notes_only: z
         .boolean()
@@ -303,8 +299,8 @@ function defineIssueContext(checklists: boolean): ToolSpec {
           `notes_offset needs exactly one journal id in full, and full has ${input.full.length}`,
         );
       }
-      const context = await issueContext(rm, lookups, input, budget, checklists);
-      const { structured, links } = windowNotes(context, input, budget);
+      const { context, wholes } = await issueContext(rm, lookups, input, budget, checklists);
+      const { structured, links } = cutNotes(context, input, budget, wholes);
       return { structured, extra: links };
     },
   });
@@ -314,36 +310,40 @@ export const issueContextTool: ToolSpec = defineIssueContext(false);
 
 export const issueContextWithChecklistTool: ToolSpec = defineIssueContext(true);
 
+type WholeNotes = ReadonlyMap<number, WholeText>;
+
 /**
- * Windows the notes of journals in `full`, newest first, while the result passes the budget. With one id in `full`,
+ * Cuts the notes of journals in `full`, newest first, while the result passes the budget. With one id in `full`,
  * its notes are the text being paged, from `notes_offset`.
  */
-function windowNotes(
+function cutNotes(
   context: IssueContext,
-  { issue_id, full, notes_offset = 0 }: ContextInput,
+  { full, notes_offset = 0 }: ContextInput,
   budget: ResultBudget,
+  wholes: WholeNotes,
 ) {
   const links: Array<ResourceLink> = [];
   const paged = full.length === 1;
   let structured = context;
   for (const [at, journal] of [...context.journals.entries()].toReversed()) {
-    if (!full.includes(journal.id)) {
+    const whole = wholes.get(journal.id);
+    if (whole === undefined) {
       continue;
     }
     const start = structured;
-    structured = windowText(
-      journal.notes,
+    structured = cutText(
+      whole,
       notes_offset,
       budget,
       "notes_offset",
       paged,
-      (notes, notes_window) =>
-        notes_window === undefined
-          ? start
-          : { ...start, journals: start.journals.with(at, { ...journal, notes, notes_window }) },
+      (notes, notes_range, cut) =>
+        cut
+          ? { ...start, journals: start.journals.with(at, { ...journal, notes, notes_range }) }
+          : start,
     );
     if (structured !== start) {
-      links.push(notesLink(issue_id, journal.id));
+      links.push(textLink(whole.uri));
     }
   }
   return { structured, links };
@@ -363,9 +363,9 @@ async function issueContext(
   rm: Client,
   lookups: Lookups,
   input: ContextInput,
-  budget: ResultBudget | undefined,
+  budget: ResultBudget,
   checklists: boolean,
-): Promise<IssueContext> {
+): Promise<{ context: IssueContext; wholes: WholeNotes }> {
   const issue = await rm.issues.get({ issue_id: input.issue_id, include: [...INCLUDES] });
   const unknown = input.full.filter(
     (id) => !(issue.journals ?? []).some((journal) => journal.id === id),
@@ -376,13 +376,35 @@ async function issueContext(
       { kind: "unknown_journal", issue_id: issue.id, journal_ids: unknown },
     );
   }
+  const wholes = new Map(
+    await Promise.all(
+      (issue.journals ?? [])
+        .filter((journal) => input.full.includes(journal.id))
+        .map(
+          async (journal) =>
+            [
+              journal.id,
+              await wholeText(journal.notes ?? "", notesUri(issue.id, journal.id)),
+            ] as const,
+        ),
+    ),
+  );
   const fullOnly = input.journals === 0 && input.full.length > 0;
   if (input.journals_before === undefined && input.journals_after === undefined && !fullOnly) {
-    return firstPage(rm, lookups, issue, input, budget, checklists);
+    return {
+      context: await firstPage(rm, lookups, issue, input, { budget, wholes }, checklists),
+      wholes,
+    };
   }
   const page = await journalPage(rm, lookups, issue, input, budget);
   const head = { issue: { id: issue.id, updated_on: issue.updated_on } };
-  return fitJournalPage({ complete: head, described: head, clipped: head }, page, input, budget);
+  const heads = { complete: head, described: head, clipped: head };
+  return { context: fitJournalPage(heads, page, input, { budget, wholes }), wholes };
+}
+
+interface Fit {
+  readonly budget: ResultBudget;
+  readonly wholes: WholeNotes;
 }
 
 async function firstPage(
@@ -390,9 +412,10 @@ async function firstPage(
   lookups: Lookups,
   issue: Issue,
   input: ContextInput,
-  budget: ResultBudget | undefined,
+  fit: Fit | undefined,
   checklists: boolean,
 ): Promise<FirstPage> {
+  const budget = fit?.budget;
   const [page, children, checklist] = await Promise.all([
     journalPage(rm, lookups, issue, input, budget),
     childrenOf(rm, issue),
@@ -440,7 +463,7 @@ async function firstPage(
   const clipped =
     cut === description ? head : { ...head, issue: { ...head.issue, description: cut } };
   const complete = { ...head, attachments: files, attachments_omitted: 0 };
-  return fitJournalPage({ complete, described: head, clipped }, page, input, budget);
+  return fitJournalPage({ complete, described: head, clipped }, page, input, fit);
 }
 
 interface JournalPage {
@@ -463,21 +486,11 @@ async function journalPage(
   );
   const newest = journals === 0 ? [] : range.slice(-journals);
   const candidates = all.filter((journal) => newest.includes(journal) || whole.has(journal.id));
-  const names = await resolveNames(rm, lookups, issue, candidates);
-  const customFields = new Map((issue.custom_fields ?? []).map((cf) => [String(cf.id), cf.name]));
-  const files = new Set((issue.attachments ?? []).map((file) => String(file.id)));
+  const labels = labelsOf(issue, await resolveNames(rm, lookups, issue, candidates));
   const entries = new Map(
     candidates.map((journal) => {
       const rest = whole.has(journal.id) ? NEVER_CLIP : journalRest(issue.id, journal.id);
-      const entry: IssueContext["journals"][number] = {
-        id: journal.id,
-        note: noteNumber(all, journal),
-        user: journal.user?.name ?? null,
-        created_on: journal.created_on,
-        notes: journal.notes ?? "",
-        private_notes: journal.private_notes ?? false,
-        changes: changesOf(journal, names, customFields, files, rest),
-      };
+      const entry = journalEntry(issue, journal, labels, rest);
       return [journal, { entry, notes: clip(entry.notes, TEXT_CAP, rest, budget) }];
     }),
   );
@@ -527,15 +540,16 @@ function fitJournalPage<H extends Omit<IssueContext, keyof Journals>>(
   { complete, described, clipped }: Heads<H>,
   journals: JournalPage,
   input: ContextInput,
-  budget: ResultBudget | undefined,
+  fit: Fit | undefined,
 ): H & Journals {
   const build = (start: H, count: number, wholeNotes: ReadonlySet<number>) => ({
     ...start,
     ...journals.page(count, wholeNotes),
   });
-  if (budget === undefined) {
+  if (fit === undefined) {
     return build(clipped, journals.available, new Set());
   }
+  const { budget, wholes } = fit;
   const fits = (result: unknown) => budget.size(result) <= budget.bytes;
   const all = build(complete, journals.available, new Set(journals.clippable(journals.available)));
   if (fits(all)) {
@@ -562,8 +576,9 @@ function fitJournalPage<H extends Omit<IssueContext, keyof Journals>>(
   if (fits(cut)) {
     return cut;
   }
-  const windowed = (result: H & Journals) => fits(windowNotes(result, input, budget).structured);
-  return windowed(withDescription) || !windowed(cut) ? withDescription : cut;
+  const fitsCut = (result: H & Journals) =>
+    fits(cutNotes(result, input, budget, wholes).structured);
+  return fitsCut(withDescription) || !fitsCut(cut) ? withDescription : cut;
 }
 
 function before(all: ReadonlyArray<Journal>, id: number | undefined): ReadonlyArray<Journal> {
@@ -731,19 +746,7 @@ function markdown(context: FirstPage, files: ReadonlyArray<Attachment>): string 
       );
     }
     for (const journal of journals) {
-      lines.push(
-        "",
-        `### #note-${journal.note}, ${journal.created_on}, ${journal.user ?? "unknown user"} (journal ${journal.id}${journal.private_notes ? ", private notes" : ""})`,
-        "",
-        ...journal.changes.flatMap((change) =>
-          "diff" in change
-            ? [`- ${change.field}:`, ...diffBlock(change.diff).map((line) => `  ${line}`)]
-            : [`- ${change.field}: ${change.from || "none"} → ${change.to || "none"}`],
-        ),
-      );
-      if (journal.notes !== "") {
-        lines.push(...(journal.changes.length > 0 ? [""] : []), quote(journal.notes));
-      }
+      lines.push("", `### ${journalHeading(journal)}`, "", ...journalBody(journal));
     }
   }
   return `${lines.join("\n")}\n`;
@@ -751,19 +754,4 @@ function markdown(context: FirstPage, files: ReadonlyArray<Attachment>): string 
 
 function section(title: string, body: ReadonlyArray<string>): Array<string> {
   return body.length === 0 ? [] : ["", `## ${title}`, "", ...body];
-}
-
-function diffBlock(diff: string): Array<string> {
-  const fence = "`".repeat(Math.max(2, ...(diff.match(/`+/g) ?? []).map((run) => run.length)) + 1);
-  return [`${fence}diff`, ...diff.split("\n"), fence];
-}
-
-function quote(text: string): string {
-  if (text === "") {
-    return "";
-  }
-  return text
-    .split(/\r?\n/)
-    .map((line) => `> ${line}`.trimEnd())
-    .join("\n");
 }

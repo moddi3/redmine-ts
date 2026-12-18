@@ -79,23 +79,48 @@ export function noteNumber(journals: ReadonlyArray<Journal>, journal: Journal): 
   return journals.indexOf(journal) + 1;
 }
 
-export function changesOf(
-  journal: Journal,
-  names: Names,
-  customFields: ReadonlyMap<string, string>,
-  files: ReadonlySet<string>,
-  rest: Rest,
-): Array<Change> {
-  return journal.details.map((detail) => change(detail, names, customFields, files, rest));
+export interface JournalEntry {
+  readonly id: number;
+  readonly note: number;
+  readonly user: string | null;
+  readonly created_on: string;
+  readonly notes: string;
+  readonly private_notes: boolean;
+  readonly changes: Array<Change>;
 }
 
-function change(
-  detail: Detail,
-  names: Names,
-  customFields: ReadonlyMap<string, string>,
-  files: ReadonlySet<string>,
+export interface Labels {
+  readonly names: Names;
+  readonly customFields: ReadonlyMap<string, string>;
+  readonly files: ReadonlySet<string>;
+}
+
+export function labelsOf(issue: Issue, names: Names): Labels {
+  return {
+    names,
+    customFields: new Map((issue.custom_fields ?? []).map((cf) => [String(cf.id), cf.name])),
+    files: new Set((issue.attachments ?? []).map((file) => String(file.id))),
+  };
+}
+
+export function journalEntry(
+  issue: Issue,
+  journal: Journal,
+  labels: Labels,
   rest: Rest,
-): Change {
+): JournalEntry {
+  return {
+    id: journal.id,
+    note: noteNumber(issue.journals ?? [], journal),
+    user: journal.user?.name ?? null,
+    created_on: journal.created_on,
+    notes: journal.notes ?? "",
+    private_notes: journal.private_notes ?? false,
+    changes: journal.details.map((detail) => change(detail, labels, rest)),
+  };
+}
+
+function change(detail: Detail, { names, customFields, files }: Labels, rest: Rest): Change {
   const field = fieldLabel(detail, customFields);
   const diff = diffOf(detail, rest);
   if (diff !== undefined) {

@@ -1,5 +1,13 @@
 import { RedmineError } from "@redmine-ts/sdk";
+import type { Issue } from "@redmine-ts/sdk";
 import type { Client, ResourceLink } from "./tools.ts";
+import { kindOf } from "./workflow/attachment-kind.ts";
+import { humanSize, MAX_UPLOAD_BYTES } from "./workflow/file-size.ts";
+import { invalidInput } from "./workflow/invalid-input.ts";
+import { journalMarkdown } from "./workflow/journal-markdown.ts";
+import { journalEntry, labelsOf, resolveNames } from "./workflow/journals.ts";
+import { NEVER_CLIP } from "./workflow/clip.ts";
+import type { Lookups } from "./workflow/lookups.ts";
 
 export interface TextTemplate {
   readonly uriTemplate: string;
@@ -9,107 +17,181 @@ export interface TextTemplate {
   readonly mimeType: string;
 }
 
-const MIME_TYPE = "text/plain";
-
-const WIKI: TextTemplate = {
-  uriTemplate: "redmine://projects/{project_id}/wiki/{title}{?version}",
-  name: "wiki_page_text",
-  title: "Redmine wiki page text",
-  description:
-    "The whole text of a wiki page, at version when given. wiki_get links it when the text comes in windows.",
-  mimeType: MIME_TYPE,
-};
-
-const DESCRIPTION: TextTemplate = {
-  uriTemplate: "redmine://issues/{issue_id}/description",
-  name: "issue_description",
-  title: "Redmine issue description",
-  description:
-    "The whole description of an issue. issues_get links it when the description comes in windows.",
-  mimeType: MIME_TYPE,
-};
-
-const NOTES: TextTemplate = {
-  uriTemplate: "redmine://issues/{issue_id}/journals/{journal_id}/notes",
-  name: "journal_notes",
-  title: "Redmine journal notes",
-  description:
-    "The whole notes of one journal of an issue. issues_get and issue_context link them when the notes come in windows.",
-  mimeType: MIME_TYPE,
-};
-
-export const TEXT_TEMPLATES: ReadonlyArray<TextTemplate> = [WIKI, DESCRIPTION, NOTES];
-
-function link(template: TextTemplate, uri: string): ResourceLink {
-  return {
-    type: "resource_link",
-    uri,
-    name: template.name,
-    title: template.title,
-    mimeType: template.mimeType,
-  };
+interface TextSource extends TextTemplate {
+  readonly pattern: RegExp;
+  /** A text whose URI named no version comes back with the URI of the version read. */
+  read(
+    rm: Client,
+    lookups: Lookups,
+    segments: ReadonlyArray<string | undefined>,
+  ): Promise<string | { readonly text: string; readonly uri: string }>;
 }
 
-export function wikiLink(projectId: string, title: string, version: number): ResourceLink {
-  const path = `${encodeURIComponent(projectId)}/wiki/${encodeURIComponent(title)}`;
-  return link(WIKI, `redmine://projects/${path}?version=${version}`);
-}
+const SOURCES: ReadonlyArray<TextSource> = [
+  {
+    uriTemplate: "redmine://projects/{project_id}/wiki/{title}{?version}",
+    name: "wiki_page_text",
+    title: "Redmine wiki page text",
+    description:
+      "The whole text of a wiki page, at version when given. text_range.uri names the version the page tool read.",
+    mimeType: "text/plain",
+    pattern: /^redmine:\/\/projects\/([^/?]+)\/wiki\/([^/?]+)(?:\?version=([1-9]\d*))?$/,
+    read: async (rm, _, [project_id = "", wiki_page_title = "", version]) => {
+      const page = { project_id, wiki_page_title };
+      if (version !== undefined) {
+        return (await rm.wiki.getVersion({ ...page, version_id: Number(version) })).text;
+      }
+      const read = await rm.wiki.get(page);
+      return { text: read.text, uri: wikiUri(project_id, wiki_page_title, read.version) };
+    },
+  },
+  {
+    uriTemplate: "redmine://issues/{issue_id}/description",
+    name: "issue_description",
+    title: "Redmine issue description",
+    description: "The whole description of an issue.",
+    mimeType: "text/plain",
+    pattern: /^redmine:\/\/issues\/([1-9]\d*)\/description$/,
+    read: async (rm, _, [id]) => (await rm.issues.get({ issue_id: Number(id) })).description ?? "",
+  },
+  {
+    uriTemplate: "redmine://issues/{issue_id}/journals/{journal_id}/notes",
+    name: "journal_notes",
+    title: "Redmine journal notes",
+    description: "The whole notes of one journal of an issue.",
+    mimeType: "text/plain",
+    pattern: /^redmine:\/\/issues\/([1-9]\d*)\/journals\/([1-9]\d*)\/notes$/,
+    read: async (rm, _, [issueId, journalId]) => {
+      const issue = await rm.issues.get({ issue_id: Number(issueId), include: ["journals"] });
+      return journalOf(issue, Number(journalId)).notes ?? "";
+    },
+  },
+  {
+    uriTemplate: "redmine://issues/{issue_id}/journals/{journal_id}",
+    name: "journal",
+    title: "Redmine journal",
+    description:
+      "One journal of an issue as Markdown: its notes and every change, with ids resolved to names and nothing cut.",
+    mimeType: "text/markdown",
+    pattern: /^redmine:\/\/issues\/([1-9]\d*)\/journals\/([1-9]\d*)$/,
+    read: async (rm, lookups, [issueId, journalId]) => {
+      const issue = await rm.issues.get({
+        issue_id: Number(issueId),
+        include: ["journals", "attachments"],
+      });
+      const journal = journalOf(issue, Number(journalId));
+      const labels = labelsOf(issue, await resolveNames(rm, lookups, issue, [journal]));
+      return journalMarkdown(issue, journalEntry(issue, journal, labels, NEVER_CLIP));
+    },
+  },
+  {
+    uriTemplate: "redmine://attachments/{id}",
+    name: "attachment_text",
+    title: "Redmine attachment text",
+    description: `The content of a text attachment, such as a log, as text, up to ${humanSize(MAX_UPLOAD_BYTES)}.`,
+    mimeType: "text/plain",
+    pattern: /^redmine:\/\/attachments\/([1-9]\d*)$/,
+    read: async (rm, _, [id]) => {
+      const attachment = await rm.attachments.get({ attachment_id: Number(id) });
+      if (kindOf(attachment) !== "text") {
+        throw invalidInput(
+          `attachment ${attachment.id}, ${attachment.filename} (${attachment.content_type ?? "unknown type"}), is not text. attachments_download with attachment_id ${attachment.id} returns an image or the file's metadata`,
+        );
+      }
+      if (attachment.filesize > MAX_UPLOAD_BYTES) {
+        throw invalidInput(
+          `attachment ${attachment.id}, ${attachment.filename}, is ${humanSize(attachment.filesize)}, over the ${humanSize(MAX_UPLOAD_BYTES)} limit for reading an attachment as text. attachments_download with attachment_id ${attachment.id} returns the file's metadata`,
+        );
+      }
+      return new TextDecoder().decode(await (await rm.attachments.download(attachment)).bytes());
+    },
+  },
+];
 
-export function descriptionLink(issueId: number): ResourceLink {
-  return link(DESCRIPTION, `redmine://issues/${issueId}/description`);
-}
+export const TEXT_TEMPLATES: ReadonlyArray<TextTemplate> = SOURCES.map(
+  ({ uriTemplate, name, title, description, mimeType }) => ({
+    uriTemplate,
+    name,
+    title,
+    description,
+    mimeType,
+  }),
+);
 
-export function notesLink(issueId: number, journalId: number): ResourceLink {
-  return link(NOTES, `redmine://issues/${issueId}/journals/${journalId}/notes`);
-}
-
-const WIKI_URI = /^redmine:\/\/projects\/([^/?]+)\/wiki\/([^/?]+)(?:\?version=([1-9]\d*))?$/;
-const DESCRIPTION_URI = /^redmine:\/\/issues\/([1-9]\d*)\/description$/;
-const NOTES_URI = /^redmine:\/\/issues\/([1-9]\d*)\/journals\/([1-9]\d*)\/notes$/;
-
-function decoded(segment: string): string | undefined {
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return undefined;
+function journalOf(issue: Issue, journalId: number) {
+  const journal = issue.journals?.find((entry) => entry.id === journalId);
+  if (journal === undefined) {
+    throw new RedmineError({
+      kind: "not_found",
+      status: 404,
+      hint: `issue ${issue.id} has no journal ${journalId} that this key can read`,
+    });
   }
+  return journal;
 }
 
-/** The whole text a link of `TEXT_TEMPLATES` names, or undefined for another URI or a malformed one. */
-export async function readText(rm: Client, uri: string): Promise<string | undefined> {
-  const wiki = WIKI_URI.exec(uri);
-  if (wiki !== null) {
-    const [, project = "", title = "", version] = wiki;
-    const project_id = decoded(project);
-    const wiki_page_title = decoded(title);
-    if (project_id === undefined || wiki_page_title === undefined) {
+export function wikiUri(projectId: string, title: string, version: number): string {
+  return `redmine://projects/${encodeURIComponent(projectId)}/wiki/${encodeURIComponent(title)}?version=${version}`;
+}
+
+export function descriptionUri(issueId: number): string {
+  return `redmine://issues/${issueId}/description`;
+}
+
+export function notesUri(issueId: number, journalId: number): string {
+  return `redmine://issues/${issueId}/journals/${journalId}/notes`;
+}
+
+function sourceOf(
+  uri: string,
+): { source: TextSource; segments: Array<string | undefined> } | undefined {
+  for (const source of SOURCES) {
+    const match = source.pattern.exec(uri);
+    if (match === null) {
+      continue;
+    }
+    try {
+      return {
+        source,
+        segments: match.slice(1).map((segment) => segment && decodeURIComponent(segment)),
+      };
+    } catch {
       return undefined;
     }
-    const page = { project_id, wiki_page_title };
-    const read =
-      version === undefined
-        ? await rm.wiki.get(page)
-        : await rm.wiki.getVersion({ ...page, version_id: Number(version) });
-    return read.text;
-  }
-  const description = DESCRIPTION_URI.exec(uri);
-  if (description !== null) {
-    return (await rm.issues.get({ issue_id: Number(description[1]) })).description ?? "";
-  }
-  const notes = NOTES_URI.exec(uri);
-  if (notes !== null) {
-    const issue_id = Number(notes[1]);
-    const journalId = Number(notes[2]);
-    const issue = await rm.issues.get({ issue_id, include: ["journals"] });
-    const journal = issue.journals?.find((entry) => entry.id === journalId);
-    if (journal === undefined) {
-      throw new RedmineError({
-        kind: "not_found",
-        status: 404,
-        hint: `issue ${issue_id} has no journal ${journalId} that this key can read`,
-      });
-    }
-    return journal.notes ?? "";
   }
   return undefined;
+}
+
+export function textLink(uri: string): ResourceLink {
+  const found = sourceOf(uri);
+  if (found === undefined) {
+    throw new TypeError(`${uri} matches no text template`);
+  }
+  const { name, title, mimeType } = found.source;
+  return { type: "resource_link", uri, name, title, mimeType };
+}
+
+export async function readPinned(
+  rm: Client,
+  lookups: Lookups,
+  uri: string,
+): Promise<{ readonly text: string; readonly mimeType: string; readonly uri: string } | undefined> {
+  const found = sourceOf(uri);
+  if (found === undefined) {
+    return undefined;
+  }
+  const { source, segments } = found;
+  const read = await source.read(rm, lookups, segments);
+  return typeof read === "string"
+    ? { text: read, mimeType: source.mimeType, uri }
+    : { ...read, mimeType: source.mimeType };
+}
+
+export async function readText(
+  rm: Client,
+  lookups: Lookups,
+  uri: string,
+): Promise<{ readonly text: string; readonly mimeType: string } | undefined> {
+  const read = await readPinned(rm, lookups, uri);
+  return read && { text: read.text, mimeType: read.mimeType };
 }
