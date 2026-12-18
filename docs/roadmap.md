@@ -70,7 +70,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Done                              | [Upload files from local directories](#upload-files-from-local-directories)                         | Toolkit, MCP | #139                                                       |
 | Done                              | [Upload files over HTTP with a link](#upload-files-over-http-with-a-link)                           | Toolkit, MCP | #246                                                       |
 | Done                              | [Typed RedmineUP Checklists](#typed-redmineup-checklists)                                           | Toolkit, MCP |                                                            |
-| Done                              | [Key hiding in `observe` and bearer sources](#key-hiding-in-observe-and-bearer-sources)             | Toolkit      | #204                                                       |
+| Done                              | [Key hiding in `observe` and bearer sources](#key-hiding-in-observe-and-bearer-sources)             | Toolkit, MCP | #204                                                       |
 
 ## Next
 
@@ -393,7 +393,7 @@ RedmineUP Checklists is the one plugin with typed support. Other plugins stay on
 
 ### Key hiding in `observe` and bearer sources
 
-The tools hide the credential in two more places. The `url` that `observe` gets shows the placeholder where a caller wrote the credential into a path or a query. A token that a `BearerSource` returns is hidden in results from the moment the source returns it, and only in the tools built for that source. [API keys](mcp/security.md#api-keys) states what the server hides and what it does not.
+The tools hide the credential in two more places. They hide it in the `url` that `observe` gets, where a caller wrote it into a path or a query. They also hide each token that a `BearerSource` returns, from the moment the source returns it. Tools built for another source do not hide that token. [API keys](mcp/security.md#api-keys) states what the server hides and what it does not.
 
 ## MCP server package
 

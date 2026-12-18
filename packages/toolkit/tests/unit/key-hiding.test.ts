@@ -1,7 +1,7 @@
 import type { Auth } from "@redmine-ts/sdk";
 import { describe, expect, test } from "vite-plus/test";
 import { createRedmineTools } from "../../src/index.ts";
-import type { Observation } from "../../src/index.ts";
+import type { JsonObject, RedmineToolsOptions } from "../../src/index.ts";
 
 const HIDDEN = "[hidden by @redmine-ts/toolkit]";
 const CREDENTIAL = "0d1e2a3d4b5e6e7f8a9b0c1d2e3f4a5b6c7d8e9f";
@@ -15,45 +15,46 @@ const json = (body: unknown, status = 200): Response =>
 const echo: typeof fetch = async (_input, init) =>
   json({ received: new Headers(init?.headers).get("authorization") });
 
-function tools(auth: Auth, fetch: typeof globalThis.fetch, observe?: (o: Observation) => void) {
+function tools(auth: Auth, fetch: typeof globalThis.fetch, options?: RedmineToolsOptions) {
   return createRedmineTools(
     { baseUrl: "http://redmine.test", auth, fetch, retry: { attempts: 0, baseMs: 0, maxMs: 0 } },
-    { observe },
+    options,
   );
+}
+
+async function observedUrls(
+  args: JsonObject,
+  options?: RedmineToolsOptions,
+): Promise<Array<string>> {
+  const urls: Array<string> = [];
+  await tools({ apiKey: CREDENTIAL }, async () => json({}), {
+    ...options,
+    observe: (observation) => {
+      if (observation.kind === "exchange") {
+        urls.push(observation.url);
+      }
+    },
+  }).call("raw_request", { method: "GET", ...args });
+  return urls;
 }
 
 describe("the URL that observe gets", () => {
   test.each([
-    ["a query value", { path: "issues.json", query: { key: CREDENTIAL } }],
-    ["a path segment", { path: `tokens/${CREDENTIAL}.json` }],
-  ])("hides the credential in %s", async (_, args) => {
-    const urls: Array<string> = [];
-    const redmine = tools(
-      { apiKey: CREDENTIAL },
-      async () => json({}),
-      (observation) => {
-        if (observation.kind === "exchange") {
-          urls.push(observation.url);
-        }
-      },
-    );
-    await redmine.call("raw_request", { method: "GET", ...args });
-    expect(urls).toHaveLength(1);
-    expect(urls[0]).not.toContain(CREDENTIAL);
-    expect(urls[0]).toContain(HIDDEN);
+    [
+      "a query value",
+      { path: "issues.json", query: { key: CREDENTIAL } },
+      `issues.json?key=${HIDDEN}`,
+    ],
+    ["a path segment", { path: `tokens/${CREDENTIAL}.json` }, `tokens/${HIDDEN}.json`],
+  ])("hides the credential in %s", async (_, args, path) => {
+    expect(await observedUrls(args)).toEqual([`http://redmine.test/${path}`]);
   });
 
   test("keeps the URL as sent when the tools reveal keys", async () => {
-    const urls: Array<string> = [];
-    await createRedmineTools(
-      { baseUrl: "http://redmine.test", auth: { apiKey: CREDENTIAL }, fetch: async () => json({}) },
-      {
-        dangerouslyRevealApiKeys: true,
-        observe: (observation) =>
-          void (observation.kind === "exchange" && urls.push(observation.url)),
-      },
-    ).call("raw_request", { method: "GET", path: "issues.json", query: { key: CREDENTIAL } });
-    expect(urls).toEqual([`http://redmine.test/issues.json?key=${CREDENTIAL}`]);
+    const args = { path: "issues.json", query: { key: CREDENTIAL } };
+    expect(await observedUrls(args, { dangerouslyRevealApiKeys: true })).toEqual([
+      `http://redmine.test/issues.json?key=${CREDENTIAL}`,
+    ]);
   });
 });
 
@@ -68,7 +69,6 @@ describe("a bearer token from a function", () => {
   });
 
   test("is hidden after a refresh, and so is the token it replaced", async () => {
-    let refreshed = false;
     const fetch: typeof globalThis.fetch = async (_input, init) => {
       const sent = new Headers(init?.headers).get("authorization");
       return sent === `Bearer ${REFRESHED}`
@@ -79,15 +79,11 @@ describe("a bearer token from a function", () => {
       {
         bearer: {
           token: async () => CREDENTIAL,
-          refresh: async () => {
-            refreshed = true;
-            return REFRESHED;
-          },
+          refresh: async () => REFRESHED,
         },
       },
       fetch,
     ).call("raw_request", { method: "GET", path: "echo.json" });
-    expect(refreshed).toBe(true);
     expect(result.structuredContent).toEqual({
       response: { received: `Bearer ${HIDDEN}`, before: `Bearer ${HIDDEN}` },
     });

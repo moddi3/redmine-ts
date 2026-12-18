@@ -24,7 +24,7 @@ export function revealKeys(value: unknown): unknown {
 }
 
 export function redactor(...auths: ReadonlyArray<Auth | undefined>): Redact {
-  return hiding(
+  return redactorOf(
     auths
       .flatMap((auth) => {
         const sent =
@@ -35,16 +35,16 @@ export function redactor(...auths: ReadonlyArray<Auth | undefined>): Redact {
   );
 }
 
-interface HiddenAuth {
+interface RedactingAuth {
   readonly auth: Auth | undefined;
   readonly redact: Redact;
 }
 
 /**
- * The auth to send, and the redact that hides its credential. A bearer source's tokens are hidden
- * from the moment the source returns them, and only by this redact.
+ * Wraps a bearer source so that `redact` hides each token from the moment the source returns it.
+ * Tools built for another source never see these tokens, so only this `redact` hides them.
  */
-export function learningRedactor(auth: Auth | undefined): HiddenAuth {
+export function redactingAuth(auth: Auth | undefined): RedactingAuth {
   if (auth === undefined || !("bearer" in auth) || typeof auth.bearer === "string") {
     return { auth, redact: redactor(auth) };
   }
@@ -62,15 +62,15 @@ export function learningRedactor(auth: Auth | undefined): HiddenAuth {
     auth: {
       bearer: {
         token: async () => learn(await source.token()),
-        ...(refresh && { refresh: async () => learn(await refresh()) }),
+        refresh: refresh && (async () => learn(await refresh())),
       },
     },
-    redact: hiding(credentials),
+    redact: redactorOf(credentials),
   };
 }
 
-/** Reads `credentials`, longest first, on every call, so a credential added later is hidden too. */
-function hiding(credentials: ReadonlyArray<string>): Redact {
+/** Takes `credentials` longest first, and reads them on every call so that a token learned later is hidden too. */
+function redactorOf(credentials: ReadonlyArray<string>): Redact {
   function redact(text: string): string;
   function redact(error: RedmineError): ReturnType<RedmineError["toJSON"]>;
   function redact<D extends RedmineErrorData>(data: D): D;

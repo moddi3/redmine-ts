@@ -2,7 +2,7 @@ import { compile } from "#validator";
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig, RedmineErrorData, RedmineVersion } from "@redmine-ts/sdk";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
-import { hidingKeys, learningRedactor, revealKeys } from "./api-keys.ts";
+import { hidingKeys, redactingAuth, revealKeys } from "./api-keys.ts";
 import type { Redact } from "./api-keys.ts";
 import {
   BY_METHOD,
@@ -176,7 +176,7 @@ export function createRedmineTools(
   const reveal = dangerouslyRevealApiKeys === true;
   const { auth, redact } = reveal
     ? { auth: config.auth, redact: revealKeys }
-    : learningRedactor(config.auth);
+    : redactingAuth(config.auth);
   const sent = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const send = observe === undefined ? sent : observed(sent, observe, redact);
   const rm = createRedmine({
