@@ -10,9 +10,6 @@ import {
   waitForHttp,
 } from "./redmine-docker.ts";
 
-// The Redmines with plugins from docker/plugins/compose.yaml. They have their own env file, so the
-// contract suites, which read .redmine/env.json, never see them.
-
 const root = resolve(import.meta.dirname, "..");
 const compose = composeWith(resolve(root, "docker/plugins/compose.yaml"));
 const envFile = resolve(root, ".redmine/plugins.json");
@@ -26,7 +23,6 @@ const servers: Record<ServerKey, { service: string; baseUrl: string }> = {
   "6.1": { service: "redmine61-plugins", baseUrl: "http://localhost:3161" },
 };
 
-/** One server's entry in .redmine/plugins.json. */
 interface PluginServerEnv {
   baseUrl: string;
   adminKey: string;
@@ -57,9 +53,6 @@ function asPluginServerEnv(value: unknown, name: string): PluginServerEnv {
 
 const seedMarker = "REDMINE_PLUGINS_JSON ";
 
-// Runs inside the container via `rails runner`. Every statement converges on the target state, so
-// reruns change nothing. Redmine generates each API key once, and the keys leave the container only
-// through the line it prints, which `up` writes to the git-ignored .redmine/plugins.json.
 const seedRuby = `
 Setting.rest_api_enabled = '1'
 
@@ -152,10 +145,8 @@ async function readEnv(): Promise<Map<ServerKey, PluginServerEnv>> {
 }
 
 /**
- * Proves the Checklists REST API answers. The member adds an item with an index-keyed
- * `checklists_attributes`, since Redmine answers 500 to an array. The doer, whose role has
- * `done_checklists` but not `edit_checklists`, marks it done. That update names the item's
- * `subject` again, because the plugin drops an update without it.
+ * On `PUT issues/:id.json`, Checklists answers 500 to an array `checklists_attributes`, so the
+ * smoke keys it by index. The plugin drops a change to an existing item that omits its `subject`.
  */
 async function smoke() {
   for (const [key, server] of await readEnv()) {
