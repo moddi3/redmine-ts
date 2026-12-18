@@ -118,12 +118,7 @@ export interface ToolSpec {
   readonly listedInputSchema?: Schema;
   readonly outputSchema: Schema;
   readonly annotations: Annotations;
-  /**
-   * Decides the tool's tier: the method of its write to Redmine, or GET for a tool that writes nothing
-   * there or, like raw_request, leaves each request to the SDK's access check.
-   */
   readonly method: Method;
-  /** The SDK operation of the tool's write, when it has one; a refusal names it. */
   readonly op?: string;
   readonly since: RedmineVersion;
   readonly until: RedmineVersion | null;
@@ -150,7 +145,6 @@ export function tierOf(method: Method): Tier {
   return TIERS[method];
 }
 
-/** The strictest access mode that allows the tools of a tier. */
 const STRICTEST: Readonly<Record<Tier, Access>> = {
   read: "read-only",
   write: "no-delete",
