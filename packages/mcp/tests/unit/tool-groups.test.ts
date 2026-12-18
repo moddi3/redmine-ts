@@ -140,7 +140,7 @@ describe("the tools setting", () => {
     expect(issues).toContain("Inputs take ids, not names.");
     expect(workflow).not.toContain("issues_list");
     expect(workflow).toContain("call issue_context first");
-    expect(issues).toContain("come in ranges, and any <field>_range continues with text_read");
+    expect(issues).toContain("come in ranges, and their <field>_range continues with text_read");
     expect(await instructions(["time_entries"])).not.toContain("come in ranges");
     for (const [text, selected] of [
       [issues, ISSUES_AND_TIME_ENTRIES],
