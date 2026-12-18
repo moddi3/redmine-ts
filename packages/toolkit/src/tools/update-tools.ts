@@ -420,6 +420,10 @@ function notAppliedText(left: NotAppliedValue): string {
 
 type NotAppliedItem = NonNullable<z.output<typeof NotApplied>>[number];
 
+type KeysOf<T> = T extends unknown ? keyof T : never;
+
+type NotAppliedKey = "field" | "custom_field" | "wanted" | "actual";
+
 type AppliedOutput = z.output<typeof Applied>;
 
 type PassedThrough = "issue" | "diff" | "picks" | "journal" | "custom_fields_from" | "more_members";
@@ -447,7 +451,15 @@ declare const _mirrors: [
       "message" | "ok" | "seen_journal_id" | "unseen_after_write"
     >
   >,
+  Assert<SameShape<keyof NotAppliedItem, NotAppliedKey>>,
+  Assert<SameShape<KeysOf<NotAppliedValue>, NotAppliedKey>>,
   Assert<SameShape<NotAppliedItem["field"], NotAppliedValue["field"]>>,
+  Assert<
+    SameShape<
+      NotAppliedItem["custom_field"],
+      Extract<NotAppliedValue, { actual: unknown }>["custom_field"]
+    >
+  >,
   Assert<SameShape<NotAppliedItem["wanted"], NotAppliedValue["wanted"]>>,
   Assert<
     SameShape<
