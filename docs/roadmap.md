@@ -87,7 +87,9 @@ The [result budget](#result-budget) trims list pages, `issues_get` journals, and
 
 Done: long text in one record comes back in ranges that fit the budget (#190). The wiki page tools cut the page text, `issues_get` the description and the notes it keeps, and `issue_context` the notes of a journal in `full`. Each range field carries `remaining`, the `uri` of the whole text and its `hash`, and comes with a resource link to the whole text. `text_read` pages any of them, and reads one journal as Markdown or a text attachment by URI. A contract test reads a wiki page of about 200 KB, a description of about 120,000 characters and a note of about 80,000 to their ends through `text_read` on Redmine 6.1 and 7.0, with every result within 32,000 bytes. [Read long text in ranges](mcp/tools.md#read-long-text-in-ranges) describes the ranges, `text_read` and the resource templates.
 
-Open, from #168: `issues_get` still returns children, relations, changesets, attachments, watchers and journal details whole, so an issue with about 1,000 changesets can pass the budget. So can one journal whose details carry a long description twice. `issue_context` does not clip the changes of a journal in `full`. `projects_get`, `users_get`, `groups_get` and `news_get` return their includes whole, and stay that way until a real record needs a change. `attachments_download` keeps its own cap of 100 KiB of text.
+Done: `issues_get` returns a long or multi-line description change, and a multi-line custom field change, as the line diff that `issue_context` shows, in place of the old and new text (#253). A contract test on Redmine 6.1 and 7.0 edits a description of about 6,000 characters eight times, and the journals shrink from 127,809 bytes to 6,370. [Result size](mcp/tools.md#result-size) describes the diff.
+
+Open, from #168: `issues_get` still returns children, relations, changesets, attachments and watchers whole, so an issue with about 1,000 changesets can pass the budget. `issue_context` does not clip the changes of a journal in `full`. `projects_get`, `users_get`, `groups_get` and `news_get` return their includes whole, and stay that way until a real record needs a change. `attachments_download` keeps its own cap of 100 KiB of text.
 
 ### Smaller tool schemas
 
@@ -351,7 +353,7 @@ Bodies that are still arriving share a per-handler budget, `maxBodyBytesInFlight
 
 Redmine returns journal details with ids as strings, such as `status_id` from `"1"` to `"2"`. A normalizer turns those ids into names through the same cached lookups. The readable diff is the main input that a triage agent needs. `issue_context` depends on the normalizer.
 
-The MCP part is done. The normalizer lives in `packages/toolkit/src/workflow/journals.ts`, with the name lookups it needs. [#200](https://github.com/moddi3/redmine-ts/issues/200) plans to export it from the `@redmine-ts/toolkit/workflows` entry, so that scripts get the same diff.
+The MCP part is done. The normalizer lives in `packages/toolkit/src/workflow/journals.ts`, with the name lookups it needs. `issues_get` shows a long description change, or a multi-line custom field change, with the same diff. [#200](https://github.com/moddi3/redmine-ts/issues/200) plans to export it from the `@redmine-ts/toolkit/workflows` entry, so that scripts get the same diff.
 
 ### Inline uploads in create and update
 

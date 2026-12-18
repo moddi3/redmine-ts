@@ -100,18 +100,18 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 
 | Tools setting                  | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
 | ------------------------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |
-| (every tool)                   | full      |   102 | 300,185 |        133,441 |       104,064 |       38,863 |
-| (every tool)                   | no-delete |    83 | 283,024 |        130,477 |        98,301 |       34,907 |
-| (every tool)                   | read-only |    47 | 176,890 |         95,422 |        47,506 |       22,990 |
+| (every tool)                   | full      |   102 | 300,787 |        133,907 |       104,064 |       38,999 |
+| (every tool)                   | no-delete |    83 | 283,626 |        130,943 |        98,301 |       35,043 |
+| (every tool)                   | read-only |    47 | 177,492 |         95,888 |        47,506 |       23,126 |
 | `workflow`                     | full      |    11 |  61,016 |         39,297 |         9,846 |        9,153 |
 | `workflow`                     | no-delete |    11 |  61,118 |         39,297 |         9,846 |        9,255 |
 | `workflow`                     | read-only |     7 |  43,614 |         29,266 |         6,603 |        5,983 |
-| `issues,time_entries`          | full      |    14 |  61,146 |         28,664 |        23,672 |        5,602 |
-| `issues,time_entries`          | no-delete |     9 |  55,874 |         27,884 |        21,447 |        4,500 |
-| `issues,time_entries`          | read-only |     4 |  29,716 |         16,704 |         9,979 |        2,136 |
-| `workflow,issues,time_entries` | full      |    25 | 122,161 |         67,961 |        33,518 |       14,755 |
-| `workflow,issues,time_entries` | no-delete |    20 | 116,991 |         67,181 |        31,293 |       13,755 |
-| `workflow,issues,time_entries` | read-only |    11 |  73,329 |         45,970 |        16,582 |        8,119 |
+| `issues,time_entries`          | full      |    14 |  61,748 |         29,130 |        23,672 |        5,738 |
+| `issues,time_entries`          | no-delete |     9 |  56,476 |         28,350 |        21,447 |        4,636 |
+| `issues,time_entries`          | read-only |     4 |  30,318 |         17,170 |         9,979 |        2,272 |
+| `workflow,issues,time_entries` | full      |    25 | 122,763 |         68,427 |        33,518 |       14,891 |
+| `workflow,issues,time_entries` | no-delete |    20 | 117,593 |         67,647 |        31,293 |       13,891 |
+| `workflow,issues,time_entries` | read-only |    11 |  73,931 |         46,436 |        16,582 |        8,255 |
 
 ### Choose tools by group
 
@@ -258,6 +258,8 @@ The budget counts UTF-8 bytes, so it holds for a limit in characters too. A text
 `REDMINE_MCP_MAX_RESULT_BYTES`, or `maxResultBytes` when you [embed the server](embedding.md), raises the budget for a client that takes more, or lowers it. The value must be from 1,000 to 499,000 bytes. Above 49,000, those tools also carry `_meta["anthropic/maxResultSizeChars"]` in `tools/list`, set to the budget plus 1,000 characters for the warning. With it, Claude Code keeps their results inline instead of saving those over 50,000 characters to a file. Claude Code takes at most 500,000 there, so a larger budget would not keep a result inline.
 
 `issues_get` with `include: ["journals"]` leaves out the oldest journals that do not fit. It adds `journals_omitted`, which counts them, and `journals_before`, as an `issue_context` page does. Pass that `journals_before` to `issue_context` to get the journals left out. Both fields come with every record that has journals. They are `0` and `null` when no journal is left out.
+
+In those journals, a description change over 350 characters or on several lines, and a custom field change on several lines, comes as `{property, name, diff}` in place of `old_value` and `new_value`. The diff is the one `issue_context` shows. A long diff ends with a marker that names the `issue_context` call with `journals` 0 and `full: [id]`, which returns it whole. Other changes keep Redmine's `old_value` and `new_value`.
 
 `issues_get` and the wiki page tools return a long text in ranges, as [Read long text in ranges](#read-long-text-in-ranges) describes. `text_read` pages the rest.
 

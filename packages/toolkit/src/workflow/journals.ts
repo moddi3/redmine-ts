@@ -1,5 +1,9 @@
 import type { Issue } from "@redmine-ts/sdk";
+import { z } from "zod";
+import { isJsonObject } from "../json.ts";
+import type { JsonObject } from "../json.ts";
 import type { Client } from "../tools.ts";
+import { journalRest } from "./clip.ts";
 import type { Rest } from "./clip.ts";
 import { bestEffort } from "./define.ts";
 import { lineDiff } from "./diff.ts";
@@ -112,10 +116,11 @@ function change(
   rest: Rest,
 ): Change {
   const field = fieldLabel(detail, customFields);
-  const { old_value: from, new_value: to } = detail;
-  if (showsAsDiff(detail)) {
-    return { field, diff: lineDiff(from ?? "", to ?? "", rest) };
+  const diff = diffOf(detail, rest);
+  if (diff !== undefined) {
+    return { field, diff };
   }
+  const { old_value: from, new_value: to } = detail;
   const render = renderer(detail, names);
   const show = (value: string | null): string | null =>
     value === null || value === "" ? value : render(value);
@@ -123,6 +128,47 @@ function change(
   return detail.property === "attachment" && to !== null && files.has(detail.name)
     ? { ...changed, attachment_id: Number(detail.name) }
     : changed;
+}
+
+const RawDetail = z.object({
+  property: z.string(),
+  name: z.string(),
+  old_value: z.string().nullable(),
+  new_value: z.string().nullable(),
+});
+
+export function withDiffs(issue: JsonObject): JsonObject {
+  const { journals } = issue;
+  if (!Array.isArray(journals)) {
+    return issue;
+  }
+  return {
+    ...issue,
+    journals: journals.map((journal: unknown) => {
+      if (!isJsonObject(journal) || !Array.isArray(journal.details)) {
+        return journal;
+      }
+      const rest = journalRest(Number(issue.id), Number(journal.id));
+      return {
+        ...journal,
+        details: journal.details.map((detail: unknown) => {
+          const parsed = RawDetail.safeParse(detail);
+          if (!parsed.success) {
+            return detail;
+          }
+          const diff = diffOf(parsed.data, rest);
+          const { property, name } = parsed.data;
+          return diff === undefined ? detail : { property, name, diff };
+        }),
+      };
+    }),
+  };
+}
+
+function diffOf(detail: Detail, rest: Rest): string | undefined {
+  return showsAsDiff(detail)
+    ? lineDiff(detail.old_value ?? "", detail.new_value ?? "", rest)
+    : undefined;
 }
 
 function showsAsDiff({ property, name, old_value, new_value }: Detail): boolean {
