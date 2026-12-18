@@ -7,6 +7,7 @@ import { humanLimit, humanSize, MAX_UPLOAD_BYTES } from "./workflow/file-size.ts
 import { invalidInput } from "./workflow/invalid-input.ts";
 import { journalMarkdown } from "./workflow/journal-markdown.ts";
 import { journalEntry, labelsOf, resolveNames } from "./workflow/journals.ts";
+import type { Journal } from "./workflow/journals.ts";
 
 export interface TextTemplate {
   readonly uriTemplate: string;
@@ -28,6 +29,13 @@ interface TextSource extends TextTemplate {
   ): Promise<string | { readonly text: string; readonly uri: string }>;
 }
 
+export const WIKI_TEXT_URI: RegExp =
+  /^redmine:\/\/projects\/([^/?]+)\/wiki\/([^/?]+)(?:\?version=([1-9]\d*))?$/;
+
+export const DESCRIPTION_URI: RegExp = /^redmine:\/\/issues\/([1-9]\d*)\/description$/;
+
+export const NOTES_URI: RegExp = /^redmine:\/\/issues\/([1-9]\d*)\/journals\/([1-9]\d*)\/notes$/;
+
 const SOURCES: ReadonlyArray<TextSource> = [
   {
     uriTemplate: "redmine://projects/{project_id}/wiki/{title}{?version}",
@@ -36,7 +44,7 @@ const SOURCES: ReadonlyArray<TextSource> = [
     description:
       "The whole text of a wiki page, at version when given. text_range.uri names the version the page tool read.",
     mimeType: "text/plain",
-    pattern: /^redmine:\/\/projects\/([^/?]+)\/wiki\/([^/?]+)(?:\?version=([1-9]\d*))?$/,
+    pattern: WIKI_TEXT_URI,
     read: async (rm, _, [project_id = "", wiki_page_title = "", version]) => {
       const page = { project_id, wiki_page_title };
       if (version !== undefined) {
@@ -52,7 +60,7 @@ const SOURCES: ReadonlyArray<TextSource> = [
     title: "Redmine issue description",
     description: "The whole description of an issue.",
     mimeType: "text/plain",
-    pattern: /^redmine:\/\/issues\/([1-9]\d*)\/description$/,
+    pattern: DESCRIPTION_URI,
     read: async (rm, _, [id]) => (await rm.issues.get({ issue_id: Number(id) })).description ?? "",
   },
   {
@@ -61,7 +69,7 @@ const SOURCES: ReadonlyArray<TextSource> = [
     title: "Redmine journal notes",
     description: "The whole notes of one journal of an issue.",
     mimeType: "text/plain",
-    pattern: /^redmine:\/\/issues\/([1-9]\d*)\/journals\/([1-9]\d*)\/notes$/,
+    pattern: NOTES_URI,
     read: async (rm, _, [issueId, journalId]) => {
       const issue = await rm.issues.get({ issue_id: Number(issueId), include: ["journals"] });
       return journalOf(issue, Number(journalId)).notes ?? "";
@@ -117,7 +125,7 @@ export const TEXT_TEMPLATES: ReadonlyArray<TextTemplate> = SOURCES.map(
   }),
 );
 
-function journalOf(issue: Issue, journalId: number) {
+export function journalOf(issue: Issue, journalId: number): Journal {
   const journal = issue.journals?.find((entry) => entry.id === journalId);
   if (journal === undefined) {
     throw new RedmineError({

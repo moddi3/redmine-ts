@@ -2,7 +2,7 @@ import { RedmineError } from "@redmine-ts/sdk";
 import type { Auth, RedmineErrorData } from "@redmine-ts/sdk";
 import type { JsonObject } from "./json.ts";
 
-const HIDDEN = "[hidden by @redmine-ts/toolkit]";
+export const HIDDEN = "[hidden by @redmine-ts/toolkit]";
 
 const SHORTEST_CREDENTIAL_TO_HIDE = 20;
 

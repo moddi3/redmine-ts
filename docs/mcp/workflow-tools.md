@@ -63,6 +63,87 @@ A text stays whole when its range would take at least as many bytes as the part 
 
 Each journal's `note` is its N in the issue page's `#note-N`, and the issue resource puts `#note-N` in each journal heading. Redmine numbers all journals of an issue before it hides some of them. It hides other users' private notes from a user who may not view them. It also hides a journal without notes when the user may not see any of its changes. Such a change can be a relation to an issue that the user cannot see or that someone deleted later, or a custom field the user cannot see. After a hidden journal, `note` is lower than Redmine's number. A relation to a deleted issue lowers `note` for an admin key too.
 
+## Edit a long text with `text_edit`
+
+`text_edit` changes part of a description, a journal's notes or a wiki page. The agent sends the text to find and the text to put in its place, and never the rest. So a change of one sentence in a description of 20,000 characters sends that sentence alone.
+
+```json
+{
+  "uri": "redmine://issues/7/description",
+  "hash": "3f9a1c0b7e22",
+  "edits": [{ "old": "14. Step 14", "new": "14. Step fourteen" }],
+  "comment": "Fixed step 14"
+}
+```
+
+- `uri` names the text: `redmine://issues/{id}/description`, `redmine://issues/{id}/journals/{journal_id}/notes`, or `redmine://projects/{project_id}/wiki/{title}` with or without `?version=N`. The `uri` of a range names the same texts. Any other URI is refused with kind `invalid_input` and the words "not editable", such as one journal as Markdown or an attachment.
+- `hash` is required. It is the hash of the text the agent read: a `<field>_hash` beside a whole text, the `hash` of a `<field>_range`, the `range.hash` of `text_read`, or the `hash` of the last `text_edit` of that text. [Read long text in ranges](tools.md#read-long-text-in-ranges) lists the fields.
+- `edits` is a list of `{old, new, count}`. `old` is not empty. `count` is 1 by default.
+- `comment` becomes the notes of the journal that records a description edit, in the same write. For a wiki page, it becomes the comment of the new version. A journal's notes have no place for it, so `comment` on them is refused with kind `invalid_input`.
+
+`text_edit` is a write tool in the `workflow` group. `read-only` does not list it. Its hints are those of a `PUT`.
+
+### How the edits match
+
+Each edit applies to the text that the edits before it left. Its `old` must occur exactly `count` times in that text, and then each occurrence is replaced. `count` above 1 renames a term everywhere, such as `{"old": "staging", "new": "preview", "count": 7}`. The agent must count the occurrences in the whole text, not only in the part it read. The match is exact, letter for letter, with no change of case or spaces. CRLF and LF line breaks compare equal, in the text, in `old` and in `new`. When the text uses CRLF, the written text uses CRLF throughout.
+
+The edits apply all or none. When one is refused, nothing is written. Each refusal is an error result whose JSON names the edit by its index in `edits`:
+
+| Kind                  | When                                                        | The JSON adds                                                                                                       |
+| --------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `edit_not_found`      | `old` does not occur, for any `count`                       | `closest`: the lines most like `old`, as many as `old` has, numbered as a diff of `issue_context` numbers its lines |
+| `edit_ambiguous`      | `count` is 1 and `old` occurs more than once                | `lines`: the line where each occurrence starts                                                                      |
+| `edit_count_mismatch` | `count` is above 1 and `old` occurs another number of times | `lines`: the line where each occurrence starts                                                                      |
+
+```json
+{
+  "kind": "edit_count_mismatch",
+  "edit": 0,
+  "detail": "edits[0].old occurs 5 times, at lines 4, 18, 40, 210, 388; count is 3. Nothing was changed.",
+  "lines": [4, 18, 40, 210, 388]
+}
+```
+
+`closest` starts with `@@ line N @@`, where N is the line of the text it shows first. Lines over 350 characters end with `…`, and `closest` stops at about 1000 characters. It is absent when no line of the text shares two characters in a row with the first line of `old` that is not blank. Occurrences that overlap, such as `aa` in `aaa`, count as `edit_ambiguous`. Edits that leave the text as it was are refused with kind `invalid_input`.
+
+### What it returns
+
+```json
+{
+  "uri": "redmine://issues/7/description",
+  "hash": "a81d04c95f10",
+  "total_length": 20114,
+  "diff": "@@ line 13 @@\n  13. Step 13\n- 14. Step 14\n+ 14. Step fourteen\n  15. Step 15",
+  "journal": { "id": 412, "note": 9 }
+}
+```
+
+- `hash` and `total_length` describe the text after the edit. The next `text_edit` takes this `hash`, so a chain of edits needs no read between them.
+- `diff` has the format of a description change in [Read what changed](#read-what-changed), cut to about 1000 characters.
+- For a description, `journal` names the journal that records the edit, found as `issues_apply_update` finds one. When the diff leaves anything out, `journal_uri` names that journal as Markdown with the whole diff. When the journal cannot be read back, both are absent, and the edit was saved all the same.
+- For a wiki page, `version` is the new version, and `uri` names it, such as `redmine://projects/web/wiki/Install?version=5`.
+- For a journal's notes, the result has no journal and no version. Editing notes adds no journal.
+
+### Stale writes
+
+Before it writes, `text_edit` reads the text again and compares its hash with `hash`. When they differ, it refuses with kind `text_changed`, as `text_read` does, and writes nothing. The JSON carries the current `hash`. The agent reads the text again and sends its edits against the new text. How much the check covers depends on the text, because Redmine offers a different guard for each:
+
+| Text              | Guard                                                                                                                                                                       | Window between the read and the write                                                                                                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A wiki page       | The write sends `version`: the one in `uri`, or the one the read found. Redmine answers 409 when the page has a newer version, and `text_edit` refuses with `text_changed`. | None. Redmine checks and saves in one request.                                                                                                                                                                                             |
+| A description     | The hash check. Redmine does not return the issue's `lock_version` over REST, so the write cannot carry it.                                                                 | A save that lands between the read and the write is replaced. `text_edit` then finds it in the journal of its own write and returns it as `overwrote: {diff}`, the change it replaced, in the same diff format. It does not undo anything. |
+| A journal's notes | The hash check. Redmine keeps no version of a journal and answers every write with 204.                                                                                     | A save that lands between the read and the write is replaced, and nothing reports it.                                                                                                                                                      |
+
+A wiki page with `?version=N` that is no longer the newest is refused with `text_changed`, because Redmine answers 409.
+
+### Access modes
+
+In `no-delete`, an edit that leaves a journal's notes blank is refused with kind `access_denied` before anything is written, as `journals_update` refuses blank notes. Blank notes delete a journal without changes on some Redmine versions and hide it on others. In `full`, such an edit is written. A description or a wiki page may become empty in any mode that writes.
+
+### The hidden key
+
+Tool results show `[hidden by @redmine-ts/toolkit]` in place of the server's own credential, as [API keys](security.md#api-keys) describes, and the hashes in them are hashes of that hidden text. `text_edit` compares `hash` with the hash of the hidden text, so the hash of any read tool matches. It reads the text for the write without hiding the credential, applies the edits to that text, and writes it back. So an edit never replaces the credential with the placeholder, even on a line it changes. An edit whose `old` or `new` holds the placeholder is refused with kind `invalid_input` before anything is read. The `diff`, `closest`, `overwrote`, and the returned `hash` hide the credential, as every result does.
+
 ## Map names to ids with `reference_data`
 
 `reference_data` returns the names an agent maps to ids before it writes: issue statuses, trackers, priorities, time entry activities, the current user, and, for an admin key, every custom field definition. With `project_id`, it adds `project`, with the project's trackers, issue categories, versions, members with their roles, issue custom fields, and enabled modules.

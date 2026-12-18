@@ -173,11 +173,10 @@ export function createRedmineTools(
   const redact: Redact = reveal ? revealKeys : redactor(config.auth);
   const sent = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const send = observe === undefined ? sent : observed(sent, observe);
-  const rm = createRedmine({
-    ...config,
-    normalize: true,
-    fetch: reveal ? send : hidingKeys(send, redact),
-  });
+  const unhidden = createRedmine({ ...config, normalize: true, fetch: send });
+  const rm = reveal
+    ? unhidden
+    : createRedmine({ ...config, normalize: true, fetch: hidingKeys(send, redact) });
   const lookups = createLookups(rm);
   const budget = resultBudget(maxResultBytes);
   const specs = [
@@ -245,6 +244,7 @@ export function createRedmineTools(
       access,
       lookups: lookups(signal),
       redact,
+      unhidden: signal === undefined ? unhidden : unhidden.with({ signal }),
       files,
       uploadLinks,
       budget,
@@ -532,6 +532,7 @@ function instructions(
     [
       "issues_transition changes a status by name and lists the allowed ones when refused.",
       "issues_apply_update writes an issue update by names.",
+      "text_edit changes part of a description, a journal's notes or a wiki page by old and new text, with the hash its read gave.",
       "attachments_upload carries a file to Redmine.",
       "attachments_upload_link returns a one-time link that sends a file on your machine with curl.",
       "attachments_download carries a file from Redmine.",

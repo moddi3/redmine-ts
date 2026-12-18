@@ -68,6 +68,11 @@ export interface ToolContext {
   readonly access: Access;
   readonly lookups: Lookups;
   readonly redact: Redact;
+  /**
+   * The client without the server's credential hidden in responses, for a tool that reads a text to write it
+   * back whole. A result from it still passes through `redact`.
+   */
+  readonly unhidden: Client;
   readonly files: LocalFiles | undefined;
   readonly uploadLinks: UploadLinks | undefined;
   readonly budget: ResultBudget;

@@ -311,6 +311,10 @@ const ANSWERS: ReadonlyArray<readonly [string, () => Response]> = [
 const EXTRA_ARGS = new Map<string, JsonObject>([
   ["people_find", { issue_id: 1 }],
   ["text_read", { uri: "redmine://issues/1/description" }],
+  [
+    "text_edit",
+    { uri: "redmine://issues/1/description", hash: "0", edits: [{ old: "a", new: "b" }] },
+  ],
   ["attachments_upload", { files: [{ filename: "x", content_text: "x" }] }],
 ]);
 
