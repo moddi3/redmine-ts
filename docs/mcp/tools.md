@@ -93,7 +93,7 @@ When Redmine does not answer or refuses the key, the server lists every tool. It
 
 ### Listing size
 
-On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` with Redmine 7.0, an admin key, and no files directory. The sizes are bytes of JSON.
+On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` with the version declared as 7.0, the admin tools listed, and no files directory. It runs no Redmine. The sizes are bytes of JSON.
 
 | Tools setting                  | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
 | ------------------------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |

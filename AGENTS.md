@@ -10,7 +10,7 @@ This repository holds three npm packages. `@redmine-ts/sdk` in `packages/sdk` is
 - Every `ts` block in `README.md`, `packages/sdk/README.md`, `docs/architecture.md`, and `docs/sdk/` is an exact excerpt of a file in `packages/sdk/examples/`. Every `ts` block in `packages/mcp/README.md` and `docs/mcp/` is an exact excerpt of a file in `packages/mcp/examples/`. Every `ts` block in `packages/toolkit/README.md` and `docs/toolkit/` is an exact excerpt of a file in `packages/toolkit/examples/`. Change the example first, then copy the lines.
 - Update the docs with the code. A change to behavior, a default, a limit, a flag, an environment variable, an error, a tool, or a public type updates the pages that describe it. Make that update in the same pull request. To find those pages, start from the "Described in" column below, then search the docs for each name and number you changed: `rg -n '<name>' README.md packages/*/README.md packages/mcp/docs docs`. When no page needs a change, say so when you hand the work back.
 - Update the [roadmap](docs/roadmap.md) with the code: its status row and its section for what the change finishes or starts.
-- A change to the tools reruns `vp run listing-size` in `packages/mcp` and updates [Listing size](docs/mcp/tools.md#listing-size). Other pages link there instead of repeating the numbers.
+- A change to the tools reruns `vp run listing-size` in `packages/mcp` and updates [Listing size](docs/mcp/tools.md#listing-size). Other pages link there instead of repeating its numbers.
 - Write documentation as [docs/style-guide.md](docs/style-guide.md) describes.
 
 ## Find where a task starts
