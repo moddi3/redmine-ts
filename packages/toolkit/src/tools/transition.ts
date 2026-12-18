@@ -7,8 +7,8 @@ import { BY_METHOD } from "../catalog-tools.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { AddedJournal, RETURNS_JOURNAL, writeAndReadBack } from "./added-journal.ts";
 import { defineTool } from "./define.ts";
-import { bestEffort, ToolError } from "./errors.ts";
-import type { Lookups } from "./lookups.ts";
+import { bestEffort, ToolError } from "../workflows/errors.ts";
+import type { Lookups } from "../workflows/lookups.ts";
 
 const transitionIssue = transitionEntry();
 

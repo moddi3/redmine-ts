@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { LINE_CAP, lineDiff } from "../../src/workflow/diff.ts";
+import { LINE_CAP, lineDiff } from "../../src/workflows/diff.ts";
 
 const CHANGE_CAP = 1000;
 const short = (from: string, to: string) => lineDiff(from, to, true).diff;

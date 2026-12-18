@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { catalogTools } from "../../src/catalog-tools.ts";
 import { compile } from "../../src/validator/cfworker.ts";
-import { workflowTools } from "../../src/workflow/index.ts";
+import { workflowTools } from "../../src/tools/index.ts";
 import { sampleArgs } from "../sample-args.ts";
 
 type Snapshot = Map<object, string>;

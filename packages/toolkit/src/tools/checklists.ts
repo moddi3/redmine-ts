@@ -5,8 +5,8 @@ import { BY_METHOD } from "../catalog-tools.ts";
 import { allows } from "../tools.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { defineTool } from "./define.ts";
-import { ToolError } from "./errors.ts";
-import { invalidInput } from "./invalid-input.ts";
+import { ToolError } from "../workflows/errors.ts";
+import { invalidInput } from "../workflows/invalid-input.ts";
 
 export const CHECKLISTS_GROUP = "checklists";
 

@@ -30,14 +30,14 @@ import {
   returnsAttachments,
   withoutFailingTheWrite,
   writeAndReadBack,
-} from "./workflow/added-journal.ts";
-import type { WithFiles } from "./workflow/added-journal.ts";
-import { createdNewsFiles, pageFiles, uploadsResult } from "./workflow/attached-files.ts";
-import { AttachmentEntry, attachmentEntry } from "./workflow/attachment-entry.ts";
-import { jsonSchema } from "./workflow/define.ts";
-import { invalidInput } from "./workflow/invalid-input.ts";
-import { CHANGE_CAP } from "./workflow/diff.ts";
-import { diffOf, FROM_TO_CAP } from "./workflow/journals.ts";
+} from "./tools/added-journal.ts";
+import type { WithFiles } from "./tools/added-journal.ts";
+import { createdNewsFiles, pageFiles, uploadsResult } from "./tools/attached-files.ts";
+import { AttachmentEntry, attachmentEntry } from "./tools/attachment-entry.ts";
+import { jsonSchema } from "./tools/define.ts";
+import { invalidInput } from "./workflows/invalid-input.ts";
+import { CHANGE_CAP } from "./workflows/diff.ts";
+import { diffOf, FROM_TO_CAP } from "./workflows/journals.ts";
 import type { JsonObject } from "./json.ts";
 
 const DRAFT = "https://json-schema.org/draft/2020-12/schema";

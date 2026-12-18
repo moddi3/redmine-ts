@@ -4,10 +4,10 @@ import { z } from "zod";
 import { allows } from "../tools.ts";
 import type { Client, ToolContext } from "../tools.ts";
 import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
-import { bestEffort } from "./errors.ts";
-import { noteNumber } from "./journals.ts";
-import type { Journal } from "./journals.ts";
-import type { Lookups } from "./lookups.ts";
+import { bestEffort } from "../workflows/errors.ts";
+import { noteNumber } from "../workflows/journals.ts";
+import type { Journal } from "../workflows/journals.ts";
+import type { Lookups } from "../workflows/lookups.ts";
 
 export const AddedJournal: z.ZodObject<{ id: z.ZodInt; note: z.ZodInt }> = z
   .object({

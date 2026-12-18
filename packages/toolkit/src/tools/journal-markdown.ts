@@ -1,7 +1,7 @@
 import type { Issue } from "@redmine-ts/sdk";
 import type { TextRange } from "../text-range.ts";
 import { UNTRUSTED } from "../user-text.ts";
-import type { JournalEntry } from "./journals.ts";
+import type { JournalEntry } from "../workflows/journals.ts";
 import { overviewLine, textReadLine } from "./overview.ts";
 
 export function journalHeading(journal: JournalEntry): string {

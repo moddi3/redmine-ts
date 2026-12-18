@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { jsonBytes } from "./result-budget.ts";
 import type { ResultBudget } from "./result-budget.ts";
-import { jsonSchema } from "./workflow/define.ts";
-import { ToolError } from "./workflow/errors.ts";
+import { jsonSchema } from "./tools/define.ts";
+import { ToolError } from "./workflows/errors.ts";
 import type { JsonObject } from "./json.ts";
 import type { Schema } from "./tools.ts";
-import { isHigh, isLow, longest, partEnd, partStart, snap } from "./text-units.ts";
+import { isHigh, isLow, longest, partEnd, partStart, snap } from "./workflows/text-units.ts";
 
 /** Offsets count UTF-16 code units, as JavaScript's `length` does, and never split a surrogate pair. */
 export const TextRange: z.ZodObject<{

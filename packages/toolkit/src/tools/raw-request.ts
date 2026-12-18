@@ -8,8 +8,8 @@ import { isApiPath } from "../tools.ts";
 import type { Annotations, ToolSpec } from "../tools.ts";
 import { hasUserText, UNTRUSTED } from "../user-text.ts";
 import { defineTool } from "./define.ts";
-import { ToolError } from "./errors.ts";
-import { invalidInput } from "./invalid-input.ts";
+import { ToolError } from "../workflows/errors.ts";
+import { invalidInput } from "../workflows/invalid-input.ts";
 
 const BY_ACCESS: Readonly<Record<Access, { sends: string; annotations: Annotations }>> = {
   "read-only": {

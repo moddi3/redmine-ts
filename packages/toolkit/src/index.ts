@@ -24,7 +24,7 @@ export {
 } from "./tool-groups.ts";
 export type { NoneListed } from "./tool-groups.ts";
 export { UnknownToolError } from "./unknown-tool.ts";
-export { DEFAULT_JOURNALS } from "./workflow/issue-context.ts";
+export { DEFAULT_JOURNALS } from "./tools/issue-context.ts";
 export type {
   Annotations,
   CallToolResult,
@@ -35,6 +35,6 @@ export type {
   UploadLinkFile,
   UploadLinks,
 } from "./tools.ts";
-export { MAX_UPLOAD_BYTES } from "./workflow/file-size.ts";
+export { MAX_UPLOAD_BYTES } from "./tools/file-size.ts";
 export type { JsonObject } from "./json.ts";
-export type { WorkflowSettings } from "./workflow/index.ts";
+export type { WorkflowSettings } from "./tools/index.ts";
