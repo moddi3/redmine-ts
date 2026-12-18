@@ -12,11 +12,17 @@ import { isStrongSecret, MIN_SECRET_LENGTH, SECRET_RULE } from "./oauth/seal.ts"
 import type { RedmineOAuthOptions } from "./oauth/server.ts";
 import { memoryGrantStore } from "./oauth/store.ts";
 import { publicFetch } from "./public-fetch.ts";
+import {
+  DEFAULT_UPLOAD_LINK_SECONDS,
+  hostsUploadLinks,
+  MAX_UPLOAD_LINK_SECONDS,
+} from "./upload-links.ts";
 import { hasControlCharacter } from "./redmine-key.ts";
 import { SERVES_NO_FILES, withFilesHint } from "./files-hint.ts";
 import {
   DEFAULT_RESULT_BYTES,
   MAX_RESULT_BYTES,
+  MAX_UPLOAD_BYTES,
   MIN_RESULT_BYTES,
   noneListed,
   selectTools,
@@ -103,6 +109,14 @@ Environment for OAuth over HTTP:
                        The Redmine OAuth application people sign in through
   REDMINE_PUBLIC_URL   Optional: Redmine's URL as browsers reach it, when REDMINE_URL
                        is an internal one; default REDMINE_URL
+
+Environment for upload links over HTTP, listed when REDMINE_MCP_PUBLIC_URL is https
+or on localhost:
+  REDMINE_MCP_UPLOAD_LINK_MAX_BYTES
+                       Optional: the most bytes one link of attachments_upload_link
+                       accepts, default ${MAX_UPLOAD_BYTES}
+  REDMINE_MCP_UPLOAD_LINK_SECONDS
+                       Optional: how long a link works, from 1 to ${MAX_UPLOAD_LINK_SECONDS}, default ${DEFAULT_UPLOAD_LINK_SECONDS}
 
 Flags:
   --read-only          List and send only reads
@@ -280,6 +294,9 @@ const NOT_READ_OVER_HTTP = {
 
 const optionalText = z.preprocess(blankToUndefined, z.string().trim().optional());
 
+const wholeNumber = (error: string) =>
+  z.preprocess(blankToUndefined, z.string().regex(/^\d+$/, { error }).transform(Number).optional());
+
 const authSecret = z.preprocess(
   blankToUndefined,
   z.string().refine(isStrongSecret, { error: SECRET_RULE }).optional(),
@@ -294,6 +311,11 @@ const OAUTH_ONLY = [
   "--allow-client",
 ] as const;
 
+const UPLOAD_LINK_SETTINGS = [
+  "REDMINE_MCP_UPLOAD_LINK_MAX_BYTES",
+  "REDMINE_MCP_UPLOAD_LINK_SECONDS",
+] as const;
+
 const HttpSettings = Env.omit({
   REDMINE_API_KEY: true,
   REDMINE_MCP_FILES_DIR: true,
@@ -306,6 +328,15 @@ const HttpSettings = Env.omit({
     REDMINE_MCP_AUTH_PREVIOUS_SECRET: authSecret,
     REDMINE_OAUTH_CLIENT_ID: optionalText,
     REDMINE_OAUTH_CLIENT_SECRET: optionalText,
+    REDMINE_MCP_UPLOAD_LINK_MAX_BYTES: wholeNumber(
+      `must be a whole number of bytes, such as ${MAX_UPLOAD_BYTES}`,
+    ).refine((bytes) => bytes === undefined || bytes >= 1, { error: "must be at least 1" }),
+    REDMINE_MCP_UPLOAD_LINK_SECONDS: wholeNumber(
+      `must be a whole number of seconds from 1 to ${MAX_UPLOAD_LINK_SECONDS}`,
+    ).refine(
+      (seconds) => seconds === undefined || (seconds >= 1 && seconds <= MAX_UPLOAD_LINK_SECONDS),
+      { error: `must be from 1 to ${MAX_UPLOAD_LINK_SECONDS} seconds` },
+    ),
     REDMINE_PUBLIC_URL: z.preprocess(
       blankToUndefined,
       z
@@ -354,6 +385,11 @@ const HttpSettings = Env.omit({
       const problem = publicUrlProblem(settings.REDMINE_MCP_PUBLIC_URL, oauth);
       if (problem !== undefined) {
         issue("REDMINE_MCP_PUBLIC_URL", problem);
+      }
+    }
+    for (const name of UPLOAD_LINK_SETTINGS) {
+      if (settings[name] !== undefined && !hostsUploadLinks(settings.REDMINE_MCP_PUBLIC_URL)) {
+        issue(name, "needs REDMINE_MCP_PUBLIC_URL to be https, or http on localhost");
       }
     }
     if (!oauth) {
@@ -536,12 +572,19 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
     return invalid(parsed.error);
   }
   const settings = parsed.data;
-  const tools = requestedTools(settings, flags, SERVES_NO_FILES);
+  const linkBytes = hostsUploadLinks(settings.REDMINE_MCP_PUBLIC_URL)
+    ? (settings.REDMINE_MCP_UPLOAD_LINK_MAX_BYTES ?? MAX_UPLOAD_BYTES)
+    : undefined;
+  const tools = requestedTools(settings, flags, SERVES_NO_FILES, undefined, linkBytes);
   if ("problem" in tools) {
     return { kind: "error", message: tools.problem };
   }
   const { REDMINE_URL, REDMINE_VERSION, REDMINE_MCP_ACCESS, REDMINE_MCP_PUBLIC_URL } = settings;
   const { REDMINE_MCP_MAX_RESULT_BYTES, REDMINE_MCP_TEXT_FORMATTING } = settings;
+  const {
+    REDMINE_MCP_UPLOAD_LINK_MAX_BYTES: maxBytes,
+    REDMINE_MCP_UPLOAD_LINK_SECONDS: linkSeconds,
+  } = settings;
   const { "--port": port, "--host": host, "--allow-origin": allowedOrigins } = settings;
   const proxyHosts = settings["--allow-host"];
   const loopback =
@@ -576,6 +619,14 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
       ...(REDMINE_MCP_TEXT_FORMATTING === undefined
         ? {}
         : { textFormatting: REDMINE_MCP_TEXT_FORMATTING }),
+      ...(maxBytes === undefined && linkSeconds === undefined
+        ? {}
+        : {
+            uploadLinks: {
+              ...(maxBytes === undefined ? {} : { maxBytes }),
+              ...(linkSeconds === undefined ? {} : { ttlSeconds: linkSeconds }),
+            },
+          }),
       ...tools,
     },
     warnings: Object.entries(NOT_READ_OVER_HTTP)
@@ -617,6 +668,7 @@ function requestedTools(
   flags: Flags,
   filesHint: string,
   dir?: string,
+  linkBytes?: number,
 ): { readonly tools?: ReadonlyArray<string> } | { readonly problem: string } {
   const { REDMINE_MCP_TOOLS: fromEnv, "--tools": fromFlag } = settings;
   if (fromEnv === undefined && fromFlag === undefined) {
@@ -637,7 +689,7 @@ function requestedTools(
   const access = requestedAccess(settings.REDMINE_MCP_ACCESS, flags);
   const none = withFilesHint(
     tools,
-    noneListed(tools, access, settings.REDMINE_VERSION, dir),
+    noneListed(tools, access, settings.REDMINE_VERSION, dir, linkBytes),
     filesHint,
   );
   return none === undefined ? { tools: [...tools] } : { problem: `${setting} ${none}` };

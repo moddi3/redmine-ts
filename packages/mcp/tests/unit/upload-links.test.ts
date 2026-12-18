@@ -1,0 +1,360 @@
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { createRedmineMcpHandler, memoryUploadLinkStore } from "../../src/index.ts";
+import type { RedmineMcpHandlerOptions, UploadLinkStore } from "../../src/index.ts";
+import { texts } from "../connect.ts";
+import { callOk } from "./harness.ts";
+
+const PUBLIC_URL = "https://mcp.example.com/team/mcp";
+const UPLOADS = "https://mcp.example.com/team/mcp/uploads/";
+const REDMINE_TOKEN = "7.ed32257a2ab0f7526c0d72c32994c58b";
+
+type Handler = (request: Request) => Promise<Response>;
+
+interface Links {
+  links: Array<{ filename: string; url: string }>;
+  expires_at: string;
+  max_bytes: number;
+}
+
+function fakeRedmine() {
+  const uploads: Array<{ key: string | null; search: string; bytes: number }> = [];
+  let failUploads = false;
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const key = request.headers.get("x-redmine-api-key");
+    const url = new URL(request.url);
+    if (key !== "alice-key" && key !== "bob-key") {
+      return new Response(null, { status: 401 });
+    }
+    if (url.pathname === "/users/current.json") {
+      return Response.json({ user: { id: 1, login: key, admin: false } });
+    }
+    if (url.pathname === "/uploads.json") {
+      const bytes = (await request.arrayBuffer()).byteLength;
+      if (failUploads) {
+        return new Response("down", { status: 500 });
+      }
+      uploads.push({ key, search: url.search, bytes });
+      return Response.json({ upload: { id: 7, token: REDMINE_TOKEN } }, { status: 201 });
+    }
+    return Response.json({}, { status: 404 });
+  };
+  return {
+    fetch,
+    uploads,
+    failUploads: () => {
+      failUploads = true;
+    },
+  };
+}
+
+function setup(options: Partial<RedmineMcpHandlerOptions> = {}) {
+  const redmine = fakeRedmine();
+  const errors: Array<Error> = [];
+  const handle = createRedmineMcpHandler({
+    baseUrl: "http://redmine.test",
+    fetch: redmine.fetch,
+    publicUrl: PUBLIC_URL,
+    retry: false,
+    onError: (error) => errors.push(error),
+    ...options,
+  });
+  const send = (
+    url: string,
+    body: NonNullable<RequestInit["body"]>,
+    headers: Record<string, string> = {},
+  ) =>
+    handle(
+      new Request(url, {
+        method: "POST",
+        headers,
+        body,
+        ...(body instanceof ReadableStream ? { duplex: "half" } : {}),
+      }),
+    );
+  return { handle, redmine, errors, send };
+}
+
+async function connect(handle: Handler, key = "alice-key", url = PUBLIC_URL): Promise<Client> {
+  const client = new Client(
+    { name: "redmine-mcp-tests", version: "0.0.0" },
+    { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+  );
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const headers = new Headers(request.headers);
+    headers.set("X-Redmine-API-Key", key);
+    const body = request.body && (await request.arrayBuffer());
+    return handle(new Request(request, { method: request.method, headers, body }));
+  };
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), { fetch }));
+  return client;
+}
+
+async function links(handle: Handler, files: Array<object> = [{ filename: "shot.png" }]) {
+  const client = await connect(handle);
+  const { structuredContent } = await callOk<Links>(client, "attachments_upload_link", { files });
+  return structuredContent;
+}
+
+async function listed(handle: Handler, url = PUBLIC_URL): Promise<Array<string>> {
+  const client = await connect(handle, "alice-key", url);
+  return (await client.listTools()).tools.map((tool) => tool.name);
+}
+
+function chunks(...sizes: Array<number>): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    start(controller) {
+      for (const size of sizes) {
+        controller.enqueue(new Uint8Array(size));
+      }
+      controller.close();
+    },
+  });
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("attachments_upload_link", () => {
+  it("hands out links under the publicUrl's path that upload as the caller once", async () => {
+    const { handle, redmine, send } = setup();
+    const before = Date.now();
+    const made = await links(handle, [
+      { filename: "shot.png", content_type: "image/png", description: "The error" },
+    ]);
+    expect(made.max_bytes).toBe(5 * 1024 * 1024);
+    const expiresAt = Date.parse(made.expires_at);
+    expect(expiresAt).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000 + 299_000);
+    expect(expiresAt).toBeLessThanOrEqual(before + 301_000);
+    const [link] = made.links;
+    expect(link?.filename).toBe("shot.png");
+    expect(link?.url).toMatch(new RegExp(`^${UPLOADS}[\\w-]{43}$`));
+
+    const uploaded = await send(link!.url, new Uint8Array(1234));
+    expect(uploaded.status).toBe(201);
+    expect(await uploaded.json()).toEqual({
+      token: REDMINE_TOKEN,
+      filename: "shot.png",
+      content_type: "image/png",
+      description: "The error",
+    });
+    expect(redmine.uploads).toEqual([
+      { key: "alice-key", search: "?filename=shot.png&content_type=image%2Fpng", bytes: 1234 },
+    ]);
+
+    const again = await send(link!.url, new Uint8Array(1));
+    expect(again.status).toBe(404);
+    expect(redmine.uploads).toHaveLength(1);
+  });
+
+  it("gives each file its own link", async () => {
+    const { handle } = setup();
+    const made = await links(handle, [{ filename: "a.log" }, { filename: "b.log" }]);
+    expect(made.links.map((link) => link.filename)).toEqual(["a.log", "b.log"]);
+    expect(new Set(made.links.map((link) => link.url)).size).toBe(2);
+  });
+
+  it("refuses a link after it expires", async () => {
+    const { handle, redmine, send } = setup({ uploadLinks: { ttlSeconds: 60 } });
+    const [link] = (await links(handle)).links;
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61_000 });
+    const response = await send(link!.url, "late");
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({
+      error: "This upload link is unknown, used or expired. Ask for a new one.",
+    });
+    expect(redmine.uploads).toEqual([]);
+  });
+
+  it("refuses an unknown or malformed token without reaching Redmine", async () => {
+    const { redmine, send } = setup();
+    for (const token of ["A".repeat(43), "short", "../../oauth/token"]) {
+      expect((await send(UPLOADS + token, "x")).status).toBe(404);
+    }
+    expect(redmine.uploads).toEqual([]);
+  });
+
+  it("answers 405 to anything but POST and keeps the link", async () => {
+    const { handle, send } = setup();
+    const [link] = (await links(handle)).links;
+    const got = await handle(new Request(link!.url));
+    expect(got.status).toBe(405);
+    expect(got.headers.get("allow")).toBe("POST");
+    expect((await send(link!.url, "x")).status).toBe(201);
+  });
+
+  it("cuts a body off at the limit while it streams, before Redmine gets all of it", async () => {
+    const { handle, redmine, send } = setup({ uploadLinks: { maxBytes: 10 } });
+    const [link] = (await links(handle)).links;
+    const response = await send(link!.url, chunks(6, 6, 6));
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({
+      error: "The file is over this link's limit of 10 bytes.",
+    });
+    expect(redmine.uploads).toEqual([]);
+  });
+
+  it("refuses a declared Content-Length over the limit before reading the body", async () => {
+    const { handle, redmine, send } = setup({ uploadLinks: { maxBytes: 10 } });
+    const [link] = (await links(handle)).links;
+    const response = await send(link!.url, new Uint8Array(11), { "content-length": "11" });
+    expect(response.status).toBe(413);
+    expect(redmine.uploads).toEqual([]);
+  });
+
+  it("takes a body of exactly the limit", async () => {
+    const { handle, redmine, send } = setup({ uploadLinks: { maxBytes: 10 } });
+    const [link] = (await links(handle)).links;
+    expect((await send(link!.url, chunks(4, 6))).status).toBe(201);
+    expect(redmine.uploads.map((upload) => upload.bytes)).toEqual([10]);
+  });
+
+  it.each([
+    [{ "X-Redmine-API-Key": "bob-key" }],
+    [{ Authorization: "Bearer someone-elses-token" }],
+  ])("refuses an upload that carries another credential, %j", async (headers) => {
+    const { handle, redmine, send } = setup();
+    const [link] = (await links(handle)).links;
+    const response = await send(link!.url, "x", headers);
+    expect(response.status).toBe(403);
+    expect(redmine.uploads).toEqual([]);
+  });
+
+  it("takes an upload that carries the credential that asked for the link", async () => {
+    const { handle, redmine, send } = setup();
+    const [link] = (await links(handle)).links;
+    const response = await send(link!.url, "x", { "X-Redmine-API-Key": "alice-key" });
+    expect(response.status).toBe(201);
+    expect(redmine.uploads.map((upload) => upload.key)).toEqual(["alice-key"]);
+  });
+
+  it("hands no link to an API key Redmine refuses", async () => {
+    const puts: Array<string> = [];
+    const store = memoryUploadLinkStore();
+    const { handle } = setup({
+      uploadLinks: { store: { ...store, put: async (key) => void puts.push(key) } },
+    });
+    const client = await connect(handle, "wrong-key");
+    const result = await client.callTool({
+      name: "attachments_upload_link",
+      arguments: { files: [{ filename: "a.txt" }] },
+    });
+    expect(result.isError).toBe(true);
+    expect(puts).toEqual([]);
+  });
+
+  it("keeps neither the link nor the credential in the store", async () => {
+    const records = new Map<string, string>();
+    const inner = memoryUploadLinkStore();
+    const store: UploadLinkStore = {
+      put: async (key, record, ttlSeconds) => {
+        records.set(key, record);
+        await inner.put(key, record, ttlSeconds);
+      },
+      take: (key) => inner.take(key),
+    };
+    const { handle, send } = setup({ uploadLinks: { store } });
+    const [link] = (await links(handle)).links;
+    const token = link!.url.slice(UPLOADS.length);
+    const [key, record] = [...records][0]!;
+    expect(key).not.toContain(token);
+    expect(record).not.toContain(token);
+    expect(record).not.toContain("alice-key");
+    expect(atob(record.replaceAll("-", "+").replaceAll("_", "/"))).not.toContain("alice-key");
+    expect((await send(link!.url, "x")).status).toBe(201);
+  });
+
+  it("logs a failed upload without the link or the credential", async () => {
+    const { handle, redmine, errors, send } = setup();
+    const [link] = (await links(handle)).links;
+    redmine.failUploads();
+    const response = await send(link!.url, "x");
+    expect(response.status).toBe(502);
+    const token = link!.url.slice(UPLOADS.length);
+    const logged = errors.map((error) => `${error.message} ${error.stack} ${String(error.cause)}`);
+    expect(logged.length).toBeGreaterThan(0);
+    expect(logged.join("\n")).not.toContain(token);
+    expect(logged.join("\n")).not.toContain("alice-key");
+  });
+
+  it("answers 503 when the store fails, without logging the link", async () => {
+    const store: UploadLinkStore = {
+      put: async () => undefined,
+      take: async () => {
+        throw new Error("storage is down");
+      },
+    };
+    const { handle, errors, send } = setup({ uploadLinks: { store } });
+    const [link] = (await links(handle)).links;
+    expect((await send(link!.url, "x")).status).toBe(503);
+    expect(errors.map((error) => error.message).join("\n")).not.toContain(
+      link!.url.slice(UPLOADS.length),
+    );
+  });
+
+  it("reports a store that refuses a link as a tool error", async () => {
+    const store: UploadLinkStore = {
+      put: async () => {
+        throw new Error("10000 upload links are waiting to be used");
+      },
+      take: async () => undefined,
+    };
+    const { handle } = setup({ uploadLinks: { store } });
+    const client = await connect(handle);
+    const result = await client.callTool({
+      name: "attachments_upload_link",
+      arguments: { files: [{ filename: "a.txt" }] },
+    });
+    expect(result.isError).toBe(true);
+    expect(texts(result).join("\n")).toContain("No upload link was made");
+  });
+});
+
+describe("where attachments_upload_link is listed", () => {
+  it.each([
+    ["an https publicUrl", { publicUrl: PUBLIC_URL }, true],
+    ["http on localhost", { publicUrl: "http://localhost:3737/mcp" }, true],
+    ["http elsewhere", { publicUrl: "http://mcp.example.com/mcp" }, false],
+    ["no publicUrl", { publicUrl: undefined }, false],
+    ["read-only", { publicUrl: PUBLIC_URL, access: "read-only" as const }, false],
+    ["no-delete", { publicUrl: PUBLIC_URL, access: "no-delete" as const }, true],
+  ])("with %s: %s", async (_, options, expected) => {
+    const { handle } = setup(options);
+    expect((await listed(handle, options.publicUrl)).includes("attachments_upload_link")).toBe(
+      expected,
+    );
+  });
+
+  it("names the link tool in attachments_upload only where it is listed", async () => {
+    const description = async (options: Partial<RedmineMcpHandlerOptions>) => {
+      const client = await connect(setup(options).handle);
+      const { tools } = await client.listTools();
+      return tools.find((tool) => tool.name === "attachments_upload")?.description ?? "";
+    };
+    expect(await description({})).toContain("attachments_upload_link");
+    expect(await description({ publicUrl: undefined })).not.toContain("attachments_upload_link");
+  });
+
+  it("refuses uploadLinks settings without a publicUrl that can carry links", () => {
+    expect(() =>
+      setup({ publicUrl: "http://mcp.example.com/mcp", uploadLinks: { maxBytes: 10 } }),
+    ).toThrow("uploadLinks needs a publicUrl that is https, or http on localhost");
+  });
+
+  it.each([
+    [{ maxBytes: 0 }, "uploadLinks.maxBytes must be a whole number of bytes"],
+    [{ maxBytes: 1.5 }, "uploadLinks.maxBytes must be a whole number of bytes"],
+    [{ ttlSeconds: 0 }, "uploadLinks.ttlSeconds must be a whole number from 1 to 3600"],
+    [{ ttlSeconds: 3601 }, "uploadLinks.ttlSeconds must be a whole number from 1 to 3600"],
+  ])("refuses uploadLinks %j", (uploadLinks, message) => {
+    expect(() => setup({ uploadLinks })).toThrow(message);
+  });
+
+  it("lets tools select attachments_upload_link alone", async () => {
+    const { handle } = setup({ tools: ["attachments_upload_link"] });
+    expect(await listed(handle)).toEqual(["attachments_upload_link"]);
+  });
+});

@@ -12,7 +12,7 @@ import {
   verifyBearerToken,
 } from "@modelcontextprotocol/server";
 import type { AuthInfo } from "@modelcontextprotocol/server";
-import { createRedmine } from "@redmine-ts/sdk";
+import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig } from "@redmine-ts/sdk";
 import { createBodyBudget, RETRY_AFTER_SECONDS } from "./body-budget.ts";
 import type { BodyRefusal } from "./body-budget.ts";
@@ -36,9 +36,11 @@ import {
   redactor,
   selectedTools,
 } from "@redmine-ts/toolkit";
-import type { Observation, TextFormatting } from "@redmine-ts/toolkit";
+import type { Observation, TextFormatting, UploadLinks } from "@redmine-ts/toolkit";
 import { strictest } from "./access.ts";
 import { createRedmineMcpServer } from "./server.ts";
+import { createUploadLinks, hostsUploadLinks, LOCALHOST } from "./upload-links.ts";
+import type { UploadLinkIssuer, UploadLinkOptions } from "./upload-links.ts";
 import { withUserAgent } from "./user-agent.ts";
 
 export const API_KEY_HEADER = "X-Redmine-API-Key";
@@ -158,6 +160,12 @@ export interface RedmineMcpHandlerOptions extends Omit<RedmineConfig, "auth"> {
    * unknown value throws a TypeError when you create the handler.
    */
   textFormatting?: TextFormatting;
+  /**
+   * Settings of attachments_upload_link, which hands out one-time URLs at `<publicUrl>/uploads/` that
+   * stream a file to Redmine as the caller who asked for them. It is listed when publicUrl is https,
+   * or http on localhost, and these settings throw a TypeError without such a publicUrl.
+   */
+  uploadLinks?: UploadLinkOptions;
 }
 
 type RequestAuth =
@@ -229,19 +237,13 @@ export function createRedmineMcpHandler(
     maxResultBytes = DEFAULT_RESULT_BYTES,
     tools,
     textFormatting,
+    uploadLinks,
     ...config
   } = rest;
   validateRedmineConfig(config);
   checkResultBytes(maxResultBytes);
   checkTextFormatting(textFormatting);
   const access = config.access ?? "full";
-  const selected = selectedTools(tools);
-  const none =
-    selected &&
-    withFilesHint(selected, noneListed(selected, access, config.version), SERVES_NO_FILES);
-  if (none !== undefined) {
-    throw new TypeError(`tools selects ${none}`);
-  }
   if (oauth !== undefined && external !== undefined) {
     throw new TypeError("oauth and verifier exclude each other: use one authorization server");
   }
@@ -252,6 +254,29 @@ export function createRedmineMcpHandler(
     throw new TypeError(
       "oauth and verifier need publicUrl, the URL clients reach the MCP endpoint at",
     );
+  }
+  const links =
+    paths !== undefined && hostsUploadLinks(publicUrl)
+      ? createUploadLinks(uploadLinks ?? {}, {
+          prefix: paths.origin + paths.uploads,
+          config,
+          timeoutMs: bodyTimeoutMs,
+          onError,
+        })
+      : undefined;
+  if (uploadLinks !== undefined && links === undefined) {
+    throw new TypeError("uploadLinks needs a publicUrl that is https, or http on localhost");
+  }
+  const selected = selectedTools(tools);
+  const none =
+    selected &&
+    withFilesHint(
+      selected,
+      noneListed(selected, access, config.version, undefined, links?.maxBytes),
+      SERVES_NO_FILES,
+    );
+  if (none !== undefined) {
+    throw new TypeError(`tools selects ${none}`);
   }
   const authorizationServer: AuthorizationServer | undefined =
     oauth &&
@@ -295,6 +320,9 @@ export function createRedmineMcpHandler(
           admin: redmine.admin,
           tools,
           textFormatting,
+          ...(links === undefined
+            ? {}
+            : { uploadLinks: linksFor(links, redmine, authInfo?.token ?? "") }),
           ...(redmine.kind === "bearer" ? { observe: redmine.observe } : {}),
         },
       );
@@ -385,6 +413,9 @@ export function createRedmineMcpHandler(
     if (path === paths.endpoint) {
       return endpoint(request);
     }
+    if (links !== undefined && path.startsWith(paths.uploads)) {
+      return links.serve(request, path.slice(paths.uploads.length));
+    }
     const { atRoot, inMount } = paths.resourceMetadata;
     if (bearer !== undefined && (path === atRoot || path === inMount)) {
       return publicDocument(request, bearer.metadata);
@@ -393,6 +424,27 @@ export function createRedmineMcpHandler(
       (await authorizationServer?.serve(request, path)) ??
       new Response("Not Found", { status: 404 })
     );
+  };
+}
+
+/** An API key reaches no Redmine before an upload, so it is checked before a link is handed out. */
+function linksFor(issuer: UploadLinkIssuer, redmine: RequestAuth, presented: string): UploadLinks {
+  const links = issuer.forCaller(redmine.auth, presented);
+  if (redmine.kind !== "key") {
+    return links;
+  }
+  return {
+    maxBytes: links.maxBytes,
+    async create(file) {
+      const verdict = await redmine.check();
+      if (verdict.kind === "refused") {
+        throw new RedmineError({ kind: "unauthorized", status: 401 });
+      }
+      if (verdict.kind === "unreachable") {
+        throw new RedmineError({ kind: "network", message: KEY_REFUSALS.unreachable[1] });
+      }
+      return links.create(file);
+    },
   };
 }
 
@@ -421,7 +473,7 @@ export function publicUrlProblem(publicUrl: string, oauth: boolean): string | un
   if (url.search !== "" || url.hash !== "" || url.username !== "" || url.password !== "") {
     return "must not carry a query, a fragment or credentials";
   }
-  const localhost = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  const localhost = LOCALHOST.has(url.hostname);
   if (oauth && url.protocol !== "https:" && !localhost) {
     return "must be https for OAuth, except on localhost";
   }

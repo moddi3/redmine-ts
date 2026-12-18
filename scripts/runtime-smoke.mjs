@@ -161,6 +161,55 @@ async function smoke(name, server) {
       expect(text === `sent by ${runtime}`, `inline.txt holds ${JSON.stringify(text)}`);
     });
 
+    await check("mcp upload link", async () => {
+      const handle = createRedmineMcpHandler({
+        baseUrl: server.baseUrl,
+        version,
+        publicUrl: "http://localhost/team/mcp",
+      });
+      const listed = await handle(
+        new Request("http://localhost/team/mcp", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            "X-Redmine-API-Key": server.adminKey,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: {
+              name: "attachments_upload_link",
+              arguments: { files: [{ filename: "linked.txt", content_type: "text/plain" }] },
+            },
+          }),
+        }),
+      );
+      const body = await listed.text();
+      const message = JSON.parse(/^data: (.*)$/m.exec(body)?.[1] ?? body);
+      const url = message.result?.structuredContent?.links?.[0]?.url;
+      expect(url?.startsWith("http://localhost/team/mcp/uploads/"), body.slice(0, 200));
+      const sent = await handle(
+        new Request(url, {
+          method: "POST",
+          body: new Blob([`linked by ${runtime}`]).stream(),
+          duplex: "half",
+        }),
+      );
+      expect(sent.status === 201, `the link answered ${sent.status}`);
+      const ref = await sent.json();
+      await rm.issues.update({ issue_id: issueId, uploads: [ref] });
+      const issue = await rm.issues.get({ issue_id: issueId, include: ["attachments"] });
+      const attached = issue.attachments.find((attachment) => attachment.filename === "linked.txt");
+      const text =
+        attached &&
+        new TextDecoder().decode(await (await rm.attachments.download(attached)).bytes());
+      expect(text === `linked by ${runtime}`, `linked.txt holds ${JSON.stringify(text)}`);
+      const again = await handle(new Request(url, { method: "POST", body: "x" }));
+      expect(again.status === 404, `a used link answered ${again.status}`);
+    });
+
     await check("422 validation", async () => {
       const kind = await errorKind(rm.issues.update({ issue_id: issueId, subject: "" }));
       expect(kind === "validation", `got ${kind}`);
@@ -232,7 +281,12 @@ function validatorConditions() {
   return failed.length === 0;
 }
 
-const PUBLIC_FUNCTIONS = ["createRedmineMcpHandler", "createRedmineMcpServer", "memoryGrantStore"];
+const PUBLIC_FUNCTIONS = [
+  "createRedmineMcpHandler",
+  "createRedmineMcpServer",
+  "memoryGrantStore",
+  "memoryUploadLinkStore",
+];
 
 const PUBLIC_TYPES = [
   "BearerGrant",
@@ -242,6 +296,8 @@ const PUBLIC_TYPES = [
   "RedmineMcpHandlerOptions",
   "RedmineMcpOptions",
   "RedmineOAuthOptions",
+  "UploadLinkOptions",
+  "UploadLinkStore",
 ];
 
 function typeNames(node) {
