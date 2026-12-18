@@ -5,7 +5,6 @@ import {
 } from "@modelcontextprotocol/server";
 import type { ReadResourceResult } from "@modelcontextprotocol/server";
 import { RedmineError } from "@redmine-ts/sdk";
-import type { RedmineErrorData } from "@redmine-ts/sdk";
 import { TEXT_TEMPLATES } from "@redmine-ts/toolkit";
 import type { RedmineTools } from "@redmine-ts/toolkit";
 
@@ -24,7 +23,7 @@ export async function readResource(
       throw new ProtocolError(ProtocolErrorCode.InvalidParams, error.message, error.toJSON());
     }
     if (RedmineError.is(error)) {
-      throw internalError(error);
+      throw new ProtocolError(ProtocolErrorCode.InternalError, error.message, error.toJSON());
     }
     throw error;
   }
@@ -36,8 +35,4 @@ export async function readResource(
     );
   }
   return { contents: [{ uri, ...read }] };
-}
-
-function internalError<D extends RedmineErrorData>(error: RedmineError<D>): ProtocolError {
-  return new ProtocolError(ProtocolErrorCode.InternalError, error.message, error.toJSON());
 }
