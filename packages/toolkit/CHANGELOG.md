@@ -1,5 +1,23 @@
 # @redmine-ts/toolkit
 
+## 0.22.0
+
+### Minor Changes
+
+- 44b80d2: `@redmine-ts/toolkit/workflows` exports `applyIssueUpdate(rm, lookups, update)`. It updates an issue given by names: it resolves the names as `resolveIssueUpdate` does, sends one update when every name resolves and something changes, and reads the issue back. The typed result says whether the update was refused, unchanged or written, and after a write lists the changes Redmine applied, the ones it left out, the journal that holds the notes, and whether a read after the write failed. The entry also exports its types, `AppliedIssueUpdate`, `IssueUpdateToApply`, `NotApplied` and `AddedJournal` among them.
+
+### Patch Changes
+
+- 0aa958d: `call` refuses a tool whose tier the access mode does not allow before the tool runs, with the `access_denied` error the SDK throws. What a caller now sees:
+
+  - `text_edit` in `read-only` reads nothing before it answers `access_denied`. It used to read the text first, and could answer `text_changed` instead.
+  - A refused `issues_transition` names `op` `transitionIssue` whether `status` is an id or a name. With an id, it used to name `updateIssue`. The refusal of `issues_apply_update` still names `updateIssue`, and the generated tools still name their operation. The other workflow tools name no `op`.
+  - `checklists_update` with `delete` in `no-delete` reads the checklist, and the SDK refuses the write. `deletes` now says that `` `_destroy` in `checklists_attributes` deletes that record ``, where it said `delete removes checklist items`. An id that the checklist lacks now answers `unknown_item` before that refusal.
+
+- Updated dependencies [0aa958d]
+- Updated dependencies [2f24036]
+  - @redmine-ts/sdk@0.18.0
+
 ## 0.21.0
 
 ### Minor Changes
