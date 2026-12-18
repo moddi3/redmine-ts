@@ -24,7 +24,6 @@ export const TOOL_GROUPS: ReadonlyMap<string, ReadonlyArray<string>> = new Map(
 
 export const TOOL_NAMES: ReadonlySet<string> = new Set([...TOOL_GROUPS.values()].flat());
 
-/** Every tool `createRedmineTools` can call with these settings, before the listing rules and the tools option. */
 export function buildTools(access: Access, settings: WorkflowSettings): ReadonlyArray<ToolSpec> {
   return [...workflowTools(access, settings), ...catalogTools, ...pluginTools(access)];
 }

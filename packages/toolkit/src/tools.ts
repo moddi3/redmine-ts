@@ -172,11 +172,9 @@ export interface Listing {
   readonly access: Access;
   readonly version: RedmineVersion | undefined;
   readonly plugins: ReadonlyArray<Plugin>;
-  /** Known only per request, as an OAuth user's admin flag is, so a check at startup leaves it undefined. */
   readonly admin: boolean | undefined;
 }
 
-/** The first rule that leaves `tool` out of the listing, or undefined when it is listed. */
 export function whyUnlisted(
   tool: ToolSpec,
   { access, version, plugins, admin }: Listing,
