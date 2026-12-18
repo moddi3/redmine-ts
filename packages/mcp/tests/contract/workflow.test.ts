@@ -463,19 +463,46 @@ describeServers("workflow tools", (server) => {
     expect(read).toEqual(ids);
   });
 
-  it("returns the start of a raw_request response past the budget", async () => {
-    const { issue_id } = await history();
-    const path = `issues/${issue_id}.json`;
-    const result = await value<{ response_text: string }>("raw_request", {
+  it("pages a raw_request GET of about 180 KB to its end with response_offset", async () => {
+    const subject = `MCP raw pages ${marker}`;
+    for (let n = 0; n < 12; n += 1) {
+      const lines = Array.from(
+        { length: 300 },
+        (_, line) => `Issue ${n} line ${line} ${"r".repeat(30)}`,
+      );
+      const issue = await sdk.issues.create({
+        project_id: server.projectIdentifier,
+        subject,
+        description: lines.join("\n"),
+      });
+      cleanup.push(() => sdk.issues.delete({ issue_id: issue.id }));
+    }
+    const request = {
       method: "GET",
-      path,
-      query: { include: "journals" },
-    });
-    const whole = await sdk.request({ method: "GET", path, query: { include: "journals" } });
-    expect(result).toMatchObject({ truncated: true, bytes: bytes(whole) });
-    expect(bytes(result)).toBeLessThanOrEqual(32_000);
-    expect(result.response_text.length).toBeGreaterThan(10_000);
-    expect(JSON.stringify(whole).startsWith(result.response_text)).toBe(true);
+      path: "issues.json",
+      query: { subject: `~${subject}`, status_id: "*", sort: "id", limit: 100 },
+    } as const;
+    const whole = JSON.stringify(await sdk.request(request));
+    expect(whole.length).toBeGreaterThan(180_000);
+    interface Part {
+      response_text: string;
+      response_range: { offset: number; next_offset: number | null; uri: null; hash: string };
+    }
+    const parts: Array<Part> = [];
+    let next: number | null = 0;
+    let hash: string | undefined;
+    while (next !== null) {
+      const part: Part = await value<Part>("raw_request", {
+        ...request,
+        ...(next === 0 ? {} : { response_offset: next, response_hash: hash }),
+      });
+      expect(part.response_range).toMatchObject({ offset: next, uri: null });
+      expect(bytes(part)).toBeLessThanOrEqual(32_000);
+      parts.push(part);
+      ({ next_offset: next, hash } = part.response_range);
+    }
+    expect(parts.length).toBeGreaterThan(5);
+    expect(parts.map((part) => part.response_text).join("")).toBe(whole);
   });
 
   it("returns a description and a note over 4000 characters whole in a result under the budget", async () => {

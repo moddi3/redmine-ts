@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { createRedmineMcpServer } from "../../src/index.ts";
 import { UNTRUSTED } from "../../../toolkit/src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
-import { callOk, checkOutputSchemaOnce, json, outputOf, serve } from "./harness.ts";
+import { callError, callOk, checkOutputSchemaOnce, json, outputOf, serve } from "./harness.ts";
 import type { Routes } from "./harness.ts";
 
 const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
@@ -337,35 +337,160 @@ describe("issues_get with journals under the result budget", () => {
   });
 });
 
+interface RawPart {
+  status: number;
+  response_text: string;
+  response_range: {
+    offset: number;
+    next_offset: number | null;
+    total_length: number;
+    remaining: number;
+    uri: null;
+    hash: string;
+  };
+  message: string;
+}
+
 describe("raw_request under the result budget", () => {
   const KEY = "a".repeat(40);
   const user = { id: 1, login: "admin", api_key: KEY, bio: "😀".repeat(1000) };
   const routes = { "GET /users/current.json": () => json({ user }) };
   const request = { method: "GET", path: "users/current.json" };
+  const shown = JSON.stringify({ user: { ...user, api_key: "[hidden by @redmine-ts/toolkit]" } });
 
-  it("returns the start of a response over the budget, cut between characters, with API keys hidden", async () => {
+  it("names neither text_read nor the old fields in its listing", async () => {
+    for (const access of ["read-only", "no-delete", "full"] as const) {
+      const { client } = await serve({}, { access });
+      const { tools } = await client.listTools();
+      const raw = JSON.stringify(tools.find((tool) => tool.name === "raw_request"));
+      expect(raw).toContain("response_offset");
+      expect(raw).not.toMatch(/text_read|window|clipped|truncated|"bytes"/);
+      expect(client.getInstructions()).not.toMatch(/window|clipped|truncated/);
+    }
+  });
+
+  it("returns the first part of a response over the budget, cut between characters, with API keys hidden", async () => {
     const { client } = await serve(routes, {}, { maxResultBytes: 1000 });
-    const result = (
-      await callOk<{
-        truncated: true;
-        bytes: number;
-        response_text: string;
-        message: string;
-      }>(client, "raw_request", request)
-    ).structuredContent;
-    const whole = JSON.stringify({ user: { ...user, api_key: "[hidden by @redmine-ts/toolkit]" } });
-    expect(result).toMatchObject({ truncated: true, bytes: bytes(JSON.parse(whole)) });
-    expect(result).not.toHaveProperty("response");
+    const result = (await callOk<RawPart>(client, "raw_request", request)).structuredContent;
+    expect(Object.keys(result)).toEqual(["status", "response_text", "response_range", "message"]);
+    expect(result.response_range).toMatchObject({
+      offset: 0,
+      next_offset: result.response_text.length,
+      total_length: shown.length,
+      remaining: shown.length - result.response_text.length,
+      uri: null,
+    });
+    expect(result.response_range.hash).toMatch(/^[0-9a-f]{12}$/);
     expect(result.message).toContain("limit and offset");
-    expect(whole.startsWith(result.response_text)).toBe(true);
+    expect(result.message).toContain(
+      `response_offset ${result.response_range.next_offset} and response_hash ${result.response_range.hash}`,
+    );
+    expect(result.message).not.toMatch(/text_read|window|clipped|truncated/);
+    expect(shown.startsWith(result.response_text)).toBe(true);
     expect(result.response_text).toContain('"api_key":"[hidden by @redmine-ts/toolkit]"');
     expect(result.response_text.at(-1)).toBe("😀".at(-1));
     expect(bytes(result)).toBeLessThanOrEqual(1000);
-    const grown = {
-      ...result,
-      response_text: whole.slice(0, result.response_text.length + 2),
-    };
-    expect(bytes(grown)).toBeGreaterThan(1000);
+  });
+
+  it("pages a GET response to its end with response_offset and response_hash, and the parts join into the whole", async () => {
+    const { client, seen } = await serve(routes, {}, { maxResultBytes: 1000 });
+    const parts: Array<RawPart> = [];
+    let next: number | null = 0;
+    let hash: string | undefined;
+    while (next !== null) {
+      const part: RawPart = (
+        await callOk<RawPart>(client, "raw_request", {
+          ...request,
+          ...(next === 0 ? {} : { response_offset: next, response_hash: hash }),
+        })
+      ).structuredContent;
+      expect(part.response_range.offset).toBe(next);
+      expect(part.message).toContain(`the part from offset ${next} that fits`);
+      expect(bytes(part)).toBeLessThanOrEqual(1000);
+      parts.push(part);
+      ({ next_offset: next, hash } = part.response_range);
+    }
+    expect(parts.length).toBeGreaterThan(3);
+    expect(parts.map((part) => part.response_text).join("")).toBe(shown);
+    expect(new Set(parts.map((part) => part.response_range.hash)).size).toBe(1);
+    expect(parts.at(-1)!.response_range).toMatchObject({ next_offset: null, remaining: 0 });
+    expect(parts.at(-1)!.message).toContain("last part");
+    expect(seen).toHaveLength(parts.length);
+  });
+
+  it("refuses with text_changed when the response no longer has response_hash", async () => {
+    let bio = "x".repeat(3000);
+    const { client } = await serve(
+      { "GET /users/current.json": () => json({ user: { id: 1, bio } }) },
+      {},
+      { maxResultBytes: 1000 },
+    );
+    const first = (await callOk<RawPart>(client, "raw_request", request)).structuredContent;
+    bio = "y".repeat(3000);
+    const result = await callError(client, "raw_request", {
+      ...request,
+      response_offset: first.response_range.next_offset,
+      response_hash: first.response_range.hash,
+    });
+    expect(texts(result)[0]).toContain(
+      "Send it again from response_offset 0 without response_hash",
+    );
+    expect(lastJson(result)).toMatchObject({
+      kind: "text_changed",
+      path: "users/current.json",
+      hash: expect.stringMatching(/^[0-9a-f]{12}$/),
+    });
+    expect(lastJson(result)).not.toMatchObject({ hash: first.response_range.hash });
+  });
+
+  it("returns the rest whole as a part when it fits, from response_offset", async () => {
+    const { client } = await serve(routes, {}, { maxResultBytes: 10_000 });
+    const result = (
+      await callOk<RawPart>(client, "raw_request", { ...request, response_offset: 10 })
+    ).structuredContent;
+    expect(result.response_text).toBe(shown.slice(10));
+    expect(result.response_range).toMatchObject({ offset: 10, next_offset: null, remaining: 0 });
+  });
+
+  it("refuses a response_offset past the end or inside a character", async () => {
+    const { client } = await serve(routes, {}, { maxResultBytes: 1000 });
+    const emoji = shown.indexOf("😀") + 1;
+    for (const response_offset of [shown.length + 1, emoji]) {
+      const result = await callError(client, "raw_request", { ...request, response_offset });
+      expect(lastJson(result)).toMatchObject({ kind: "invalid_input" });
+    }
+  });
+
+  it.each(["POST", "PUT", "PATCH", "DELETE"])(
+    "refuses response_offset or response_hash on a %s before sending anything",
+    async (method) => {
+      const { client, seen } = await serve({}, {}, { maxResultBytes: 1000 });
+      for (const extra of [{ response_offset: 0 }, { response_hash: "abc" }]) {
+        const result = await callError(client, "raw_request", {
+          method,
+          path: "issues/7.json",
+          ...extra,
+        });
+        expect(lastJson(result)).toMatchObject({ kind: "invalid_input" });
+        expect(texts(result)[0]).toContain("Nothing was sent.");
+      }
+      expect(seen).toEqual([]);
+    },
+  );
+
+  it("cuts a write response over the budget with uri null, and says the rest cannot be read again", async () => {
+    const { client } = await serve(
+      { "POST /plugin/things.json": () => json({ user }, 201) },
+      {},
+      { maxResultBytes: 1000 },
+    );
+    const result = (
+      await callOk<RawPart>(client, "raw_request", { method: "POST", path: "plugin/things.json" })
+    ).structuredContent;
+    expect(result).toMatchObject({ status: 201, response_range: { offset: 0, uri: null } });
+    expect(result.response_range.remaining).toBeGreaterThan(0);
+    expect(result.message).toContain("the rest cannot be read again");
+    expect(result.message).not.toContain("response_offset");
   });
 
   it("warns about user-written text in a response over the budget, and counts the warning", async () => {
@@ -377,21 +502,15 @@ describe("raw_request under the result budget", () => {
       {},
       { maxResultBytes: 1000 },
     );
-    const result = await callOk<{ response_text: string }>(client, "raw_request", {
+    const result = await callOk<RawPart>(client, "raw_request", {
       method: "GET",
       path: "issues/7.json",
     });
-    const truncated = result.structuredContent;
-    expect(Object.entries(truncated)[0]).toEqual(["warning", UNTRUSTED]);
+    const part = result.structuredContent;
+    expect(Object.entries(part)[0]).toEqual(["warning", UNTRUSTED]);
     expect(texts(result)[0]).toBe(UNTRUSTED);
-    expect(truncated).toMatchObject({ truncated: true });
-    expect(bytes(truncated)).toBeLessThanOrEqual(1000);
-    const whole = JSON.stringify(story);
-    const grown = {
-      ...truncated,
-      response_text: whole.slice(0, truncated.response_text.length + 1),
-    };
-    expect(bytes(grown)).toBeGreaterThan(1000);
+    expect(part.response_range.remaining).toBeGreaterThan(0);
+    expect(bytes(part)).toBeLessThanOrEqual(1000);
   });
 
   it("leaves the warning out of a response over the budget without user-written text", async () => {
@@ -414,7 +533,7 @@ describe("raw_request under the result budget", () => {
         { maxResultBytes },
       );
       const result = (
-        await callOk<{ response_text: string }>(client, "raw_request", {
+        await callOk<RawPart>(client, "raw_request", {
           method: "GET",
           path: "probe.json",
         })
@@ -423,8 +542,6 @@ describe("raw_request under the result budget", () => {
       expect(cut.isWellFormed(), `budget ${maxResultBytes}`).toBe(true);
       expect(whole.startsWith(cut)).toBe(true);
       expect(bytes(result)).toBeLessThanOrEqual(maxResultBytes);
-      const next = String.fromCodePoint(whole.codePointAt(cut.length)!);
-      expect(bytes({ ...result, response_text: cut + next })).toBeGreaterThan(maxResultBytes);
       lengths.add(cut.length);
     }
     expect(lengths.size).toBeGreaterThan(2);
@@ -442,7 +559,7 @@ describe("raw_request under the result budget", () => {
         method: "POST",
         path: "plugin/things.json",
       });
-      expect(result.structuredContent).toMatchObject({ status, truncated: true });
+      expect(result.structuredContent).toMatchObject({ status, response_range: { offset: 0 } });
     },
   );
 
@@ -487,8 +604,8 @@ describe("raw_request under the result budget", () => {
       arguments: { method: "GET", path: "fast.json" },
     });
     release();
-    expect(fast.structuredContent).toMatchObject({ status: 201, truncated: true });
-    expect((await slow).structuredContent).toMatchObject({ status: 202, truncated: true });
+    expect(fast.structuredContent).toMatchObject({ status: 201 });
+    expect((await slow).structuredContent).toMatchObject({ status: 202 });
   });
 
   it("returns a response that fits as {response}", async () => {
