@@ -144,7 +144,7 @@ function tooLargeForText(attachment: Attachment, size: number) {
   );
 }
 
-/** `unhidden` downloads the file as Redmine stores it, so the credential is hidden in the whole text, before a cut can split it. */
+/** `unhidden` downloads the file as Redmine stores it. This function hides the credential in the whole text, before a cut can split it. */
 export async function attachmentText(
   unhidden: Client,
   attachment: Attachment,

@@ -30,7 +30,6 @@ export function redactor(...auths: ReadonlyArray<Auth | undefined>): Redact {
   return redactorOf(credentialsOf(auths));
 }
 
-/** The string credentials of `auths` that `redact` hides, longest first. */
 function credentialsOf(auths: ReadonlyArray<Auth | undefined>): ReadonlyArray<string> {
   return auths
     .flatMap((auth) => {
@@ -44,7 +43,7 @@ function credentialsOf(auths: ReadonlyArray<Auth | undefined>): ReadonlyArray<st
 interface RedactingAuth {
   readonly auth: Auth | undefined;
   readonly redact: Redact;
-  /** What `redact` hides, longest first. A bearer source adds each token as it returns it. */
+  /** The credentials that `redact` hides, longest first. A bearer source adds each token as it returns it. */
   readonly credentials: ReadonlyArray<string>;
 }
 
@@ -121,16 +120,16 @@ function hideCredentials(text: string, credentials: ReadonlyArray<string>): stri
 }
 
 export interface HiddenKeys {
-  /** `redact(text)`. */
+  /** The text as `redact` shows it. */
   readonly text: string;
   /** In order, what each placeholder in `text` stands for. */
   readonly hidden: ReadonlyArray<string>;
 }
 
 /**
- * `text` with `credentials`, longest first, hidden as `redact` hides them, and in order what each placeholder in
- * it stands for: a credential, or the placeholder itself where `text` already held it. Undefined when hiding one
- * credential forms another in the text, so that the placeholders cannot be told apart.
+ * Hides `credentials`, longest first, in `text` as `redact` does. Also lists in order what each placeholder stands
+ * for: a credential, or the placeholder itself where `text` already held it. Returns undefined when hiding one
+ * credential forms another in the text, because the placeholders then cannot be told apart.
  */
 export function hideKeys(text: string, credentials: ReadonlyArray<string>): HiddenKeys | undefined {
   // A piece with `hidden` is a placeholder; only the others are searched for the next secret.
@@ -442,8 +441,8 @@ function define(
 const API_KEY_IN_TEXT = /("api_key"\s*:\s*)"(?:[^"\\]|\\.)*"?/g;
 
 /**
- * Reads each body as text, which changes the bytes of a file. With `errorsOnly`, a 2xx response passes as it
- * came, and only the others have their keys hidden, so a download keeps its bytes.
+ * Reads each body as text, which can change the bytes of a file. With `errorsOnly`, a 2xx response passes unread
+ * and only the others have their keys hidden. A client that downloads files needs `errorsOnly`.
  */
 export function hidingKeys(
   send: typeof fetch,

@@ -150,7 +150,7 @@ export const textEditTool: ToolSpec = defineTool({
       const keys = hideKeys(text, credentials);
       if (keys === undefined) {
         throw invalidInput(
-          "the text holds two of the server's credentials that overlap, so text_edit cannot keep them apart, and nothing was written",
+          "hiding one of the server's credentials forms another in the text, so text_edit cannot edit it. Nothing was written",
         );
       }
       const { text: shown, hidden } = keys;

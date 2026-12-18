@@ -156,7 +156,7 @@ describe("a browser's opaque redirect", () => {
   });
 });
 
-describe("text_edit and credentials that overlap in the text", () => {
+describe("text_edit and a credential that hiding another forms in the text", () => {
   /** The newer token starts with the end of the placeholder, so hiding the older one forms it in the text. */
   const OLDER = "fake-token-aaaaaaaaaaaaaaaaaaaa";
   const TAIL = "fake-tail-bbbbbbbbbbbb";

@@ -2,4 +2,4 @@
 "@redmine-ts/mcp": patch
 ---
 
-`text_edit` now returns an error result of kind `invalid_input` when two of the credentials the server hides overlap in the text, such as two tokens of one bearer source. It writes nothing. The request used to fail with a JSON-RPC error and no tool result.
+`text_edit` now returns an error result of kind `invalid_input` when hiding one of the server's credentials forms another in the text. Two tokens of one bearer source can do that. It writes nothing. The request used to fail with a JSON-RPC error and no tool result.
