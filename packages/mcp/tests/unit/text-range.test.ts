@@ -846,7 +846,7 @@ describe("a text attachment through attachments_download", () => {
     const result = await callOk(client, "attachments_download", { attachment_id: 41 });
     expect(result.structuredContent).toMatchObject({
       content: "none",
-      note: "huge.log is 5.0 MB, over the 5.0 MB limit for reading an attachment as text.",
+      note: "huge.log is 5.1 MB, over the 5.0 MB limit for reading an attachment as text.",
     });
     expect(sent(seen)).toEqual(["GET /attachments/41.json"]);
   });

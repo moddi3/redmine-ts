@@ -3,7 +3,7 @@ import type { Attachment, Issue } from "@redmine-ts/sdk";
 import type { Redact } from "./api-keys.ts";
 import type { Client, ResourceLink, ToolContext } from "./tools.ts";
 import { kindOf } from "./workflow/attachment-kind.ts";
-import { humanSize, MAX_UPLOAD_BYTES } from "./workflow/file-size.ts";
+import { humanLimit, humanSize, MAX_UPLOAD_BYTES } from "./workflow/file-size.ts";
 import { invalidInput } from "./workflow/invalid-input.ts";
 import { journalMarkdown } from "./workflow/journal-markdown.ts";
 import { journalEntry, labelsOf, resolveNames } from "./workflow/journals.ts";
@@ -89,7 +89,7 @@ const SOURCES: ReadonlyArray<TextSource> = [
     uriTemplate: "redmine://attachments/{id}",
     name: "attachment_text",
     title: "Redmine attachment text",
-    description: `The content of a text attachment, such as a log, as text, up to ${humanSize(MAX_UPLOAD_BYTES)}.`,
+    description: `The content of a text attachment, such as a log, as text, up to ${humanLimit(MAX_UPLOAD_BYTES)}.`,
     mimeType: "text/plain",
     pattern: /^redmine:\/\/attachments\/([1-9]\d*)$/,
     read: async (rm, { redact }, [id]) => {
@@ -139,7 +139,7 @@ export function attachmentUri(id: number): string {
 
 function tooLargeForText(attachment: Attachment, size: number) {
   return invalidInput(
-    `attachment ${attachment.id}, ${attachment.filename}, is ${humanSize(size)}, over the ${humanSize(MAX_UPLOAD_BYTES)} limit for reading an attachment as text. attachments_download with attachment_id ${attachment.id} returns the file's metadata`,
+    `attachment ${attachment.id}, ${attachment.filename}, is ${humanSize(size)}, over the ${humanLimit(MAX_UPLOAD_BYTES)} limit for reading an attachment as text. attachments_download with attachment_id ${attachment.id} returns the file's metadata`,
   );
 }
 

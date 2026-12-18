@@ -144,6 +144,14 @@ afterEach(() => {
 });
 
 describe("attachments_upload_link", () => {
+  it("describes a configured limit rounded down", async () => {
+    const { handle } = setup({ uploadLinks: { maxBytes: 5_000_000 } });
+    const client = await connect(handle);
+    const { tools } = await client.listTools();
+    const tool = tools.find((entry) => entry.name === "attachments_upload_link");
+    expect(tool?.description).toContain("takes at most 4.7 MB,");
+  });
+
   it("hands out links under the publicUrl's path that upload as the caller once", async () => {
     const { handle, redmine, send } = setup();
     const before = Date.now();

@@ -58,7 +58,7 @@ When a flag and `REDMINE_MCP_ACCESS` both set the access mode, the strictest one
 
 Over `--http` with an https `REDMINE_MCP_PUBLIC_URL`, or an http one on localhost, the server lists [`attachments_upload_link`](workflow-tools.md#send-a-file-over-http-with-an-upload-link). Two optional settings change its links. Either one without such a public URL stops the server at startup.
 
-| Environment variable                | Meaning                                                                                        |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `REDMINE_MCP_UPLOAD_LINK_MAX_BYTES` | The most bytes one link accepts. The default is 5,242,880, Redmine's default attachment limit. |
-| `REDMINE_MCP_UPLOAD_LINK_SECONDS`   | How long a link works, from 1 to 3600 seconds. The default is 300.                             |
+| Environment variable                | Meaning                                                                                                                                                                    |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `REDMINE_MCP_UPLOAD_LINK_MAX_BYTES` | The most bytes one link accepts. The default is 5,242,880, Redmine's default attachment limit. The tool's description rounds the limit down, so 5,000,000 reads as 4.7 MB. |
+| `REDMINE_MCP_UPLOAD_LINK_SECONDS`   | How long a link works, from 1 to 3600 seconds. The default is 300.                                                                                                         |
