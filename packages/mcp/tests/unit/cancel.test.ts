@@ -407,7 +407,7 @@ describe("a call cancelled before its tool runs", () => {
       jsonrpc: "2.0",
       id: 2,
       method: "tools/call",
-      params: { name: "issues_delete", arguments: { issue_id: 1 } },
+      params: { name: "raw_request", arguments: { method: "DELETE", path: "issues/1.json" } },
     });
     await clientEnd.send({
       jsonrpc: "2.0",

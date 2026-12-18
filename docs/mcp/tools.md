@@ -66,7 +66,7 @@ The access mode decides which tools the server lists and which requests the SDK 
 
 With `REDMINE_MCP_FILES_DIR` set, each mode lists one more tool, [`attachments_save`](workflow-tools.md#attach-and-save-files). Over HTTP with an https public URL, or an http one on localhost, `full` and `no-delete` list one more tool, [`attachments_upload_link`](workflow-tools.md#send-a-file-over-http-with-an-upload-link). With `REDMINE_MCP_PLUGINS=checklists`, `full` and `no-delete` list one more tool, `checklists_update`. In `no-delete`, it refuses `delete` before it sends anything.
 
-A client can still call a tool the mode hides, for example from a tool list it cached earlier. The server then answers with an error that names the mode, and the SDK sends nothing to Redmine.
+A client can still call a tool the mode hides, for example from a tool list it cached earlier. The server refuses it before the tool runs, with an error that names the mode and the method of the tool's write, so nothing reaches Redmine.
 
 `no-delete` also refuses an update that would make Redmine delete records:
 

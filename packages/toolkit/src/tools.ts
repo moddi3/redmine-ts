@@ -1,6 +1,6 @@
-import { VERSIONS } from "@redmine-ts/sdk";
+import { isAtLeastAsStrict, VERSIONS } from "@redmine-ts/sdk";
 import type { Access, Redmine, RedmineVersion } from "@redmine-ts/sdk";
-import type { JsonSchema } from "@redmine-ts/sdk/catalog";
+import type { CatalogEntry, JsonSchema } from "@redmine-ts/sdk/catalog";
 import type { Redact } from "./api-keys.ts";
 import type { Plugin } from "./plugins.ts";
 import type { ResultBudget } from "./result-budget.ts";
@@ -10,6 +10,13 @@ import type { JsonObject } from "./json.ts";
 export type Client = Redmine<RedmineVersion>;
 
 export type Tier = "read" | "write" | "delete";
+
+export type Method = CatalogEntry["method"];
+
+export interface Write {
+  readonly method: Exclude<Method, "GET">;
+  readonly op?: string;
+}
 
 export type Schema = JsonSchema & { readonly default?: unknown };
 
@@ -65,7 +72,6 @@ export interface UploadLinks {
 }
 
 export interface ToolContext {
-  readonly access: Access;
   readonly lookups: Lookups;
   readonly redact: Redact;
   /** The credentials that `redact` hides, longest first. */
@@ -117,7 +123,7 @@ export interface ToolSpec {
   readonly listedInputSchema?: Schema;
   readonly outputSchema: Schema;
   readonly annotations: Annotations;
-  readonly tier: Tier;
+  readonly write?: Write;
   readonly since: RedmineVersion;
   readonly until: RedmineVersion | null;
   readonly adminOnly?: AdminOnly;
@@ -131,14 +137,30 @@ export interface ToolSpec {
   readonly run: (rm: Client, input: JsonObject, context: ToolContext) => Promise<ToolResult>;
 }
 
-const TIERS: Readonly<Record<Access, ReadonlyArray<Tier>>> = {
-  full: ["read", "write", "delete"],
-  "no-delete": ["read", "write"],
-  "read-only": ["read"],
+const TIERS: Readonly<Record<Method, Tier>> = {
+  GET: "read",
+  POST: "write",
+  PUT: "write",
+  PATCH: "write",
+  DELETE: "delete",
+};
+
+export function tierOf(method: Method): Tier {
+  return TIERS[method];
+}
+
+export function toolTier(tool: ToolSpec): Tier {
+  return tool.write === undefined ? "read" : tierOf(tool.write.method);
+}
+
+const STRICTEST_ACCESS_ALLOWING: Readonly<Record<Tier, Access>> = {
+  read: "read-only",
+  write: "no-delete",
+  delete: "full",
 };
 
 export function allows(access: Access, tier: Tier): boolean {
-  return TIERS[access].includes(tier);
+  return isAtLeastAsStrict(STRICTEST_ACCESS_ALLOWING[tier], access);
 }
 
 /** Redmine answers 401 to a valid key on a path that does not end in a lower-case .json or .xml. */
@@ -151,7 +173,7 @@ export function isListed(
   access: Access,
   version: RedmineVersion | undefined,
 ): boolean {
-  if (!allows(access, tool.tier)) {
+  if (!allows(access, toolTier(tool))) {
     return false;
   }
   if (version === undefined) {

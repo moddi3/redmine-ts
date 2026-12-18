@@ -15,10 +15,9 @@ import type {
   Client,
   ResourceLink,
   Schema,
-  Tier,
   ToolSpec,
+  Write,
 } from "./tools.ts";
-import { allows } from "./tools.ts";
 import { allowWarning } from "./user-text.ts";
 import { isJsonObject } from "./json.ts";
 import {
@@ -73,11 +72,21 @@ const SHORT_ITEMS = new Map([["getIssues", SHORT_ISSUE]]);
 export const DEFAULT_LIMIT = 25;
 export const MAX_LIMIT = 100;
 
-export const BY_METHOD: Readonly<
-  Record<CatalogEntry["method"], { tier: Tier; annotations: Annotations }>
-> = {
+interface ByMethod<M extends Write["method"]> {
+  readonly write: { readonly method: M };
+  readonly annotations: Annotations;
+}
+
+interface MethodDefaults {
+  readonly GET: { readonly annotations: Annotations };
+  readonly POST: ByMethod<"POST">;
+  readonly PUT: ByMethod<"PUT">;
+  readonly PATCH: ByMethod<"PATCH">;
+  readonly DELETE: ByMethod<"DELETE">;
+}
+
+export const BY_METHOD: MethodDefaults = {
   GET: {
-    tier: "read",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -86,7 +95,7 @@ export const BY_METHOD: Readonly<
     },
   },
   POST: {
-    tier: "write",
+    write: { method: "POST" },
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -97,7 +106,7 @@ export const BY_METHOD: Readonly<
   // MCP counts an update of existing data as destructive. Redmine adds a journal each time an update
   // carries notes, so an update is not idempotent.
   PUT: {
-    tier: "write",
+    write: { method: "PUT" },
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -106,7 +115,7 @@ export const BY_METHOD: Readonly<
     },
   },
   PATCH: {
-    tier: "write",
+    write: { method: "PATCH" },
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -115,7 +124,7 @@ export const BY_METHOD: Readonly<
     },
   },
   DELETE: {
-    tier: "delete",
+    write: { method: "DELETE" },
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -346,7 +355,7 @@ export const LIST_TOOLS: ReadonlySet<string> = new Set(
 );
 
 function toolFor(entry: CatalogEntry): ToolSpec {
-  const { tier, annotations } = BY_METHOD[entry.method];
+  const { annotations } = BY_METHOD[entry.method];
   const operation = `${entry.namespace}.${entry.verb}`;
   const call = (rm: Client, input: JsonObject): CatalogResult => {
     const namespace: unknown = Object.getOwnPropertyDescriptor(rm, entry.namespace)?.value;
@@ -370,7 +379,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
     title: entry.title,
     description: describeTool(entry, adminOnly),
     annotations: { ...annotations, idempotentHint: entry.safety !== "write" },
-    tier,
+    ...(entry.method === "GET" ? {} : { write: { method: entry.method, op: entry.id } }),
     since: entry.since,
     until: entry.until,
     ...(adminOnly === undefined ? {} : { adminOnly }),
@@ -423,9 +432,9 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           outputSchema: withProperties(output.schema, {
             ...jsonSchema(CreatedFiles, "output").properties,
           }),
-          run: async (rm, input, { access }) => {
+          run: async (rm, input) => {
             const { uploads = [], include = [] } = CreateIssueInput.parse(input);
-            const ids = allows(access, "write") ? checkUploads(uploads) : [];
+            const ids = checkUploads(uploads);
             const ask = ids.length > 0 && !include.includes("attachments");
             const issue = await record(
               rm,
@@ -466,7 +475,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
               { ...OK, additionalProperties: true },
             ],
           },
-          run: async (rm, input, { access }) => {
+          run: async (rm, input) => {
             const {
               project_id,
               wiki_page_title,
@@ -474,7 +483,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
               uploads = [],
               include = [],
             } = UpdateWikiPageInput.parse(input);
-            const ids = allows(access, "write") ? checkUploads(uploads) : [];
+            const ids = checkUploads(uploads);
             if (ids.length === 0) {
               return { structured: withAttachmentEntries(await record(rm, input)) };
             }
@@ -534,16 +543,11 @@ function toolFor(entry: CatalogEntry): ToolSpec {
               ...jsonSchema(Added, "output").properties,
             },
           },
-          run: async (rm, input, { access, lookups }) => {
+          run: async (rm, input, { lookups }) => {
             const { issue_id, ...sent } = UpdateIssueInput.parse(input);
-            const write = async () => {
+            const read = await writeAndReadBack(rm, lookups, issue_id, sent, async () => {
               await call(rm, input);
-            };
-            if (!allows(access, "write")) {
-              await write();
-              return { structured: { ok: true } };
-            }
-            const read = await writeAndReadBack(rm, lookups, issue_id, sent, write);
+            });
             return { structured: { ok: true, ...addedResult(read) } };
           },
         };
@@ -553,9 +557,9 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           ...common,
           inputSchema: entry.inputSchema,
           outputSchema: { $schema: DRAFT, ...withProperties(OK, NEWS_FILES_OUTPUT) },
-          run: async (rm, input, { access }) => {
+          run: async (rm, input) => {
             const { uploads = [] } = WithUploads.parse(input);
-            const ids = allows(access, "write") ? checkUploads(uploads) : [];
+            const ids = checkUploads(uploads);
             const write = async () => {
               await call(rm, input);
             };
@@ -581,11 +585,9 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           ...common,
           inputSchema: entry.inputSchema,
           outputSchema: { $schema: DRAFT, ...withProperties(OK, FILE_OUTPUT) },
-          run: async (rm, input, { access }) => {
+          run: async (rm, input) => {
             const file = CreateFileInput.parse(input);
-            const [id] = allows(access, "write")
-              ? checkUploads([file], (_, field) => field ?? "the file")
-              : [];
+            const [id] = checkUploads([file], (_, field) => field ?? "the file");
             await call(rm, input);
             if (id === undefined) {
               return { structured: { ok: true } };

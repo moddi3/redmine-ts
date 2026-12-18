@@ -5,8 +5,8 @@ import { join, resolve } from "node:path";
 import { describe, expect, onTestFinished, test } from "vite-plus/test";
 import pkg from "../../package.json" with { type: "json" };
 import server from "../../server.json" with { type: "json" };
+import { ACCESS_MODES } from "@redmine-ts/sdk";
 import { TEXT_FORMATTINGS } from "@redmine-ts/toolkit";
-import { LEAST_TO_MOST_STRICT } from "../../src/access.ts";
 
 const stdio = {
   command: "npx",
@@ -36,7 +36,7 @@ describe("MCP Registry entry", () => {
         ),
       );
       expect(choices).toEqual({
-        REDMINE_MCP_ACCESS: LEAST_TO_MOST_STRICT,
+        REDMINE_MCP_ACCESS: ACCESS_MODES,
         REDMINE_MCP_TEXT_FORMATTING: TEXT_FORMATTINGS,
       });
     }

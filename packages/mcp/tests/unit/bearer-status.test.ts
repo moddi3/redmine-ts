@@ -388,6 +388,15 @@ describe("a bearer call beyond the token's scope", () => {
     ["reader", "raw_request", { method: "POST", path: "issues.json", body: {} }, "redmine:write"],
     ["alice", "raw_request", { method: "DELETE", path: "issues/1.json" }, "redmine:delete"],
     ["alice", "journals_update", { journal_id: 1, notes: "" }, "redmine:delete"],
+    ["reader", "issues_transition", { issue_id: 1, status: "Resolved" }, "redmine:write"],
+    ["reader", "issues_apply_update", { issue_id: 1, notes: "Done." }, "redmine:write"],
+    ["reader", "attachments_upload_link", { files: [{ filename: "shot.png" }] }, "redmine:write"],
+    [
+      "reader",
+      "text_edit",
+      { uri: "redmine://issues/1/description", hash: "0", edits: [{ old: "a", new: "b" }] },
+      "redmine:write",
+    ],
     [
       "alice",
       "raw_request",

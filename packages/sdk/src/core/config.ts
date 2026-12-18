@@ -2,7 +2,7 @@ import { VERSIONS } from "../generated/versions.ts";
 import type { RedmineVersion } from "../generated/versions.ts";
 import type { RedmineError } from "./errors.ts";
 import type { HttpMethod } from "./op.ts";
-import { invalidInput, own } from "./util.ts";
+import { invalidInput } from "./util.ts";
 
 export type Auth =
   /** Sent only as the X-Redmine-API-Key header. The `?key=` query form is not offered. */
@@ -105,11 +105,19 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+/** The access modes, least strict first. */
+export const ACCESS_MODES = ["full", "no-delete", "read-only"] as const;
+
 /**
  * Which HTTP methods the client sends. Anything else is refused with kind "access_denied" before a request, and
  * so is an update that would make Redmine delete records under "no-delete".
  */
-export type Access = "full" | "no-delete" | "read-only";
+export type Access = (typeof ACCESS_MODES)[number];
+
+/** True when `mode` refuses everything `than` refuses. */
+export function isAtLeastAsStrict(mode: Access, than: Access): boolean {
+  return ACCESS_MODES.indexOf(mode) >= ACCESS_MODES.indexOf(than);
+}
 
 const ACCESS_METHODS = {
   "read-only": ["GET"],
@@ -220,7 +228,7 @@ export function resolveConfig(config: RedmineConfig): ResolvedConfig {
       `unsupported Redmine version "${String(version)}", expected one of ${VERSIONS.join(", ")}`,
     );
   }
-  if (access !== "full" && own(ACCESS_METHODS, access) === undefined) {
+  if (!ACCESS_MODES.includes(access)) {
     throw invalidInput(
       `access must be "full", "no-delete" or "read-only", got "${String(access)}"`,
     );
