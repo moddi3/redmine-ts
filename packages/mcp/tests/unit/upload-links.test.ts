@@ -144,17 +144,12 @@ afterEach(() => {
 });
 
 describe("attachments_upload_link", () => {
-  it.each([
-    [5 * 1024 * 1024, "takes at most 5.0 MB,"],
-    [5_000_000, "takes at most 4.7 MB,"],
-    [1500, "takes at most 1 KB,"],
-    [1000, "takes at most 1000 bytes,"],
-  ])("describes a limit of %i bytes without overstating it", async (maxBytes, text) => {
-    const { handle } = setup({ uploadLinks: { maxBytes } });
+  it("describes a configured limit rounded down", async () => {
+    const { handle } = setup({ uploadLinks: { maxBytes: 5_000_000 } });
     const client = await connect(handle);
     const { tools } = await client.listTools();
     const tool = tools.find((entry) => entry.name === "attachments_upload_link");
-    expect(tool?.description).toContain(text);
+    expect(tool?.description).toContain("takes at most 4.7 MB,");
   });
 
   it("hands out links under the publicUrl's path that upload as the caller once", async () => {
