@@ -1,5 +1,17 @@
 # @redmine-ts/toolkit
 
+## 0.19.0
+
+### Minor Changes
+
+- 569b647: The new `text_edit` tool changes part of a description, a journal's notes or a wiki page by old and new text. An agent sends only the part that changes. `text_edit` takes the `hash` of the text the agent read, and refuses with `text_changed` when the text changed since. Each edit's `old` must occur exactly `count` times, 1 by default. Otherwise `text_edit` refuses with `edit_not_found`, `edit_ambiguous` or `edit_count_mismatch`, and writes nothing. For a wiki page, `text_edit` sends `version`, so Redmine refuses a stale write itself. For a description, `text_edit` reports a save it replaced as `overwrote`. `text_edit` matches the edits against the text as tool results show it, with a placeholder for the server's credential. It refuses an edit that would match into the credential or change it, and writes the credential back unchanged. `read-only` does not list it.
+- 76b8ad4: `issues_get`, `issue_context` and the wiki page tools now put `<field>_hash` beside a text that comes whole: `description_hash`, `notes_hash` or `text_hash`. It holds the `hash` the text's `<field>_range` would carry. A cut text keeps only its range. An empty text gets no hash. The result budget counts the hashes, so `issues_get` with journals can keep fewer journals than before, and `issue_context` cuts a text when its overview and range take fewer bytes than the whole text and its hash.
+
+### Patch Changes
+
+- Updated dependencies [b01e1af]
+  - @redmine-ts/sdk@0.15.0
+
 ## 0.18.0
 
 ### Minor Changes
