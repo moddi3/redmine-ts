@@ -168,17 +168,30 @@ export function isApiPath(url: string): boolean {
   return /\.(?:json|xml)$/.test(new URL(url, "http://redmine.invalid/").pathname);
 }
 
-export function isListed(
+export interface Listing {
+  readonly access: Access;
+  readonly version: RedmineVersion | undefined;
+  readonly plugins: ReadonlyArray<Plugin>;
+  readonly admin: boolean | undefined;
+}
+
+export function whyUnlisted(
   tool: ToolSpec,
-  access: Access,
-  version: RedmineVersion | undefined,
-): boolean {
-  if (!allows(access, toolTier(tool))) {
-    return false;
+  { access, version, plugins, admin }: Listing,
+): "access" | "plugin" | "admin" | undefined {
+  if (!allows(access, toolTier(tool)) || (version !== undefined && !supports(version, tool))) {
+    return "access";
   }
-  if (version === undefined) {
-    return true;
+  if (tool.plugin !== undefined && !plugins.includes(tool.plugin)) {
+    return "plugin";
   }
+  if (admin === false && tool.adminOnly !== undefined) {
+    return "admin";
+  }
+  return undefined;
+}
+
+function supports(version: RedmineVersion, tool: ToolSpec): boolean {
   const at = VERSIONS.indexOf(version);
   return (
     at >= VERSIONS.indexOf(tool.since) &&
