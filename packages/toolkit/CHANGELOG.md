@@ -1,5 +1,30 @@
 # @redmine-ts/toolkit
 
+## 0.15.0
+
+### Minor Changes
+
+- 124629f: The new `issues_apply_update` tool writes an issue update given by names. It takes the input of `issues_propose_update` and resolves every name the same way. The `no-delete` and `full` modes list it.
+
+  - When any name is refused, it writes nothing and returns an error result that lists every refused name with its candidates or allowed values.
+  - Otherwise it sends one update with the resolved ids, `subject` and `notes`, and returns the diff, the picks, and the journal that holds the notes.
+  - After the write, it reads the issue back. A change Redmine saved without applying, such as a status the workflow dropped, moves from `diff` to `not_applied`, and `message` names it. Notes that no new journal of the key's user holds, as when the key's role may not add notes, go to `not_applied` too.
+  - `ok` is `false` when Redmine answered success but applied none of the update.
+  - Notes that are only whitespace are not sent.
+  - A 422 from Redmine comes back with Redmine's messages, as for the other write tools.
+
+- a91f331: The new `issues_propose_update` tool takes an issue update by names and writes nothing. It returns the diff, the person picked for each user field, the refusals, and the ids that `issues_update` takes. Every access mode lists it.
+
+  - The status, tracker, priority, target version, category, and custom field values match by name. An exact name is taken, and so is the only partial match. Several matches are refused with every candidate. A name with no match is refused with the valid names.
+  - People match among the project's members, and locked users are skipped. An exact full name or login is taken when it names one member. Several matches are refused with each candidate's id, name, and login. The assignee and user custom fields also take a user id.
+  - `"me"` is the key's user. It is refused when that user is not a member. In a project of more than 500 members, it is taken with `more_members: true`, and Redmine checks the membership on the write.
+  - A key without admin rights reads logins only in projects of up to 25 members. An admin key reads up to 500 users that match. When the logins could not all be read, a one-word name is refused with kind `login_unchecked`, because it may be another member's login. The refusal lists the members whose name matches, with their ids. A candidate whose own login is the name is taken.
+  - A status outside the issue's workflow is refused with the allowed statuses.
+  - Two names for the same custom field are refused.
+  - With an admin key, custom field values match against the field definitions. With another key, field names come from the issue and values pass as given. `custom_fields_from` says which ran.
+
+  The new `@redmine-ts/toolkit/workflows` entry exports `resolveIssueUpdate` and `createLookups`, with no zod. The entry is experimental.
+
 ## 0.14.0
 
 ### Minor Changes
