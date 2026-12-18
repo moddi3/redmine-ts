@@ -14,7 +14,7 @@ import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { createRedmineTools, UnknownToolError } from "@redmine-ts/toolkit";
 import type { RedmineToolsOptions } from "@redmine-ts/toolkit";
 import pkg from "../package.json" with { type: "json" };
-import { ISSUE_TEMPLATE, readIssue } from "./resources.ts";
+import { readResource, RESOURCE_TEMPLATES } from "./resources.ts";
 import { withUserAgent } from "./user-agent.ts";
 
 export type RedmineMcpOptions = RedmineToolsOptions;
@@ -83,9 +83,11 @@ export function redmineMcpServer(
   });
   server.setRequestHandler("resources/list", () => ({ resources: [] }));
   server.setRequestHandler("resources/templates/list", () => ({
-    resourceTemplates: [ISSUE_TEMPLATE],
+    resourceTemplates: [...RESOURCE_TEMPLATES],
   }));
-  server.setRequestHandler("resources/read", (request) => readIssue(redmine, request.params.uri));
+  server.setRequestHandler("resources/read", (request) =>
+    readResource(redmine, request.params.uri),
+  );
   return server;
 }
 

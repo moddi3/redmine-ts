@@ -1,6 +1,6 @@
 import { constants, realpathSync } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
-import { lstat, open, readlink, realpath, rm, stat } from "node:fs/promises";
+import { access, lstat, open, readlink, realpath, rm, stat } from "node:fs/promises";
 import { isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import type { LocalFiles } from "../tools.ts";
 import { invalidInput } from "./invalid-input.ts";
@@ -25,6 +25,9 @@ export function localFiles(dir: string, { readDirs }: LocalFilesOptions = {}): L
       const roots = isAbsolute(path) ? [root, ...(await others())] : [root];
       const { inside, target } = await fileInside(roots, path);
       const { size } = await stat(target);
+      await access(target, constants.R_OK).catch((error: unknown) => {
+        throw unopenable(path, error);
+      });
       return { size, bytes: () => readChecked(inside, path, target, size) };
     },
     async save(filename, fallback, body) {
@@ -97,12 +100,9 @@ async function readChecked(
   // Without O_NONBLOCK, opening a FIFO blocks until a writer opens it.
   const flags = constants.O_RDONLY | NO_SYMLINKS | (constants.O_NONBLOCK ?? 0);
   const file = await open(target, flags).catch((error: unknown) => {
-    const code = errnoCode(error);
-    throw ["ELOOP", "ENOENT", "ENOTDIR"].includes(code ?? "")
+    throw ["ELOOP", "ENOENT", "ENOTDIR"].includes(errnoCode(error) ?? "")
       ? changed(path)
-      : invalidInput(
-          `path "${path}" could not be opened (${code ?? (error instanceof Error ? error.message : String(error))})`,
-        );
+      : unopenable(path, error);
   });
   try {
     const opened = await file.stat();
@@ -141,6 +141,11 @@ async function readChecked(
  * cannot be combined with O_NOFOLLOW. Elsewhere O_NOFOLLOW refuses one in the last segment.
  */
 const NO_SYMLINKS = process.platform === "darwin" ? 0x20_00_00_00 : (constants.O_NOFOLLOW ?? 0);
+
+function unopenable(path: string, error: unknown): Error {
+  const reason = errnoCode(error) ?? (error instanceof Error ? error.message : String(error));
+  return invalidInput(`path "${path}" could not be opened (${reason})`);
+}
 
 function changed(path: string): Error {
   return invalidInput(`path "${path}" changed while it was read`);

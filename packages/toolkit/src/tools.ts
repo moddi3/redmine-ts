@@ -27,7 +27,7 @@ export interface LocalFiles {
    */
   readonly readDirs?: () => Promise<ReadonlyArray<string>>;
   /**
-   * Refuses with kind invalid_input a path that is not a regular file inside the directory.
+   * Refuses with kind invalid_input a path that is not a readable regular file inside the directory.
    * `bytes()` refuses the same way a file that changed after `open`.
    */
   open(path: string): Promise<{ size: number; bytes(): Promise<Uint8Array> }>;
@@ -51,9 +51,18 @@ export interface ToolResult {
   readonly extra?: ReadonlyArray<ContentBlock>;
 }
 
+export interface ResourceLink {
+  type: "resource_link";
+  uri: string;
+  name: string;
+  title: string;
+  mimeType: string;
+}
+
 export type ContentBlock =
   | { type: "text"; text: string }
-  | { type: "image"; data: string; mimeType: string };
+  | { type: "image"; data: string; mimeType: string }
+  | ResourceLink;
 
 export type CallToolResult = {
   content: Array<ContentBlock>;

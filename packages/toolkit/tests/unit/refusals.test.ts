@@ -32,8 +32,8 @@ const MCP_0_10_0_REFUSALS: Array<[string, string, unknown, string, string]> = [
     "an unknown argument",
     "issues_get",
     { issue_id: 1, bogus: 1 },
-    'Invalid input for issues_get: unknown argument "bogus"; issues_get takes issue_id, include. Nothing was sent.',
-    String.raw`{"name":"RedmineError","message":"Invalid input: unknown argument \"bogus\"; issues_get takes issue_id, include","kind":"invalid_input","detail":"unknown argument \"bogus\"; issues_get takes issue_id, include"}`,
+    'Invalid input for issues_get: unknown argument "bogus"; issues_get takes issue_id, include, description_offset. Nothing was sent.',
+    String.raw`{"name":"RedmineError","message":"Invalid input: unknown argument \"bogus\"; issues_get takes issue_id, include, description_offset","kind":"invalid_input","detail":"unknown argument \"bogus\"; issues_get takes issue_id, include, description_offset"}`,
   ],
   [
     "unknown arguments",

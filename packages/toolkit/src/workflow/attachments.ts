@@ -138,9 +138,10 @@ export function uploadTool(
       const uploads: Array<z.output<typeof UploadRef>> = [];
       for (const [index, { read, ...meta }] of prepared.entries()) {
         try {
-          uploads.push(await rm.attachments.upload({ file: await read(), ...meta }));
+          const file = await read().catch(at(index));
+          uploads.push(await rm.attachments.upload({ file, ...meta }));
         } catch (error) {
-          if (uploads.length === 0 || !RedmineError.is(error)) {
+          if (uploads.length === 0) {
             throw error;
           }
           throw stopped(uploads, index, meta.filename, entries.length, error);
@@ -199,19 +200,24 @@ function stopped(
   index: number,
   filename: string,
   count: number,
-  error: RedmineError,
+  error: unknown,
 ): ToolError {
   const stored = index === 1 ? "files[0]" : `files[0] to files[${index - 1}]`;
+  const message = error instanceof Error ? error.message : String(error);
   return new ToolError(
     [
       `Redmine stored ${stored}, whose references are in uploads: attach them and do not upload them again.`,
-      `files[${index}] ("${filename}") failed: ${error.message.replace(/\.$/, "")}.`,
+      `files[${index}] ("${filename}") failed: ${message}.`,
       index === count - 1 ? "" : "Nothing after it was sent.",
       `Call attachments_upload again with files[${index}] onward.`,
     ]
       .filter(Boolean)
       .join(" "),
-    { kind: "upload_stopped", uploads, failed: { index, error: error.toJSON() } },
+    {
+      kind: "upload_stopped",
+      uploads,
+      failed: { index, error: RedmineError.is(error) ? error.toJSON() : { message } },
+    },
   );
 }
 
