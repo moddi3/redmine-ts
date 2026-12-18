@@ -43,7 +43,6 @@ async function overBudget(args: ToolArgs, routes: Readonly<Routes> = ROUTES): Pr
   return new TextEncoder().encode(JSON.stringify(whole)).length - 1;
 }
 
-/** `text` as issue_context shows a long one: its first 4000 characters as range 0 of `uri`. */
 async function overview(text: string, uri: string) {
   const end = 4000;
   const { hash } = await wholeText(text, uri);
@@ -613,7 +612,6 @@ describe("journal changes to long or multi-line text", () => {
 
   const JOURNAL = "redmine://issues/7/journals/1";
 
-  /** The cut diff issue_context returns, and the whole one in the journal its journal_uri names. */
   async function cutAndWhole(old_value: string, new_value: string) {
     const { client } = await serveDetails([attr("description", old_value, new_value)]);
     const { journals } = (

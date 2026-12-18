@@ -33,7 +33,6 @@ const MAX_EDITS = 1000;
 
 export interface LineDiff {
   readonly diff: string;
-  /** True when `short` left anything out. */
   readonly cut: boolean;
 }
 

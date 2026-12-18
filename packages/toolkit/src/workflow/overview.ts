@@ -2,7 +2,6 @@ import type { ResultBudget } from "../result-budget.ts";
 import { snap, wholeText } from "../text-range.ts";
 import type { TextRange } from "../text-range.ts";
 
-/** How much of a long description or note issue_context and the issue resource show before the rest. */
 export function overviewSize(_budget: ResultBudget): number {
   return 4000;
 }
@@ -43,7 +42,6 @@ export async function overview(
   return budget.size(shown) < budget.size({ [field]: text }) ? cut : undefined;
 }
 
-/** A Markdown line that names the text_read call for what it leaves out, such as the rest of a note. */
 export function textReadLine(
   lead: string,
   call: { readonly uri: string; readonly offset?: number },
