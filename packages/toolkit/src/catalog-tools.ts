@@ -332,12 +332,10 @@ const LISTED_FILTER_CONDITION: JsonSchema = {
 
 type Namespaces = Omit<Redmine, keyof Core<LatestVersion>>;
 
-/** `namespace.verb` of a method on the client. */
 type Operation = {
   [N in keyof Namespaces & string]: `${N}.${keyof Namespaces[N] & string}`;
 }[keyof Namespaces & string];
 
-/** The parts of a tool an override builds; inputSchema defaults to the entry's. */
 type Built = Pick<ToolSpec, "outputSchema" | "run" | "budgeted" | "returnsRanges"> &
   Partial<Pick<ToolSpec, "inputSchema">>;
 
@@ -347,19 +345,14 @@ interface OperationParts {
 }
 
 interface ItemParts {
-  /** The record the operation returns. */
   readonly output: JsonSchema;
   readonly record: (rm: Client, input: JsonObject) => Promise<Item>;
 }
 
 interface Override {
-  /** In place of the tool built for an operation that returns a record. */
   readonly item?: (parts: ItemParts) => Built;
-  /** In place of the tool built for an operation that returns nothing. */
   readonly empty?: (parts: OperationParts) => Built;
-  /** Sentences the description adds after what the tool returns. */
   readonly notes?: ReadonlyArray<string>;
-  /** A sentence the description adds after the ids the tool takes. */
   readonly idsNote?: string;
 }
 
