@@ -11,6 +11,7 @@ import type { Client, ResourceLink, ToolSpec } from "../tools.ts";
 import { UNTRUSTED } from "../user-text.ts";
 import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
 import { clip, journalRest, NEVER_CLIP, TEXT_CAP } from "./clip.ts";
+import { ChecklistItem, checklistOf } from "./checklists.ts";
 import { bestEffort, defineTool, ToolError } from "./define.ts";
 import { invalidInput } from "./invalid-input.ts";
 import { LINE_CAP } from "./diff.ts";
@@ -200,7 +201,22 @@ const IssueContextSchema = z.object({
     ),
 });
 
-type IssueContext = z.output<typeof IssueContextSchema>;
+const WithChecklist = IssueContextSchema.extend({
+  checklist: z
+    .array(ChecklistItem)
+    .optional()
+    .describe(
+      `The issue's checklist items, top first, for checklists_update. Kept whole by the result budget. Absent when checklist_unavailable says why. ${LATER_PAGE}`,
+    ),
+  checklist_unavailable: z
+    .string()
+    .optional()
+    .describe(
+      "Why checklist is absent: the key's user lacks View checklist, or the plugin is not installed.",
+    ),
+});
+
+type IssueContext = z.output<typeof WithChecklist>;
 
 type FirstPage = IssueContext & {
   issue: z.output<typeof IssueSchema>;
@@ -217,76 +233,82 @@ type Journals = Pick<
   "journals" | "journals_total" | "journals_omitted" | "journals_before"
 >;
 
-export const issueContextTool: ToolSpec = defineTool({
-  name: "issue_context",
-  title: "Get issue context",
-  description: [
-    "Everything to work on, triage or summarize an issue in one call, with ids in journals as names. Call it first, not issues_get.",
-    "Returns {issue, allowed_statuses: next statuses, relations: read from this issue, children: subtasks with status, attachments: newest first, attachments_total, attachments_omitted, watchers, journals, journals_total, journals_omitted, journals_before}.",
-    "Journals come oldest first. Each one's note is N in #note-N; Redmine's own is higher after one hidden from this key, such as another user's private note.",
-    'Over budget, attachments are cut to the newest in a quarter of it (issues_get with include ["attachments"] lists all), then journals stop, then long notes, then a long description, get a clip marker naming the call for all of it.',
-    "journals_before, journals_after and the call a journal's clip marker names return the issue as {id, updated_on} only.",
-    "Next: issues_transition sets the status by name, issues_update other fields or a note, attachments_download a file.",
-  ].join(" "),
-  input: z.strictObject({
-    issue_id: z.int().positive().describe("The issue id, 123 for #123."),
-    journals: z
-      .int()
-      .min(0)
-      .max(MAX_JOURNALS)
-      .default(DEFAULT_JOURNALS)
-      .describe(
-        `How many of the newest journals to include, ${DEFAULT_JOURNALS} by default, at most ${MAX_JOURNALS}, fewer past the result budget. 0 leaves them out.`,
-      ),
-    journals_before: z
-      .int()
-      .positive()
-      .optional()
-      .describe(
-        "A journal id, from journals_before of the last result: returns older journals, and the issue as {id, updated_on} only, because the first page carried the rest.",
-      ),
-    journals_after: z
-      .int()
-      .positive()
-      .optional()
-      .describe(
-        "A journal id, such as the newest one read: returns only newer journals, and the issue as {id, updated_on} only. Use it to check for replies.",
-      ),
-    full: z
-      .array(z.int().positive())
-      .default([])
-      .describe(
-        "Ids of journals to return unclipped, even if older than the newest `journals`. The page takes in those just before its oldest journal. One that the page does not reach still counts in journals_omitted and comes again on its own page. With journals 0, as a clip marker names, returns the issue as {id, updated_on} only.",
-      ),
-    notes_offset: z
-      .int()
-      .min(0)
-      .optional()
-      .describe(
-        "With one id in full: notes_range.next_offset of the last result, for the next part of its notes. text_read with notes_range.uri reads the same text.",
-      ),
-    notes_only: z
-      .boolean()
-      .default(false)
-      .describe(
-        "true: only journals with notes, each with its changes, for reading the discussion. journals, journals_omitted and journals_before count and page those only; journals_total and note still count every journal. A journal in full comes either way.",
-      ),
-  }),
-  output: IssueContextSchema,
-  ...BY_METHOD.GET,
-  budgeted: true,
-  alwaysLoad: true,
-  run: async (rm, input, { lookups, budget }) => {
-    if (input.notes_offset !== undefined && input.full.length !== 1) {
-      throw invalidInput(
-        `notes_offset needs exactly one journal id in full, and full has ${input.full.length}`,
-      );
-    }
-    const { context, wholes } = await issueContext(rm, lookups, input, budget);
-    const { structured, links } = cutNotes(context, input, budget, wholes);
-    return { structured, extra: links };
-  },
-});
+function defineIssueContext(checklists: boolean): ToolSpec {
+  return defineTool({
+    name: "issue_context",
+    title: "Get issue context",
+    description: [
+      "Everything to work on, triage or summarize an issue in one call, with ids in journals as names. Call it first, not issues_get.",
+      `Returns {issue, allowed_statuses: next statuses, relations: read from this issue, children: subtasks with status, ${checklists ? "checklist: items top first, checklist_unavailable, " : ""}attachments: newest first, attachments_total, attachments_omitted, watchers, journals, journals_total, journals_omitted, journals_before}.`,
+      "Journals come oldest first. Each one's note is N in #note-N; Redmine's own is higher after one hidden from this key, such as another user's private note.",
+      'Over budget, attachments are cut to the newest in a quarter of it (issues_get with include ["attachments"] lists all), then journals stop, then long notes, then a long description, get a clip marker naming the call for all of it.',
+      "journals_before, journals_after and the call a journal's clip marker names return the issue as {id, updated_on} only.",
+      "Next: issues_transition sets the status by name, issues_update other fields or a note, attachments_download a file.",
+    ].join(" "),
+    input: z.strictObject({
+      issue_id: z.int().positive().describe("The issue id, 123 for #123."),
+      journals: z
+        .int()
+        .min(0)
+        .max(MAX_JOURNALS)
+        .default(DEFAULT_JOURNALS)
+        .describe(
+          `How many of the newest journals to include, ${DEFAULT_JOURNALS} by default, at most ${MAX_JOURNALS}, fewer past the result budget. 0 leaves them out.`,
+        ),
+      journals_before: z
+        .int()
+        .positive()
+        .optional()
+        .describe(
+          "A journal id, from journals_before of the last result: returns older journals, and the issue as {id, updated_on} only, because the first page carried the rest.",
+        ),
+      journals_after: z
+        .int()
+        .positive()
+        .optional()
+        .describe(
+          "A journal id, such as the newest one read: returns only newer journals, and the issue as {id, updated_on} only. Use it to check for replies.",
+        ),
+      full: z
+        .array(z.int().positive())
+        .default([])
+        .describe(
+          "Ids of journals to return unclipped, even if older than the newest `journals`. The page takes in those just before its oldest journal. One that the page does not reach still counts in journals_omitted and comes again on its own page. With journals 0, as a clip marker names, returns the issue as {id, updated_on} only.",
+        ),
+      notes_offset: z
+        .int()
+        .min(0)
+        .optional()
+        .describe(
+          "With one id in full: notes_range.next_offset of the last result, for the next part of its notes. text_read with notes_range.uri reads the same text.",
+        ),
+      notes_only: z
+        .boolean()
+        .default(false)
+        .describe(
+          "true: only journals with notes, each with its changes, for reading the discussion. journals, journals_omitted and journals_before count and page those only; journals_total and note still count every journal. A journal in full comes either way.",
+        ),
+    }),
+    output: checklists ? WithChecklist : IssueContextSchema,
+    ...BY_METHOD.GET,
+    budgeted: true,
+    alwaysLoad: true,
+    run: async (rm, input, { lookups, budget }) => {
+      if (input.notes_offset !== undefined && input.full.length !== 1) {
+        throw invalidInput(
+          `notes_offset needs exactly one journal id in full, and full has ${input.full.length}`,
+        );
+      }
+      const { context, wholes } = await issueContext(rm, lookups, input, budget, checklists);
+      const { structured, links } = cutNotes(context, input, budget, wholes);
+      return { structured, extra: links };
+    },
+  });
+}
+
+export const issueContextTool: ToolSpec = defineIssueContext(false);
+
+export const issueContextWithChecklistTool: ToolSpec = defineIssueContext(true);
 
 type WholeNotes = ReadonlyMap<number, WholeText>;
 
@@ -342,6 +364,7 @@ async function issueContext(
   lookups: Lookups,
   input: ContextInput,
   budget: ResultBudget,
+  checklists: boolean,
 ): Promise<{ context: IssueContext; wholes: WholeNotes }> {
   const issue = await rm.issues.get({ issue_id: input.issue_id, include: [...INCLUDES] });
   const unknown = input.full.filter(
@@ -368,7 +391,10 @@ async function issueContext(
   );
   const fullOnly = input.journals === 0 && input.full.length > 0;
   if (input.journals_before === undefined && input.journals_after === undefined && !fullOnly) {
-    return { context: await firstPage(rm, lookups, issue, input, { budget, wholes }), wholes };
+    return {
+      context: await firstPage(rm, lookups, issue, input, { budget, wholes }, checklists),
+      wholes,
+    };
   }
   const page = await journalPage(rm, lookups, issue, input, budget);
   const head = { issue: { id: issue.id, updated_on: issue.updated_on } };
@@ -387,11 +413,13 @@ async function firstPage(
   issue: Issue,
   input: ContextInput,
   fit: Fit | undefined,
+  checklists: boolean,
 ): Promise<FirstPage> {
   const budget = fit?.budget;
-  const [page, children] = await Promise.all([
+  const [page, children, checklist] = await Promise.all([
     journalPage(rm, lookups, issue, input, budget),
     childrenOf(rm, issue),
+    checklists ? checklistOf(rm, issue.id) : {},
   ]);
   const fields = Object.fromEntries(
     Object.entries(issue).filter(([key]) => !(INCLUDES as ReadonlyArray<string>).includes(key)),
@@ -415,6 +443,7 @@ async function firstPage(
     })),
     relations: (issue.relations ?? []).flatMap((relation) => relationFrom(issue.id, relation)),
     children,
+    ...checklist,
     attachments: files.slice(0, listed),
     attachments_total: files.length,
     attachments_omitted: files.length - listed,
@@ -629,11 +658,12 @@ export async function issueMarkdown(
   rm: Client,
   lookups: Lookups,
   issue_id: number,
+  checklists: boolean,
 ): Promise<string> {
   const issue = await rm.issues.get({ issue_id, include: [...INCLUDES] });
   const input = { issue_id, journals: DEFAULT_JOURNALS, full: [] };
   const files = (issue.attachments ?? []).toSorted(newestFirst);
-  return markdown(await firstPage(rm, lookups, issue, input, undefined), files);
+  return markdown(await firstPage(rm, lookups, issue, input, undefined, checklists), files);
 }
 
 function markdown(context: FirstPage, files: ReadonlyArray<Attachment>): string {
@@ -687,6 +717,14 @@ function markdown(context: FirstPage, files: ReadonlyArray<Attachment>): string 
         const about = [tracker, status].filter((part) => part !== null).join(", ");
         return `- #${id} ${subject ?? ""}${about === "" ? "" : ` (${about})`}`;
       }),
+    ),
+    ...section(
+      "Checklist",
+      context.checklist_unavailable === undefined
+        ? (context.checklist ?? []).map(({ subject, is_done, is_section }) =>
+            is_section ? `- **${subject}**` : `- [${is_done ? "x" : " "}] ${subject}`,
+          )
+        : [context.checklist_unavailable],
     ),
     ...section(
       "Attachments",

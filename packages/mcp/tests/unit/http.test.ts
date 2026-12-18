@@ -483,6 +483,20 @@ describe("createRedmineMcpHandler", () => {
     );
   });
 
+  it("builds every request's server with the handler's plugins, and refuses an unknown one when created", async () => {
+    const { handle } = handler({ plugins: ["checklists"] });
+    const client = await connect(handle, "alice-key");
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name)).toContain("checklists_update");
+    // @ts-expect-error a value from outside TypeScript
+    expect(() => handler({ plugins: ["agile"] })).toThrow(
+      'plugins names "agile"; the plugins are checklists',
+    );
+    expect(() => handler({ tools: ["checklists"] })).toThrow(
+      "tools selects no tool that is listed without the checklists plugin setting",
+    );
+  });
+
   it("builds every request's server with the handler's tools, and refuses an unknown name when created", async () => {
     const { handle, keys } = handler({ tools: ["workflow", "issues_get"] });
     const client = await connect(handle, "alice-key");

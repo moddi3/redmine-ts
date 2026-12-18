@@ -27,6 +27,7 @@ import type { KeyVerdict } from "./redmine-key.ts";
 import {
   allows,
   checkResultBytes,
+  checkPlugins,
   checkTextFormatting,
   DEFAULT_RESULT_BYTES,
   forLog,
@@ -36,7 +37,7 @@ import {
   redactor,
   selectedTools,
 } from "@redmine-ts/toolkit";
-import type { Observation, TextFormatting, UploadLinks } from "@redmine-ts/toolkit";
+import type { Observation, Plugin, TextFormatting, UploadLinks } from "@redmine-ts/toolkit";
 import { strictest } from "./access.ts";
 import { createRedmineMcpServer } from "./server.ts";
 import { createUploadLinks, LOCALHOST, servedUploadLinks } from "./upload-links.ts";
@@ -161,6 +162,11 @@ export interface RedmineMcpHandlerOptions extends Omit<RedmineConfig, "auth"> {
    */
   textFormatting?: TextFormatting;
   /**
+   * The Redmine plugins every request's server adds tools for, as `plugins` of
+   * createRedmineMcpServer. An unknown name throws a TypeError when you create the handler.
+   */
+  plugins?: ReadonlyArray<Plugin>;
+  /**
    * Settings of attachments_upload_link, which hands out one-time URLs at `<publicUrl>/uploads/` that
    * stream a file to Redmine as the caller who asked for them. It is listed when publicUrl is https,
    * or http on localhost, and these settings throw a TypeError without such a publicUrl.
@@ -237,12 +243,14 @@ export function createRedmineMcpHandler(
     maxResultBytes = DEFAULT_RESULT_BYTES,
     tools,
     textFormatting,
+    plugins,
     uploadLinks,
     ...config
   } = rest;
   validateRedmineConfig(config);
   checkResultBytes(maxResultBytes);
   checkTextFormatting(textFormatting);
+  checkPlugins(plugins);
   const access = config.access ?? "full";
   if (oauth !== undefined && external !== undefined) {
     throw new TypeError("oauth and verifier exclude each other: use one authorization server");
@@ -271,7 +279,7 @@ export function createRedmineMcpHandler(
     selected &&
     withFilesHint(
       selected,
-      noneListed(selected, access, config.version, { uploadLinks: links }),
+      noneListed(selected, access, config.version, { uploadLinks: links, plugins }),
       SERVES_NO_FILES,
     );
   if (none !== undefined) {
@@ -319,6 +327,7 @@ export function createRedmineMcpHandler(
           admin: redmine.admin,
           tools,
           textFormatting,
+          plugins,
           ...(links === undefined
             ? {}
             : { uploadLinks: linksFor(links, redmine, authInfo?.token ?? "") }),

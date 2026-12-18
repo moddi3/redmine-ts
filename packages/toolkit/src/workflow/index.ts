@@ -1,10 +1,12 @@
 import type { Access } from "@redmine-ts/sdk";
+import type { Plugin } from "../plugins.ts";
 import type { TextFormatting } from "../text-formatting.ts";
 import type { ToolSpec } from "../tools.ts";
 import { applyUpdateTool, proposeUpdateTool } from "./update-tools.ts";
 import { downloadTool, saveTool, uploadLinkTool, uploadTool } from "./attachments.ts";
+import { checklistsUpdateTool } from "./checklists.ts";
 import { MAX_UPLOAD_BYTES } from "./file-size.ts";
-import { issueContextTool } from "./issue-context.ts";
+import { issueContextTool, issueContextWithChecklistTool } from "./issue-context.ts";
 import { peopleFindTool } from "./people.ts";
 import { rawRequestTool } from "./raw-request.ts";
 import { referenceDataTool } from "./reference-data.ts";
@@ -17,15 +19,16 @@ export interface WorkflowSettings {
   readonly readsMore?: boolean;
   /** Lists `attachments_upload_link`, as `RedmineToolsOptions.uploadLinks` does. */
   readonly uploadLinks?: { readonly maxBytes: number } | undefined;
+  readonly plugins?: ReadonlyArray<Plugin>;
 }
 
 function build(
   access: Access,
-  { dir, textFormatting, readsMore = false, uploadLinks }: WorkflowSettings,
+  { dir, textFormatting, readsMore = false, uploadLinks, plugins = [] }: WorkflowSettings,
   saves: boolean,
 ): ReadonlyArray<ToolSpec> {
   return [
-    issueContextTool,
+    plugins.includes("checklists") ? issueContextWithChecklistTool : issueContextTool,
     textReadTool,
     referenceDataTool,
     peopleFindTool,
@@ -53,8 +56,8 @@ export function workflowTools(
   access: Access,
   settings: WorkflowSettings = {},
 ): ReadonlyArray<ToolSpec> {
-  const { dir, textFormatting, readsMore = false, uploadLinks } = settings;
-  const key = `${access} ${dir} ${textFormatting} ${readsMore} ${uploadLinks?.maxBytes}`;
+  const { dir, textFormatting, readsMore = false, uploadLinks, plugins = [] } = settings;
+  const key = `${access} ${dir} ${textFormatting} ${readsMore} ${uploadLinks?.maxBytes} ${plugins.join(",")}`;
   let tools = toolsSharingSchemas.get(key);
   if (tools === undefined) {
     tools = build(access, settings, dir !== undefined);
@@ -67,4 +70,15 @@ export function workflowTools(
     toolsSharingSchemas.set(key, tools);
   }
   return tools;
+}
+
+const checklistsTools = new Map<Access, ToolSpec>();
+
+export function pluginTools(access: Access): ReadonlyArray<ToolSpec> {
+  let tool = checklistsTools.get(access);
+  if (tool === undefined) {
+    tool = checklistsUpdateTool(access);
+    checklistsTools.set(access, tool);
+  }
+  return [tool];
 }

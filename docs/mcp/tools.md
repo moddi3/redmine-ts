@@ -1,6 +1,6 @@
 # MCP tools
 
-The server lists ten hand-written workflow tools for the common jobs, or eleven with a files directory or upload links, and one generated tool for each SDK method. A deployment can [list fewer by group](#choose-tools-by-group). This page covers which tools a server lists, how to filter and page a list, and what a tool returns. [Workflow tools in detail](workflow-tools.md) covers how `issue_context`, `reference_data`, `people_find`, `issues_propose_update`, `issues_apply_update`, and the file tools work.
+The server lists ten hand-written workflow tools for the common jobs, or eleven with a files directory or upload links, and one generated tool for each SDK method. The [plugins setting](#plugin-tools) adds typed tools for a Redmine plugin. A deployment can [list fewer by group](#choose-tools-by-group). This page covers which tools a server lists, how to filter and page a list, and what a tool returns. [Workflow tools in detail](workflow-tools.md) covers how `issue_context`, `reference_data`, `people_find`, `issues_propose_update`, `issues_apply_update`, and the file tools work.
 
 ## Workflow tools
 
@@ -19,6 +19,14 @@ Ten hand-written tools, eleven with a files directory or upload links, cover wha
 | [`attachments_upload_link`](workflow-tools.md#send-a-file-over-http-with-an-upload-link) | write | Returns one-time links that send 1 to 20 local files to Redmine with curl, so their bytes stay out of the conversation. Each upload answers the reference that `attachments_upload` returns. Listed only over HTTP with an https public URL, or an http one on localhost.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `attachments_download`                                                                   | read  | Returns an image up to 1 MB as image content, a text file up to 100 KB as text, or a thumbnail. Any other file returns its metadata and a note.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `raw_request`                                                                            | read  | Sends one request to any REST path, for plugin endpoints and fields the typed tools miss. Every access mode lists it. The access mode decides which methods it sends, and its hints and description say so. Its `body` schema lists the six JSON types, because Claude Code 2.1.212 sends an argument with no type as a JSON string ([anthropics/claude-code#82652](https://github.com/anthropics/claude-code/issues/82652)). With an untyped `body`, an object would reach Redmine as text. [Plugin recipes](plugins.md) give calls for additional_tags, DMSF, and RedmineUP Agile, Checklists, and Helpdesk.                                                                                                    |
+
+## Plugin tools
+
+`REDMINE_MCP_PLUGINS`, `--plugins`, or the `plugins` option names the Redmine plugins the server adds tools for. Without it, the server lists none of these tools and sends no plugin request. [Turn on a plugin's tools](plugins.md#turn-on-typed-support-with-the-plugins-setting) says why this is a setting and not a tool group.
+
+| Tool                                                                            | Plugin       | Kind  | What it does                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------- | ------------ | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`checklists_update`](plugins.md#change-checklist-items-with-checklists_update) | `checklists` | write | Adds, renames, ticks, unticks, moves, and deletes the items of an issue's RedmineUP Checklists checklist in one call, and returns the whole list. The setting also adds the checklist to `issue_context`. |
 
 ## Generated tools
 
@@ -39,9 +47,9 @@ Inputs take ids, not names. `reference_data` maps the common names to ids in one
 
 ## Which tools the server lists
 
-Four settings decide which tools `tools/list` returns: the [tools setting](#choose-tools-by-group), the access mode, the declared Redmine version, and whether the key belongs to an admin. A files directory adds `attachments_save`. Over OAuth, a request uses the stricter of the server's mode and the mode of the token's [scope](authentication.md#scopes-and-access-modes).
+Four settings decide which tools `tools/list` returns: the [tools setting](#choose-tools-by-group), the access mode, the declared Redmine version, and whether the key belongs to an admin. A files directory adds `attachments_save`, and the [plugins setting](#plugin-tools) adds the plugin tools. Over OAuth, a request uses the stricter of the server's mode and the mode of the token's [scope](authentication.md#scopes-and-access-modes).
 
-The counts on this page are for an admin's key, Redmine 7.0 or no declared version, and no files directory.
+The counts on this page are for an admin's key, Redmine 7.0 or no declared version, no files directory, and no plugins.
 
 Wherever the server lists `issue_context` and `reference_data`, they carry `_meta["anthropic/alwaysLoad"]`, so Claude Code loads them without a tool search. [Choose which tools Claude Code loads upfront](clients.md#choose-which-tools-claude-code-loads-upfront) describes the key and the client's settings.
 
@@ -55,7 +63,7 @@ The access mode decides which tools the server lists and which requests the SDK 
 | `no-delete` | 82 tools. The `DELETE` tools are gone.                  | `GET`, `POST`, `PUT`, `PATCH`. |
 | `read-only` | 47 tools, the reads and `raw_request` limited to `GET`. | `GET` only.                    |
 
-With `REDMINE_MCP_FILES_DIR` set, each mode lists one more tool, [`attachments_save`](workflow-tools.md#attach-and-save-files). Over HTTP with an https public URL, or an http one on localhost, `full` and `no-delete` list one more tool, [`attachments_upload_link`](workflow-tools.md#send-a-file-over-http-with-an-upload-link).
+With `REDMINE_MCP_FILES_DIR` set, each mode lists one more tool, [`attachments_save`](workflow-tools.md#attach-and-save-files). Over HTTP with an https public URL, or an http one on localhost, `full` and `no-delete` list one more tool, [`attachments_upload_link`](workflow-tools.md#send-a-file-over-http-with-an-upload-link). With `REDMINE_MCP_PLUGINS=checklists`, `full` and `no-delete` list one more tool, `checklists_update`. In `no-delete`, it refuses `delete` before it sends anything.
 
 A client can still call a tool the mode hides, for example from a tool list it cached earlier. The server then answers with an error that names the mode, and the SDK sends nothing to Redmine.
 
@@ -96,22 +104,28 @@ When Redmine does not answer or refuses the key, the server lists every tool. It
 
 ### Listing size
 
-On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` with the version declared as 7.0, the admin tools listed, no files directory, and upload links on, as an HTTP server with an https public URL lists them. Without upload links, the listing drops `attachments_upload_link` and one sentence of `attachments_upload`, 2,080 bytes in `full` mode. It runs no Redmine. The sizes are bytes of JSON.
+On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` with the version declared as 7.0, the admin tools listed, no files directory, and upload links on, as an HTTP server with an https public URL lists them. Without upload links, the listing drops `attachments_upload_link` and one sentence of `attachments_upload`, 2,080 bytes in `full` mode. It runs no Redmine. The sizes are bytes of JSON. The plugins setting is off by default, so the rows without plugins are the default listing. `checklists` adds `checklists_update` and the checklist fields of `issue_context`'s output schema.
 
-| Tools setting                  | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
-| ------------------------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |
-| (every tool)                   | full      |   102 | 300,787 |        133,907 |       104,064 |       38,999 |
-| (every tool)                   | no-delete |    83 | 283,626 |        130,943 |        98,301 |       35,043 |
-| (every tool)                   | read-only |    47 | 177,492 |         95,888 |        47,506 |       23,126 |
-| `workflow`                     | full      |    11 |  61,016 |         39,297 |         9,846 |        9,153 |
-| `workflow`                     | no-delete |    11 |  61,118 |         39,297 |         9,846 |        9,255 |
-| `workflow`                     | read-only |     7 |  43,614 |         29,266 |         6,603 |        5,983 |
-| `issues,time_entries`          | full      |    14 |  61,748 |         29,130 |        23,672 |        5,738 |
-| `issues,time_entries`          | no-delete |     9 |  56,476 |         28,350 |        21,447 |        4,636 |
-| `issues,time_entries`          | read-only |     4 |  30,318 |         17,170 |         9,979 |        2,272 |
-| `workflow,issues,time_entries` | full      |    25 | 122,763 |         68,427 |        33,518 |       14,891 |
-| `workflow,issues,time_entries` | no-delete |    20 | 117,593 |         67,647 |        31,293 |       13,891 |
-| `workflow,issues,time_entries` | read-only |    11 |  73,931 |         46,436 |        16,582 |        8,255 |
+| Tools setting                  | Plugins      | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
+| ------------------------------ | ------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |
+| (every tool)                   | (none)       | full      |   102 | 300,787 |        133,907 |       104,064 |       38,999 |
+| (every tool)                   | (none)       | no-delete |    83 | 283,626 |        130,943 |        98,301 |       35,043 |
+| (every tool)                   | (none)       | read-only |    47 | 177,492 |         95,888 |        47,506 |       23,126 |
+| `workflow`                     | (none)       | full      |    11 |  61,016 |         39,297 |         9,846 |        9,153 |
+| `workflow`                     | (none)       | no-delete |    11 |  61,118 |         39,297 |         9,846 |        9,255 |
+| `workflow`                     | (none)       | read-only |     7 |  43,614 |         29,266 |         6,603 |        5,983 |
+| `issues,time_entries`          | (none)       | full      |    14 |  61,748 |         29,130 |        23,672 |        5,738 |
+| `issues,time_entries`          | (none)       | no-delete |     9 |  56,476 |         28,350 |        21,447 |        4,636 |
+| `issues,time_entries`          | (none)       | read-only |     4 |  30,318 |         17,170 |         9,979 |        2,272 |
+| `workflow,issues,time_entries` | (none)       | full      |    25 | 122,763 |         68,427 |        33,518 |       14,891 |
+| `workflow,issues,time_entries` | (none)       | no-delete |    20 | 117,593 |         67,647 |        31,293 |       13,891 |
+| `workflow,issues,time_entries` | (none)       | read-only |    11 |  73,931 |         46,436 |        16,582 |        8,255 |
+| (every tool)                   | `checklists` | full      |   103 | 305,045 |        135,290 |       105,912 |       39,770 |
+| (every tool)                   | `checklists` | no-delete |    84 | 287,904 |        132,326 |       100,149 |       35,834 |
+| (every tool)                   | `checklists` | read-only |    47 | 178,198 |         96,543 |        47,506 |       23,177 |
+| `workflow,checklists`          | `checklists` | full      |    12 |  65,274 |         40,680 |        11,694 |        9,924 |
+| `workflow,checklists`          | `checklists` | no-delete |    12 |  65,396 |         40,680 |        11,694 |       10,046 |
+| `workflow,checklists`          | `checklists` | read-only |     7 |  44,320 |         29,921 |         6,603 |        6,034 |
 
 ### Choose tools by group
 
@@ -124,9 +138,10 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 - A selection that the access mode or the declared version leaves empty also stops the server at startup, such as `issues_delete` with `read-only`, and so does `attachments_save` without a files directory. `createRedmineMcpHandler` throws a `TypeError` for it. The admin check does not, because it depends on each key.
 - A call to a tool that the setting leaves out returns an error result that names the setting and the tool's group, and the server sends nothing to Redmine. Its JSON has the kind `not_listed`.
 - The server leaves out of its instructions each sentence that names a tool it does not list, and the paragraph on paging when it lists no list tool. Tool descriptions stay the same, so `issue_context` still names `issues_get`.
+- The `checklists` group holds the plugin tools of the `checklists` plugin. The tools setting filters them like any group, but never lists them without the [plugins setting](#plugin-tools). A selection that names only `checklists` without that setting stops the server at startup.
 - `raw_request` is listed only when the setting names `workflow` or `raw_request`. It reaches every REST path, plugins included, so it covers the operations the chosen groups leave out. Keep it unless the agent must stay with the typed tools. [Safety checklist](security.md#safety-checklist) says what it can reach.
 
-The `workflow` group holds the hand-written tools, `issues_transition` and the attachment file tools included. Each other group is an SDK namespace in snake case, with the generated tools of that namespace:
+The `workflow` group holds the hand-written tools, `issues_transition` and the attachment file tools included. The `checklists` group holds `checklists_update`. Each other group is an SDK namespace in snake case, with the generated tools of that namespace:
 
 | Group              | Tools                                                                                                                                                                                                                                          |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -155,6 +170,7 @@ The `workflow` group holds the hand-written tools, `issues_transition` and the a
 | `journals`         | `journals_update`                                                                                                                                                                                                                              |
 | `repositories`     | `repositories_add_related_issue`, `repositories_remove_related_issue`                                                                                                                                                                          |
 | `watchers`         | `watchers_add`, `watchers_remove`                                                                                                                                                                                                              |
+| `checklists`       | `checklists_update`                                                                                                                                                                                                                            |
 
 ### How long a client may keep the list
 

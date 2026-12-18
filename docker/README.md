@@ -44,6 +44,7 @@ You must pull the images first. From the repository root, `docker compose -f doc
 
 - `node scripts/redmine-plugins.ts up` builds the images on first use, starts the servers, seeds them, and writes `.redmine/plugins.json`. You can rerun it safely.
 - `node scripts/redmine-plugins.ts smoke` checks the Checklists REST API on both servers and exits non-zero on failure. On a throwaway issue, it adds an item with `PUT issues/:id.json` and an index-keyed `checklists_attributes`, reads it back with `GET issues/:id/checklists.json`, ticks it as `doer`, and deletes the issue.
+- `vp run test:plugins` in `packages/toolkit` runs the plugin contract tests on both servers, as each seeded user.
 - `node scripts/redmine-plugins.ts down` removes the containers and volumes, which wipes all data. The images stay.
 
 | Key   | Service             | Image                          | URL                     |
@@ -65,7 +66,7 @@ Checklists needs the `redmineup` gem, which the build pins to 1.1.19. Each image
 The seed:
 
 - Enables the REST API and loads the default data.
-- Creates `admin` (password `plugins-admin-pass-1`), `member` (password `plugins-member-pass-1`), and `doer` (password `plugins-doer-pass-1`).
+- Creates `admin` (password `plugins-admin-pass-1`), `member` (password `plugins-member-pass-1`), `doer` (password `plugins-doer-pass-1`), `viewer` (password `plugins-viewer-pass-1`), and `outsider` (password `plugins-outsider-pass-1`).
 - Creates the private project `plugins-test` with all trackers and the issue tracking and issue templates modules. Checklists has no project module of its own.
-- Makes `member` a `Checklist Editor`, who may add, edit, and tick checklist items and edit issue templates. Makes `doer` a `Checklist Doer`, with `done_checklists` but not `edit_checklists`.
+- Makes `member` a `Checklist Editor`, who may add, edit, and tick checklist items and edit issue templates. Makes `doer` a `Checklist Doer`, with `done_checklists` but not `edit_checklists`. Makes `viewer` a `Checklist Viewer`, who may edit issues and view checklists but not change them. Makes `outsider` an `Issue Editor`, who may edit issues and has no checklist permission.
 - Leaves the API keys to Redmine, which generates each one once. The keys reach only the git-ignored `.redmine/plugins.json`.

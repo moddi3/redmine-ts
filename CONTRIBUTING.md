@@ -55,6 +55,8 @@ Contract tests run the packages against real Redmine servers in Docker: Redmine 
 
 Contract tests fail when the servers are not up. `node scripts/redmine-env.ts smoke` runs a REST sanity check against every server. Use `node scripts/redmine-env.ts up` instead of `vp run redmine:up`. Docker state is not an input of the `vp run` cache, so after Docker restarts, `vp run redmine:up` can replay an old success and start nothing. [docker/README.md](docker/README.md) lists the ports, the seeded users and projects, and the timings.
 
+The plugin contract tests run the toolkit's RedmineUP Checklists support against Redmine 6.1 and 7.0 with the plugin installed. Start those servers with `node scripts/redmine-plugins.ts up`, run `vp run --no-cache test:plugins` in `packages/toolkit`, and remove them with `node scripts/redmine-plugins.ts down`. They use their own Compose project and `.redmine/plugins.json`, so they never touch the servers above. [Test plugins on Redmine 6.1 and 7.0](docker/README.md#test-plugins-on-redmine-61-and-70) describes them.
+
 ## Regenerate the SDK
 
 The generator in `packages/sdk/generator/` reads the vendored spec in `spec/redmine-openapi/` and writes the SDK's types, operations, namespaces, and catalog to `packages/sdk/src/generated/`. Never edit `src/generated/` by hand. Change the generator instead, and run these commands from `packages/sdk`:

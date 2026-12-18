@@ -18,7 +18,7 @@ Pick the task you have. Each page links to more detail.
 - [Run the server in Docker or Compose, and trust a private certificate authority](mcp/docker.md)
 - [Look up the tools, filters, pages, results, and errors](mcp/tools.md)
 - [Update an issue by names, page through journals, find people, and attach files](mcp/workflow-tools.md)
-- [Call plugin endpoints, such as DMSF and RedmineUP Agile, with `raw_request`](mcp/plugins.md)
+- [Use Redmine plugins: typed RedmineUP Checklists, and `raw_request` recipes for DMSF, RedmineUP Agile, and others](mcp/plugins.md)
 - [Set flags and environment variables](mcp/configuration.md)
 - [Understand OAuth scopes, revocation, and the grant store](mcp/authentication.md)
 - [Look up HTTP answers, limits, and CORS](mcp/http-server.md)

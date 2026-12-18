@@ -1,6 +1,99 @@
-# Call Redmine plugins with `raw_request`
+# Use Redmine plugins
 
-The typed tools cover Redmine itself. Plugins add their own REST routes and fields, and an agent reaches them with [`raw_request`](tools.md). This page gives one recipe for each of five common plugins: the endpoints, a sample call, and the pitfalls. Each sample is the tool's JSON arguments, as a client sends them.
+The typed tools cover Redmine itself, and RedmineUP Checklists when the [plugins setting](#turn-on-typed-support-with-the-plugins-setting) names it. Other plugins add their own REST routes and fields, and an agent reaches them with [`raw_request`](tools.md). This page describes the typed Checklists support, then gives one `raw_request` recipe for each of five common plugins: the endpoints, a sample call, and the pitfalls. Each sample is the tool's JSON arguments, as a client sends them.
+
+## Turn on typed support with the plugins setting
+
+The plugins setting names the plugins your Redmine has. The default names none. Each name adds typed tools and fields for that plugin, and an unknown name stops the server at startup, or throws a `TypeError` from the toolkit.
+
+| Where                                          | Setting                                                    |
+| ---------------------------------------------- | ---------------------------------------------------------- |
+| The MCP server                                 | `REDMINE_MCP_PLUGINS=checklists` or `--plugins checklists` |
+| `createRedmineMcpServer`, `createRedmineTools` | `plugins: ["checklists"]`                                  |
+| `createRedmineMcpHandler`                      | `plugins: ["checklists"]`                                  |
+
+`checklists` is the only name today. It adds:
+
+- [`checklists_update`](#change-checklist-items-with-checklists_update), in the `checklists` tool group, which `full` and `no-delete` list.
+- The checklist in [`issue_context`](#read-the-checklist-in-issue_context) and in the `redmine://issues/{id}` resource, at the cost of one more request for each first page.
+
+Without the setting, the server lists neither, and `issue_context` sends no checklist request. The server never detects plugins on its own. Redmine's REST API does not list installed plugins, and a plugin that is installed may still be off for a role or a project.
+
+### Why a setting and not a tool group
+
+The [tools setting](tools.md#choose-tools-by-group) only removes tools, and without it the server lists every tool. A `checklists` group that the tools setting alone controlled would therefore switch itself on for every deployment, including those without the plugin. Its tool would fail on every call there, and its listing would cost tokens in every session.
+
+Other servers that pick tools by group have a base set: in [Grafana MCP](https://github.com/grafana/mcp-grafana), the categories in the default value of `--enabled-tools` are on and the rest wait until a deployment adds them, and in [mcp-atlassian](https://mcp-atlassian.soomiles.com/docs/configuration), `TOOLSETS=default` names six core toolsets. A plugin group fits there as one of the groups left out of the base. Here no base exists, so the plugin needs its own switch. [jztan/redmine-mcp-server](https://github.com/jztan/redmine-mcp-server) turns each plugin on with its own variable, such as `REDMINE_CHECKLISTS_ENABLED`, off by default. RedmineUP's own [Agent](https://www.redmineup.com/pages/help/agent/mcp-tools-reference) exposes checklists as fields of its issue tools: `checklists_attributes` on create and update, and `checklists` on get.
+
+This server takes from both. One setting lists every plugin, so adding a plugin adds a name and not a variable. The checklist appears in `issue_context`, where an agent reads an issue anyway. Writes go through one tool, because `issues_update` has a closed schema that the SDK generates from Redmine's own API, and the plugin's write format has traps that a tool can hide. The tool still sits in a group of its own, so `REDMINE_MCP_TOOLS` can leave it out even when the plugin is on.
+
+### Change checklist items with `checklists_update`
+
+One call changes any number of items on one issue:
+
+```json
+{
+  "issue_id": 7,
+  "add": [
+    { "subject": "Write a test", "position": 2 },
+    { "subject": "Release", "is_section": true }
+  ],
+  "change": [
+    { "id": 31, "is_done": true },
+    { "id": 32, "subject": "Fix the login form" }
+  ],
+  "delete": [33]
+}
+```
+
+| Input      | What it takes                                                                                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `issue_id` | The issue.                                                                                                                                                           |
+| `add`      | New items, each with `subject`, and optional `is_done`, `is_section`, and `position`.                                                                                |
+| `change`   | Existing items by `id`, each with any of `subject`, `is_done`, `is_section`, and `position`. The ids come from `checklist` in `issue_context` or in the last result. |
+| `delete`   | Ids of items to delete.                                                                                                                                              |
+
+- `position` is the item's place in the list after the call, counted from 1. A place past the end puts the item last, after the new items without a position. Items given the same place keep the order of the call, with the changed items before the new ones. Without it, a new item goes to the bottom and an existing one stays where it is.
+- `is_section: true` makes the item a section header, which groups the items below it. The plugin leaves sections out when it sets the issue's done ratio from its items.
+- A subject is 1 to 1,000 characters and not blank. The plugin drops a blank one without an error, and answers 422 to a longer one.
+- The tool reads the list, writes every change with one `PUT issues/{id}.json`, and reads the list again. It returns `{issue_id, checklist}`: every item in order, each as `{id, subject, is_done, is_section}`.
+- The plugin writes no journal for a checklist change, so the issue's history does not show it. The tool's description tells the agent so.
+
+The tool hides the plugin's traps that the [recipe](#manage-checklist-items-with-redmineup-checklists) lists:
+
+- It sends `checklists_attributes` as an object keyed by index, because Redmine answers 500 to an array on an existing issue.
+- It sends each changed item's `subject` again, from the list it read, because the plugin otherwise drops the change without an error.
+- The plugin stores a position as given, without moving the other items, and puts a new item with a taken position at the bottom instead. So when a call places an item, the tool numbers every item from 1 and sends the position of each item whose place changes. An item that someone else adds between the tool's read and its write can then share a position with one the tool numbered.
+- It compares the list after the write with what it asked for, including where each placed item ended up. The plugin answers 204 to changes it drops, such as every change by a user without the permissions below, so the tool reports those as an error, a dropped move included.
+
+Errors:
+
+| Case                                                              | Result                                                                                                                                                                                                     |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `delete` in `no-delete`                                           | Refused before any request, with kind `access_denied`. Add, change, and tick still work.                                                                                                                   |
+| Any call in `read-only`                                           | Refused before any request. `read-only` does not list the tool.                                                                                                                                            |
+| An id that the issue's checklist lacks                            | Kind `unknown_item`, with the list as it is. Nothing is sent.                                                                                                                                              |
+| An item deleted by someone else after the tool read the list      | Kind `unknown_item`, which says the checklist changed since the read, with the list as it is. Redmine answered 404 and changed nothing.                                                                    |
+| The issue does not exist, or the key's user may not see it        | Kind `not_found` or `forbidden`, which says which. The plugin answers 403 for an issue the user may not see, so the tool asks Redmine for the issue itself before blaming View checklist. Nothing is sent. |
+| The user lacks View checklist                                     | Says that reading the checklist takes `view_checklists`. Nothing is sent.                                                                                                                                  |
+| The user lacks Edit checklist items and Done checklist items      | Kind `not_applied`. Redmine answered 204 and changed nothing.                                                                                                                                              |
+| Some changes did not apply                                        | Kind `not_applied`, which names each change that did not apply, with the list as it is now.                                                                                                                |
+| The plugin is not installed                                       | Says that Redmine answered 404 for `issues/{id}/checklists.json` while the issue exists. Nothing is sent.                                                                                                  |
+| The call names no item, or one item in both `change` and `delete` | Kind `invalid_input`. Nothing is sent.                                                                                                                                                                     |
+| The server runs without the plugins setting                       | Kind `plugin_off`, which names the setting. Nothing is sent.                                                                                                                                               |
+
+The key's user needs View checklist (`view_checklists`), and Edit checklist items (`edit_checklists`) or Done checklist items (`done_checklists`), in the issue's project. Done checklist items alone is enough for every change, as [Turn it on](#turn-it-on-3) explains. The user also needs to be allowed to update the issue, such as with Edit issues, because the write goes through `PUT issues/{id}.json`.
+
+### Read the checklist in `issue_context`
+
+With the setting, the first page of [`issue_context`](workflow-tools.md#read-an-issue-with-issue_context) adds one `GET issues/{id}/checklists.json`, sent alongside the other reads:
+
+- `checklist` holds every item, top first, each as `{id, subject, is_done, is_section}`.
+- The [result budget](tools.md#result-size) keeps the checklist whole, as it keeps relations and subtasks. It cuts attachments, journals, notes, and the description first.
+- When the key's user lacks View checklist, or Redmine answers 404 because the plugin is not installed, `checklist` is absent and `checklist_unavailable` says which. The rest of the result comes as usual.
+- A `journals_before` or `journals_after` page, or a call with `journals: 0` and `full`, leaves the checklist out and sends no checklist request.
+
+The `redmine://issues/{id}` resource adds a Checklist section, with `- [x]` for a done item, `- [ ]` for an open one, and the section headers in bold.
 
 ## How each recipe was checked
 
@@ -181,7 +274,7 @@ The result is `{"response": {"dmsf_files": [{"id": 1, "name": "spec.txt"}], "tot
 
 ## Manage checklist items with RedmineUP Checklists
 
-[RedmineUP Checklists](https://www.redmineup.com/pages/help/checklists) adds checklist items to issues. These recipes ran against Checklists Light 4.1.0, the free edition, on Redmine 6.1.7 and 7.0.4.
+[RedmineUP Checklists](https://www.redmineup.com/pages/help/checklists) adds checklist items to issues. These recipes ran against Checklists Light 4.1.0, the free edition, on Redmine 6.1.7 and 7.0.4. When the server runs with `REDMINE_MCP_PLUGINS=checklists`, use [`checklists_update` and `issue_context`](#change-checklist-items-with-checklists_update) instead. The recipe is for a server without the setting.
 
 ### Turn it on
 
@@ -230,7 +323,9 @@ The permissions sit under Issue tracking in Roles and permissions.
 - `"_destroy": true` on an item in `checklists_attributes` deletes it.
 - In Light 4.1.0 the issue's history records no checklist change at all: adds, ticks, renames, and deletes, through either route, leave no journal entry. RedmineUP's help pages describe a PRO setting that logs them.
 - In the [`no-delete` access mode](tools.md#access-modes), `raw_request` refuses `DELETE checklists/{item}.json` and any `_destroy` in `checklists_attributes`. The mode lets the agent add, change, and tick items, but not delete them.
-- `issues_create` and `issues_update` refuse `checklists_attributes`, so items on the issue need `raw_request`.
+- `issues_create` and `issues_update` refuse `checklists_attributes`, so items on the issue need `checklists_update` or `raw_request`.
+- A `position` sent in `checklists_attributes` is stored as given. The plugin does not move the other items, so two items can share a place. A new item whose position is taken goes to the bottom.
+- The plugin answers 204 to a change from a user without Edit checklist items and Done checklist items, and changes nothing.
 
 ## Read and create tickets with RedmineUP Helpdesk
 
