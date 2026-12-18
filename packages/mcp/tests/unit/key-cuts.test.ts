@@ -101,7 +101,7 @@ function removedLinesWithKey(at: number): string {
 
 const CHANGE_AT = 340;
 const EXCERPT_LEAD = 40;
-const RAW_RESPONSE_KEPT = 562;
+const RAW_RESPONSE_KEPT = 302;
 
 describe("the server's own key across a cut", () => {
   it.each(across(OVERVIEW))(
@@ -209,7 +209,9 @@ describe("the server's own key across a cut", () => {
         { maxResultBytes: 1000 },
       );
       const result = await callOk(client, "raw_request", { method: "GET", path: "custom.json" });
-      expect(result.structuredContent).toMatchObject({ truncated: true });
+      expect(result.structuredContent).toMatchObject({
+        response_range: { offset: 0, next_offset: RAW_RESPONSE_KEPT },
+      });
       expect(keyParts(JSON.stringify(result))).toEqual([]);
     },
   );
@@ -277,6 +279,71 @@ describe("an attachment that holds the server's own key", () => {
     expect(result.structuredContent).toMatchObject({ content: "text" });
     expect(result.structuredContent.text).toContain(`key ${HIDDEN}`);
     expect(keyParts(JSON.stringify(result))).toEqual([]);
+  });
+});
+
+const LONG_LOG = 60_000;
+
+function logRoutes(text: string): Routes {
+  const bytes = new TextEncoder().encode(text);
+  return {
+    "GET /attachments/40.json": () =>
+      json({
+        attachment: {
+          id: 40,
+          filename: "server.log",
+          filesize: bytes.length,
+          content_type: "text/plain",
+          description: null,
+          content_url: "http://redmine.test/attachments/download/40/server.log",
+          author: { id: 1, name: "Redmine Admin" },
+          created_on: "2026-10-01T10:00:00Z",
+        },
+      }),
+    "GET /attachments/download/40/server.log": () => new Response(bytes),
+  };
+}
+
+interface Ranged {
+  text: string;
+  text_range?: { next_offset: number | null; uri: string; hash: string };
+  range?: { next_offset: number | null; uri: string; hash: string };
+}
+
+async function firstCut(): Promise<number> {
+  const { client } = await serve(logRoutes("z".repeat(LONG_LOG)), { auth });
+  const first = await callOk<Ranged>(client, "attachments_download", { attachment_id: 40 });
+  return first.structuredContent.text_range!.next_offset!;
+}
+
+describe("the server's own key across the ranges of a text attachment", () => {
+  it("is hidden whole in every range from attachments_download and text_read, key at each place across the first cut", async () => {
+    const cut = await firstCut();
+    for (const at of across(cut)) {
+      const { client } = await serve(logRoutes(keyAt(at, LONG_LOG)), { auth });
+      const first = await callOk<Ranged>(client, "attachments_download", { attachment_id: 40 });
+      expect(keyParts(JSON.stringify(first)), `key at ${at}`).toEqual([]);
+      let range = first.structuredContent.text_range!;
+      const parts = [first.structuredContent.text];
+      while (range.next_offset !== null) {
+        const read = await callOk<Ranged>(client, "text_read", {
+          uri: range.uri,
+          offset: range.next_offset,
+          hash: range.hash,
+        });
+        expect(keyParts(JSON.stringify(read)), `key at ${at}`).toEqual([]);
+        parts.push(read.structuredContent.text);
+        range = read.structuredContent.range!;
+      }
+      expect(parts.join("")).toBe(keyAt(at, LONG_LOG).replace(KEY, HIDDEN));
+    }
+  });
+
+  it("is hidden in a resource read of the attachment", async () => {
+    const { client } = await serve(logRoutes(keyAt(10, 100)), { auth });
+    const { contents } = await client.readResource({ uri: "redmine://attachments/40" });
+    expect(keyParts(JSON.stringify(contents))).toEqual([]);
+    expect(JSON.stringify(contents)).toContain(HIDDEN);
   });
 });
 

@@ -13,7 +13,7 @@ export const textReadTool: ToolSpec = defineTool({
   title: "Read a long text",
   description: [
     "Reads a long text in ranges that fit the result budget: a wiki page, a description, a journal's notes, one journal as Markdown, or a text attachment.",
-    "Pass the uri of a <field>_range from issues_get, issue_context or a wiki page tool, or one of these templates:",
+    "Pass the uri of a <field>_range from issues_get, issue_context, attachments_download or a wiki page tool, or one of these templates:",
     `${TEMPLATES}.`,
     "Returns {uri, text, range: {offset, next_offset, total_length, remaining, uri, hash}}. Call again with offset = range.next_offset and the same hash until remaining is 0.",
     "If the client saves large results to a file, reading uri as a resource returns the whole text at once; otherwise page with text_read.",
@@ -39,8 +39,8 @@ export const textReadTool: ToolSpec = defineTool({
   }),
   ...BY_METHOD.GET,
   budgeted: true,
-  run: async (rm, { uri, offset, hash }, { lookups, budget }) => {
-    const read = await readPinned(rm, lookups, uri);
+  run: async (rm, { uri, offset, hash }, { lookups, redact, budget }) => {
+    const read = await readPinned(rm, { lookups, redact }, uri);
     if (read === undefined) {
       throw invalidInput(`uri ${uri} names no text this server reads. It reads ${TEMPLATES}`);
     }

@@ -60,6 +60,7 @@ describe("the tools setting", () => {
     expect(await names(["issues_get"])).toEqual(["text_read", "issues_get"]);
     expect(await names(["wiki"])).toEqual(["text_read", ...TOOL_GROUPS.get("wiki")!]);
     expect(await names(["issue_context"])).toEqual(["issue_context", "text_read"]);
+    expect(await names(["attachments_download"])).toEqual(["text_read", "attachments_download"]);
     expect(await names(["time_entries"])).not.toContain("text_read");
     expect(await names(["issues_list"])).toEqual(["issues_list"]);
     expect(await names(["text_read"])).toEqual(["text_read"]);
@@ -140,7 +141,7 @@ describe("the tools setting", () => {
     expect(issues).toContain("Inputs take ids, not names.");
     expect(workflow).not.toContain("issues_list");
     expect(workflow).toContain("call issue_context first");
-    expect(issues).toContain("come in ranges, and any <field>_range continues with text_read");
+    expect(issues).toContain("come in ranges, and their <field>_range continues with text_read");
     expect(await instructions(["time_entries"])).not.toContain("come in ranges");
     for (const [text, selected] of [
       [issues, ISSUES_AND_TIME_ENTRIES],

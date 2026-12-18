@@ -46,7 +46,10 @@ const FILES = {
     meta: attachment(33, "backup.zip", "application/zip", 2048),
     bytes: new Uint8Array([80, 75, 3, 4]),
   },
-  34: { meta: attachment(34, "big.json", "application/json", 200 * 1024), bytes: new Uint8Array() },
+  34: {
+    meta: attachment(34, "big.json", "application/json", 6 * 1024 * 1024),
+    bytes: new Uint8Array(),
+  },
   35: {
     meta: attachment(35, "../../escape.txt", "text/plain", 4),
     bytes: new TextEncoder().encode("evil"),
@@ -563,7 +566,8 @@ describe("attachments_download", () => {
   it.each([
     [33, undefined, "backup.zip (application/zip) is neither an image nor text"],
     [33, "dir", "Save it with attachments_save"],
-    [34, undefined, "big.json is 200 KB, over the 100 KB limit for inline text."],
+    [34, undefined, "big.json is 6.0 MB, over the 5.0 MB limit for reading an attachment as text."],
+    [34, "dir", "Save it with attachments_save"],
   ] as const)("returns only metadata and a note for attachment %s", async (id, files, note) => {
     const filesDir = files && mkdtempSync(join(tmpdir(), "redmine-mcp-note-"));
     if (filesDir) {

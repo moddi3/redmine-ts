@@ -2,12 +2,13 @@ import { RedmineError } from "@redmine-ts/sdk";
 import type { Access } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
-import { fitCount } from "../result-budget.ts";
+import type { JsonObject } from "../json.ts";
+import { cutText, TextRange, wholeText } from "../text-range.ts";
 import { isApiPath } from "../tools.ts";
 import type { Annotations, ToolSpec } from "../tools.ts";
 import { hasUserText, UNTRUSTED } from "../user-text.ts";
-import { snap } from "../text-range.ts";
 import { defineTool, ToolError } from "./define.ts";
+import { invalidInput } from "./invalid-input.ts";
 
 const BY_ACCESS: Readonly<Record<Access, { sends: string; annotations: Annotations }>> = {
   "read-only": {
@@ -30,6 +31,13 @@ const Scalar = z.union([z.string(), z.number(), z.boolean()]);
 
 const Json = z.union([Scalar, z.null(), z.array(z.unknown()), z.record(z.string(), z.unknown())]);
 
+const ResponseRange = TextRange.extend({
+  uri: z.null().describe("Always null: no resource holds an API response."),
+  hash: z
+    .string()
+    .describe("Names this version of the whole response; pass it back as response_hash."),
+});
+
 export function rawRequestTool(access: Access): ToolSpec {
   const { sends, annotations } = BY_ACCESS[access];
   return defineTool({
@@ -37,11 +45,15 @@ export function rawRequestTool(access: Access): ToolSpec {
     title: "Send a raw Redmine request",
     description: [
       "Sends one request to any Redmine REST path with this server's credentials.",
-      "Prefer the typed tools; use this for plugin endpoints, such as agile_boards.json, and for fields or parameters the typed tools miss.",
+      "Prefer the typed tools; use this for plugin endpoints, such as agile_boards.json, and fields or parameters the typed tools miss.",
       "path is relative to REDMINE_URL with no leading slash, such as issues/7.json; query holds URL parameters; body is any JSON value, sent as is, and not allowed on GET.",
       sends,
       "Returns {response}: the parsed JSON, or null when Redmine sends no body.",
-      "A response over the result budget comes back as {status, truncated: true, bytes, response_text, message} instead, with Redmine's HTTP status, such as 201 for a create, and as much of its JSON as fits; narrow the request with limit and offset, or fewer include values.",
+      "Over the result budget it returns {status, response_text, response_range, message}: Redmine's HTTP status, such as 201, and the part of its compact JSON that fits.",
+      "Narrow the request first with limit and offset, fields or include; for the rest of a GET, resend it with response_offset and response_hash until remaining is 0.",
+      ...(access === "read-only"
+        ? []
+        : ["A write is never resent; the rest of its response is lost."]),
     ].join(" "),
     input: z.strictObject({
       method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
@@ -57,27 +69,46 @@ export function rawRequestTool(access: Access): ToolSpec {
         .describe(
           "How an array in query is written: k[]=a&k[]=b (brackets, the default), k=a,b (comma) or k=a&k=b (repeat).",
         ),
+      response_offset: z
+        .int()
+        .min(0)
+        .optional()
+        .describe("GET only: response_range.next_offset of the last result; 0 for the start."),
+      response_hash: z
+        .string()
+        .optional()
+        .describe(
+          "GET only: response_range.hash of the last result. Refused when the response changed since, so the parts join into one response.",
+        ),
     }),
     output: z.object({
       response: Json.optional().describe(
-        "The parsed JSON response, or null for an empty body. Absent when truncated.",
+        "The parsed JSON response, or null for an empty body. Absent when cut.",
       ),
       status: z
         .int()
         .optional()
-        .describe("The HTTP status Redmine answered with, such as 200 or 201. Set when truncated."),
-      truncated: z.literal(true).optional().describe("Set when the response is over the budget."),
-      bytes: z.int().optional().describe("UTF-8 bytes of the whole response's compact JSON."),
+        .describe("The HTTP status Redmine answered with, such as 200 or 201. Set when cut."),
       response_text: z
         .string()
         .optional()
-        .describe("The start of the response's compact JSON, cut between characters."),
+        .describe("The part of the response's compact JSON from response_range.offset."),
+      response_range: ResponseRange.optional(),
       message: z.string().optional(),
     }),
     tier: "read",
     annotations,
     budgeted: true,
-    run: async (rm, { method, path, query, body, array_format }, { budget }) => {
+    run: async (
+      rm,
+      { method, path, query, body, array_format, response_offset, response_hash },
+      { budget },
+    ) => {
+      if (method !== "GET" && (response_offset !== undefined || response_hash !== undefined)) {
+        throw invalidInput(
+          `response_offset and response_hash page a GET response, and a ${method} is never sent twice, so its response cannot be paged`,
+        );
+      }
       let status = 0;
       const response = await rm
         .request(
@@ -99,23 +130,45 @@ export function rawRequestTool(access: Access): ToolSpec {
           }
           throw error;
         });
-      const whole = { response: Json.parse(response ?? null) };
-      if (budget.size(whole) <= budget.bytes) {
-        return { structured: whole };
+      const parsed = Json.parse(response ?? null);
+      const whole = await wholeText(JSON.stringify(parsed), null);
+      if (response_hash !== undefined && response_hash !== whole.hash) {
+        throw new ToolError(
+          `The response to GET ${path} changed since the call with response_hash ${response_hash}. Send it again from response_offset 0 without response_hash.`,
+          { kind: "text_changed", path, hash: whole.hash },
+        );
       }
-      const text = JSON.stringify(whole.response);
-      const bytes = new TextEncoder().encode(text).length;
-      const warned = hasUserText(whole.response) ? { warning: UNTRUSTED } : {};
+      const warned = hasUserText(parsed) ? { warning: UNTRUSTED } : {};
       return {
-        structured: fitCount(budget, text.length, (length) => ({
-          ...warned,
-          status,
-          truncated: true as const,
-          bytes,
-          response_text: text.slice(0, snap(text, length)),
-          message: `The response is ${bytes} bytes of JSON, over the result budget of ${budget.bytes}, so response_text holds its start. Narrow the request: limit and offset for a list, fewer include values, or a filter.`,
-        })),
+        structured: cutText(
+          whole,
+          response_offset ?? 0,
+          budget,
+          "response_offset",
+          true,
+          (part, range, cut): JsonObject =>
+            cut
+              ? {
+                  ...warned,
+                  status,
+                  response_text: part,
+                  response_range: range,
+                  message: cutMessage(method, range, budget.bytes),
+                }
+              : { response: parsed },
+        ),
       };
     },
   });
+}
+
+function cutMessage(method: string, range: TextRange<null>, budgetBytes: number): string {
+  const over = `The response is ${range.total_length} characters of JSON, and response_text holds the part from offset ${range.offset} that fits the result budget of ${budgetBytes} bytes.`;
+  if (method !== "GET") {
+    return `${over} A ${method} is never sent twice, so the rest cannot be read again; read the record with a GET.`;
+  }
+  if (range.next_offset === null) {
+    return `${over} This is the last part.`;
+  }
+  return `${over} Narrow the request first: limit and offset for a list, fields or fewer include values where the endpoint has them, or a filter. For the rest, send the same request again with response_offset ${range.next_offset} and response_hash ${range.hash}.`;
 }

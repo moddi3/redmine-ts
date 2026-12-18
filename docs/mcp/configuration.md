@@ -21,7 +21,7 @@ The server reads its settings once at startup. A missing or invalid value stops 
 
 ## Flags
 
-When a flag and `REDMINE_MCP_ACCESS` both set the access mode, the strictest one wins. When `--tools` and `REDMINE_MCP_TOOLS` are both set, the server lists only the tools that both select. Either way, it also lists `text_read` when the tools it lists include `issues_get`, `issue_context` or a wiki page tool, because those tools return long text in ranges that `text_read` pages. [Choose tools by group](tools.md#choose-tools-by-group) gives the rule. When `--plugins` and `REDMINE_MCP_PLUGINS` are both set, the server turns on the plugins that either names.
+When a flag and `REDMINE_MCP_ACCESS` both set the access mode, the strictest one wins. When `--tools` and `REDMINE_MCP_TOOLS` are both set, the server lists only the tools that both select. Either way, it also lists `text_read` when the tools it lists include `issues_get`, `issue_context`, `attachments_download` or a wiki page tool, because those tools return long text in ranges that `text_read` pages. [Choose tools by group](tools.md#choose-tools-by-group) gives the rule. When `--plugins` and `REDMINE_MCP_PLUGINS` are both set, the server turns on the plugins that either names.
 
 | Flag                                | Meaning                                                                                                                                                                             |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

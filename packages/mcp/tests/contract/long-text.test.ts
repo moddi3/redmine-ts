@@ -261,6 +261,40 @@ describeServers("long text in ranges", (server) => {
     expect((await readToEnd(journalUri)).text).toBe(markdown?.text);
   });
 
+  it("returns a 400 KB log from attachments_download as a first range that text_read pages to its end", async () => {
+    const issue = await sdk.issues.create({
+      project_id: server.projectIdentifier,
+      subject: `Long log ${marker}`,
+    });
+    cleanup.push(async () => {
+      await sdk.issues.delete({ issue_id: issue.id });
+    });
+    const log = longText(400_000, "[server]");
+    await sdk.issues.update({
+      issue_id: issue.id,
+      uploads: [
+        { file: new TextEncoder().encode(log), filename: "server.log", content_type: "text/plain" },
+      ],
+    });
+    const [file] = (await sdk.issues.get({ issue_id: issue.id, include: ["attachments"] }))
+      .attachments;
+    expect(file!.filesize).toBeGreaterThan(400_000);
+
+    const uri = `redmine://attachments/${file!.id}`;
+    const { result, structured } = await call<{ text: string; text_range?: Range }>(
+      "attachments_download",
+      { attachment_id: file!.id },
+    );
+    expect(structured.text_range).toMatchObject({
+      offset: 0,
+      total_length: log.length,
+      uri,
+      hash: hashOf(log),
+    });
+    expect(result.content.at(-1)).toMatchObject({ type: "resource_link", uri });
+    expect(await continueRange(structured.text, structured.text_range!)).toBe(log);
+  });
+
   it("returns description edits in issues_get as line diffs, much smaller than the raw values", async () => {
     const text = longText(6000, "Step").split("\n");
     const issue = await sdk.issues.create({
