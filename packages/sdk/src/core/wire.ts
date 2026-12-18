@@ -269,12 +269,14 @@ function destroyingField(value: unknown, field?: string): string | undefined {
   return undefined;
 }
 
-function destroyingQueryField(params: URLSearchParams): string | undefined {
-  for (const [key, value] of params) {
-    const names = key.match(/[^[\]]+/g) ?? [];
-    const field = names.findLast((name) => name.endsWith("_attributes"));
-    if (field !== undefined && names.at(-1) === "_destroy" && !KEEPS_RECORD.has(value)) {
-      return field;
+function destroyingQueryField(query: string): string | undefined {
+  // Rack 2 also splits a query on `;`.
+  for (const [key, value] of new URLSearchParams(query.replaceAll(";", "&"))) {
+    const names: ReadonlyArray<string> = key.match(/[^[\]]+/g) ?? [];
+    const at = names.findLastIndex((name) => name.endsWith("_attributes"));
+    const keeps = key.endsWith("[_destroy]") && KEEPS_RECORD.has(value);
+    if (at !== -1 && names.includes("_destroy", at + 1) && !keeps) {
+      return names[at];
     }
   }
   return undefined;
@@ -286,7 +288,7 @@ export function deletedBy(base: BaseUrl, plan: Plan): Deletion | undefined {
   }
   const body: unknown = typeof plan.body === "string" ? JSON.parse(plan.body) : undefined;
   // Rails nested attributes destroy a record on any route, plugin routes included.
-  const nested = destroyingField(body) ?? destroyingQueryField(plan.url.searchParams);
+  const nested = destroyingField(body) ?? destroyingQueryField(plan.url.search);
   if (nested !== undefined) {
     return { effect: `\`_destroy\` in \`${nested}\` deletes that record` };
   }

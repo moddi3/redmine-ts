@@ -234,6 +234,20 @@ describe("no-delete refuses a destroying _destroy in nested attributes", () => {
         "issue[checklists_attributes][0][_destroy]": "1",
       },
     },
+    "a query value sent as an array": {
+      method: "PUT",
+      path: "plugin/things/1.json",
+      query: { "thing[parts_attributes][0][_destroy]": ["0"] },
+    },
+    "a query key nested under _destroy": {
+      method: "PUT",
+      path: "projects/ops.json",
+      query: { "project[parts_attributes][0][_destroy][x]": "0" },
+    },
+    "a query key after a semicolon": {
+      method: "PUT",
+      path: "plugin/things/1.json?a=1;thing[parts_attributes][0][_destroy]=1",
+    },
   } satisfies Record<string, Raw>;
   const sent = {
     false: update([{ id: 7, _destroy: false }]),
@@ -242,6 +256,8 @@ describe("no-delete refuses a destroying _destroy in nested attributes", () => {
     '"false"': update([{ id: 7, _destroy: "false" }]),
     null: update([{ id: 7, _destroy: null }]),
     "a blank string": update([{ id: 7, _destroy: "" }]),
+    '"f"': update([{ id: 7, _destroy: "f" }]),
+    '"OFF"': update({ "0": { id: 7, _destroy: "OFF" } }),
     "outside nested attributes": {
       method: "PUT",
       path: "plugin/things/1.json",
@@ -251,6 +267,11 @@ describe("no-delete refuses a destroying _destroy in nested attributes", () => {
       method: "PUT",
       path: "plugin/things/1.json",
       query: { "thing[parts_attributes][0][_destroy]": "false" },
+    },
+    "a query key without _destroy": {
+      method: "PUT",
+      path: "plugin/things/1.json",
+      query: { "thing[parts_attributes][0][id]": 7 },
     },
     "a GET": {
       method: "GET",
@@ -276,6 +297,13 @@ describe("no-delete refuses a destroying _destroy in nested attributes", () => {
     const error = await failure(rm.request(refused["a field nested in another"]));
 
     expect(error.data).toMatchObject({ deletes: expect.stringContaining("`topics_attributes`") });
+  });
+
+  test("names the field a query key deletes through", async () => {
+    const { rm } = client("no-delete");
+    const error = await failure(rm.request(refused["a query key nested under _destroy"]));
+
+    expect(error.data).toMatchObject({ deletes: expect.stringContaining("`parts_attributes`") });
   });
 
   test.each(Object.entries(sent))("sends %s", async (_name, raw) => {
