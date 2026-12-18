@@ -10,7 +10,7 @@ import type { CreateIssueInput } from "@redmine-ts/sdk";
 
 ## Create and update a record
 
-`create` returns the new record. `update` returns nothing, because Redmine answers it with an empty body. `notes` on an issue update adds a journal entry. To attach files, put them in `uploads` on `issues.create`, `issues.update`, `news.create`, `news.update`, or `wiki.update`:
+`create` returns the new record. `update` returns nothing, because Redmine answers it with an empty body. `notes` on an issue update adds a journal entry. To attach files, put them in `uploads` on `issues.create`, `issues.update`, `news.create`, `news.update`, `wiki.update`, or `documents.create`:
 
 ```ts
 const created = await rm.issues.create({
@@ -63,6 +63,7 @@ await rm.issues.update({ issue_id: created.id, assigned_to_id: null, due_date: n
   - Redmine answers 422 to a token that is not in the form `<id>.<hex digest>`, such as `12.9f86d081`.
   - Redmine attaches a file once. Two tokens with the same id name one file, and that includes `144.9f86` and `0144.9f86`.
   - Redmine drops a file whose `description` is over 255 characters and still answers success. Before it counts, Redmine strips NUL, tab, line breaks, vertical tab, form feed and spaces from both ends. It counts characters, not UTF-16 units, and so does the client. The contract tests check this drop on Redmine 6.1, 7.0 and 7.0 under a subpath.
+  - The check leaves `filename` alone. Redmine also drops a file whose name it refuses, such as one over 255 characters or with an extension the server denies, and still answers success.
 - `checkUploads(uploads)` runs the same checks without a request and returns the attachment id of each token, with `undefined` for a file entry. Call it when you send other requests before the write. Its second argument names an entry in the error.
 
 ## Retry a failed upload

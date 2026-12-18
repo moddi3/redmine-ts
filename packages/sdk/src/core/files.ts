@@ -276,14 +276,14 @@ function uploadIds(
         (typeof token === "string" && token.trim() === "")
       ) {
         throw invalidInput(
-          `${at(index)} has no token, and Redmine attaches nothing for it. attachments.upload returns the reference to pass`,
+          `${at(index)} has no token, and Redmine attaches nothing for it. An upload returns the reference to pass`,
           op,
         );
       }
       const digits = typeof token === "string" ? TOKEN.exec(token)?.[1] : undefined;
       if (digits === undefined) {
         throw invalidInput(
-          `${at(index, "token")} is not a token attachments.upload returns, such as 12.9f86d081884c7d65`,
+          `${at(index, "token")} is not a token an upload returns, such as 12.9f86d081884c7d65`,
           op,
         );
       }

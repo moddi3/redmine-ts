@@ -653,6 +653,11 @@ describe("entries Redmine would not attach", () => {
       op: "createNews",
     },
     {
+      call: "news.update",
+      send: (rm: FixtureRedmine, uploads: unknown) => rm.news.update({ news_id: 5, uploads }),
+      op: "updateNews",
+    },
+    {
       call: "wiki.update",
       send: (rm: FixtureRedmine, uploads: unknown) =>
         rm.wiki.update({ project_id: "web", wiki_page_title: "Home", text: "x", uploads }),
