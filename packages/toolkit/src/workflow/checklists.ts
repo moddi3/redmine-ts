@@ -62,10 +62,7 @@ const FORBIDDEN = (issueId: number) =>
 const NOT_INSTALLED = (issueId: number) =>
   `Redmine answered 404 for ${checklistPath(issueId)}, so the RedmineUP Checklists plugin is not installed, though the plugins setting names checklists.`;
 
-/**
- * For issue_context, which has read the issue already, so a 404 can only mean the plugin is missing.
- * Throws what is not a RedmineError, such as an abort.
- */
+/** For issue_context, which has read the issue already, so a 404 can only mean the plugin is missing. */
 export async function checklistOf(
   rm: Client,
   issueId: number,
@@ -135,7 +132,6 @@ type ChecklistInput = z.output<typeof Input>;
 
 type Entry = Readonly<Record<string, string | number | boolean>>;
 
-/** An existing item, or the index in `add` of a new one. */
 type Slot = Stored | number;
 
 /**

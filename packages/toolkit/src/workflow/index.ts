@@ -63,7 +63,6 @@ export function workflowTools(
 
 const checklistsTools = new Map<Access, ToolSpec>();
 
-/** The tools of the plugins option, whatever it names; createRedmineTools lists only those it names. */
 export function pluginTools(access: Access): ReadonlyArray<ToolSpec> {
   let tool = checklistsTools.get(access);
   if (tool === undefined) {

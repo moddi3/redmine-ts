@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "vite-plus/test";
 
-/** One server of `node scripts/redmine-plugins.ts up`, which writes .redmine/plugins.json. */
 export interface PluginServer {
   name: string;
   baseUrl: string;
