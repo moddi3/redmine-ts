@@ -98,18 +98,18 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 
 | Tools setting                  | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
 | ------------------------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |
-| (every tool)                   | full      |   100 | 291,426 |        128,043 |       102,700 |       37,332 |
-| (every tool)                   | no-delete |    81 | 274,265 |        125,079 |        96,937 |       33,376 |
-| (every tool)                   | read-only |    46 | 170,211 |         90,530 |        46,743 |       22,191 |
+| (every tool)                   | full      |   100 | 292,028 |        128,509 |       102,700 |       37,468 |
+| (every tool)                   | no-delete |    81 | 274,867 |        125,545 |        96,937 |       33,512 |
+| (every tool)                   | read-only |    46 | 170,813 |         90,996 |        46,743 |       22,327 |
 | `workflow`                     | full      |     9 |  55,541 |         36,984 |         8,681 |        7,622 |
 | `workflow`                     | no-delete |     9 |  55,643 |         36,984 |         8,681 |        7,724 |
 | `workflow`                     | read-only |     6 |  40,219 |         27,459 |         6,039 |        5,184 |
-| `issues,time_entries`          | full      |    14 |  59,857 |         27,430 |        23,617 |        5,602 |
-| `issues,time_entries`          | no-delete |     9 |  54,585 |         26,650 |        21,392 |        4,500 |
-| `issues,time_entries`          | read-only |     4 |  28,427 |         15,470 |         9,924 |        2,136 |
-| `workflow,issues,time_entries` | full      |    23 | 115,397 |         64,414 |        32,298 |       13,224 |
-| `workflow,issues,time_entries` | no-delete |    18 | 110,227 |         63,634 |        30,073 |       12,224 |
-| `workflow,issues,time_entries` | read-only |    10 |  68,645 |         42,929 |        15,963 |        7,320 |
+| `issues,time_entries`          | full      |    14 |  60,459 |         27,896 |        23,617 |        5,738 |
+| `issues,time_entries`          | no-delete |     9 |  55,187 |         27,116 |        21,392 |        4,636 |
+| `issues,time_entries`          | read-only |     4 |  29,029 |         15,936 |         9,924 |        2,272 |
+| `workflow,issues,time_entries` | full      |    23 | 115,999 |         64,880 |        32,298 |       13,360 |
+| `workflow,issues,time_entries` | no-delete |    18 | 110,829 |         64,100 |        30,073 |       12,360 |
+| `workflow,issues,time_entries` | read-only |    10 |  69,247 |         43,395 |        15,963 |        7,456 |
 
 ### Choose tools by group
 
@@ -256,6 +256,8 @@ The budget counts UTF-8 bytes, so it holds for a limit in characters too. A text
 `REDMINE_MCP_MAX_RESULT_BYTES`, or `maxResultBytes` when you [embed the server](embedding.md), raises the budget for a client that takes more, or lowers it. The value must be from 1,000 to 499,000 bytes. Above 49,000, those tools also carry `_meta["anthropic/maxResultSizeChars"]` in `tools/list`, set to the budget plus 1,000 characters for the warning. With it, Claude Code keeps their results inline instead of saving those over 50,000 characters to a file. Claude Code takes at most 500,000 there, so a larger budget would not keep a result inline.
 
 `issues_get` with `include: ["journals"]` leaves out the oldest journals that do not fit. It adds `journals_omitted`, which counts them, and `journals_before`, as an `issue_context` page does. Pass that `journals_before` to `issue_context` to get the journals left out. Both fields come with every record that has journals. They are `0` and `null` when no journal is left out.
+
+`issues_get` returns each journal detail as Redmine sends it, except a change that `issue_context` shows as a diff. That is a description change whose old or new text spans lines or is longer than 350 characters, or a custom field change whose old or new value spans lines. Such a detail comes as `{property, name, diff}`, with `diff` in place of `old_value` and `new_value`. The diff is the one that [Read what changed](workflow-tools.md#read-what-changed) describes, with the same caps. Without it, each edit of a long description would carry the whole old and new text. On Redmine 6.1 and 7.0, a contract test edits a description of about 6,000 characters eight times: the journals take 6,370 bytes as diffs and 127,809 bytes as Redmine sends them. A diff that leaves anything out ends with a marker that names `issue_context` with `journals` 0 and `full: [id]`, which returns the whole diff of that journal.
 
 `issues_get` and the wiki page tools return a long text in windows, as [Read long text in windows](#read-long-text-in-windows) describes.
 

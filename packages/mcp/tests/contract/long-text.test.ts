@@ -27,6 +27,11 @@ interface Issue {
   description_window?: Window;
 }
 
+interface Journals {
+  journals: Array<{ details: Array<Record<string, string | null>> }>;
+  journals_omitted: number;
+}
+
 interface Context {
   journals: Array<{ notes: string; notes_window?: Window }>;
 }
@@ -188,5 +193,45 @@ describeServers("long text in windows", (server) => {
       const { contents } = await client.readResource({ uri });
       expect(textContents(contents)[0]?.text).toBe(whole);
     }
+  });
+
+  it("returns description edits in issues_get as line diffs, much smaller than the raw values", async () => {
+    const text = longText(6000, "Step").split("\n");
+    const issue = await sdk.issues.create({
+      project_id: server.projectIdentifier,
+      subject: `Edited description ${marker}`,
+      description: text.join("\n"),
+    });
+    cleanup.push(async () => {
+      await sdk.issues.delete({ issue_id: issue.id });
+    });
+    const edits = 8;
+    for (let edit = 1; edit <= edits; edit += 1) {
+      const at = edit * 4;
+      text.splice(at, 1, `Step ${at}: edit ${edit}`);
+      await sdk.issues.update({ issue_id: issue.id, description: text.join("\n") });
+    }
+
+    const raw = await sdk.issues.get({ issue_id: issue.id, include: ["journals"] });
+    const { structured } = await call<Journals>("issues_get", {
+      issue_id: issue.id,
+      include: ["journals"],
+    });
+    expect(structured.journals_omitted).toBe(0);
+    const details = structured.journals.flatMap((journal) => journal.details);
+    expect(details).toHaveLength(edits);
+    for (const [n, detail] of details.entries()) {
+      expect(detail).toEqual({
+        property: "attr",
+        name: "description",
+        diff: expect.stringContaining(`\n+ Step ${(n + 1) * 4}: edit ${n + 1}\n`),
+      });
+    }
+    expect(bytes(raw.journals)).toBeGreaterThan(100_000);
+    expect(bytes(structured.journals)).toBeLessThan(bytes(raw.journals) / 15);
+    expect(bytes(structured)).toBeLessThan(bytes(raw) / 5);
+
+    await sdk.issues.delete({ issue_id: issue.id });
+    await expect(sdk.issues.get({ issue_id: issue.id })).rejects.toThrow();
   });
 });

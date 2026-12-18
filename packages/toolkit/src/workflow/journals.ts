@@ -1,5 +1,9 @@
 import type { Issue } from "@redmine-ts/sdk";
+import { z } from "zod";
+import { isJsonObject } from "../json.ts";
+import type { JsonObject } from "../json.ts";
 import type { Client } from "../tools.ts";
+import { journalRest } from "./clip.ts";
 import type { Rest } from "./clip.ts";
 import { bestEffort } from "./define.ts";
 import { lineDiff } from "./diff.ts";
@@ -104,6 +108,44 @@ function change(
   return detail.property === "attachment" && to !== null && files.has(detail.name)
     ? { ...changed, attachment_id: Number(detail.name) }
     : changed;
+}
+
+const RawDetail = z.object({
+  property: z.string(),
+  name: z.string(),
+  old_value: z.string().nullable(),
+  new_value: z.string().nullable(),
+});
+
+/**
+ * `issue` as Redmine sends it, with `diff` in place of `old_value` and `new_value` in each journal detail that
+ * `issue_context` shows as a diff.
+ */
+export function withDiffs(issue: JsonObject): JsonObject {
+  const { journals } = issue;
+  if (!Array.isArray(journals)) {
+    return issue;
+  }
+  return {
+    ...issue,
+    journals: journals.map((journal: unknown) => {
+      if (!isJsonObject(journal) || !Array.isArray(journal.details)) {
+        return journal;
+      }
+      const rest = journalRest(Number(issue.id), Number(journal.id));
+      return {
+        ...journal,
+        details: journal.details.map((detail: unknown) => {
+          const parsed = RawDetail.safeParse(detail);
+          if (!parsed.success || !showsAsDiff(parsed.data)) {
+            return detail;
+          }
+          const { property, name, old_value, new_value } = parsed.data;
+          return { property, name, diff: lineDiff(old_value ?? "", new_value ?? "", rest) };
+        }),
+      };
+    }),
+  };
 }
 
 function showsAsDiff({ property, name, old_value, new_value }: Detail): boolean {

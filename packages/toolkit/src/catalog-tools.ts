@@ -28,6 +28,7 @@ import {
 } from "./workflow/added-journal.ts";
 import { jsonSchema } from "./workflow/define.ts";
 import { invalidInput } from "./workflow/invalid-input.ts";
+import { FROM_TO_CAP, withDiffs } from "./workflow/journals.ts";
 import type { JsonObject } from "./json.ts";
 
 const DRAFT = "https://json-schema.org/draft/2020-12/schema";
@@ -194,6 +195,19 @@ const JOURNAL_CURSOR = {
   },
 } satisfies Readonly<Record<string, JsonSchema>>;
 
+const DIFF_DETAIL: JsonSchema = {
+  type: "object",
+  properties: {
+    property: { type: "string" },
+    name: { type: "string" },
+    diff: {
+      type: "string",
+      description: `In place of old_value and new_value for a description on several lines or over ${FROM_TO_CAP} characters, or a custom field on several lines. The changed lines, - old and + new, with one unchanged line around each run. A long diff ends with a marker that names the issue_context call for all of it.`,
+    },
+  },
+  required: ["property", "name", "diff"],
+};
+
 const WIKI_PAGES = new Set(["getWikiPage", "getWikiPageByVersion", "getWikiStartPage"]);
 
 const OK: JsonSchema = {
@@ -336,7 +350,10 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           budgeted: true,
           run: async (rm, input, { budget }) =>
             windowIssue(
-              fitJournals(await record(rm, without(input, "description_offset")), budget),
+              fitJournals(
+                withDiffs(await record(rm, without(input, "description_offset"))),
+                budget,
+              ),
               Number(input.description_offset ?? 0),
               budget,
             ),
@@ -440,6 +457,8 @@ function withProperties(
 function issueOutput(schema: JsonSchema): JsonSchema {
   const journals = schema.properties?.journals;
   const journal = journals?.items;
+  const details = journal?.properties?.details;
+  const detail = details?.items;
   return withProperties(schema, {
     description_window: windowOutput("description_offset"),
     ...JOURNAL_CURSOR,
@@ -450,6 +469,9 @@ function issueOutput(schema: JsonSchema): JsonSchema {
             ...journals,
             items: withProperties(journal, {
               notes_window: windowOutput("notes_offset to issue_context with full [id]"),
+              ...(detail === undefined
+                ? {}
+                : { details: { ...details, items: { anyOf: [detail, DIFF_DETAIL] } } }),
             }),
           },
         }),
@@ -748,7 +770,7 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
     {
       text:
         entry.id === "getIssue"
-          ? "With include journals, the oldest journals that do not fit in the result budget are left out: journals_omitted counts them, and issue_context with journals_before returns them."
+          ? "With include journals, the oldest journals that do not fit in the result budget are left out: journals_omitted counts them, and issue_context with journals_before returns them. A long or multi-line description change, or a multi-line custom field change, comes as a line diff in place of old_value and new_value."
           : "",
       priority: PRIORITY.toolNote,
     },
