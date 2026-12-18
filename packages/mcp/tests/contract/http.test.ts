@@ -78,7 +78,6 @@ async function freePort(): Promise<number> {
   return bound.port;
 }
 
-/** A server under a base path, on localhost, so it hands out upload links. */
 async function startWithLinks(
   server: ContractServer,
   env: Record<string, string> = {},

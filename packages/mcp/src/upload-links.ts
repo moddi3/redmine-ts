@@ -14,7 +14,6 @@ import { withUserAgent } from "./user-agent.ts";
  * all of them: of two calls for one key at once, at most one gets the record.
  */
 export interface UploadLinkStore {
-  /** Keeps `record` under `key` for `ttlSeconds`. */
   put(key: string, record: string, ttlSeconds: number): Promise<void>;
   /** Removes and returns the record under `key`, or undefined when there is none or it expired. */
   take(key: string): Promise<string | undefined>;
@@ -36,7 +35,6 @@ type Credential = { apiKey: string } | { bearer: string };
 
 interface LinkRecord {
   credential: Credential;
-  /** The SHA-256 of the API key or bearer token that asked for the link. */
   caller: string;
   file: UploadLinkFile;
   expiresAt: number;
@@ -44,9 +42,7 @@ interface LinkRecord {
 
 export interface UploadLinkIssuer {
   readonly maxBytes: number;
-  /** The links a request's tools hand out, bound to the credential it carries. */
   forCaller(credential: Credential, presented: string): UploadLinks;
-  /** Answers a request to `<prefix><token>`. */
   serve(request: Request, token: string): Promise<Response>;
 }
 
@@ -58,7 +54,6 @@ const IV_BYTES = 12;
 const NO_STORE = { "Cache-Control": "no-store" };
 const encoder = new TextEncoder();
 
-/** `prefix` is the absolute URL a token is appended to, such as `https://mcp.example.com/mcp/uploads/`. */
 export function createUploadLinks(
   options: UploadLinkOptions,
   context: {

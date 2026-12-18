@@ -10,7 +10,6 @@ const SELECTIONS: ReadonlyArray<string | undefined> =
     ? process.argv.slice(2)
     : [undefined, "workflow", "issues,time_entries", "workflow,issues,time_entries"];
 
-/** What an HTTP server with an https publicUrl hands its tools. The listing never calls it. */
 const uploadLinks: UploadLinks = {
   maxBytes: MAX_UPLOAD_BYTES,
   create: () => Promise.reject(new Error("listing-size makes no links")),

@@ -79,7 +79,6 @@ export interface PublicPaths {
   callback: string;
   token: string;
   register: string;
-  /** Upload links are this path followed by their token. */
   uploads: string;
 }
 

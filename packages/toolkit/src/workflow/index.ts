@@ -13,7 +13,6 @@ export interface WorkflowSettings {
   readonly dir?: string | undefined;
   readonly textFormatting?: TextFormatting | undefined;
   readonly readsMore?: boolean;
-  /** The most bytes one upload link accepts, when the server hands out upload links. */
   readonly linkBytes?: number | undefined;
 }
 
