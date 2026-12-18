@@ -3,8 +3,9 @@ import { catalogTools } from "./catalog-tools.ts";
 import type { Plugin } from "./plugins.ts";
 import { whyUnlisted } from "./tools.ts";
 import type { Listing, ToolSpec } from "./tools.ts";
+import { saveTool } from "./tools/attachments.ts";
 import { WORKFLOW_GROUP } from "./tools/define.ts";
-import { FILES_DIR_TOOLS, pluginTools, WORKFLOW_TOOL_NAMES, workflowTools } from "./tools/index.ts";
+import { pluginTools, WORKFLOW_TOOL_NAMES, workflowTools } from "./tools/index.ts";
 import type { WorkflowSettings } from "./tools/index.ts";
 import { textReadTool } from "./tools/text-read.ts";
 
@@ -93,24 +94,22 @@ export function noneListed(
   settings: WorkflowSettings = {},
 ): NoneListed | undefined {
   const listing: Listing = { access, version, plugins: settings.plugins ?? [], admin: undefined };
-  const failing = buildTools(access, settings)
+  const selected = buildTools(access, settings)
     .filter((tool) => tools.has(tool.name))
     .map((tool) => ({ tool, rule: whyUnlisted(tool, listing) }));
-  if (failing.some(({ rule }) => rule === undefined)) {
+  if (selected.some(({ rule }) => rule === undefined)) {
     return undefined;
   }
-  const needsPlugin = failing.find(({ rule }) => rule === "plugin")?.tool;
+  const needsPlugin = selected.find(({ rule }) => rule === "plugin")?.tool;
   if (needsPlugin?.plugin !== undefined) {
     return { kind: "plugin", plugin: needsPlugin.plugin, tool: needsPlugin.name };
   }
-  const needsDir =
-    settings.dir === undefined
-      ? FILES_DIR_TOOLS.find(
-          (tool) => tools.has(tool.name) && whyUnlisted(tool, listing) === undefined,
-        )
-      : undefined;
-  if (needsDir !== undefined) {
-    return { kind: "files_dir", tool: needsDir.name };
+  if (
+    settings.dir === undefined &&
+    tools.has(saveTool.name) &&
+    whyUnlisted(saveTool, listing) === undefined
+  ) {
+    return { kind: "files_dir", tool: saveTool.name };
   }
   return { kind: "access", access, version };
 }

@@ -168,7 +168,6 @@ export function isApiPath(url: string): boolean {
   return /\.(?:json|xml)$/.test(new URL(url, "http://redmine.invalid/").pathname);
 }
 
-/** What decides whether a tool is listed. */
 export interface Listing {
   readonly access: Access;
   readonly version: RedmineVersion | undefined;

@@ -23,9 +23,6 @@ export interface WorkflowSettings {
   readonly plugins?: ReadonlyArray<Plugin>;
 }
 
-/** The tools listed only with a files directory. */
-export const FILES_DIR_TOOLS: ReadonlyArray<ToolSpec> = [saveTool];
-
 function build(
   access: Access,
   { dir, textFormatting, readsMore = false, uploadLinks, plugins = [] }: WorkflowSettings,
@@ -43,7 +40,7 @@ function build(
     uploadTool(dir, textFormatting, readsMore, uploadLinks !== undefined),
     ...(uploadLinks === undefined ? [] : [uploadLinkTool(uploadLinks.maxBytes)]),
     downloadTool(dir !== undefined),
-    ...(saves ? FILES_DIR_TOOLS : []),
+    ...(saves ? [saveTool] : []),
     rawRequestTool(access),
   ];
 }
