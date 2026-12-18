@@ -39,21 +39,23 @@ test.each([
       },
       { files, dangerouslyRevealApiKeys: reveal },
     );
-    const result = await call("attachments_upload", { filename: "notes.txt", path: "notes.txt" });
+    const result = await call("attachments_upload", {
+      files: [{ filename: "notes.txt", path: "notes.txt" }],
+    });
     expect(result).toEqual({
       isError: true,
       content: [
         {
           type: "text",
-          text: `Invalid input for attachments_upload: path "notes.txt" is not readable with ${shown}. Nothing was sent.`,
+          text: `Invalid input for attachments_upload: files[0]: path "notes.txt" is not readable with ${shown}. Nothing was sent.`,
         },
         {
           type: "text",
           text: JSON.stringify({
             name: "RedmineError",
-            message: `Invalid input: path "notes.txt" is not readable with ${shown}`,
+            message: `Invalid input: files[0]: path "notes.txt" is not readable with ${shown}`,
             kind: "invalid_input",
-            detail: `path "notes.txt" is not readable with ${shown}`,
+            detail: `files[0]: path "notes.txt" is not readable with ${shown}`,
           }),
         },
       ],

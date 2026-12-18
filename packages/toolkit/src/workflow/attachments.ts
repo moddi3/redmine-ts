@@ -1,10 +1,11 @@
+import { RedmineError } from "@redmine-ts/sdk";
 import type { Attachment } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
 import { BY_METHOD, toolName } from "../catalog-tools.ts";
 import type { TextFormatting } from "../text-formatting.ts";
 import type { Annotations, LocalFiles, ToolSpec } from "../tools.ts";
-import { defineTool } from "./define.ts";
+import { defineTool, ToolError } from "./define.ts";
 import { invalidInput } from "./invalid-input.ts";
 
 /** Redmine's default attachment size limit. */
@@ -63,63 +64,152 @@ const SHOWING_IMAGES: Readonly<Record<TextFormatting, string>> = {
 
 const SHOWING_IMAGES_IN_EITHER = `To show an image in notes, write ![](shot.png) where Redmine renders CommonMark or !shot.png! where it renders Textile. Copy the syntax that the issue's notes or description use, and use CommonMark when they have no formatting. ${ESCAPES}`;
 
+const MAX_UPLOAD_FILES = 20;
+
 export function uploadTool(
   dir: string | undefined,
   textFormatting: TextFormatting | undefined,
 ): ToolSpec {
   const sources =
     dir === undefined
-      ? "exactly one of content_text (UTF-8 text, such as a log) or content_base64 (any bytes)"
-      : "exactly one of content_text (UTF-8 text, such as a log), content_base64 (any bytes) or path (a file in the server's files directory)";
+      ? "exactly one of content_text (UTF-8 text) or content_base64"
+      : "exactly one of content_text (UTF-8 text), content_base64 or path (a file in the server's files directory)";
   return defineTool({
     name: "attachments_upload",
-    title: "Upload a file",
+    title: "Upload files",
     description: [
-      `Uploads a file to Redmine, the first step of attaching it. Give filename and ${sources}, at most ${humanSize(MAX_UPLOAD_BYTES)}.`,
-      "Returns the upload reference {token, filename, content_type, description}.",
-      `Next: attach it by passing the reference in the uploads array of ${ATTACH_TOOLS}, such as issues_update with {issue_id: 7, notes: "Log attached", uploads: [reference]}.`,
+      `Uploads up to ${MAX_UPLOAD_FILES} files to Redmine, the first step of attaching them. Each entry of files gives ${sources}, at most ${humanSize(MAX_UPLOAD_BYTES)}.`,
+      "Returns {uploads}, one reference {token, filename, content_type, description} per file, in order.",
+      `Next: pass uploads as the uploads array of ${ATTACH_TOOLS}, such as issues_update {issue_id: 7, notes: "Logs", uploads}.`,
+      "If a file fails after others were sent, the error holds their uploads and the failed index.",
       textFormatting === undefined ? SHOWING_IMAGES_IN_EITHER : SHOWING_IMAGES[textFormatting],
       "Redmine keeps an unattached upload until an admin prunes it, so upload only what you attach.",
     ].join(" "),
     input: z.strictObject({
-      filename: z.string().min(1).describe("The name the attachment gets, such as build.log."),
-      content_type: z
-        .string()
-        .optional()
-        .describe("Such as text/plain. Redmine may infer it from the filename instead."),
-      description: z.string().optional().describe("Kept on the attachment once it is attached."),
-      content_text: z.string().optional().describe("The file as UTF-8 text."),
-      content_base64: z.string().optional().describe("The file's bytes, base64-encoded."),
-      ...(dir === undefined
-        ? {}
-        : {
-            path: z
+      files: z
+        .array(
+          z.strictObject({
+            filename: z
               .string()
               .min(1)
               .optional()
               .describe(
-                `A file in the server's files directory "${dir}", relative to it or absolute.`,
+                dir === undefined
+                  ? "The name the attachment gets, such as build.log."
+                  : "The name the attachment gets, such as build.log. Defaults to the last segment of path.",
               ),
+            content_type: z
+              .string()
+              .optional()
+              .describe("Such as text/plain. Redmine may infer it from the filename instead."),
+            description: z
+              .string()
+              .optional()
+              .describe("Kept on the attachment once it is attached."),
+            content_text: z.string().optional().describe("The file as UTF-8 text."),
+            content_base64: z.string().optional().describe("The file's bytes, base64-encoded."),
+            ...(dir === undefined
+              ? {}
+              : {
+                  path: z
+                    .string()
+                    .min(1)
+                    .optional()
+                    .describe(
+                      `A file in the server's files directory "${dir}", relative to it or absolute.`,
+                    ),
+                }),
           }),
+        )
+        .min(1)
+        .max(MAX_UPLOAD_FILES),
     }),
-    output: UploadRef,
+    output: z.object({ uploads: z.array(UploadRef) }),
     reusedAsInput: true,
     ...BY_METHOD.POST,
-    run: async (rm, input, { files }) => {
-      const { filename, content_type, description, path, ...text } = input;
-      const bytes = await content(
-        { ...text, path: typeof path === "string" ? path : undefined },
-        files,
-      );
-      const ref = await rm.attachments.upload({
-        file: bytes,
-        filename,
-        ...(content_type === undefined ? {} : { content_type }),
-        ...(description === undefined ? {} : { description }),
-      });
-      return { structured: ref };
+    run: async (rm, { files: entries }, { files }) => {
+      const prepared: Array<Prepared> = [];
+      for (const [index, entry] of entries.entries()) {
+        prepared.push(await prepare(entry, files).catch(at(index)));
+      }
+      const uploads: Array<z.output<typeof UploadRef>> = [];
+      for (const [index, { read, ...meta }] of prepared.entries()) {
+        try {
+          uploads.push(await rm.attachments.upload({ file: await read(), ...meta }));
+        } catch (error) {
+          if (uploads.length === 0 || !RedmineError.is(error)) {
+            throw error;
+          }
+          throw stopped(uploads, index, meta.filename, entries.length, error);
+        }
+      }
+      return { structured: { uploads } };
     },
   });
+}
+
+interface Entry {
+  filename?: string | undefined;
+  content_type?: string | undefined;
+  description?: string | undefined;
+  content_text?: string | undefined;
+  content_base64?: string | undefined;
+  path?: unknown;
+}
+
+interface Prepared {
+  filename: string;
+  content_type?: string;
+  description?: string;
+  read: () => Promise<Uint8Array>;
+}
+
+/** Checks every entry before anything is sent, so a bad path or size fails the whole call. */
+async function prepare(entry: Entry, files: LocalFiles | undefined): Promise<Prepared> {
+  const { filename, content_type, description, path, ...text } = entry;
+  const source = typeof path === "string" ? path : undefined;
+  const name = filename ?? source?.split(/[/\\]/).findLast((segment) => segment !== "");
+  if (name === undefined) {
+    throw invalidInput(
+      files === undefined ? "give filename" : "give filename, or a path to take it from",
+    );
+  }
+  const read = await content({ ...text, path: source }, files);
+  return {
+    filename: name,
+    ...(content_type === undefined ? {} : { content_type }),
+    ...(description === undefined ? {} : { description }),
+    read,
+  };
+}
+
+function at(index: number): (error: unknown) => never {
+  return (error) => {
+    throw RedmineError.is(error, "invalid_input")
+      ? invalidInput(`files[${index}]: ${error.data.detail}`)
+      : error;
+  };
+}
+
+function stopped(
+  uploads: ReadonlyArray<z.output<typeof UploadRef>>,
+  index: number,
+  filename: string,
+  count: number,
+  error: RedmineError,
+): ToolError {
+  const stored = index === 1 ? "files[0]" : `files[0] to files[${index - 1}]`;
+  return new ToolError(
+    [
+      `Redmine stored ${stored}, whose references are in uploads: attach them and do not upload them again.`,
+      `files[${index}] ("${filename}") failed: ${error.message.replace(/\.$/, "")}.`,
+      index === count - 1 ? "" : "Nothing after it was sent.",
+      `Call attachments_upload again with files[${index}] onward.`,
+    ]
+      .filter(Boolean)
+      .join(" "),
+    { kind: "upload_stopped", uploads, failed: { index, error: error.toJSON() } },
+  );
 }
 
 interface Sources {
@@ -128,7 +218,10 @@ interface Sources {
   path?: string | undefined;
 }
 
-async function content(input: Sources, files: LocalFiles | undefined): Promise<Uint8Array> {
+async function content(
+  input: Sources,
+  files: LocalFiles | undefined,
+): Promise<() => Promise<Uint8Array>> {
   const given = (["content_text", "content_base64", "path"] as const).flatMap((key) => {
     const value = input[key];
     return value === undefined ? [] : [{ key, value }];
@@ -139,10 +232,19 @@ async function content(input: Sources, files: LocalFiles | undefined): Promise<U
       `give exactly one of content_text, content_base64${files === undefined ? "" : " or path"}, got ${given.length === 0 ? "none" : given.map(({ key }) => key).join(" and ")}`,
     );
   }
+  if (source.key === "path") {
+    const file = await filesDir(files).open(source.value);
+    tooLarge(file.size);
+    return async () => {
+      const bytes = await file.bytes();
+      tooLarge(bytes.byteLength);
+      return bytes;
+    };
+  }
   let bytes: Uint8Array;
   if (source.key === "content_text") {
     bytes = new TextEncoder().encode(source.value);
-  } else if (source.key === "content_base64") {
+  } else {
     const base64 = source.value.replaceAll(/\s+/g, "");
     if (base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) {
       throw invalidInput("content_base64 is not valid base64");
@@ -152,13 +254,9 @@ async function content(input: Sources, files: LocalFiles | undefined): Promise<U
     for (let index = 0; index < binary.length; index++) {
       bytes[index] = binary.charCodeAt(index);
     }
-  } else {
-    const file = await filesDir(files).open(source.value);
-    tooLarge(file.size);
-    bytes = await file.bytes();
   }
   tooLarge(bytes.byteLength);
-  return bytes;
+  return async () => bytes;
 }
 
 function filesDir(files: LocalFiles | undefined): LocalFiles {

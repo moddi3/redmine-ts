@@ -295,7 +295,9 @@ describe("an X-Redmine-API-Key that Redmine accepts", () => {
     const file = new Uint8Array(5 * 1024 * 1024).map((_, index) => index % 251);
     const result = await client.callTool({
       name: "attachments_upload",
-      arguments: { filename: "x.bin", content_base64: Buffer.from(file).toString("base64") },
+      arguments: {
+        files: [{ filename: "x.bin", content_base64: Buffer.from(file).toString("base64") }],
+      },
     });
     expect(result.isError).toBeFalsy();
     expect(uploads).toHaveLength(1);
@@ -309,7 +311,7 @@ describe("an X-Redmine-API-Key that Redmine accepts", () => {
     const file = Buffer.alloc(5 * 1024 * 1024 + 1, 7);
     const result = await client.callTool({
       name: "attachments_upload",
-      arguments: { filename: "x.bin", content_base64: file.toString("base64") },
+      arguments: { files: [{ filename: "x.bin", content_base64: file.toString("base64") }] },
     });
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result.content)).toContain("upload limit");

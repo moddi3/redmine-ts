@@ -13,6 +13,7 @@ import type { ContractServer } from "../../../toolkit/tests/contract/env.ts";
 import { z } from "zod";
 
 const Created = z.object({ id: z.number() });
+const Uploaded = z.object({ uploads: z.array(z.looseObject({ token: z.string() })) });
 
 const cli = fileURLToPath(new URL("../../dist/cli.mjs", import.meta.url));
 
@@ -169,7 +170,7 @@ describeServers("Streamable HTTP", (server) => {
     const file = Buffer.alloc(5 * 1024 * 1024, "redmine");
     const upload = await client.callTool({
       name: "attachments_upload",
-      arguments: { filename: "large.bin", content_base64: file.toString("base64") },
+      arguments: { files: [{ filename: "large.bin", content_base64: file.toString("base64") }] },
     });
     expect(upload.isError, texts(upload).join("\n")).toBeFalsy();
     const issue = await client.callTool({
@@ -177,7 +178,7 @@ describeServers("Streamable HTTP", (server) => {
       arguments: {
         project_id: server.projectIdentifier,
         subject: `MCP 5 MiB upload ${Date.now().toString(36)}`,
-        uploads: [upload.structuredContent],
+        uploads: Uploaded.parse(upload.structuredContent).uploads,
       },
     });
     expect(issue.isError, texts(issue).join("\n")).toBeFalsy();

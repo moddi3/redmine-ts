@@ -44,6 +44,7 @@ import { invalidInput } from "./workflow/invalid-input.ts";
 import { workflowTools } from "./workflow/index.ts";
 import { issueMarkdown } from "./workflow/issue-context.ts";
 import { createLookups } from "./workflow/lookups.ts";
+import { isJsonObject } from "./json.ts";
 import type { JsonObject } from "./json.ts";
 
 /** A request to Redmine, whose `status` is set once Redmine answers, or a call the access mode refused. */
@@ -176,7 +177,7 @@ export function createRedmineTools(
     let args = given;
     let reason: string | undefined;
     try {
-      reason = isRecord(given) ? unknownArguments(tool, given) : undefined;
+      reason = isRecord(given) ? unknownArguments(tool.inputSchema, given, tool.name) : undefined;
       if (reason === undefined) {
         let invalid = check(tool.inputSchema, given);
         if (invalid !== undefined && isRecord(given)) {
@@ -315,20 +316,31 @@ const isRecord = (value: unknown): boolean =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Ajv's message leaves out the key that additionalProperties refused. */
-function unknownArguments(tool: ToolSpec, args: JsonObject): string | undefined {
-  const { properties = {}, additionalProperties } = tool.inputSchema;
-  if (additionalProperties !== false) {
-    return undefined;
-  }
+function unknownArguments(schema: Schema, args: JsonObject, owner: string): string | undefined {
+  const { properties = {}, additionalProperties } = schema;
   const unknown = Object.keys(args).filter(
     (key) => !Object.hasOwn(properties, key) && args[key] !== undefined,
   );
-  if (unknown.length === 0) {
-    return undefined;
+  if (additionalProperties === false && unknown.length > 0) {
+    const named = unknown.map((key) => `"${key}"`).join(", ");
+    const takes = Object.keys(properties).join(", ") || "no arguments";
+    return `unknown argument${unknown.length === 1 ? "" : "s"} ${named}; ${owner} takes ${takes}`;
   }
-  const named = unknown.map((key) => `"${key}"`).join(", ");
-  const takes = Object.keys(properties).join(", ") || "no arguments";
-  return `unknown argument${unknown.length === 1 ? "" : "s"} ${named}; ${tool.name} takes ${takes}`;
+  for (const [key, property] of Object.entries(properties)) {
+    const value: unknown = args[key];
+    const { items } = property;
+    if (Array.isArray(value) && items !== undefined) {
+      for (const [index, item] of value.entries()) {
+        const reason = isJsonObject(item)
+          ? unknownArguments(items, item, `${key}[${index}]`)
+          : undefined;
+        if (reason !== undefined) {
+          return reason;
+        }
+      }
+    }
+  }
+  return undefined;
 }
 
 /** Ajv reports every anyOf branch of a bad filter. */

@@ -250,10 +250,10 @@ describe("workflow tools in tools/list", () => {
     const input = async (filesDir?: string) => {
       const { client } = await serve({}, {}, filesDir === undefined ? {} : { filesDir });
       const tool = (await client.listTools()).tools.find((t) => t.name === "attachments_upload");
-      return Object.keys(tool?.inputSchema.properties ?? {});
+      return tool?.inputSchema;
     };
-    expect(await input()).not.toContain("path");
-    expect(await input(dir)).toContain("path");
+    expect(await input()).not.toHaveProperty("properties.files.items.properties.path");
+    expect(await input(dir)).toHaveProperty("properties.files.items.properties.path");
   });
 });
 
