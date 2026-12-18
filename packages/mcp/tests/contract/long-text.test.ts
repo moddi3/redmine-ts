@@ -81,11 +81,14 @@ describeServers("long text in ranges", (server) => {
     return { result, structured };
   }
 
-  async function readToEnd(uri: string): Promise<{ text: string; parts: number; hash: string }> {
+  async function readToEnd(
+    uri: string,
+    from: { offset: number; hash?: string } = { offset: 0 },
+  ): Promise<{ text: string; parts: number; hash: string }> {
     const parts: Array<Read> = [];
-    let offset: number | null = 0;
+    let offset: number | null = from.offset;
     while (offset !== null) {
-      const hash = parts[0]?.range.hash;
+      const hash = parts[0]?.range.hash ?? from.hash;
       const { structured }: { structured: Read } = await call<Read>("text_read", {
         uri,
         offset,
@@ -109,6 +112,13 @@ describeServers("long text in ranges", (server) => {
       parts: parts.length,
       hash: parts[0]!.range.hash,
     };
+  }
+
+  async function continueRange(text: string, range: Range) {
+    expect(range.next_offset).not.toBeNull();
+    const rest = await readToEnd(range.uri, { offset: range.next_offset!, hash: range.hash });
+    expect(rest.hash).toBe(range.hash);
+    return text + rest.text;
   }
 
   async function wholeResource(uri: string) {
@@ -144,6 +154,7 @@ describeServers("long text in ranges", (server) => {
     expect(read.text).toBe(text);
     expect(read.parts).toBeGreaterThan(5);
     expect(read.hash).toBe(structured.text_range!.hash);
+    expect(await continueRange(structured.text, structured.text_range!)).toBe(text);
     expect((await wholeResource(uri))?.text).toBe(text);
 
     await sdk.wiki.delete({ project_id: marker, wiki_page_title: title });
@@ -200,6 +211,11 @@ describeServers("long text in ranges", (server) => {
         .slice(-2)
         .map((block) => (block.type === "resource_link" ? block.uri : block.type)),
     ).toEqual([descriptionUri, notesUri]);
+    const { description_range, journals } = withJournals.structured;
+    expect(await continueRange(withJournals.structured.description, description_range!)).toBe(
+      description,
+    );
+    expect(await continueRange(journals![0]!.notes, journals![0]!.notes_range!)).toBe(notes);
 
     const first = await call<unknown>("issue_context", { issue_id: issue.id });
     expect(JSON.stringify(first.structured)).toContain(

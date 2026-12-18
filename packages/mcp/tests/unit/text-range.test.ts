@@ -48,19 +48,45 @@ const PAGE = { project_id: "web", wiki_page_title: "Big" };
 
 type Called<T> = Awaited<ReturnType<typeof callOk<T>>>;
 
-async function readToEnd(client: Client, name: string, args: ToolArgs, budget: number) {
-  const parts: Array<Page> = [];
-  let offset: number | null = 0;
-  while (offset !== null) {
-    const result = await callOk<Page>(client, name, { ...args, text_offset: offset });
-    const page: Page = result.structuredContent;
-    expect(bytes(page)).toBeLessThanOrEqual(budget);
-    expect(page.text_range?.offset).toBe(offset);
-    parts.push(page);
-    offset = page.text_range?.next_offset ?? null;
+interface Part {
+  text: string;
+  range: Range;
+  size: number;
+}
+
+interface Read {
+  uri: string;
+  text: string;
+  range: Range;
+}
+
+async function readRest(client: Client, first: Range, budget = 32_000) {
+  const parts: Array<Part> = [];
+  let range = first;
+  while (range.next_offset !== null) {
+    const read: Read = (
+      await callOk<Read>(client, "text_read", {
+        uri: range.uri,
+        offset: range.next_offset,
+        hash: range.hash,
+      })
+    ).structuredContent;
+    expect(bytes(read)).toBeLessThanOrEqual(budget);
+    expect(read.range.offset).toBe(range.next_offset);
+    expect(read.range.hash).toBe(first.hash);
+    parts.push({ text: read.text, range: read.range, size: bytes(read) });
+    range = read.range;
     expect(parts.length).toBeLessThan(1000);
   }
   return parts;
+}
+
+async function readToEnd(client: Client, name: string, args: ToolArgs, budget: number) {
+  const page: Page = (await callOk<Page>(client, name, args)).structuredContent;
+  expect(bytes(page)).toBeLessThanOrEqual(budget);
+  expect(page.text_range?.offset).toBe(0);
+  const first: Part = { text: page.text, range: page.text_range!, size: bytes(page) };
+  return [first, ...(await readRest(client, first.range, budget))];
 }
 
 describe("a wiki page over the result budget", () => {
@@ -73,18 +99,18 @@ describe("a wiki page over the result budget", () => {
     const { client } = await serve(wiki(text));
     const parts = await readToEnd(client, "wiki_get", PAGE, 32_000);
     expect(parts.length).toBeGreaterThan(2);
-    expect(parts.map((page) => page.text).join("")).toBe(text);
-    for (const page of parts.slice(0, -1)) {
-      expect(page.text.endsWith("\n")).toBe(true);
-      expect(bytes(page)).toBeGreaterThan(31_000);
-      expect(page.text_range).toMatchObject({
+    expect(parts.map((part) => part.text).join("")).toBe(text);
+    for (const part of parts.slice(0, -1)) {
+      expect(part.text.endsWith("\n")).toBe(true);
+      expect(part.size).toBeGreaterThan(31_000);
+      expect(part.range).toMatchObject({
         total_length: text.length,
-        remaining: text.length - page.text_range!.next_offset!,
+        remaining: text.length - part.range.next_offset!,
         uri: "redmine://projects/web/wiki/Big?version=3",
         hash: hashOf(text),
       });
     }
-    expect(parts.at(-1)?.text_range).toMatchObject({ next_offset: null, remaining: 0 });
+    expect(parts.at(-1)?.range).toMatchObject({ next_offset: null, remaining: 0 });
   });
 
   it("links the whole text beside the range, and the link reads it", async () => {
@@ -119,7 +145,7 @@ describe("a wiki page over the result budget", () => {
   it("cuts wiki_get_version the same way", async () => {
     const { client } = await serve(wiki(text));
     const parts = await readToEnd(client, "wiki_get_version", { ...PAGE, version_id: 3 }, 32_000);
-    expect(parts.map((page) => page.text).join("")).toBe(text);
+    expect(parts.map((part) => part.text).join("")).toBe(text);
   });
 });
 
@@ -154,9 +180,9 @@ describe("range edges", () => {
     const text = "😀ж".repeat(6000);
     const { client } = await serve(wiki(text), {}, { maxResultBytes: 2000 });
     const parts = await readToEnd(client, "wiki_get", PAGE, 2000);
-    expect(parts.map((page) => page.text).join("")).toBe(text);
-    for (const page of parts) {
-      expect(page.text).toMatch(/^(?:😀|ж)+$/u);
+    expect(parts.map((part) => part.text).join("")).toBe(text);
+    for (const part of parts) {
+      expect(part.text).toMatch(/^(?:😀|ж)+$/u);
     }
   });
 
@@ -164,32 +190,52 @@ describe("range edges", () => {
     const text = "x".repeat(10_000);
     const { client } = await serve(wiki(text), {}, { maxResultBytes: 2000 });
     const parts = await readToEnd(client, "wiki_get", PAGE, 2000);
-    expect(parts.map((page) => page.text).join("")).toBe(text);
+    expect(parts.map((part) => part.text).join("")).toBe(text);
   });
 
-  it("refuses an offset inside a surrogate pair and an offset past the end, without cutting", async () => {
+  it("refuses an offset inside a surrogate pair and a negative one in text_read", async () => {
     const { client } = await serve(wiki("😀😀"));
-    const inside = await callError(client, "wiki_get", { ...PAGE, text_offset: 1 });
+    const uri = "redmine://projects/web/wiki/Big?version=3";
+    const inside = await callError(client, "text_read", { uri, offset: 1 });
     expect(texts(inside)[0]).toBe(
-      "text_offset 1 falls inside a character. Pass next_offset from an earlier result.",
+      "offset 1 falls inside a character. Pass next_offset from an earlier result.",
     );
-    const past = await callError(client, "wiki_get", { ...PAGE, text_offset: 5 });
-    expect(texts(past)[0]).toBe(
-      "text_offset 5 is past the end of the text, which has 4 characters. Pass next_offset from an earlier result.",
-    );
-    expect(JSON.parse(texts(past)[1] ?? "")).toMatchObject({ kind: "invalid_input" });
-    const negative = await callError(client, "wiki_get", { ...PAGE, text_offset: -1 });
-    expect(texts(negative)[0]).toMatch(/^Invalid input for wiki_get: /);
+    expect(JSON.parse(texts(inside)[1] ?? "")).toMatchObject({ kind: "invalid_input" });
+    const negative = await callError(client, "text_read", { uri, offset: -1 });
+    expect(texts(negative)[0]).toMatch(/^Invalid input for text_read: /);
   });
 
   it("returns an empty last range at an offset at the end", async () => {
     const { client } = await serve(wiki("😀😀"));
-    const page = (await callOk<Page>(client, "wiki_get", { ...PAGE, text_offset: 4 }))
-      .structuredContent;
-    expect(page).toMatchObject({
+    const read = (
+      await callOk<Read>(client, "text_read", {
+        uri: "redmine://projects/web/wiki/Big?version=3",
+        offset: 4,
+      })
+    ).structuredContent;
+    expect(read).toMatchObject({
       text: "",
-      text_range: { offset: 4, next_offset: null, total_length: 4, remaining: 0 },
+      range: { offset: 4, next_offset: null, total_length: 4, remaining: 0 },
     });
+  });
+
+  it.each([
+    ["wiki_get", PAGE, "text_offset", "project_id, wiki_page_title, include, version"],
+    [
+      "wiki_get_version",
+      { ...PAGE, version_id: 3 },
+      "text_offset",
+      "project_id, wiki_page_title, version_id, include",
+    ],
+    ["wiki_get_start_page", { project_id: "web" }, "text_offset", "project_id, include, version"],
+    ["issues_get", { issue_id: 7 }, "description_offset", "issue_id, include"],
+  ])("refuses the old offset input on %s, without a request", async (name, args, input, takes) => {
+    const { client, seen } = await serve(wiki("abc"));
+    const result = await callError(client, name, { ...args, [input]: 0 });
+    expect(texts(result)[0]).toBe(
+      `Invalid input for ${name}: unknown argument "${input}"; ${name} takes ${takes}. Nothing was sent.`,
+    );
+    expect(seen).toEqual([]);
   });
 });
 
@@ -254,25 +300,22 @@ describe("a long description and a long note", () => {
     journals?: Array<{ id: number; notes: string; notes_range?: Range }>;
   }
 
-  it("reads a description to its end through issues_get with description_offset", async () => {
+  it("reads a description to its end from issues_get, then text_read with its range", async () => {
     const { client } = await serve(routes);
-    const parts: Array<string> = [];
-    let offset: number | null = 0;
-    while (offset !== null) {
-      const result: Called<Issue> = await callOk<Issue>(client, "issues_get", {
-        issue_id: 7,
-        description_offset: offset,
-      });
-      const record: Issue = result.structuredContent;
-      expect(bytes(record)).toBeLessThanOrEqual(32_000);
-      expect(result.content.at(-1)).toMatchObject({
-        type: "resource_link",
-        uri: "redmine://issues/7/description",
-      });
-      parts.push(record.description);
-      offset = record.description_range!.next_offset;
-    }
-    expect(parts.join("")).toBe(description);
+    const result = await callOk<Issue>(client, "issues_get", { issue_id: 7 });
+    const record = result.structuredContent;
+    expect(bytes(record)).toBeLessThanOrEqual(32_000);
+    expect(result.content.at(-1)).toMatchObject({
+      type: "resource_link",
+      uri: "redmine://issues/7/description",
+    });
+    expect(record.description_range).toMatchObject({
+      offset: 0,
+      uri: "redmine://issues/7/description",
+      hash: hashOf(description),
+    });
+    const rest = await readRest(client, record.description_range!);
+    expect([record.description, ...rest.map((part) => part.text)].join("")).toBe(description);
     const { contents } = await client.readResource({ uri: "redmine://issues/7/description" });
     expect(textContents(contents)[0]?.text).toBe(description);
   });
@@ -367,26 +410,45 @@ describe("a long description and a long note", () => {
     expect(parts.join("")).toBe(notes);
   });
 
-  it("pages a description to its end beside a long newest note, each range moving on", async () => {
+  it("gives the description a quarter of the budget beside a long newest note, and text_read pages the rest", async () => {
     const { client } = await serve(routes);
-    const parts: Array<string> = [];
-    let offset: number | null = 0;
-    while (offset !== null) {
-      const result: Called<Issue> = await callOk<Issue>(client, "issues_get", {
-        issue_id: 7,
-        include: ["journals"],
-        description_offset: offset,
-      });
-      const record: Issue = result.structuredContent;
-      expect(bytes(record)).toBeLessThanOrEqual(32_000);
-      expect(record.journals?.[0]?.notes_range).toMatchObject({ total_length: 90_000 });
-      const next: number | null = record.description_range!.next_offset;
-      expect(next === null || next > offset).toBe(true);
-      parts.push(record.description);
-      offset = next;
-      expect(parts.length).toBeLessThan(1000);
-    }
-    expect(parts.join("")).toBe(description);
+    const record = (
+      await callOk<Issue>(client, "issues_get", { issue_id: 7, include: ["journals"] })
+    ).structuredContent;
+    expect(bytes(record)).toBeLessThanOrEqual(32_000);
+    expect(record.journals?.[0]?.notes_range).toMatchObject({ total_length: 90_000 });
+    expect(bytes(record.description)).toBeGreaterThan(7000);
+    const rest = await readRest(client, record.description_range!);
+    expect([record.description, ...rest.map((part) => part.text)].join("")).toBe(description);
+    const note = record.journals![0]!;
+    const notesRest = await readRest(client, note.notes_range!);
+    expect([note.notes, ...notesRest.map((part) => part.text)].join("")).toBe(notes);
+  });
+
+  it("returns an empty first range when the rest fills the budget, and text_read reads it by uri", async () => {
+    const issue = {
+      ...issueWith({}),
+      custom_fields: [{ id: 4, name: "Steps", value: "s".repeat(2600) }],
+    };
+    const { client } = await serve(routesOf(issue), {}, { maxResultBytes: 3000 });
+    const result = await callOk<Issue>(client, "issues_get", {
+      issue_id: 7,
+      include: ["journals"],
+    });
+    const note = result.structuredContent.journals![0]!;
+    expect(note.notes).toBe("");
+    expect(note.notes_range).toEqual({
+      offset: 0,
+      next_offset: 0,
+      total_length: 90_000,
+      remaining: 90_000,
+      uri: "redmine://issues/7/journals/81/notes",
+      hash: hashOf(notes),
+    });
+    expect(links(result)).toContain("redmine://issues/7/journals/81/notes");
+    const parts = await readRest(client, note.notes_range!, 3000);
+    expect(parts[0]?.range.offset).toBe(0);
+    expect(parts.map((part) => part.text).join("")).toBe(notes);
   });
 
   it("returns a short description and a null one whole, with no range and no link", async () => {
@@ -481,12 +543,6 @@ describe("text_read", () => {
     "\n",
   );
   const WIKI = "redmine://projects/web/wiki/Big?version=3";
-
-  interface Read {
-    uri: string;
-    text: string;
-    range: Range;
-  }
 
   async function readAll(client: Client, uri: string, budget = 32_000) {
     const parts: Array<Read> = [];

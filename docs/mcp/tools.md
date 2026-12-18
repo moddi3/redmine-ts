@@ -108,21 +108,21 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 
 | Tools setting                  | Plugins      | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
 | ------------------------------ | ------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |
-| (every tool)                   | (none)       | full      |   102 | 300,787 |        133,907 |       104,064 |       38,999 |
-| (every tool)                   | (none)       | no-delete |    83 | 283,626 |        130,943 |        98,301 |       35,043 |
-| (every tool)                   | (none)       | read-only |    47 | 177,492 |         95,888 |        47,506 |       23,126 |
+| (every tool)                   | (none)       | full      |   102 | 300,040 |        133,877 |       103,347 |       38,999 |
+| (every tool)                   | (none)       | no-delete |    83 | 282,879 |        130,913 |        97,584 |       35,043 |
+| (every tool)                   | (none)       | read-only |    47 | 176,745 |         95,858 |        46,789 |       23,126 |
 | `workflow`                     | (none)       | full      |    11 |  61,016 |         39,297 |         9,846 |        9,153 |
 | `workflow`                     | (none)       | no-delete |    11 |  61,118 |         39,297 |         9,846 |        9,255 |
 | `workflow`                     | (none)       | read-only |     7 |  43,614 |         29,266 |         6,603 |        5,983 |
-| `issues,time_entries`          | (none)       | full      |    14 |  61,748 |         29,130 |        23,672 |        5,738 |
-| `issues,time_entries`          | (none)       | no-delete |     9 |  56,476 |         28,350 |        21,447 |        4,636 |
-| `issues,time_entries`          | (none)       | read-only |     4 |  30,318 |         17,170 |         9,979 |        2,272 |
-| `workflow,issues,time_entries` | (none)       | full      |    25 | 122,763 |         68,427 |        33,518 |       14,891 |
-| `workflow,issues,time_entries` | (none)       | no-delete |    20 | 117,593 |         67,647 |        31,293 |       13,891 |
-| `workflow,issues,time_entries` | (none)       | read-only |    11 |  73,931 |         46,436 |        16,582 |        8,255 |
-| (every tool)                   | `checklists` | full      |   103 | 305,045 |        135,290 |       105,912 |       39,770 |
-| (every tool)                   | `checklists` | no-delete |    84 | 287,904 |        132,326 |       100,149 |       35,834 |
-| (every tool)                   | `checklists` | read-only |    47 | 178,198 |         96,543 |        47,506 |       23,177 |
+| `issues,time_entries`          | (none)       | full      |    14 |  61,517 |         29,094 |        23,477 |        5,738 |
+| `issues,time_entries`          | (none)       | no-delete |     9 |  56,245 |         28,314 |        21,252 |        4,636 |
+| `issues,time_entries`          | (none)       | read-only |     4 |  30,087 |         17,134 |         9,784 |        2,272 |
+| `workflow,issues,time_entries` | (none)       | full      |    25 | 122,532 |         68,391 |        33,323 |       14,891 |
+| `workflow,issues,time_entries` | (none)       | no-delete |    20 | 117,362 |         67,611 |        31,098 |       13,891 |
+| `workflow,issues,time_entries` | (none)       | read-only |    11 |  73,700 |         46,400 |        16,387 |        8,255 |
+| (every tool)                   | `checklists` | full      |   103 | 304,298 |        135,260 |       105,195 |       39,770 |
+| (every tool)                   | `checklists` | no-delete |    84 | 287,157 |        132,296 |        99,432 |       35,834 |
+| (every tool)                   | `checklists` | read-only |    47 | 177,451 |         96,513 |        46,789 |       23,177 |
 | `workflow,checklists`          | `checklists` | full      |    12 |  65,274 |         40,680 |        11,694 |        9,924 |
 | `workflow,checklists`          | `checklists` | no-delete |    12 |  65,396 |         40,680 |        11,694 |       10,046 |
 | `workflow,checklists`          | `checklists` | read-only |     7 |  44,320 |         29,921 |         6,603 |        6,034 |
@@ -277,7 +277,7 @@ The budget counts UTF-8 bytes, so it holds for a limit in characters too. A text
 
 In those journals, a description change over 350 characters or on several lines, and a custom field change on several lines, comes as `{property, name, diff}` in place of `old_value` and `new_value`. The diff is the one `issue_context` shows. A long diff ends with a marker that names the `issue_context` call with `journals` 0 and `full: [id]`, which returns it whole. Other changes keep Redmine's `old_value` and `new_value`.
 
-`issues_get` and the wiki page tools return a long text in ranges, as [Read long text in ranges](#read-long-text-in-ranges) describes. `text_read` pages the rest.
+`issues_get` and the wiki page tools return the first range of a long text, as [Read long text in ranges](#read-long-text-in-ranges) describes. `text_read` pages the rest.
 
 `raw_request` returns a response over the budget as `{status, truncated: true, bytes, response_text, message}`. `status` is Redmine's HTTP status, such as 201 for a create or 202 for a request Redmine accepted but has not finished. `response_text` holds as much of the start of the response's compact JSON as fits, and ends on a whole character. `bytes` counts the whole JSON. `message` suggests `limit` and `offset`, or fewer `include` values, to narrow the request. When the full response holds user-written text, the result starts with the [`warning` field](security.md#safety-checklist), as a `{response}` result would. The budget counts the warning.
 
@@ -285,12 +285,12 @@ In those journals, a description change over 350 characters or on several lines,
 
 A list pages through its items, but one record can hold a text that alone passes the budget, such as a 200 KB wiki page. These tools return such a text in ranges:
 
-| Tool                                                  | Text                                            | Range field         | Input that also takes `next_offset`                                   |
-| ----------------------------------------------------- | ----------------------------------------------- | ------------------- | --------------------------------------------------------------------- |
-| `wiki_get`, `wiki_get_version`, `wiki_get_start_page` | The page's `text`                               | `text_range`        | `text_offset`                                                         |
-| `issues_get`                                          | The `description`                               | `description_range` | `description_offset`                                                  |
-| `issues_get` with `include: ["journals"]`             | The `notes` of a journal that stays on the page | `notes_range`       | `notes_offset` to `issue_context`, with `journals` 0 and `full: [id]` |
-| `issue_context`                                       | The `notes` of a journal in `full`              | `notes_range`       | `notes_offset`, with `full: [id]`                                     |
+| Tool                                                  | Text                                            | Range field         | Continue with                                    |
+| ----------------------------------------------------- | ----------------------------------------------- | ------------------- | ------------------------------------------------ |
+| `wiki_get`, `wiki_get_version`, `wiki_get_start_page` | The page's `text`                               | `text_range`        | `text_read`                                      |
+| `issues_get`                                          | The `description`                               | `description_range` | `text_read`                                      |
+| `issues_get` with `include: ["journals"]`             | The `notes` of a journal that stays on the page | `notes_range`       | `text_read`                                      |
+| `issue_context`                                       | The `notes` of a journal in `full`              | `notes_range`       | `text_read`, or `notes_offset` with `full: [id]` |
 
 A text comes whole, with no range field and no link, while the whole result fits the budget or the range would hold all of it. Otherwise the text was cut. The field holds one range of the text, and the range field beside it holds `{offset, next_offset, total_length, remaining, uri, hash}`:
 
@@ -300,17 +300,17 @@ A text comes whole, with no range field and no link, while the whole result fits
 - `uri` names the resource that holds the whole text. A wiki page's `uri` names the version the tool read, such as `redmine://projects/web/wiki/Install?version=4`.
 - `hash` is the first 12 hex characters of the SHA-256 of the whole text's UTF-8. Every range of one text has the same `hash`.
 
-To read the rest, pass `uri`, `next_offset` as `offset`, and `hash` to [`text_read`](#page-a-text-with-text_read). The input in the table takes `next_offset` too. The ranges of one text join into the whole text. A range is only a view, so it never changes what Redmine stores.
+`issues_get` and the wiki page tools return the first range, from offset 0. To read the rest, pass `uri`, `next_offset` as `offset`, and `hash` to [`text_read`](#page-a-text-with-text_read). That holds for a range that came back empty too. `issue_context` also takes `next_offset` as `notes_offset`. The ranges of one text join into the whole text. A range is only a view, so it never changes what Redmine stores.
 
 `issues_get` cuts the description first, then the notes of the journals it keeps, from the newest, until the record fits. `issue_context` cuts the notes of the journals in `full`, from the newest, until the result fits. The [clip marker](workflow-tools.md#get-text-that-was-cut) on a long note names such a call. `issue_context` still cuts a long description with a marker that names `issues_get`. `notes_offset` needs exactly one journal id in `full`. A tool refuses an offset past the end of the text, or one between the two halves of a character such as an emoji, with kind `invalid_input`.
 
-A range ends at a line break when one falls in its second half, so a Markdown or Textile line comes whole. A range that reaches the end of the text ends there. Otherwise it ends at the last whole character that fits, so a line longer than the budget comes in pieces. The cut never falls inside a character. Only the text being paged takes a floor: the description in `issues_get`, the page text in the wiki page tools, the notes of the one journal in `full` in `issue_context`, and the text in `text_read`. When the rest of the result leaves it less than a quarter of the budget, as next to a long note, it takes a quarter of the budget anyway, so each call moves on. Every other range takes only the room that fits. It can come back empty, with `next_offset` equal to its `offset`, when the rest fills the budget. Its `uri` and link still name the whole text, and `text_read` pages it.
+A range ends at a line break when one falls in its second half, so a Markdown or Textile line comes whole. A range that reaches the end of the text ends there. Otherwise it ends at the last whole character that fits, so a line longer than the budget comes in pieces. The cut never falls inside a character. Only the text being paged takes a floor: the description in `issues_get`, the page text in the wiki page tools, the notes of the one journal in `full` in `issue_context`, and the text in `text_read`. When the rest of the result leaves it less than a quarter of the budget, as next to a long note, it takes a quarter of the budget anyway. So the first range of a description shows its start, and each `text_read` or `notes_offset` call moves on. Every other range takes only the room that fits. It can come back empty, with `next_offset` equal to its `offset`, when the rest fills the budget. Its `uri` and link still name the whole text, and `text_read` pages it.
 
 The text is cut by bytes first and by lines second, because the budget counts bytes. GitLab cuts files and wiki pages into parts of 500 lines, capped at 32 KB, in [`line_window.rb`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/app/services/mcp/tools/concerns/line_window.rb). A count of lines does not fit a byte budget, so GitLab needs a second cursor for a line that passes the cap. Thirteen pages of the redmine.org wiki, read on 2026-12-18, had no line over 657 bytes, and a median line of 8 to 53 bytes. So a range that ends at a line break in its second half loses at most half the room, and in practice less than one line. One offset that counts characters serves both cases.
 
 #### Page a text with `text_read`
 
-`text_read` takes `{uri, offset, hash}` and returns `{uri, text, range}`, with `range` as above. `uri` is a range's `uri` or any URI of the templates below, `offset` is `0` by default, and `hash` is optional. It is a read tool in the `workflow` group, so every access mode lists it. It holds to the result budget and cuts the text as the tools in the table do. A text that fits comes whole, with `next_offset` `null` and `remaining` `0`. For a wiki page URI without `?version`, `range.uri` names the version it read, so the next call with `range.uri` reads the same version. Call it again with `offset` set to `range.next_offset` and the same `hash` until `remaining` is `0`.
+`text_read` takes `{uri, offset, hash}` and returns `{uri, text, range}`, with `range` as above. `uri` is a range's `uri` or any URI of the templates below, `offset` is `0` by default, and `hash` is optional. It is a read tool in the `workflow` group, so every access mode lists it. A [`tools` setting](#choose-tools-by-group) that names `wiki` or `issues` without `workflow` leaves it out, so name `text_read` too, or read the `uri` as a resource. It holds to the result budget and cuts the text as the tools in the table do. A text that fits comes whole, with `next_offset` `null` and `remaining` `0`. For a wiki page URI without `?version`, `range.uri` names the version it read, so the next call with `range.uri` reads the same version. Call it again with `offset` set to `range.next_offset` and the same `hash` until `remaining` is `0`.
 
 - When `hash` is given and the text no longer has it, such as after an edit to the wiki page, `text_read` refuses with kind `text_changed`. Its message says to start again from offset 0 without `hash`, and its JSON carries the new `hash`.
 - An offset past the end of the text, or one inside a character, is refused with kind `invalid_input`.
