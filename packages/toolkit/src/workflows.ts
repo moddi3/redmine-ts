@@ -1,10 +1,10 @@
-export { createLookups, LOOKUP_TTL_MS, MAX_MEMBERS } from "./workflow/lookups.ts";
-export type { Lookups } from "./workflow/lookups.ts";
+export { createLookups, LOOKUP_TTL_MS, MAX_MEMBERS } from "./workflows/lookups.ts";
+export type { Lookups } from "./workflows/lookups.ts";
 export {
   MAX_LISTED_PEOPLE,
   MAX_LOGIN_LOOKUPS,
   resolveIssueUpdate,
-} from "./workflow/issue-update.ts";
+} from "./workflows/issue-update.ts";
 export type {
   Candidate,
   FieldChange,
@@ -15,4 +15,4 @@ export type {
   Refusal,
   ResolvedIssueUpdate,
   UpdateField,
-} from "./workflow/issue-update.ts";
+} from "./workflows/issue-update.ts";

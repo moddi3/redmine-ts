@@ -3,7 +3,7 @@ import type { FileHandle } from "node:fs/promises";
 import { access, lstat, open, readlink, realpath, rm, stat } from "node:fs/promises";
 import { isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import type { LocalFiles } from "../tools.ts";
-import { invalidInput } from "./invalid-input.ts";
+import { invalidInput } from "../workflows/invalid-input.ts";
 
 export interface LocalFilesOptions {
   /** Directories that `open` also reads, by absolute path, and never writes. One that does not exist is skipped. */

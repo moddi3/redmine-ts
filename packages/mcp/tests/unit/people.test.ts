@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { nameMatch, nameWords } from "../../../toolkit/src/workflow/names.ts";
-import { MAX_CALLS, MAX_MATCHES } from "../../../toolkit/src/workflow/people.ts";
+import { nameMatch, nameWords } from "../../../toolkit/src/workflows/names.ts";
+import { MAX_CALLS, MAX_MATCHES } from "../../../toolkit/src/tools/people.ts";
 import { lastJson, texts } from "../connect.ts";
 import type { JsonObject } from "../connect.ts";
 import { callError, callOk, json, sent, serve } from "./harness.ts";

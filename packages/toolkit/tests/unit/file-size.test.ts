@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { humanLimit, humanSize, MAX_UPLOAD_BYTES } from "../../src/workflow/file-size.ts";
+import { humanLimit, humanSize, MAX_UPLOAD_BYTES } from "../../src/tools/file-size.ts";
 
 const KiB = 1024;
 const MiB = 1024 * KiB;

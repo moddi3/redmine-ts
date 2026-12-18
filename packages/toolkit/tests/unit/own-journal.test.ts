@@ -5,7 +5,7 @@ import { revealKeys } from "../../src/api-keys.ts";
 import { catalogTools } from "../../src/catalog-tools.ts";
 import { resultBudget } from "../../src/result-budget.ts";
 import type { ToolContext, ToolSpec } from "../../src/tools.ts";
-import { textEditTool } from "../../src/workflow/text-edit.ts";
+import { textEditTool } from "../../src/tools/text-edit.ts";
 import { wholeText } from "../../src/text-range.ts";
 import { createLookups } from "../../src/workflows.ts";
 

@@ -8,8 +8,8 @@ import { attachmentText, attachmentUri, textLink } from "../text-resources.ts";
 import type { TextFormatting } from "../text-formatting.ts";
 import type { Annotations, LocalFiles, ToolSpec } from "../tools.ts";
 import { defineTool } from "./define.ts";
-import { ToolError } from "./errors.ts";
-import { invalidInput } from "./invalid-input.ts";
+import { ToolError } from "../workflows/errors.ts";
+import { invalidInput } from "../workflows/invalid-input.ts";
 import { imageType, kindOf, mediaType } from "./attachment-kind.ts";
 import { humanLimit, humanSize, MAX_UPLOAD_BYTES } from "./file-size.ts";
 

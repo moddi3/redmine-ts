@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/client";
 import type { Access } from "@redmine-ts/sdk";
 import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { workflowTools } from "../../../toolkit/src/workflow/index.ts";
+import { workflowTools } from "../../../toolkit/src/tools/index.ts";
 import { DEFAULT_RESULT_BYTES, MIN_RESULT_BYTES } from "../../../toolkit/src/result-budget.ts";
 import { UNTRUSTED } from "../../../toolkit/src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";

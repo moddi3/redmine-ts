@@ -138,7 +138,7 @@ The planned command reads an instance with an admin key and writes a config with
 
 ### Follow-ups found while building
 
-Expose filter value words, such as `open`, in the SDK catalog, so that the server does not infer them. Resolve the SDK for tests with tsdown's dev exports instead of tsconfig paths. Shorten the longest tool descriptions. Phase 3 found two SDK bugs. `assigned_to_id: null` did not unassign, and an id list matched only its first id. `@redmine-ts/sdk` fixes both, with `overlay.clearAsEmpty` and `overlay.commaLists`. The `raw_request` description in `packages/toolkit/src/workflow/raw-request.ts` and the `RawRequest` comment in `packages/sdk/src/redmine.ts` name `agile_boards.json` as an example path, which RedmineUP's help pages do not document. Replacing it changes a tool description, so it needs a rerun of the listing-size measurements.
+Expose filter value words, such as `open`, in the SDK catalog, so that the server does not infer them. Resolve the SDK for tests with tsdown's dev exports instead of tsconfig paths. Shorten the longest tool descriptions. Phase 3 found two SDK bugs. `assigned_to_id: null` did not unassign, and an id list matched only its first id. `@redmine-ts/sdk` fixes both, with `overlay.clearAsEmpty` and `overlay.commaLists`. The `raw_request` description in `packages/toolkit/src/tools/raw-request.ts` and the `RawRequest` comment in `packages/sdk/src/redmine.ts` name `agile_boards.json` as an example path, which RedmineUP's help pages do not document. Replacing it changes a tool description, so it needs a rerun of the listing-size measurements.
 
 ## Known limitations
 
@@ -363,7 +363,7 @@ Bodies that are still arriving share a per-handler budget, `maxBodyBytesInFlight
 
 Redmine returns journal details with ids as strings, such as `status_id` from `"1"` to `"2"`. A normalizer turns those ids into names through the same cached lookups. The readable diff is the main input that a triage agent needs. `issue_context` depends on the normalizer.
 
-The MCP part is done. The normalizer lives in `packages/toolkit/src/workflow/journals.ts`, with the name lookups it needs. `issues_get` shows a long description change, or a multi-line custom field change, with the same diff. [#200](https://github.com/moddi3/redmine-ts/issues/200) plans to export it from the `@redmine-ts/toolkit/workflows` entry, so that scripts get the same diff. A test checks that `journals.ts` and `diff.ts` reach no zod, as that entry requires, so they can move there unchanged.
+The MCP part is done. The normalizer lives in `packages/toolkit/src/workflows/journals.ts`, with the name lookups it needs. `issues_get` shows a long description change, or a multi-line custom field change, with the same diff. [#200](https://github.com/moddi3/redmine-ts/issues/200) plans to export it from the `@redmine-ts/toolkit/workflows` entry, so that scripts get the same diff. A test checks that no file in `packages/toolkit/src/workflows/` reaches zod, as that entry requires, so the entry can export the normalizer unchanged.
 
 ### Inline uploads in create and update
 

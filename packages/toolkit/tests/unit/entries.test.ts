@@ -47,16 +47,16 @@ test.each(["./node", "./workflows"] as const)("the entry %s reaches no zod", (en
   expect(seen.size).toBeGreaterThan(0);
 });
 
-test.each([
-  "src/text-units.ts",
-  "src/workflow/diff.ts",
-  "src/workflow/errors.ts",
-  "src/workflow/text-edits.ts",
-  "src/workflow/journals.ts",
-])("%s reaches no zod, so the /workflows entry can take it", (file) => {
-  const seen = new Map<string, string>();
-  imports(resolve(root, file), seen);
-  expect([...seen.keys()].filter((specifier) => specifier === "zod")).toEqual([]);
+test("no file in src/workflows reaches zod, so the /workflows entry can take any of them", () => {
+  const dir = resolve(root, "src/workflows");
+  const files = readdirSync(dir).map((file) => resolve(dir, file));
+  const reaching = files.flatMap((file) => {
+    const seen = new Map<string, string>();
+    imports(file, seen);
+    return seen.has("zod") ? [`zod from ${seen.get("zod")}`] : [];
+  });
+  expect(reaching).toEqual([]);
+  expect(files.length).toBeGreaterThan(5);
 });
 
 test("no file of the package, in src or tests, imports from @modelcontextprotocol/*", () => {
