@@ -236,7 +236,62 @@ function currentRoleCheck(route: string, roleIds: ReadonlyArray<unknown>): Unles
   };
 }
 
+// Rails reads these `_destroy` values as false, and a blank one as nil. Any other value destroys the record.
+const KEEPS_RECORD = new Set<unknown>([
+  null,
+  "",
+  false,
+  0,
+  "0",
+  "f",
+  "F",
+  "false",
+  "FALSE",
+  "off",
+  "OFF",
+]);
+
+function destroyingField(value: unknown, field?: string): string | undefined {
+  const children = Array.isArray(value)
+    ? value.map((item) => [undefined, item] as const)
+    : isRecord(value)
+      ? Object.entries(value)
+      : [];
+  for (const [key, child] of children) {
+    if (field !== undefined && key === "_destroy" && !KEEPS_RECORD.has(child)) {
+      return field;
+    }
+    const found = destroyingField(child, key?.endsWith("_attributes") ? key : field);
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return undefined;
+}
+
+function destroyingQueryField(query: string): string | undefined {
+  // Rack 2 also splits a query on `;`.
+  for (const [key, value] of new URLSearchParams(query.replaceAll(";", "&"))) {
+    const names: ReadonlyArray<string> = key.match(/[^[\]]+/g) ?? [];
+    const at = names.findLastIndex((name) => name.endsWith("_attributes"));
+    const keeps = key.endsWith("[_destroy]") && KEEPS_RECORD.has(value);
+    if (at !== -1 && names.includes("_destroy", at + 1) && !keeps) {
+      return names[at];
+    }
+  }
+  return undefined;
+}
+
 export function deletedBy(base: BaseUrl, plan: Plan): Deletion | undefined {
+  if (plan.method === "GET") {
+    return undefined;
+  }
+  const body: unknown = typeof plan.body === "string" ? JSON.parse(plan.body) : undefined;
+  // Rails nested attributes destroy a record on any route, plugin routes included.
+  const nested = destroyingField(body) ?? destroyingQueryField(plan.url.search);
+  if (nested !== undefined) {
+    return { effect: `\`_destroy\` in \`${nested}\` deletes that record` };
+  }
   if (plan.method !== "PUT" && plan.method !== "PATCH") {
     return undefined;
   }
@@ -254,7 +309,6 @@ export function deletedBy(base: BaseUrl, plan: Plan): Deletion | undefined {
   if ([...plan.url.searchParams.keys()].some((key) => key.startsWith(`${rule.envelope}[`))) {
     return { effect };
   }
-  const body: unknown = typeof plan.body === "string" ? JSON.parse(plan.body) : undefined;
   const fields = isRecord(body) ? body[rule.envelope] : undefined;
   const deletes = isRecord(fields) && rule.deletes(fields, route);
   if (deletes === false) {

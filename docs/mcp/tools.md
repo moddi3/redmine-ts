@@ -62,8 +62,9 @@ A client can still call a tool the mode hides, for example from a tool list it c
 - Blank `notes` on `journals_update`.
 - `deleted_attachment_ids` on `issues_update` or `wiki_update`.
 - `memberships_update` with `role_ids` that name none of the membership's current roles.
+- A `raw_request` whose body or query has `_destroy` inside a field that ends in `_attributes`, at any depth and on any route. Rails then deletes that nested record, such as a [RedmineUP Checklists](plugins.md#manage-checklist-items-with-redmineup-checklists) item. `true`, `1`, `"1"`, and `"true"` delete. `false`, `0`, `"0"`, `"f"`, `"F"`, `"false"`, `"FALSE"`, `"off"`, `"OFF"`, `null`, and `""` keep the record, so the request goes out.
 
-To check `role_ids`, the server reads the membership first. The error says what Redmine would delete, and for a membership it says how to swap roles in two updates. The SDK checks the request it is about to send, so it refuses a `raw_request` to those routes too. The SDK does not know a plugin endpoint that deletes on a `POST`, `PUT`, or `PATCH`, so `raw_request` sends that request.
+To check `role_ids`, the server reads the membership first. The error says what Redmine would delete, and for a membership it says how to swap roles in two updates. The SDK checks the request it is about to send, so it refuses a `raw_request` to those routes too. Other than through `_destroy`, the SDK does not know a plugin endpoint that deletes on a `POST`, `PUT`, or `PATCH`, so `raw_request` sends that request.
 
 The mode limits what the server does, not what the API key can do. [What limits the agent](security.md#what-limits-the-agent) explains how the mode and Redmine's permissions add up.
 

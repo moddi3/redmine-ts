@@ -24,7 +24,7 @@ These limits decide which plugin routes an agent can use.
 - `body` is any JSON value, sent as `application/json`. Send a JSON object, not a string that holds JSON. A `GET` takes no body.
 - The tool sends no XML and no binary body. A route that takes only XML, or a raw file upload, is out of reach.
 - The tool asks for JSON and returns parsed JSON under `response`, or `null` for an empty body. Any other answer is an error, even when Redmine finished the work first. A write that answers with a redirect or an HTML page fails after it ran. A file download fails too.
-- On a plugin route, the [access mode](tools.md#access-modes) checks only the method. `read-only` sends only `GET`, and `no-delete` refuses `DELETE`. A plugin route that deletes on a `POST` or `PUT` goes through in `no-delete`, as [Security model](security.md#what-limits-the-agent) explains. The recipes name each such route.
+- On a plugin route, the [access mode](tools.md#access-modes) checks the method and nested `_destroy`. `read-only` sends only `GET`. `no-delete` refuses `DELETE`, and `_destroy` inside a field that ends in `_attributes`. Any other plugin route that deletes on a `POST` or `PUT` goes through in `no-delete`, as [Security model](security.md#what-limits-the-agent) explains. The recipes name each such route.
 - A response over the [result budget](tools.md#result-size) comes back cut. Ask for smaller pages.
 
 Every recipe also needs the REST API on, under Administration, Settings, API, and the project module that the recipe names.
