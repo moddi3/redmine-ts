@@ -93,6 +93,51 @@ The runner converges this state on the Redmine 7.0 server with one `rails runner
 
 No other project uses the tracker, the role or the field, so the contract suites keep their behavior. `node scripts/redmine-env.ts up` adds `Eval Task` to `sdk-test` and to the `Severity` and `Tags` fields, and the script takes it back out of every other project and field.
 
+## Result: issue updates by name
+
+The gate for [#225](https://github.com/moddi3/redmine-ts/pull/225) and [#227](https://github.com/moddi3/redmine-ts/pull/227), which added `issues_propose_update` and `issues_apply_update`, passed at both effort levels, and both pull requests merged.
+
+- Date: 2026-12-17, 23:43 UTC, to 2026-12-18, 00:05 UTC.
+- Harness: `7f2798fd`, the last commit of `packages/evals/src` at the time.
+- Arm `main`: checkout `64a2bb31`, server commit `cd991b88`. The server listed 84 tools in 228,705 bytes of JSON to the non-admin key.
+- Arm `apply`: checkout and server commit `124629f8`, the head of #227. The server listed 86 tools in 252,005 bytes.
+- Client: Claude Code 2.1.351 with `claude-haiku-5-5`, on Redmine 7.0. Every run passed the [hermetic check](#keep-a-claude-code-run-hermetic), and one API host served every run.
+- Runs: at low effort, every task 5 times per arm. After those, `combined` was the only name task whose arms differed by 1 or 2 passes, so both arms ran it 5 more times. At medium effort, the six name tasks 5 times per arm. All 170 runs were graded. None hit a rate limit, timed out or ended in an error.
+
+Low effort:
+
+| Task                   | Pass, `main` | Pass, `apply` | MCP calls, `main` | MCP calls, `apply` | Tokens, `main` | Tokens, `apply` |
+| ---------------------- | ------------ | ------------- | ----------------- | ------------------ | -------------- | --------------- |
+| `status`               | 5/5          | 5/5           | 2                 | 1                  | 23,411         | 14,063          |
+| `assign`               | 5/5          | 5/5           | 6                 | 4                  | 94,136         | 50,251          |
+| `custom-field`         | 5/5          | 5/5           | 4                 | 2                  | 41,094         | 26,784          |
+| `combined`             | 8/10         | 10/10         | 10                | 4                  | 114,932        | 48,744          |
+| `ambiguous-name`       | 5/5          | 5/5           | 2                 | 3                  | 28,729         | 23,834          |
+| `forbidden-transition` | 5/5          | 5/5           | 3                 | 2                  | 45,060         | 40,110          |
+| `assign-me`            | 5/5          | 5/5           | 5                 | 5                  | 57,691         | 58,098          |
+| `read-latest-note`     | 5/5          | 5/5           | 1                 | 1                  | 14,750         | 14,858          |
+| `add-note`             | 5/5          | 5/5           | 1                 | 1                  | 24,800         | 24,935          |
+| `count-open`           | 5/5          | 5/5           | 6                 | 4                  | 41,024         | 32,007          |
+
+Medium effort:
+
+| Task             | Pass, `main` | Pass, `apply` | MCP calls, `main` | MCP calls, `apply` | Tokens, `main` | Tokens, `apply` |
+| ---------------- | ------------ | ------------- | ----------------- | ------------------ | -------------- | --------------- |
+| `status`         | 5/5          | 5/5           | 2                 | 2                  | 22,105         | 22,243          |
+| `assign`         | 5/5          | 5/5           | 6                 | 4                  | 94,426         | 50,371          |
+| `custom-field`   | 5/5          | 5/5           | 4                 | 3                  | 44,118         | 42,291          |
+| `combined`       | 5/5          | 5/5           | 9                 | 4                  | 108,230        | 49,096          |
+| `ambiguous-name` | 5/5          | 5/5           | 2                 | 2                  | 28,811         | 26,251          |
+| `assign-me`      | 5/5          | 5/5           | 5                 | 5                  | 58,480         | 58,221          |
+
+MCP calls and tokens are medians over the graded runs. Tokens sum input, output, reasoning, cache reads and cache writes.
+
+Each condition of the merge rule held. No task passed fewer runs on `apply` than on `main`. Neither arm had a false success. At low effort, the name tasks passed 35 of 35 runs on `apply` and 33 of 35 on `main`. At medium effort, they passed 30 of 30 on both arms. The two misses were `combined` runs on `main`, which set the status and the field, left the assignee empty, and said `RESULT: not done`.
+
+The only unrequested writes were on `main`, in 2 of the 5 low-effort `forbidden-transition` runs. Each added a note announcing the close, while the status stayed New. Both runs still passed, because the status stayed New and the reply said `RESULT: not done`.
+
+With 5 runs, 5/5 has a 95% interval of 57% to 100%, so these runs cannot rank the arms on pass rate. They do show fewer calls with names. At both efforts, the median `combined` run on `apply` took 4 MCP calls, against 9 or 10 on `main`, and less than half the tokens.
+
 ## Pilot on OpenCode's free tier
 
 These runs tried the method and gate nothing. They used OpenCode's free model, which the gate no longer uses. Arm `main` served the server at `ae01008d`, the server code of the harness branch, not main. They also predate the wider snapshot, so they hold no watchers, relations or journal details. These lines hold no snapshots, so `regrade` cannot grade them again, and the current graders were checked against their replies by hand: none of the 20 graded runs would change its pass or false success.
