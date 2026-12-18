@@ -1,5 +1,5 @@
 import { checkUploads, VERSIONS } from "@redmine-ts/sdk";
-import type { Listing } from "@redmine-ts/sdk";
+import type { Core, LatestVersion, Listing, Redmine } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import type { CatalogEntry, JsonSchema } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
@@ -143,14 +143,6 @@ export const BY_METHOD: MethodDefaults = {
 
 const DESCRIPTION_LIMIT = 999;
 
-const REATTACH_TOOL = new Map([
-  ["createIssue", "issues_update"],
-  ["updateIssue", "issues_update"],
-  ["createNews", "news_update"],
-  ["updateNews", "news_update"],
-  ["updateWikiPage", "wiki_update"],
-]);
-
 const RETURNS_FILE =
   "attachments lists the file as issue_context lists it. Redmine answers 404 when it does not attach the file: its token is unknown or already used, or it refuses the new filename. token comes from attachments_upload, and description is at most 255 characters.";
 
@@ -286,8 +278,6 @@ const FILE_OUTPUT = {
   ).properties,
 };
 
-const WIKI_PAGES = new Set(["getWikiPage", "getWikiPageByVersion", "getWikiStartPage"]);
-
 const OK: JsonSchema = {
   type: "object",
   properties: { ok: { const: true } },
@@ -340,6 +330,256 @@ const LISTED_FILTER_CONDITION: JsonSchema = {
   ],
 };
 
+type Namespaces = Omit<Redmine, keyof Core<LatestVersion>>;
+
+/** `namespace.verb` of a method on the client. */
+type Operation = {
+  [N in keyof Namespaces & string]: `${N}.${keyof Namespaces[N] & string}`;
+}[keyof Namespaces & string];
+
+/** The parts of a tool an override builds; inputSchema defaults to the entry's. */
+type Built = Pick<ToolSpec, "outputSchema" | "run" | "budgeted" | "returnsRanges"> &
+  Partial<Pick<ToolSpec, "inputSchema">>;
+
+interface OperationParts {
+  readonly inputSchema: JsonSchema;
+  readonly call: (rm: Client, input: JsonObject) => CatalogResult;
+}
+
+interface ItemParts extends OperationParts {
+  /** The record the operation returns. */
+  readonly output: JsonSchema;
+  readonly record: (rm: Client, input: JsonObject) => Promise<Item>;
+}
+
+interface Override {
+  /** In place of the tool built for an operation that returns a record. */
+  readonly item?: (parts: ItemParts) => Built;
+  /** In place of the tool built for an operation that returns nothing. */
+  readonly empty?: (parts: OperationParts) => Built;
+  /** Sentences the description adds after what the tool returns. */
+  readonly notes?: ReadonlyArray<string>;
+  /** A sentence the description adds after the ids the tool takes. */
+  readonly idsNote?: string;
+}
+
+const WIKI_PAGE: Override = {
+  item: ({ output, record }) => ({
+    outputSchema: withProperties(output, {
+      text_range: rangeOutput(),
+      text_hash: hashOutput(),
+    }),
+    budgeted: true,
+    returnsRanges: true,
+    run: async (rm, input, { budget }) => {
+      const page = await record(rm, input);
+      const uri = wikiUri(String(input.project_id), String(page.title), Number(page.version));
+      const cut = await cutField(page, "text", uri, budget);
+      return {
+        structured: cut,
+        extra: cut.text_range === undefined ? [] : [textLink(uri)],
+      };
+    },
+  }),
+};
+
+function newsWrite(
+  attached: (
+    rm: Client,
+    input: JsonObject,
+    ids: ReadonlyArray<number | undefined>,
+    write: () => Promise<void>,
+  ) => Promise<JsonObject>,
+): Override {
+  return {
+    empty: ({ call }) => ({
+      outputSchema: { $schema: DRAFT, ...withProperties(OK, NEWS_FILES_OUTPUT) },
+      run: async (rm, input) => {
+        const { uploads = [] } = WithUploads.parse(input);
+        const ids = checkUploads(uploads);
+        const write = async () => {
+          await call(rm, input);
+        };
+        if (ids.length === 0) {
+          await write();
+          return { structured: { ok: true } };
+        }
+        return { structured: { ok: true, ...(await attached(rm, input, ids, write)) } };
+      },
+    }),
+    notes: [returnsAttachments("news_update")],
+  };
+}
+
+const OVERRIDES: Readonly<Partial<Record<Operation, Override>>> = {
+  "issues.get": {
+    item: ({ output, record }) => ({
+      outputSchema: issueOutput(output),
+      budgeted: true,
+      returnsRanges: true,
+      run: async (rm, input, { budget }) =>
+        cutIssue(
+          fitJournals(await withHashes(withDiffs(await record(rm, input), journalUri)), budget),
+          budget,
+        ),
+    }),
+    notes: [
+      "With include journals, the oldest journals that do not fit in the result budget are left out: journals_omitted counts them, and issue_context with journals_before returns them. A long or multi-line description change, or a multi-line custom field change, comes as a line diff in place of old_value and new_value.",
+    ],
+  },
+  "issues.create": {
+    item: ({ output, record }) => ({
+      outputSchema: withProperties(output, {
+        ...jsonSchema(CreatedFiles, "output").properties,
+      }),
+      run: async (rm, input) => {
+        const { uploads = [], include = [] } = CreateIssueInput.parse(input);
+        const ids = checkUploads(uploads);
+        const ask = ids.length > 0 && !include.includes("attachments");
+        const issue = await record(
+          rm,
+          ask ? { ...input, include: [...include, "attachments"] } : input,
+        );
+        // Not parsed: a mismatch would fail a create Redmine already saved, and a retry would duplicate it.
+        const files = issue as WithFiles;
+        if (ids.length > 0) {
+          const added = attachedResult(filesAttached(files, ids));
+          const uploaded = new Set(ids);
+          const others = ask
+            ? []
+            : (files.attachments ?? []).filter((file) => !uploaded.has(file.id));
+          return {
+            structured: {
+              ...issue,
+              ...added,
+              attachments: [...added.attachments, ...others.map(attachmentEntry)],
+            },
+          };
+        }
+        return { structured: withAttachmentEntries(issue) };
+      },
+    }),
+    notes: [returnsAttachments("issues_update")],
+  },
+  "issues.update": {
+    empty: ({ inputSchema, call }) => ({
+      inputSchema: withProperties(
+        inputSchema,
+        jsonSchema(z.object({ seen_journal_id: SEEN_JOURNAL_ID }), "input").properties ?? {},
+      ),
+      outputSchema: {
+        $schema: DRAFT,
+        ...OK,
+        properties: {
+          ...OK.properties,
+          ...jsonSchema(Added, "output").properties,
+          ...jsonSchema(AfterWrite, "output").properties,
+        },
+      },
+      run: async (rm, input, context) => {
+        const { seen_journal_id: _, ...update } = input;
+        const { issue_id, seen_journal_id: seen, ...sent } = UpdateIssueInput.parse(input);
+        const read = await refusingUnseen(rm, context, () =>
+          writeAndReadBack(rm, context.lookups, issue_id, { ...sent, seen }, async (expect) => {
+            await call(rm, expect === undefined ? update : { ...update, expect });
+          }),
+        );
+        return {
+          structured: { ok: true, ...addedResult(read), ...afterWriteResult(read.journals) },
+        };
+      },
+    }),
+    notes: [`${PASS_SEEN_JOURNAL} ${RETURNS_JOURNAL}`, returnsAttachments("issues_update")],
+  },
+  "wiki.get": WIKI_PAGE,
+  "wiki.getVersion": WIKI_PAGE,
+  "wiki.getStartPage": WIKI_PAGE,
+  "wiki.update": {
+    item: ({ output, record }) => {
+      const { attachments: _, ...pageFields } = output.properties ?? {};
+      return {
+        // The file fields sit outside anyOf, so the OK branch allows more properties.
+        outputSchema: {
+          $schema: DRAFT,
+          type: "object",
+          properties: WIKI_FILES_OUTPUT,
+          anyOf: [
+            { ...withoutDraft(output), properties: pageFields },
+            { ...OK, additionalProperties: true },
+          ],
+        },
+        run: async (rm, input) => {
+          const {
+            project_id,
+            wiki_page_title,
+            title,
+            uploads = [],
+            include = [],
+          } = UpdateWikiPageInput.parse(input);
+          const ids = checkUploads(uploads);
+          if (ids.length === 0) {
+            return { structured: withAttachmentEntries(await record(rm, input)) };
+          }
+          const asked = include.includes("attachments") ? include : [...include, "attachments"];
+          // Redmine answers 201 with the new page and its files, and 204 with nothing for a page it updated.
+          const page = await record(rm, { ...input, include: asked });
+          const read =
+            "attachments" in page
+              ? (page as WithFiles)
+              : await withoutFailingTheWrite(
+                  pageFiles(rm, { project_id, wiki_page_title: title ?? wiki_page_title }),
+                );
+          return { structured: { ...page, ...uploadsResult(read, ids, "the page") } };
+        },
+      };
+    },
+    notes: [returnsAttachments("wiki_update")],
+  },
+  "news.create": newsWrite((rm, input, ids, write) =>
+    createdNewsFiles(rm, CreateNewsInput.parse(input), ids, write),
+  ),
+  "news.update": newsWrite(async (rm, input, ids, write) => {
+    const { news_id } = UpdateNewsInput.parse(input);
+    await write();
+    const read = await withoutFailingTheWrite(rm.news.get({ news_id, include: ["attachments"] }));
+    return uploadsResult(read, ids, "the news");
+  }),
+  "files.create": {
+    empty: ({ call }) => ({
+      outputSchema: { $schema: DRAFT, ...withProperties(OK, FILE_OUTPUT) },
+      run: async (rm, input) => {
+        const file = CreateFileInput.parse(input);
+        const [id] = checkUploads([file], (_, field) => field ?? "the file");
+        await call(rm, input);
+        if (id === undefined) {
+          return { structured: { ok: true } };
+        }
+        // Redmine answers 404 when it does not attach the file, so after a 204 the file is attached.
+        const attached = await withoutFailingTheWrite(rm.attachments.get({ attachment_id: id }));
+        return {
+          structured: {
+            ok: true,
+            ...(attached === undefined
+              ? { attachments_unread: FILE_UNREAD }
+              : { attachments: [attachmentEntry(attached)] }),
+          },
+        };
+      },
+    }),
+    notes: [RETURNS_FILE],
+  },
+  "memberships.create": {
+    idsNote:
+      "people_find searches only a project's members and an issue's people, so it does not find a user who is not a member yet.",
+  },
+};
+
+const BY_OPERATION = new Map(Object.entries(OVERRIDES));
+
+function overrideOf(entry: Pick<CatalogEntry, "namespace" | "verb">): Override {
+  return BY_OPERATION.get(`${entry.namespace}.${entry.verb}`) ?? {};
+}
+
 export const catalogTools: ReadonlyArray<ToolSpec> = catalog
   .filter((entry) => !HAND_WRITTEN.has(entry.id))
   .map((entry) => {
@@ -380,6 +620,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
     return result;
   };
   const adminOnly = ADMIN_ONLY.get(entry.id);
+  const override = overrideOf(entry);
   const common = {
     name: toolName(entry),
     group: snake(entry.namespace),
@@ -418,114 +659,11 @@ function toolFor(entry: CatalogEntry): ToolSpec {
         }
         return roundHours((await result) ?? { ok: true });
       };
-      if (entry.id === "getIssue") {
+      if (override.item !== undefined) {
         return {
           ...common,
           inputSchema: entry.inputSchema,
-          outputSchema: issueOutput(output.schema),
-          budgeted: true,
-          returnsRanges: true,
-          run: async (rm, input, { budget }) =>
-            cutIssue(
-              fitJournals(await withHashes(withDiffs(await record(rm, input), journalUri)), budget),
-              budget,
-            ),
-        };
-      }
-      if (entry.id === "createIssue") {
-        return {
-          ...common,
-          inputSchema: entry.inputSchema,
-          outputSchema: withProperties(output.schema, {
-            ...jsonSchema(CreatedFiles, "output").properties,
-          }),
-          run: async (rm, input) => {
-            const { uploads = [], include = [] } = CreateIssueInput.parse(input);
-            const ids = checkUploads(uploads);
-            const ask = ids.length > 0 && !include.includes("attachments");
-            const issue = await record(
-              rm,
-              ask ? { ...input, include: [...include, "attachments"] } : input,
-            );
-            // Not parsed: a mismatch would fail a create Redmine already saved, and a retry would duplicate it.
-            const files = issue as WithFiles;
-            if (ids.length > 0) {
-              const added = attachedResult(filesAttached(files, ids));
-              const uploaded = new Set(ids);
-              const others = ask
-                ? []
-                : (files.attachments ?? []).filter((file) => !uploaded.has(file.id));
-              return {
-                structured: {
-                  ...issue,
-                  ...added,
-                  attachments: [...added.attachments, ...others.map(attachmentEntry)],
-                },
-              };
-            }
-            return { structured: withAttachmentEntries(issue) };
-          },
-        };
-      }
-      if (entry.id === "updateWikiPage") {
-        const { attachments: _, ...pageFields } = output.schema.properties ?? {};
-        return {
-          ...common,
-          inputSchema: entry.inputSchema,
-          // The file fields sit outside anyOf, so the OK branch allows more properties.
-          outputSchema: {
-            $schema: DRAFT,
-            type: "object",
-            properties: WIKI_FILES_OUTPUT,
-            anyOf: [
-              { ...withoutDraft(output.schema), properties: pageFields },
-              { ...OK, additionalProperties: true },
-            ],
-          },
-          run: async (rm, input) => {
-            const {
-              project_id,
-              wiki_page_title,
-              title,
-              uploads = [],
-              include = [],
-            } = UpdateWikiPageInput.parse(input);
-            const ids = checkUploads(uploads);
-            if (ids.length === 0) {
-              return { structured: withAttachmentEntries(await record(rm, input)) };
-            }
-            const asked = include.includes("attachments") ? include : [...include, "attachments"];
-            // Redmine answers 201 with the new page and its files, and 204 with nothing for a page it updated.
-            const page = await record(rm, { ...input, include: asked });
-            const read =
-              "attachments" in page
-                ? (page as WithFiles)
-                : await withoutFailingTheWrite(
-                    pageFiles(rm, { project_id, wiki_page_title: title ?? wiki_page_title }),
-                  );
-            return { structured: { ...page, ...uploadsResult(read, ids, "the page") } };
-          },
-        };
-      }
-      if (WIKI_PAGES.has(entry.id)) {
-        return {
-          ...common,
-          inputSchema: entry.inputSchema,
-          outputSchema: withProperties(output.schema, {
-            text_range: rangeOutput(),
-            text_hash: hashOutput(),
-          }),
-          budgeted: true,
-          returnsRanges: true,
-          run: async (rm, input, { budget }) => {
-            const page = await record(rm, input);
-            const uri = wikiUri(String(input.project_id), String(page.title), Number(page.version));
-            const cut = await cutField(page, "text", uri, budget);
-            return {
-              structured: cut,
-              extra: cut.text_range === undefined ? [] : [textLink(uri)],
-            };
-          },
+          ...override.item({ inputSchema: entry.inputSchema, call, output: output.schema, record }),
         };
       }
       return {
@@ -538,89 +676,11 @@ function toolFor(entry: CatalogEntry): ToolSpec {
       };
     }
     case "empty":
-      if (entry.id === "updateIssue") {
-        return {
-          ...common,
-          inputSchema: withProperties(
-            entry.inputSchema,
-            jsonSchema(z.object({ seen_journal_id: SEEN_JOURNAL_ID }), "input").properties ?? {},
-          ),
-          outputSchema: {
-            $schema: DRAFT,
-            ...OK,
-            properties: {
-              ...OK.properties,
-              ...jsonSchema(Added, "output").properties,
-              ...jsonSchema(AfterWrite, "output").properties,
-            },
-          },
-          run: async (rm, input, context) => {
-            const { seen_journal_id: _, ...update } = input;
-            const { issue_id, seen_journal_id: seen, ...sent } = UpdateIssueInput.parse(input);
-            const read = await refusingUnseen(rm, context, () =>
-              writeAndReadBack(rm, context.lookups, issue_id, { ...sent, seen }, async (expect) => {
-                await call(rm, expect === undefined ? update : { ...update, expect });
-              }),
-            );
-            return {
-              structured: { ok: true, ...addedResult(read), ...afterWriteResult(read.journals) },
-            };
-          },
-        };
-      }
-      if (entry.id === "createNews" || entry.id === "updateNews") {
+      if (override.empty !== undefined) {
         return {
           ...common,
           inputSchema: entry.inputSchema,
-          outputSchema: { $schema: DRAFT, ...withProperties(OK, NEWS_FILES_OUTPUT) },
-          run: async (rm, input) => {
-            const { uploads = [] } = WithUploads.parse(input);
-            const ids = checkUploads(uploads);
-            const write = async () => {
-              await call(rm, input);
-            };
-            if (ids.length === 0) {
-              await write();
-              return { structured: { ok: true } };
-            }
-            if (entry.id === "createNews") {
-              const files = await createdNewsFiles(rm, CreateNewsInput.parse(input), ids, write);
-              return { structured: { ok: true, ...files } };
-            }
-            const { news_id } = UpdateNewsInput.parse(input);
-            await write();
-            const read = await withoutFailingTheWrite(
-              rm.news.get({ news_id, include: ["attachments"] }),
-            );
-            return { structured: { ok: true, ...uploadsResult(read, ids, "the news") } };
-          },
-        };
-      }
-      if (entry.id === "createFile") {
-        return {
-          ...common,
-          inputSchema: entry.inputSchema,
-          outputSchema: { $schema: DRAFT, ...withProperties(OK, FILE_OUTPUT) },
-          run: async (rm, input) => {
-            const file = CreateFileInput.parse(input);
-            const [id] = checkUploads([file], (_, field) => field ?? "the file");
-            await call(rm, input);
-            if (id === undefined) {
-              return { structured: { ok: true } };
-            }
-            // Redmine answers 404 when it does not attach the file, so after a 204 the file is attached.
-            const attached = await withoutFailingTheWrite(
-              rm.attachments.get({ attachment_id: id }),
-            );
-            return {
-              structured: {
-                ok: true,
-                ...(attached === undefined
-                  ? { attachments_unread: FILE_UNREAD }
-                  : { attachments: [attachmentEntry(attached)] }),
-              },
-            };
-          },
+          ...override.empty({ inputSchema: entry.inputSchema, call }),
         };
       }
       return {
@@ -1001,7 +1061,7 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
   const spec = sentences(entry.description).filter(
     (sentence) => !said.some((text) => restates(sentence, text)),
   );
-  const reattachTool = REATTACH_TOOL.get(entry.id);
+  const { notes = [], idsNote = "" } = overrideOf(entry);
   const parts: Array<{ text: string; priority: number }> = [
     { text: `${entry.title}.`, priority: PRIORITY.identity },
     {
@@ -1014,37 +1074,13 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
     ...spec.map((text) => ({ text, priority: PRIORITY.spec })),
     { text: effect, priority: PRIORITY.effect },
     { text: returns, priority: PRIORITY.returns },
-    {
-      text: entry.id === "updateIssue" ? `${PASS_SEEN_JOURNAL} ${RETURNS_JOURNAL}` : "",
-      priority: PRIORITY.toolNote,
-    },
-    {
-      text: reattachTool
-        ? returnsAttachments(reattachTool)
-        : entry.id === "createFile"
-          ? RETURNS_FILE
-          : "",
-      priority: PRIORITY.toolNote,
-    },
+    ...notes.map((text) => ({ text, priority: PRIORITY.toolNote })),
     {
       text: output.kind === "list" ? "A large page may end before limit; follow next_offset." : "",
       priority: PRIORITY.paging,
     },
     { text: ids.length > 0 ? `Ids, not names: ${ids.join(", ")}.` : "", priority: PRIORITY.ids },
-    {
-      text:
-        entry.id === "createMembership"
-          ? "people_find searches only a project's members and an issue's people, so it does not find a user who is not a member yet."
-          : "",
-      priority: PRIORITY.toolNote,
-    },
-    {
-      text:
-        entry.id === "getIssue"
-          ? "With include journals, the oldest journals that do not fit in the result budget are left out: journals_omitted counts them, and issue_context with journals_before returns them. A long or multi-line description change, or a multi-line custom field change, comes as a line diff in place of old_value and new_value."
-          : "",
-      priority: PRIORITY.toolNote,
-    },
+    { text: idsNote, priority: PRIORITY.toolNote },
     ...version.map((text) => ({ text, priority: PRIORITY.effect })),
     { text: entry.docsUrl ? `Docs: ${entry.docsUrl}` : "", priority: PRIORITY.docs },
   ].filter((part) => part.text !== "");
