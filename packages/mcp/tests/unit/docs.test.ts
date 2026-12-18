@@ -1,9 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Access, RedmineVersion } from "@redmine-ts/sdk";
+import { PLUGINS, TOOL_GROUPS } from "@redmine-ts/toolkit";
 import { describe, expect, test } from "vite-plus/test";
-import { catalogTools } from "../../../toolkit/src/catalog-tools.ts";
-import { TOOL_GROUPS } from "../../../toolkit/src/tool-groups.ts";
 import { connect } from "../connect.ts";
 
 const mcp = resolve(import.meta.dirname, "../..");
@@ -63,7 +62,9 @@ describe("MCP documentation", () => {
       await count("no-delete"),
       await count("read-only"),
     ];
-    const generated = catalogTools.length;
+    const generated = [...TOOL_GROUPS]
+      .filter(([group]) => group !== "workflow" && !PLUGINS.some((plugin) => plugin === group))
+      .flatMap(([, tools]) => tools).length;
     const stated: Array<[page: string, text: string]> = [
       ["packages/mcp/README.md", `a tool for each of the ${generated} SDK operations`],
       ["packages/mcp/README.md", `${generated} tools come from`],

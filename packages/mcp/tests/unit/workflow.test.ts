@@ -4,12 +4,10 @@ import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/client";
 import type { Access } from "@redmine-ts/sdk";
 import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { workflowTools } from "../../../toolkit/src/tools/index.ts";
-import { DEFAULT_RESULT_BYTES, MIN_RESULT_BYTES } from "../../../toolkit/src/result-budget.ts";
-import { UNTRUSTED } from "../../../toolkit/src/user-text.ts";
+import { DEFAULT_RESULT_BYTES, MIN_RESULT_BYTES } from "@redmine-ts/toolkit";
 import { lastJson, texts } from "../connect.ts";
 import type { ToolArgs } from "../connect.ts";
-import { callError, callOk, json, sent, serve } from "./harness.ts";
+import { callError, callOk, json, sent, serve, UNTRUSTED } from "./harness.ts";
 import type { Route, Routes } from "./harness.ts";
 import type { ScopedReferenceData } from "../reference-data.ts";
 
@@ -231,22 +229,6 @@ describe("workflow tools in tools/list", () => {
     });
     expect(full.description).toContain("DELETE included");
     expect(full.description).toContain("Prefer the typed tools");
-  });
-
-  it("builds each kind of tool set once, so servers share schema objects and their validators", () => {
-    expect(workflowTools("full")).toBe(workflowTools("full"));
-    expect(workflowTools("read-only", { dir })).toBe(workflowTools("read-only", { dir }));
-    expect(workflowTools("full")[0]).toBe(workflowTools("read-only", { dir })[0]);
-  });
-
-  it("keeps the 8 newest kinds of tool set, so many files directories do not pile up", () => {
-    const first = workflowTools("no-delete", { dir: "/first" });
-    for (let at = 0; at < 7; at++) {
-      workflowTools("no-delete", { dir: `/other-${at}` });
-    }
-    expect(workflowTools("no-delete", { dir: "/first" })).toBe(first);
-    workflowTools("no-delete", { dir: "/other-7" });
-    expect(workflowTools("no-delete", { dir: "/first" })).not.toBe(first);
   });
 
   it("offers path to attachments_upload only with a files directory", async () => {

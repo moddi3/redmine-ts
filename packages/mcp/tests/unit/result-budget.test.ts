@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
 import { createRedmineTools } from "@redmine-ts/toolkit";
 import { createRedmineMcpServer } from "../../src/index.ts";
-import { UNTRUSTED } from "../../../toolkit/src/user-text.ts";
 import { lastJson, texts } from "../connect.ts";
-import { callError, callOk, checkOutputSchemaOnce, json, outputOf, serve } from "./harness.ts";
+import {
+  callError,
+  callOk,
+  checkOutputSchemaOnce,
+  json,
+  outputOf,
+  serve,
+  UNTRUSTED,
+} from "./harness.ts";
 import type { Routes } from "./harness.ts";
 
 const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;

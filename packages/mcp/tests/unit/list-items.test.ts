@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import { UNTRUSTED } from "../../../toolkit/src/user-text.ts";
 import { lastJson, textContents, texts } from "../connect.ts";
 import type { JsonObject, ToolArgs } from "../connect.ts";
-import { callError, callOk, json, sent, serve } from "./harness.ts";
+import { callError, callOk, json, sent, serve, UNTRUSTED } from "./harness.ts";
 import type { Routes } from "./harness.ts";
 import { z } from "zod";
 
