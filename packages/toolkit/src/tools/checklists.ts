@@ -2,7 +2,6 @@ import { RedmineError } from "@redmine-ts/sdk";
 import type { Access } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
-import { allows } from "../tools.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { defineTool } from "./define.ts";
 import { ToolError } from "../workflows/errors.ts";
@@ -307,20 +306,11 @@ export function checklistsUpdateTool(access: Access): ToolSpec {
         .array(ChecklistItem)
         .describe("Every item of the issue's checklist after the change, top first."),
     }),
-    tier: "write",
-    annotations: BY_METHOD.PUT.annotations,
-    run: async (rm, input, { access: mode }) => {
+    ...BY_METHOD.PUT,
+    run: async (rm, input) => {
       const { issue_id, add, change, delete: removed } = input;
       if (add.length + change.length + removed.length === 0) {
         throw invalidInput("give at least one item in add, change or delete");
-      }
-      if (mode !== "full" && (removed.length > 0 || !allows(mode, "write"))) {
-        throw new RedmineError({
-          kind: "access_denied",
-          access: mode,
-          method: "PUT",
-          ...(allows(mode, "write") ? { deletes: "delete removes checklist items" } : {}),
-        });
       }
       const named = [...change.map((item) => item.id), ...removed];
       const twice = named.find((id, at) => named.indexOf(id) !== at);

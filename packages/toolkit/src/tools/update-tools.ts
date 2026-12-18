@@ -1,4 +1,3 @@
-import { RedmineError } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import type { ToolSpec } from "../tools.ts";
@@ -310,13 +309,8 @@ export const applyUpdateTool: ToolSpec = defineTool({
     more_members: MoreMembers,
   }),
   ...BY_METHOD.PUT,
-  run: async (rm, { subject, notes, ...byName }, { access, lookups }) => {
-    if (access === "read-only") {
-      throw new RedmineError(
-        { kind: "access_denied", access, method: "PUT" },
-        { op: "updateIssue" },
-      );
-    }
+  op: "updateIssue",
+  run: async (rm, { subject, notes, ...byName }, { lookups }) => {
     const result = await applyIssueUpdate(rm, lookups, { ...byName, subject, notes });
     switch (result.outcome) {
       case "refused": {

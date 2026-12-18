@@ -91,10 +91,10 @@ describe("a tool the access mode refuses", () => {
         "data": {
           "access": "read-only",
           "kind": "access_denied",
-          "message": "updateIssue sends PUT, which a client with access "read-only" refuses; nothing was sent",
+          "message": "transitionIssue sends PUT, which a client with access "read-only" refuses; nothing was sent",
           "method": "PUT",
           "name": "RedmineError",
-          "op": "updateIssue",
+          "op": "transitionIssue",
         },
         "isError": true,
         "observed": [
@@ -190,21 +190,30 @@ describe("a tool the access mode refuses", () => {
         {
           "data": {
             "access": "no-delete",
-            "deletes": "delete removes checklist items",
+            "deletes": "\`_destroy\` in \`checklists_attributes\` deletes that record",
             "kind": "access_denied",
-            "message": "A client with access "no-delete" refused this request, because delete removes checklist items. Nothing was changed",
+            "message": "A client with access "no-delete" refused request, because \`_destroy\` in \`checklists_attributes\` deletes that record. Nothing was changed",
             "method": "PUT",
             "name": "RedmineError",
+            "op": "request",
           },
           "isError": true,
           "observed": [
+            {
+              "kind": "exchange",
+              "method": "GET",
+              "status": 200,
+              "url": "http://redmine.test/issues/1/checklists.json",
+            },
             {
               "kind": "refused",
               "tier": "delete",
             },
           ],
-          "sent": [],
-          "text": "The "no-delete" access mode refused checklists_update, because delete removes checklist items. Nothing was changed.",
+          "sent": [
+            "GET /issues/1/checklists.json",
+          ],
+          "text": "The "no-delete" access mode refused checklists_update, because \`_destroy\` in \`checklists_attributes\` deletes that record. Nothing was changed.",
         }
       `);
   });
@@ -244,23 +253,21 @@ describe("a tool the access mode refuses", () => {
     ).toMatchInlineSnapshot(`
       {
         "data": {
-          "hash": "e3b0c44298fc",
-          "kind": "text_changed",
-          "uri": "redmine://issues/1/description",
+          "access": "read-only",
+          "kind": "access_denied",
+          "message": "This request sends PUT, which a client with access "read-only" refuses; nothing was sent",
+          "method": "PUT",
+          "name": "RedmineError",
         },
         "isError": true,
         "observed": [
           {
-            "kind": "exchange",
-            "method": "GET",
-            "status": 200,
-            "url": "http://redmine.test/issues/1.json?include=journals",
+            "kind": "refused",
+            "tier": "write",
           },
         ],
-        "sent": [
-          "GET /issues/1.json",
-        ],
-        "text": "The text at redmine://issues/1/description changed since the read with hash 0. Nothing was written. Read it again, such as with text_read, and send the edits with its new hash.",
+        "sent": [],
+        "text": "text_edit sends PUT, which the "read-only" access mode refuses. Nothing was sent.",
       }
     `);
   });

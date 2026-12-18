@@ -6,8 +6,8 @@ import type {
   Annotations,
   Client,
   ContentBlock,
+  Method,
   Schema,
-  Tier,
   ToolContext,
   ToolSpec,
 } from "../tools.ts";
@@ -20,7 +20,8 @@ export interface WorkflowTool<I extends z.ZodObject, O extends z.ZodObject> {
   readonly input: I;
   readonly output: O;
   readonly annotations: Annotations;
-  readonly tier: Tier;
+  readonly method: Method;
+  readonly op?: string;
   readonly group?: string;
   readonly plugin?: Plugin;
   readonly budgeted?: boolean;

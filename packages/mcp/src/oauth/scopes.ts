@@ -1,11 +1,10 @@
 // Upstream, each scope asks Redmine for the permissions it needs, because Redmine grants only the
 // permissions requested.
 
-import { VERSIONS } from "@redmine-ts/sdk";
+import { isAtLeastAsStrict, VERSIONS } from "@redmine-ts/sdk";
 import type { Access, RedmineVersion } from "@redmine-ts/sdk";
 import { allows } from "@redmine-ts/toolkit";
 import type { Tier } from "@redmine-ts/toolkit";
-import { LEAST_TO_MOST_STRICT } from "../access.ts";
 
 export const SCOPES_LEAST_TO_MOST = ["redmine:read", "redmine:write", "redmine:delete"] as const;
 
@@ -18,9 +17,7 @@ const MODE: Readonly<Record<Scope, Access>> = {
 };
 
 export function scopesFor(access: Access): Array<Scope> {
-  return SCOPES_LEAST_TO_MOST.filter(
-    (scope) => LEAST_TO_MOST_STRICT.indexOf(MODE[scope]) >= LEAST_TO_MOST_STRICT.indexOf(access),
-  );
+  return SCOPES_LEAST_TO_MOST.filter((scope) => isAtLeastAsStrict(MODE[scope], access));
 }
 
 export function scopesNeeded(tier: Tier): [Scope, ...Array<Scope>] {

@@ -75,7 +75,6 @@ function fakeRedmine() {
 /** A context whose lookup of the key's user fails with an error that is not a RedmineError. */
 function failingContext(rm: ReturnType<typeof fakeRedmine>): ToolContext {
   return {
-    access: "full",
     lookups: {
       ...createLookups(rm)(),
       currentUser: () => Promise.reject(new TypeError("cannot read the user")),

@@ -177,7 +177,7 @@ describePluginServers("RedmineUP Checklists", (server) => {
     expect(message).toContain("Nothing was changed");
   });
 
-  it("refuses a delete in no-delete without a request, and deletes in full", async () => {
+  it("refuses a delete in no-delete before it writes, and deletes in full", async () => {
     const [tag] = await checklist();
     sent.length = 0;
     const { message, data } = failure(
@@ -187,10 +187,12 @@ describePluginServers("RedmineUP Checklists", (server) => {
       }),
     );
     expect(message).toBe(
-      'The "no-delete" access mode refused checklists_update, because delete removes checklist items. Nothing was changed.',
+      'The "no-delete" access mode refused checklists_update, because `_destroy` in `checklists_attributes` deletes that record. Nothing was changed.',
     );
     expect(data).toMatchObject({ kind: "access_denied" });
-    expect(sent).toEqual([{ kind: "refused", tier: "delete" }]);
+    expect(sent.filter((seen) => seen.kind === "refused" || seen.method !== "GET")).toEqual([
+      { kind: "refused", tier: "delete" },
+    ]);
     const items = Checklist.parse(
       structured(await member.call("checklists_update", { issue_id: issueId, delete: [tag!.id] }))
         .checklist,

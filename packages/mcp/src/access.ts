@@ -1,8 +1,6 @@
+import { isAtLeastAsStrict } from "@redmine-ts/sdk";
 import type { Access } from "@redmine-ts/sdk";
 
-export const LEAST_TO_MOST_STRICT: ReadonlyArray<Access> = ["full", "no-delete", "read-only"];
-
-export function strictest(...modes: ReadonlyArray<Access>): Access {
-  const at = Math.max(...modes.map((mode) => LEAST_TO_MOST_STRICT.indexOf(mode)));
-  return LEAST_TO_MOST_STRICT[at] ?? "read-only";
+export function strictest(first: Access, ...more: ReadonlyArray<Access>): Access {
+  return more.reduce((most, mode) => (isAtLeastAsStrict(mode, most) ? mode : most), first);
 }

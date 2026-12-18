@@ -34,7 +34,7 @@ function build(
     textEditTool,
     referenceDataTool,
     peopleFindTool,
-    transitionTool(access),
+    transitionTool,
     proposeUpdateTool,
     applyUpdateTool,
     uploadTool(dir, textFormatting, readsMore, uploadLinks !== undefined),

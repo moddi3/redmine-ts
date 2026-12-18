@@ -144,6 +144,10 @@ try {
 
 At runtime, whatever the client's type says, the client refuses any other request with `access_denied` before it sends anything. `createRedmine` throws `invalid_input` for an unknown mode. The rule covers every namespace method, listings, the hand-written methods, and `rm.request`. For `rm.request`, the client checks the `method` you pass. `issues.transition` reads the issue and then updates it, so a read-only client refuses the call before the read. A read-only client's type also has no `transition`. `attachments.upload` is a `POST`. A create or update with files in `uploads` also sends a `POST` for each file. The client refuses the whole call before the first upload when the mode does not allow one of the two methods, or when the update would delete. A client derived with `with` keeps its parent's `access`, and its type keeps it too.
 
+### Compare two modes
+
+`ACCESS_MODES` lists the modes least strict first: `"full"`, `"no-delete"`, `"read-only"`. `isAtLeastAsStrict(mode, than)` is true when `mode` refuses everything that `than` refuses, so `isAtLeastAsStrict("read-only", "no-delete")` is true. Use them to check a mode read from config, or to pick the stricter of two settings.
+
 ## Act as another user
 
 With an admin API key, Redmine runs a request as another user when the request carries `X-Redmine-Switch-User`. Pass `as` for one call, or derive a client with `with`:

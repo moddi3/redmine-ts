@@ -1,3 +1,4 @@
+export { ACCESS_MODES, isAtLeastAsStrict } from "./core/config.ts";
 export { createRedmine } from "./redmine.ts";
 export type { ArrayFormat, Core, Extras, RawRequest, Redmine } from "./redmine.ts";
 export type {

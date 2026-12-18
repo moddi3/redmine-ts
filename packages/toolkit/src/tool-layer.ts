@@ -5,7 +5,6 @@ import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { hidingKeys, redactingAuth, revealKeys } from "./api-keys.ts";
 import type { Redact } from "./api-keys.ts";
 import {
-  BY_METHOD,
   catalogTools,
   DEFAULT_LIMIT,
   HEAVY_KEYS,
@@ -25,7 +24,7 @@ import type { Plugin } from "./plugins.ts";
 import { checkTextFormatting, WRITING_TEXT } from "./text-formatting.ts";
 import { readText } from "./text-resources.ts";
 import type { TextFormatting } from "./text-formatting.ts";
-import { isListed } from "./tools.ts";
+import { allows, isListed, tierOf } from "./tools.ts";
 import { selectedTools, TOOL_NAMES, withRangeReader } from "./tool-groups.ts";
 import { withoutUndefinedKeys } from "./undefined-keys.ts";
 import type {
@@ -253,7 +252,6 @@ export function createRedmineTools(
     }
     const client = signal === undefined ? rm : rm.with({ signal });
     const context: ToolContext = {
-      access,
       lookups: lookups(signal),
       redact,
       credentials,
@@ -262,11 +260,11 @@ export function createRedmineTools(
       uploadLinks,
       budget,
     };
-    return run(tool, client, args, context, observe, redact, signal);
+    return run(tool, access, client, args, context, observe, redact, signal);
   };
   const listed = specs.filter((tool) => (selected?.has(tool.name) ?? true) && shown(tool));
   return {
-    tools: listed.map((tool) => ({ ...definition(tool, chars), tier: tool.tier })),
+    tools: listed.map((tool) => ({ ...definition(tool, chars), tier: tierOf(tool.method) })),
     instructions: instructions(access, config.version, maxResultBytes, listed, textFormatting),
     call: async (name, args = {}, options) => {
       const signal = options?.signal;
@@ -332,6 +330,7 @@ function observed(
 
 async function run(
   tool: ToolSpec,
+  access: Access,
   rm: Client,
   args: JsonObject,
   context: ToolContext,
@@ -341,15 +340,18 @@ async function run(
 ): Promise<CallToolResult> {
   let result: ToolResult;
   try {
+    if (access !== "full" && !allows(access, tierOf(tool.method))) {
+      throw new RedmineError(
+        { kind: "access_denied", access, method: tool.method },
+        { op: tool.op },
+      );
+    }
     result = await tool.run(rm, args, context);
   } catch (error) {
     signal?.throwIfAborted();
     if (RedmineError.is(error, "access_denied")) {
       const { method, deletes } = error.data;
-      observe?.({
-        kind: "refused",
-        tier: deletes === undefined ? BY_METHOD[method].tier : "delete",
-      });
+      observe?.({ kind: "refused", tier: deletes === undefined ? tierOf(method) : "delete" });
     }
     if (RedmineError.is(error)) {
       return redmineFailure(tool, error, redact);

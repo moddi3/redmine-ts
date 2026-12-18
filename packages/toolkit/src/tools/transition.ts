@@ -1,10 +1,9 @@
 import { RedmineError } from "@redmine-ts/sdk";
-import type { Access, IssueStatusSummary, RedmineErrorData } from "@redmine-ts/sdk";
+import type { IssueStatusSummary, RedmineErrorData } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import type { CatalogEntry } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
-import { allows } from "../tools.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { AddedJournal, RETURNS_JOURNAL } from "./added-journal.ts";
 import { defineTool } from "./define.ts";
@@ -24,84 +23,71 @@ function transitionEntry(): CatalogEntry {
 
 type Named = { id: number; name: string | null };
 
-export function transitionTool(access: Access): ToolSpec {
-  return defineTool({
-    name: "issues_transition",
-    title: transitionIssue.title,
-    description: [
-      `${transitionIssue.title}, checked against Redmine's workflow before anything is written.`,
-      "status takes a status id or a status name, matched case-insensitively against the statuses the issue can move to (issue_context lists them as allowed_statuses).",
-      "A status the workflow does not allow, or a name that matches none, is refused with the allowed statuses by id and name, and nothing changes.",
-      "Sends no update when the issue already has the status and there are no notes.",
-      "Prefer it to issues_update with status_id.",
-      "Returns {ok, status: {id, name}}.",
-      RETURNS_JOURNAL,
-      transitionIssue.docsUrl ? `Docs: ${transitionIssue.docsUrl}` : "",
-    ]
-      .filter((part) => part !== "")
-      .join(" "),
-    input: z.strictObject({
-      issue_id: z.int().positive(),
-      status: z
-        .union([z.int().positive(), z.string().min(1)])
-        .describe('A status id, such as 2, or a status name, such as "In Progress".'),
-      notes: z.string().optional().describe("Added as a journal entry with the change."),
-    }),
-    output: z.object({
-      ok: z.literal(true),
-      status: z.object({ id: z.int(), name: z.string().nullable() }),
-      journal: AddedJournal.optional(),
-    }),
-    ...BY_METHOD.PUT,
-    run: async (rm, { issue_id, status, notes }, { lookups }) => {
-      const target =
-        typeof status === "number"
-          ? { id: status, name: null }
-          : await statusNamed(rm, access, issue_id, status);
-      const write = async () => {
-        try {
-          await rm.issues.transition({
-            issue_id,
-            status_id: target.id,
-            ...(notes === undefined ? {} : { notes }),
-          });
-        } catch (error) {
-          if (RedmineError.is(error, "transition_not_allowed")) {
-            throw await notAllowed(lookups, issue_id, error);
-          }
-          throw error;
+export const transitionTool: ToolSpec = defineTool({
+  name: "issues_transition",
+  title: transitionIssue.title,
+  description: [
+    `${transitionIssue.title}, checked against Redmine's workflow before anything is written.`,
+    "status takes a status id or a status name, matched case-insensitively against the statuses the issue can move to (issue_context lists them as allowed_statuses).",
+    "A status the workflow does not allow, or a name that matches none, is refused with the allowed statuses by id and name, and nothing changes.",
+    "Sends no update when the issue already has the status and there are no notes.",
+    "Prefer it to issues_update with status_id.",
+    "Returns {ok, status: {id, name}}.",
+    RETURNS_JOURNAL,
+    transitionIssue.docsUrl ? `Docs: ${transitionIssue.docsUrl}` : "",
+  ]
+    .filter((part) => part !== "")
+    .join(" "),
+  input: z.strictObject({
+    issue_id: z.int().positive(),
+    status: z
+      .union([z.int().positive(), z.string().min(1)])
+      .describe('A status id, such as 2, or a status name, such as "In Progress".'),
+    notes: z.string().optional().describe("Added as a journal entry with the change."),
+  }),
+  output: z.object({
+    ok: z.literal(true),
+    status: z.object({ id: z.int(), name: z.string().nullable() }),
+    journal: AddedJournal.optional(),
+  }),
+  ...BY_METHOD.PUT,
+  op: transitionIssue.id,
+  run: async (rm, { issue_id, status, notes }, { lookups }) => {
+    const target =
+      typeof status === "number"
+        ? { id: status, name: null }
+        : await statusNamed(rm, issue_id, status);
+    const write = async () => {
+      try {
+        await rm.issues.transition({
+          issue_id,
+          status_id: target.id,
+          ...(notes === undefined ? {} : { notes }),
+        });
+      } catch (error) {
+        if (RedmineError.is(error, "transition_not_allowed")) {
+          throw await notAllowed(lookups, issue_id, error);
         }
-      };
-      let journal: AddedJournal | undefined;
-      if (allows(access, "write")) {
-        ({ journal } = await writeAndReadBack(rm, lookups, issue_id, { notes }, write));
-      } else {
-        await write();
+        throw error;
       }
-      const name = target.name ?? (await nameOf(lookups, target.id));
-      return {
-        structured: {
-          ok: true as const,
-          status: { id: target.id, name },
-          ...(journal === undefined ? {} : { journal }),
-        },
-      };
-    },
-  });
-}
+    };
+    const { journal } = await writeAndReadBack(rm, lookups, issue_id, { notes }, write);
+    const name = target.name ?? (await nameOf(lookups, target.id));
+    return {
+      structured: {
+        ok: true as const,
+        status: { id: target.id, name },
+        ...(journal === undefined ? {} : { journal }),
+      },
+    };
+  },
+});
 
 async function statusNamed(
   rm: Client,
-  access: Access,
   issue_id: number,
   wanted: string,
 ): Promise<IssueStatusSummary> {
-  if (access === "read-only") {
-    throw new RedmineError(
-      { kind: "access_denied", access, method: transitionIssue.method },
-      { op: transitionIssue.id },
-    );
-  }
   const issue = await rm.issues.get({ issue_id, include: ["allowed_statuses"] });
   const allowed = issue.allowed_statuses ?? [];
   const key = wanted.trim().toLowerCase();

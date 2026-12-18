@@ -432,7 +432,7 @@ describe("createRedmineTools", () => {
         fetch: refuse,
       },
       { observe: (observation) => observed.push(observation.kind) },
-    ).call("issues_delete", { issue_id: 7 }, { signal: cancel.signal });
+    ).call("raw_request", { method: "DELETE", path: "/issues/7.json" }, { signal: cancel.signal });
     cancel.abort(reason);
     await expect(call).rejects.toBe(reason);
     expect(observed).toEqual([]);

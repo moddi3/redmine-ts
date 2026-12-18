@@ -6,11 +6,11 @@ This page explains what limits an agent that uses the MCP server, and what the s
 
 Three separate controls decide what a tool call can do. Each one covers a different part, so none replaces another.
 
-| Control                                                                | Who checks it                                 | What it limits                                                                       |
-| ---------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [Access mode](tools.md#access-modes): `full`, `no-delete`, `read-only` | The SDK inside the server, before any request | Which tools the server lists and which HTTP methods it sends, `raw_request` included |
-| The Redmine role of the user                                           | Redmine, on every request                     | What that user may see and change in each project                                    |
-| The permissions of an OAuth token                                      | Redmine, on most requests                     | What a sign-in through a Redmine OAuth application may do                            |
+| Control                                                                | Who checks it                                                 | What it limits                                                                                 |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [Access mode](tools.md#access-modes): `full`, `no-delete`, `read-only` | The toolkit and the SDK inside the server, before any request | Which tools the server lists and runs, and which HTTP methods it sends, `raw_request` included |
+| The Redmine role of the user                                           | Redmine, on every request                                     | What that user may see and change in each project                                              |
+| The permissions of an OAuth token                                      | Redmine, on most requests                                     | What a sign-in through a Redmine OAuth application may do                                      |
 
 - None of them limits the API key itself, which works in any other client too. A key that belongs to an admin can still do everything outside this server. Give the server the key of a user whose Redmine role allows only what the agent needs.
 - Redmine checks a token's permissions on most requests, but not on issue edits, notes, and deletes, which check only the user's role ([Redmine #44271](https://www.redmine.org/issues/44271)). For those, the access mode is the guard that holds. [Scopes and access modes](authentication.md#scopes-and-access-modes) maps OAuth scopes to access modes.

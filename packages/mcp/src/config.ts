@@ -3,7 +3,7 @@ import { isIPv4, isIPv6 } from "node:net";
 import { delimiter, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { localhostAllowedHostnames } from "@modelcontextprotocol/server";
-import { parseRedmineVersion, RedmineError } from "@redmine-ts/sdk";
+import { ACCESS_MODES, parseRedmineVersion, RedmineError } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { API_KEY_HEADER, isOrigin, publicUrlProblem } from "./http.ts";
@@ -32,7 +32,7 @@ import {
   TOOL_GROUPS,
 } from "@redmine-ts/toolkit";
 import type { Plugin, TextFormatting, WorkflowSettings } from "@redmine-ts/toolkit";
-import { LEAST_TO_MOST_STRICT, strictest } from "./access.ts";
+import { strictest } from "./access.ts";
 
 export type CliCommand =
   | {
@@ -255,9 +255,7 @@ const Env = z.object({
   ),
   REDMINE_MCP_ACCESS: z.preprocess(
     blankToUndefined,
-    z
-      .enum(LEAST_TO_MOST_STRICT, { error: `must be one of ${LEAST_TO_MOST_STRICT.join(", ")}` })
-      .optional(),
+    z.enum(ACCESS_MODES, { error: `must be one of ${ACCESS_MODES.join(", ")}` }).optional(),
   ),
   REDMINE_MCP_FILES_DIR: z.preprocess(
     blankToUndefined,

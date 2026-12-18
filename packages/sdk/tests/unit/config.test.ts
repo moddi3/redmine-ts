@@ -3,6 +3,7 @@ import { resolveConfig } from "../../src/core/config.ts";
 import { createEngine } from "../../src/core/engine.ts";
 import { isRedmineError } from "../../src/core/errors.ts";
 import type { RedmineError } from "../../src/core/errors.ts";
+import { ACCESS_MODES, isAtLeastAsStrict } from "../../src/index.ts";
 import type { RedmineConfig } from "../../src/index.ts";
 import { asInput } from "../input.ts";
 import { json } from "./fixtures/fake-fetch.ts";
@@ -108,5 +109,24 @@ describe("options", () => {
     await call;
 
     expect(seen).toEqual(["https://h.example/redmine/issues/1.json"]);
+  });
+});
+
+describe("access modes", () => {
+  test("go from least to most strict, each refusing what the ones before it refuse", () => {
+    expect(ACCESS_MODES).toEqual(["full", "no-delete", "read-only"]);
+    const pairs = ACCESS_MODES.flatMap((mode) =>
+      ACCESS_MODES.filter((than) => isAtLeastAsStrict(mode, than)).map(
+        (than) => `${mode} >= ${than}`,
+      ),
+    );
+    expect(pairs).toEqual([
+      "full >= full",
+      "no-delete >= full",
+      "no-delete >= no-delete",
+      "read-only >= full",
+      "read-only >= no-delete",
+      "read-only >= read-only",
+    ]);
   });
 });

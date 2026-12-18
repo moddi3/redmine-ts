@@ -449,7 +449,7 @@ export const saveTool: ToolSpec = defineTool({
   ].join(" "),
   input: z.strictObject({ attachment_id: AttachmentId }),
   output: z.object({ path: z.string(), bytes: z.int(), attachment: Metadata }),
-  tier: "read",
+  method: "GET",
   annotations: SAVE,
   run: async (rm, { attachment_id }, { files, unhidden }) => {
     const attachment = await rm.attachments.get({ attachment_id });

@@ -383,7 +383,7 @@ describe("checklists_update", () => {
     expect(subjectsOf(result)).toEqual(["X", "Reproduce", "Fix", "Release", "X"]);
   });
 
-  test("refuses a delete in no-delete before any request", async () => {
+  test("refuses a delete in no-delete before it writes", async () => {
     const redmine = fakeRedmine();
     const seen: Array<unknown> = [];
     const tools = createRedmineTools(
@@ -403,11 +403,11 @@ describe("checklists_update", () => {
       }),
     );
     expect(message).toBe(
-      'The "no-delete" access mode refused checklists_update, because delete removes checklist items. Nothing was changed.',
+      'The "no-delete" access mode refused checklists_update, because `_destroy` in `checklists_attributes` deletes that record. Nothing was changed.',
     );
     expect(data).toMatchObject({ kind: "access_denied", access: "no-delete", method: "PUT" });
-    expect(redmine.requests).toEqual([]);
-    expect(seen).toEqual([{ kind: "refused", tier: "delete" }]);
+    expect(redmine.requests).toEqual([{ method: "GET", path: "/issues/7/checklists.json" }]);
+    expect(seen.at(-1)).toEqual({ kind: "refused", tier: "delete" });
   });
 
   test("ticks in no-delete", async () => {
