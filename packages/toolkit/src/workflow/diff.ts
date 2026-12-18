@@ -21,7 +21,7 @@ interface Changes {
 
 const CONTEXT = 1;
 
-const CHANGE_CAP = 1000;
+export const CHANGE_CAP = 1000;
 
 export const LINE_CAP = 350;
 
@@ -31,12 +31,12 @@ const MIN_ELIDED = 2;
 
 const MAX_EDITS = 1000;
 
-export interface LineDiff {
+interface LineDiff {
   readonly diff: string;
   readonly cut: boolean;
 }
 
-/** The diff, cut to about 1000 characters when `short`. */
+/** The diff, cut to about `CHANGE_CAP` characters when `short`. */
 export function lineDiff(from: string, to: string, short: boolean): LineDiff {
   const lines = numbered(split(from), split(to));
   if (lines.every((line) => line.sign === " ")) {

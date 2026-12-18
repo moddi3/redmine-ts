@@ -28,6 +28,7 @@ import {
 } from "./workflow/added-journal.ts";
 import { jsonSchema } from "./workflow/define.ts";
 import { invalidInput } from "./workflow/invalid-input.ts";
+import { CHANGE_CAP } from "./workflow/diff.ts";
 import { FROM_TO_CAP, withDiffs } from "./workflow/journals.ts";
 import type { JsonObject } from "./json.ts";
 
@@ -202,7 +203,7 @@ const DIFF_DETAIL: JsonSchema = {
     name: { type: "string" },
     diff: {
       type: "string",
-      description: `In place of old_value and new_value for a description on several lines or over ${FROM_TO_CAP} characters, or a custom field on several lines. The changed lines, - old and + new, with one unchanged line around each run, cut to about 1000 characters; a long line shows the text around each place it changed, with … for each part left out.`,
+      description: `In place of old_value and new_value for a description on several lines or over ${FROM_TO_CAP} characters, or a custom field on several lines. The changed lines, - old and + new, with one unchanged line around each run, cut to about ${CHANGE_CAP} characters; a long line shows the text around each place it changed, with … for each part left out.`,
     },
     journal_uri: {
       type: "string",

@@ -27,7 +27,7 @@ export function journalBody(
   if (journal.notes !== "") {
     lines.push(...(journal.changes.length > 0 ? [""] : []), quote(journal.notes));
     if (journal.notes_range !== undefined) {
-      lines.push(`> ${overviewLine(journal.notes_range)}`);
+      lines.push("", overviewLine(journal.notes_range));
     }
   }
   return lines;

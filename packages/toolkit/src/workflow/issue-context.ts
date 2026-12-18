@@ -11,7 +11,7 @@ import { UNTRUSTED } from "../user-text.ts";
 import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
 import { ChecklistItem, checklistOf } from "./checklists.ts";
 import { bestEffort, defineTool } from "./define.ts";
-import { LINE_CAP } from "./diff.ts";
+import { CHANGE_CAP, LINE_CAP } from "./diff.ts";
 import { journalBody, journalHeading, quote } from "./journal-markdown.ts";
 import { FROM_TO_CAP, journalEntry, labelsOf, RELATION_PHRASES, resolveNames } from "./journals.ts";
 import type { JournalEntry } from "./journals.ts";
@@ -177,7 +177,7 @@ const IssueContextSchema = z.object({
               diff: z
                 .string()
                 .describe(
-                  `In place of from and to for a description on several lines or over ${FROM_TO_CAP} characters, or a custom field on several lines. The changed lines, - old and + new, with one unchanged line around each run, cut to about 1000 characters. A line over ${LINE_CAP} characters shows the text around each place it changed, with … in place of each part left out.`,
+                  `In place of from and to for a description on several lines or over ${FROM_TO_CAP} characters, or a custom field on several lines. The changed lines, - old and + new, with one unchanged line around each run, cut to about ${CHANGE_CAP} characters. A line over ${LINE_CAP} characters shows the text around each place it changed, with … in place of each part left out.`,
                 ),
               journal_uri: z
                 .string()
@@ -608,9 +608,7 @@ function markdown(context: FirstPage, files: ReadonlyArray<Attachment>): string 
     ),
     ...section("Description", [
       quote(issue.description ?? "") || "(none)",
-      ...(issue.description_range === undefined
-        ? []
-        : [`> ${overviewLine(issue.description_range)}`]),
+      ...(issue.description_range === undefined ? [] : ["", overviewLine(issue.description_range)]),
     ]),
     ...section(
       "Relations",
