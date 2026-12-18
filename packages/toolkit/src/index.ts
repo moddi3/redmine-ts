@@ -9,6 +9,8 @@ export {
   MIN_RESULT_BYTES,
 } from "./result-budget.ts";
 export { checkTextFormatting, TEXT_FORMATTINGS } from "./text-formatting.ts";
+export { TEXT_TEMPLATES } from "./text-resources.ts";
+export type { TextTemplate } from "./text-resources.ts";
 export type { TextFormatting } from "./text-formatting.ts";
 export { allows, isApiPath } from "./tools.ts";
 export { noneListed, selectedTools, selectTools, TOOL_GROUPS } from "./tool-groups.ts";
@@ -19,6 +21,7 @@ export type {
   CallToolResult,
   ContentBlock,
   LocalFiles,
+  ResourceLink,
   Tier,
   UploadLinkFile,
   UploadLinks,

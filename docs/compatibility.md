@@ -46,6 +46,10 @@ All three packages are ESM only. The SDK has no runtime dependencies and no `nod
 | MCP Inspector                           | HTTP with OAuth             | By hand, recorded in [the sign-in walkthrough](mcp/http-and-oauth.md#what-a-sign-in-looks-like) |
 | Claude Code, Codex, Grok Build, VS Code | stdio, or HTTP with the key | Configuration documented. No automated check.                                                   |
 
+The server speaks the 2026-07-28 MCP protocol and serves clients on the 2025 revisions without sessions. Its tool schemas use one `type` per schema, so clients that read a single-type dialect, such as Gemini's function declarations, can read them. CI fails on any schema finding of the MCP Inspector's `--strict` check.
+
+A full tool catalog does not show that a model completes a task in Redmine. [Agent evals](evals.md) measure that for Claude Haiku 5.5 in Claude Code, against Redmine 7.0.
+
 ### Upload links
 
 [`attachments_upload_link`](mcp/workflow-tools.md#send-a-file-over-http-with-an-upload-link) works in a client that runs shell commands, because the agent sends the file with curl. The MCP files extension, `io.modelcontextprotocol/files`, would let a client upload without a shell. The upload route already fits a target that its draft allows: one `POST`, with the size enforced. The server does not offer the extension yet. Its draft renamed `upload_required` to `input_required` on 2026-12-14, and no client uses it with a server added by URL. On 2026-12-18, the clients' docs, issues, and SDKs showed this:
@@ -74,7 +78,3 @@ Sources: the [draft specification](https://github.com/modelcontextprotocol/exper
 | VS Code 1.151.0     | Declares roots with `listChanged`, answers `roots/list`, and sends `notifications/roots/list_changed`                 | Its shipped workbench code. Not run.                                              |
 | Gemini CLI 0.63.0   | Declares roots with `listChanged` and lists its workspace directories                                                 | Its shipped bundle. Not run, because no sign-in was set up.                       |
 | Grok Build          | Listed as supported                                                                                                   | [Its MCP docs](https://docs.grok.com/build/agents-window/mcp). Not run.           |
-
-The server speaks the 2026-07-28 MCP protocol and serves clients on the 2025 revisions without sessions. Its tool schemas use one `type` per schema, so clients that read a single-type dialect, such as Gemini's function declarations, can read them. CI fails on any schema finding of the MCP Inspector's `--strict` check.
-
-A full tool catalog does not show that a model completes a task in Redmine. [Agent evals](evals.md) measure that for Claude Haiku 5.5 in Claude Code, against Redmine 7.0.

@@ -195,8 +195,15 @@ describe("anthropic/maxResultSizeChars", () => {
     const { tools } = await client.listTools();
     const budgeted = tools.filter(
       (tool) =>
-        ["issue_context", "reference_data", "issues_get", "raw_request"].includes(tool.name) ||
-        Object.hasOwn(tool.outputSchema?.properties ?? {}, "next_offset"),
+        [
+          "issue_context",
+          "reference_data",
+          "issues_get",
+          "raw_request",
+          "wiki_get",
+          "wiki_get_version",
+          "wiki_get_start_page",
+        ].includes(tool.name) || Object.hasOwn(tool.outputSchema?.properties ?? {}, "next_offset"),
     );
     return { tools, budgeted };
   }
@@ -223,6 +230,7 @@ describe("anthropic/maxResultSizeChars", () => {
           "reference_data",
           "issues_get",
           "raw_request",
+          "wiki_get",
           "issues_list",
           "time_entries_list",
         ]),

@@ -23,15 +23,12 @@ export function stdioServer(
     verdict.kind === "ok" ? verdict.admin : undefined,
   );
   return async () => {
-    const roots = readRoots ? clientRoots(onError) : undefined;
-    const reads =
-      roots === undefined && readDirs.length === 0
-        ? undefined
-        : async () => [...readDirs, ...((await roots?.dirs()) ?? [])];
+    const fixed = filesDir === undefined ? undefined : localFiles(filesDir, { readDirs });
+    const roots = readRoots && fixed !== undefined ? clientRoots(onError, fixed) : undefined;
     const files =
-      filesDir === undefined
-        ? undefined
-        : localFiles(filesDir, reads === undefined ? {} : { readDirs: reads });
+      fixed === undefined || roots === undefined
+        ? fixed
+        : localFiles(fixed.dir, { readDirs, moreReadDirs: roots.dirs });
     return redmineMcpServer(
       config,
       {

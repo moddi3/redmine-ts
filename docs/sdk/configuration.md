@@ -132,7 +132,7 @@ try {
 
 ### What `no-delete` refuses
 
-- `"no-delete"` also refuses an update that would make Redmine delete records. Such an update sends blank journal `notes`, `deleted_attachment_ids` on an issue or a wiki page, or membership `role_ids` that name none of the membership's current roles. The client checks the request as it would go to Redmine, so it refuses `rm.request` calls to those routes too.
+- `"no-delete"` also refuses an update that would make Redmine delete records. Such an update sends blank journal `notes`, `deleted_attachment_ids` on an issue or a wiki page, or membership `role_ids` that name none of the membership's current roles. On any route, a plugin route included, the client also refuses a `POST`, `PUT`, or `PATCH` with `_destroy` inside a field that ends in `_attributes`, at any depth, in the body or the query. Rails deletes that nested record unless `_destroy` is `false`, `0`, `"0"`, `"f"`, `"F"`, `"false"`, `"FALSE"`, `"off"`, `"OFF"`, `null`, or `""`. The client checks the request as it would go to Redmine, so it refuses `rm.request` calls to those routes too.
 - For a membership update with roles in `role_ids`, the client first reads the membership with one `GET`. Redmine silently drops the roles that the key cannot manage, and the API does not list those roles. So only a role that the membership has now is sure to stay. A failed read fails the call with the read's error. To swap roles, send the new roles with one current role, then send the new roles alone.
 
 ### How the client type follows the mode

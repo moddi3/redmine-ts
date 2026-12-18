@@ -14,7 +14,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | --------------------------------- | --------------------------------------------------------------------------------------------------- | ------------ | ---------------------------------------------------------- |
 | Next                              | [Read the method list of a metadata document](#read-the-method-list-of-a-metadata-document)         | MCP          |                                                            |
 | Next                              | [A stricter `aud`](#a-stricter-aud)                                                                 | MCP          |                                                            |
-| Next                              | [Big single results](#big-single-results)                                                           | MCP          | #190                                                       |
+| Next, partly done                 | [Big single results](#big-single-results)                                                           | MCP          | #168, #190                                                 |
 | Next, partly done                 | [Smaller tool schemas](#smaller-tool-schemas)                                                       | MCP          |                                                            |
 | Next                              | [Spec gaps the generator covers](#spec-gaps-the-generator-covers)                                   | SDK, MCP     |                                                            |
 | Next, partly done                 | [Curated triage toolset](#curated-triage-toolset)                                                   | Toolkit      |                                                            |
@@ -50,6 +50,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Done                              | [Portable schemas](#portable-schemas)                                                               | MCP          |                                                            |
 | Done                              | [OAuth](#oauth)                                                                                     | MCP          |                                                            |
 | Done                              | [OAuth walkthrough](#oauth-walkthrough)                                                             | MCP          |                                                            |
+| Done                              | [Plugin recipes](#plugin-recipes)                                                                   | MCP          |                                                            |
 | Done                              | [Real clients](#real-clients)                                                                       | MCP          |                                                            |
 | Done                              | [private_key_jwt](#private_key_jwt)                                                                 | MCP          | #46                                                        |
 | Done                              | [Metadata fetches](#metadata-fetches)                                                               | MCP          |                                                            |
@@ -81,7 +82,11 @@ ChatGPT sends the token endpoint as `aud`, so the check keeps accepting it, as R
 
 ### Big single results
 
-The [result budget](#result-budget) trims list pages, `issues_get` journals, and `raw_request` responses. The other get tools still return the whole record. A long wiki page from `wiki_get` can pass the size a client accepts, and so can an issue whose description alone passes the budget.
+The [result budget](#result-budget) trims list pages, `issues_get` journals, and `raw_request` responses.
+
+Done: long text in one record comes in windows that fit the budget (#190). The wiki page tools window the page text, `issues_get` the description and the notes it keeps, and `issue_context` the notes of a journal in `full`. Each window comes with a resource link to the whole text. A contract test reads a wiki page of about 200 KB, a description of about 120,000 characters and a note of about 80,000 to their ends on Redmine 6.1 and 7.0, with every result within 32,000 bytes. [Read long text in windows](mcp/tools.md#read-long-text-in-windows) describes the windows and the resource templates.
+
+Open, from #168: `issues_get` still returns children, relations, changesets, attachments, watchers and journal details whole, so an issue with about 1,000 changesets can pass the budget. So can one journal whose details carry a long description twice. `issue_context` does not clip the changes of a journal in `full`. `projects_get`, `users_get`, `groups_get` and `news_get` return their includes whole, and stay that way until a real record needs a change. `attachments_download` keeps its own cap of 100 KiB of text.
 
 ### Smaller tool schemas
 
@@ -114,7 +119,7 @@ The planned command reads an instance with an admin key and writes a config with
 
 ### Follow-ups found while building
 
-Expose filter value words, such as `open`, in the SDK catalog, so that the server does not infer them. Resolve the SDK for tests with tsdown's dev exports instead of tsconfig paths. Shorten the longest tool descriptions. Phase 3 found two SDK bugs. `assigned_to_id: null` did not unassign, and an id list matched only its first id. `@redmine-ts/sdk` fixes both, with `overlay.clearAsEmpty` and `overlay.commaLists`.
+Expose filter value words, such as `open`, in the SDK catalog, so that the server does not infer them. Resolve the SDK for tests with tsdown's dev exports instead of tsconfig paths. Shorten the longest tool descriptions. Phase 3 found two SDK bugs. `assigned_to_id: null` did not unassign, and an id list matched only its first id. `@redmine-ts/sdk` fixes both, with `overlay.clearAsEmpty` and `overlay.commaLists`. The `raw_request` description in `packages/toolkit/src/workflow/raw-request.ts` and the `RawRequest` comment in `packages/sdk/src/redmine.ts` name `agile_boards.json` as an example path, which RedmineUP's help pages do not document. Replacing it changes a tool description, so it needs a rerun of the listing-size measurements.
 
 ## Known limitations
 
@@ -187,7 +192,7 @@ This item covers prompts and project, tracker, and field allowlists for writes.
 
 An organization may want MCP at `https://redmine.company.com/mcp` instead of on a second host. A reverse-proxy rule in front of the standalone server already gives the organization that address. So the first step is a deployment recipe, not a plugin. The recipe covers nginx, Caddy, Apache, a Docker Compose sidecar, and Redmine under a subpath. To support the recipe, the OAuth work mounts every endpoint under the MCP endpoint's path and takes a public URL separate from `REDMINE_URL`. It also serves its metadata at each discovery path that a client may try, and it never reads Redmine's `_redmine_session` cookie. The standalone server stays the supported product, because hosted Redmine services install third-party plugins only on top plans or on request. [Serve on Redmine's origin](mcp/http-and-oauth.md#serve-on-redmines-origin) already has the Caddy and nginx recipes and the subpath case. The Apache and Compose sidecar recipes are still open.
 
-A plugin would have to do better than that recipe, and the obvious designs do not yet. Five dedicated Ruby plugins and an AI suite already serve MCP from inside Redmine. The closest, `joaoperfig/redmine_mcp_plugin`, has OAuth, dynamic registration, and 16 hand-written tools. So a native Ruby tool layer would copy our tools into a crowded niche. Redmine 6.1 and 7.0 pin Doorkeeper 5.8. On that version, a plugin that makes Redmine the authorization server would have to rebuild in Ruby what Doorkeeper 6 adds: the metadata, `resource` audiences, `iss`, and Client ID Metadata Documents. Such a plugin would not fix Redmine's #44271 either. Inside Redmine's `Issue` model, issue edits ignore token scopes, so the access modes stay the write guard.
+A plugin would have to do better than that recipe, and the obvious designs do not yet. At least 12 Ruby plugins and 3 AI suites already serve MCP from inside Redmine. The closest, `joaoperfig/redmine_mcp_plugin`, has OAuth, dynamic registration, and 16 hand-written tools. So a native Ruby tool layer would copy our tools into a crowded niche. Redmine 6.1 and 7.0 pin Doorkeeper 5.8. On that version, a plugin that makes Redmine the authorization server would have to rebuild in Ruby what Doorkeeper 6 adds: the metadata, `resource` audiences, `iss`, and Client ID Metadata Documents. Such a plugin would not fix Redmine's #44271 either. Inside Redmine's `Issue` model, issue edits ignore token scopes, so the access modes stay the write guard.
 
 Revisit when Redmine adopts Doorkeeper 6, when Redmine core builds its own MCP server (feature #42689 is open), or when a real deployment can install a plugin but cannot add a proxy rule. The plugin would then be a thin Rack proxy in front of the standalone server, not a second tool layer. It would authenticate in process, with Redmine as the authorization server.
 
@@ -232,7 +237,7 @@ When a new spec tag appears, a bot would run oasdiff between the vendored spec a
 
 An agent or a script that must not write needs a guarantee, not a convention. The work has two halves, the SDK and the MCP server. Both use the operation registry, which already classifies each operation as `read`, `idempotent`, or `write`:
 
-- **The SDK runtime is done.** `createRedmine({ access: "read-only" })` refuses every method but `GET`, and `"no-delete"` refuses `DELETE`. The client refuses before it sends anything, with the error kind `access_denied`. The refusal covers generated methods, extras, listings, and `rm.request`.
+- **The SDK runtime is done.** `createRedmine({ access: "read-only" })` refuses every method but `GET`. `"no-delete"` refuses `DELETE` and the updates that make Redmine delete records, `_destroy` in nested attributes included. The client refuses before it sends anything, with the error kind `access_denied`. The refusal covers generated methods, extras, listings, and `rm.request`.
 - **The SDK types are done.** A literal `access` narrows the client type. A read-only client has only the methods that send `GET`: reads, listings, `attachments.download`, and `attachments.thumbnail`. Its `rm.request` takes only `GET`. A no-delete client has no `DELETE` method. So a write on a read-only client fails to compile. That compile-time check also guards scripts and dashboards that hold a key with write access. An `access` value read from config keeps the full client type, and the runtime refusal still applies.
 - **The MCP part is done in `@redmine-ts/mcp`.** Every tool carries explicit annotations derived from its HTTP method. Reads are `readOnlyHint`, updates and deletes are `destructiveHint`, `PUT` and `DELETE` are `idempotentHint`, and `openWorldHint` is false. Clients act on these hints. ChatGPT developer mode treats a tool without `readOnlyHint` as a write tool, and Codex CLI runs read-only tools concurrently. `--read-only` lists only read tools, and `--no-delete` hides deletes. `REDMINE_MCP_TOOLS` chooses the listed tools by group or by name (#215). Excluding tools and matching names by pattern are still open.
 
@@ -283,6 +288,10 @@ With `REDMINE_MCP_AUTH_SECRET` (or `oauth`), the server is its own OAuth authori
 
 [What a sign-in looks like](mcp/http-and-oauth.md#what-a-sign-in-looks-like) shows MCP Inspector signing in to the Docker Redmine 7.0, as an animation and six screenshots in `packages/mcp/docs/oauth/`. `scripts/oauth-walkthrough/record.sh` records them again. The script keeps the Inspector's state in a temporary directory. It tells the browser over CDP to bypass CSP, because the consent page's CSP blocks the recorder's pointer overlay.
 
+### Plugin recipes
+
+[Call Redmine plugins with `raw_request`](mcp/plugins.md) gives endpoints, a sample call, and pitfalls for additional_tags, DMSF, and RedmineUP Agile, Checklists, and Helpdesk. On 2026-12-18, the additional_tags and DMSF recipes ran through `raw_request` against throwaway Redmine 7.0.4 and 6.1.7 servers. The runs found DMSF routes that delete on a `POST`, which `no-delete` sends. The same day, the Checklists requests ran against Checklists Light 4.1.0 on Redmine 6.1.7 and 7.0.4. They found that an item deleted through `_destroy` in `checklists_attributes` leaves no trace in the issue's history, which `no-delete` now refuses. The Agile and Helpdesk recipes follow the vendor's help pages, because RedmineUP's free editions come only by email and Helpdesk is PRO only.
+
 ### Real clients
 
 On 2026-10-26, claude.ai and ChatGPT each connected through a cloudflared tunnel in front of the Docker Redmine 7.0. Each client signed in, ran tool calls, and refreshed its tokens after a 401 `invalid_token` that a test proxy forced. claude.ai names its metadata document, `https://claude.ai/oauth/mcp-oauth-client-metadata`, and stays a public client. ChatGPT names `https://chatgpt.com/oauth/client.json` and authenticates with `private_key_jwt`. Its JWT uses RS256 with a `kid`, sets `aud` to the token endpoint, lives 60 seconds, and carries a new `jti` on the refresh. Before the server supported `private_key_jwt`, ChatGPT never registered while the server advertised metadata documents. When a proxy hid `client_id_metadata_document_supported`, ChatGPT registered through Dynamic Client Registration and worked.
@@ -317,7 +326,7 @@ A key whose user is not an admin no longer gets those 14 tools in `tools/list`, 
 
 ### Result budget
 
-List pages and `issue_context` stop at a budget of 32,000 UTF-8 bytes, measured on one copy of the result's JSON. `REDMINE_MCP_MAX_RESULT_BYTES` changes the budget. [Result size](mcp/tools.md#result-size) lists the client limits under it. Russian text takes 1.6 to 1.75 bytes per character, so the server counts the budget in bytes. A page ends before the item that would pass the budget, and `next_offset` points at that item. `issue_context` pages older journals with `journals_before`.
+List pages, `issue_context`, `issues_get` and the wiki page tools stop at a budget of 32,000 UTF-8 bytes, measured on one copy of the result's JSON. `REDMINE_MCP_MAX_RESULT_BYTES` changes the budget. [Result size](mcp/tools.md#result-size) lists the client limits under it. Russian text takes 1.6 to 1.75 bytes per character, so the server counts the budget in bytes. A page ends before the item that would pass the budget, and `next_offset` points at that item. `issue_context` pages older journals with `journals_before`. A long text in one record comes in windows, as [Big single results](#big-single-results) records.
 
 ### After phase 4
 
