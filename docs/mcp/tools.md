@@ -91,9 +91,28 @@ When the key's user is not an admin, the server leaves these tools out of `tools
 
 When Redmine does not answer or refuses the key, the server lists every tool. It also lists every tool for a token issued before version 0.6.
 
+### Listing size
+
+On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` with the version declared as 7.0, the admin tools listed, and no files directory. It runs no Redmine. The sizes are bytes of JSON.
+
+| Tools setting                  | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
+| ------------------------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |
+| (every tool)                   | full      |   100 | 288,402 |        125,874 |       101,901 |       37,274 |
+| (every tool)                   | no-delete |    81 | 271,241 |        122,910 |        96,138 |       33,318 |
+| (every tool)                   | read-only |    46 | 167,482 |         88,481 |        46,063 |       22,191 |
+| `workflow`                     | full      |     9 |  54,683 |         36,463 |         8,400 |        7,564 |
+| `workflow`                     | no-delete |     9 |  54,785 |         36,463 |         8,400 |        7,666 |
+| `workflow`                     | read-only |     6 |  39,656 |         27,058 |         5,877 |        5,184 |
+| `issues,time_entries`          | full      |    14 |  59,029 |         26,742 |        23,477 |        5,602 |
+| `issues,time_entries`          | no-delete |     9 |  53,757 |         25,962 |        21,252 |        4,500 |
+| `issues,time_entries`          | read-only |     4 |  27,599 |         14,782 |         9,784 |        2,136 |
+| `workflow,issues,time_entries` | full      |    23 | 113,711 |         63,205 |        31,877 |       13,166 |
+| `workflow,issues,time_entries` | no-delete |    18 | 108,541 |         62,425 |        29,652 |       12,166 |
+| `workflow,issues,time_entries` | read-only |    10 |  67,254 |         41,840 |        15,661 |        7,320 |
+
 ### Choose tools by group
 
-`REDMINE_MCP_TOOLS`, `--tools`, or the `tools` option when you [embed the server](embedding.md) names the groups and tools the server lists, such as `REDMINE_MCP_TOOLS=workflow,issues,time_entries`. A client that loads every tool's schema in each session then loads fewer. With `full` access, an admin key, and Redmine 7.0, every tool takes 251,301 bytes of JSON in `tools/list`, and `workflow,issues,time_entries` takes 83,564 (measured with `vp run listing-size` in `packages/mcp` on 2026-12-17). Without the setting, the server lists every tool.
+`REDMINE_MCP_TOOLS`, `--tools`, or the `tools` option when you [embed the server](embedding.md) names the groups and tools the server lists, such as `REDMINE_MCP_TOOLS=workflow,issues,time_entries`. A client that loads every tool's schema in each session then loads fewer, as [Listing size](#listing-size) shows. Without the setting, the server lists every tool.
 
 - The setting only removes tools. The access mode, the declared version, and the admin check still apply to the tools it names. `REDMINE_MCP_TOOLS=issues` with `read-only` lists `issues_list` and `issues_get`.
 - A tool name selects one tool, so `workflow,issues_get` lists the workflow tools and `issues_get`.

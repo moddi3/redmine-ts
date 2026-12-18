@@ -114,7 +114,7 @@ The person who adds the server can change that with `alwaysLoad` on the server's
 | `alwaysLoad` on the entry | What Claude Code loads upfront                                                                                               |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | left out                  | `issue_context` and `reference_data`.                                                                                        |
-| `true`                    | Every tool the server lists. With `--no-delete`, as above, the 79 definitions take about 248,000 bytes.                      |
+| `true`                    | Every tool the server lists. [Listing size](tools.md#listing-size) gives their bytes for each access mode.                   |
 | `false`                   | No tool. `issue_context` and `reference_data` stay behind the search with the rest. This needs Claude Code 2.1.287 or later. |
 
 [Scale with MCP tool search](https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search) in Claude Code's docs describes both settings and `ENABLE_TOOL_SEARCH`, which turns the tool search off for every server.

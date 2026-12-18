@@ -30,6 +30,10 @@ const redmine = createRedmineTools(
 
 `redmine.tools` holds the definitions to register with your framework, and `redmine.instructions` holds the guidance for the model. `await redmine.call(name, args)` runs one tool. [Use the Redmine tools in your own agent](https://github.com/moddi3/redmine-ts/blob/main/docs/toolkit/tools.md) describes the definitions, the results, the files directory, and the limits.
 
+## Resolve names in your own code
+
+The `@redmine-ts/toolkit/workflows` entry holds typed functions that read Redmine, with no zod and no text for a model. It is experimental, so its exports may change in a minor release. `resolveIssueUpdate` maps the names in an issue update to ids and checks them, as the `issues_propose_update` tool does, and it sends no write. [Resolve an issue update by name](https://github.com/moddi3/redmine-ts/blob/main/docs/toolkit/tools.md#resolve-an-issue-update-by-name) shows a call.
+
 ## License
 
 MIT

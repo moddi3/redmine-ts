@@ -9,6 +9,8 @@ This repository holds three npm packages. `@redmine-ts/sdk` in `packages/sdk` is
 - Never edit `packages/sdk/src/generated/` by hand. Change `packages/sdk/generator/` and run `vp run gen` in `packages/sdk`.
 - Every `ts` block in `README.md`, `packages/sdk/README.md`, `docs/architecture.md`, and `docs/sdk/` is an exact excerpt of a file in `packages/sdk/examples/`. Every `ts` block in `packages/mcp/README.md` and `docs/mcp/` is an exact excerpt of a file in `packages/mcp/examples/`. Every `ts` block in `packages/toolkit/README.md` and `docs/toolkit/` is an exact excerpt of a file in `packages/toolkit/examples/`. Change the example first, then copy the lines.
 - Update the docs with the code. A change to behavior, a default, a limit, a flag, an environment variable, an error, a tool, or a public type updates the pages that describe it. Make that update in the same pull request. To find those pages, start from the "Described in" column below, then search the docs for each name and number you changed: `rg -n '<name>' README.md packages/*/README.md packages/mcp/docs docs`. When no page needs a change, say so when you hand the work back.
+- Update the [roadmap](docs/roadmap.md) with the code: its status row and its section for what the change finishes or starts.
+- A change to the tools reruns `vp run listing-size` in `packages/mcp` and updates [Listing size](docs/mcp/tools.md#listing-size). Other pages link there instead of repeating its numbers.
 - Write documentation as [docs/style-guide.md](docs/style-guide.md) describes.
 
 ## Find where a task starts
@@ -42,6 +44,7 @@ This repository holds three npm packages. `@redmine-ts/sdk` in `packages/sdk` is
 | Hiding API keys in results                                                | `packages/toolkit/src/api-keys.ts`           | [API keys](docs/mcp/security.md#api-keys)                                                                                       |
 | The JSON Schema validators, per runtime                                   | `packages/toolkit/src/validator/`            | [What `call` returns](docs/toolkit/tools.md#what-call-returns)                                                                  |
 | `localFiles`, the files directory on Node and Bun                         | `packages/toolkit/src/workflow/files-dir.ts` | [Give the tools a files directory](docs/toolkit/tools.md#give-the-tools-a-files-directory)                                      |
+| The `/workflows` entry: `createLookups` and `resolveIssueUpdate`          | `packages/toolkit/src/workflows.ts`          | [Resolve an issue update by name](docs/toolkit/tools.md#resolve-an-issue-update-by-name)                                        |
 
 ### MCP server
 

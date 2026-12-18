@@ -50,19 +50,19 @@ docker run --rm -p 127.0.0.1:3737:3737 \
 
 ## Documentation
 
-| Task                                                        | Page                                                                                                  |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Connect Claude Code, Codex, Grok Build, or VS Code          | [Connect a client](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/clients.md)                |
-| Run a shared server for claude.ai and ChatGPT               | [Run a shared server](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/http-and-oauth.md)      |
-| Look up the tools, filters, pages, results, and errors      | [MCP tools](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/tools.md)                         |
-| Page through journals, find people, and attach files        | [Workflow tools in detail](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/workflow-tools.md) |
-| Run the server in Docker or Compose                         | [Run the server in Docker](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/docker.md)         |
-| Set flags and environment variables                         | [MCP server settings](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/configuration.md)       |
-| Understand scopes, revocation, and the grant store          | [OAuth sign-in](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/authentication.md)            |
-| Look up HTTP answers, limits, and CORS                      | [HTTP server reference](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/http-server.md)       |
-| Understand what limits an agent, and how keys stay hidden   | [Security model](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/security.md)                 |
-| Embed the server in Node, Bun, or Cloudflare Workers        | [Embed the server](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/embedding.md)              |
-| Check the supported Redmine versions, runtimes, and clients | [Compatibility](https://github.com/moddi3/redmine-ts/blob/main/docs/compatibility.md)                 |
+| Task                                                                           | Page                                                                                                  |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| Connect Claude Code, Codex, Grok Build, or VS Code                             | [Connect a client](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/clients.md)                |
+| Run a shared server for claude.ai and ChatGPT                                  | [Run a shared server](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/http-and-oauth.md)      |
+| Look up the tools, filters, pages, results, and errors                         | [MCP tools](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/tools.md)                         |
+| Update an issue by names, page through journals, find people, and attach files | [Workflow tools in detail](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/workflow-tools.md) |
+| Run the server in Docker or Compose                                            | [Run the server in Docker](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/docker.md)         |
+| Set flags and environment variables                                            | [MCP server settings](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/configuration.md)       |
+| Understand scopes, revocation, and the grant store                             | [OAuth sign-in](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/authentication.md)            |
+| Look up HTTP answers, limits, and CORS                                         | [HTTP server reference](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/http-server.md)       |
+| Understand what limits an agent, and how keys stay hidden                      | [Security model](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/security.md)                 |
+| Embed the server in Node, Bun, or Cloudflare Workers                           | [Embed the server](https://github.com/moddi3/redmine-ts/blob/main/docs/mcp/embedding.md)              |
+| Check the supported Redmine versions, runtimes, and clients                    | [Compatibility](https://github.com/moddi3/redmine-ts/blob/main/docs/compatibility.md)                 |
 
 ## License
 
