@@ -1,5 +1,37 @@
 # @redmine-ts/mcp
 
+## 0.16.0
+
+### Minor Changes
+
+- c3f4f0e: `attachments_download` returns a text attachment up to 5 MiB, up from 100 KiB, and holds to the result budget. A longer text comes as its first range in `text`, with `text_range`, and `text_read` pages the rest. Its output schema changes to match. `REDMINE_MCP_TOOLS`, `--tools` and the `tools` option list `text_read` beside `attachments_download`. A text over 5 MiB still returns only its metadata and a note.
+- 95d43e2: Breaking: `attachments_upload` uploads 1 to 20 files in one call. It takes `files: [{filename, content_text | content_base64 | path, ...}]` and returns `{uploads}`, one reference per file in order, to pass as `uploads` of the create and update tools.
+- 06ec433: `issue_context` returns a long description or long notes as their first 4000 characters with `description_range` or `notes_range`, and `text_read` from `next_offset` returns the rest. `full` and `notes_offset` are gone and refused. `text_read` of `redmine://issues/{issue_id}/journals/{journal_id}` returns one journal whole. A cut diff in `issue_context` or `issues_get` comes with `journal_uri` in place of a marker. The `redmine://issues/{id}` resource ends a cut text with a line that names the `text_read` call for the rest, in place of the `[clipped: …]` marker.
+- c6c0c03: `issues_get` with `include: ["journals"]` returns a long or multi-line description change, and a multi-line custom field change, as a line diff in `diff` in place of `old_value` and `new_value`, as `issue_context` shows it. Other journal details keep Redmine's shape.
+- 2d360ba: Long text in one record is cut into ranges that fit the result budget: wiki page text in the wiki page tools as `text_range`, the description and kept notes in `issues_get` and `issue_context` as `description_range` and `notes_range`. Each range holds `{offset, next_offset, total_length, remaining, uri, hash}` and comes with a `resource_link` to the whole text. Every tool returns the first range, and `text_read` pages the rest. `REDMINE_MCP_TOOLS`, `--tools` and the `tools` option list `text_read` whenever the tools they keep include `issues_get`, `issue_context` or a wiki page tool. The server lists the resource templates `redmine://projects/{project_id}/wiki/{title}{?version}`, `redmine://issues/{issue_id}/description` and `redmine://issues/{issue_id}/journals/{journal_id}/notes`, and a read returns the whole text.
+- 484593d: `raw_request` on a `no-delete` server refuses `_destroy` inside a field that ends in `_attributes`, which makes Redmine delete that nested record, such as a RedmineUP Checklists item.
+- d09ec26: `raw_request` returns a response over the result budget as `response_text` with `response_range`, and pages a `GET` response with the new `response_offset` and `response_hash` inputs. `response_range.uri` is always `null`, so the rest comes from `raw_request`, not `text_read`. A write response over the budget still comes cut, and `response_offset` or `response_hash` on a write is refused before anything is sent. Breaking: the result no longer carries `truncated` or `bytes`.
+- 2431ff4: Over stdio, `REDMINE_MCP_READ_DIRS` names more directories that `attachments_upload` reads by absolute path, and `REDMINE_MCP_READ_ROOTS=true` lets it read the client's MCP roots, on both the 2025 and the 2026-07-28 protocol revisions. Both are off by default, need `REDMINE_MCP_FILES_DIR`, and never let a tool write outside the files directory.
+- 2f96ddc: The new `text_read` tool pages a cut text by the `uri` of its range. The server lists two more resource templates: `redmine://issues/{issue_id}/journals/{journal_id}`, one journal as Markdown, and `redmine://attachments/{id}`, a text attachment's content. A read of an attachment that is not text, or of one over 5 MiB, returns an `InvalidParams` error that names `attachments_download`, and the server downloads nothing over 5 MiB.
+- 19efa25: `REDMINE_MCP_PLUGINS=checklists` or `--plugins checklists`, and the `plugins` option of `createRedmineMcpServer` and `createRedmineMcpHandler`, turn on typed RedmineUP Checklists support: the `checklists_update` tool and the checklist in `issue_context` and the issue resource. The default is no plugins, so the default tool list does not change. `REDMINE_MCP_TOOLS=checklists` without the plugin stops the server at startup.
+- ea2b82c: Over HTTP with an https public URL, or an http one on localhost, the server lists `attachments_upload_link`. It returns one-time links at `<publicUrl>/uploads/<token>`. The agent sends a file with `curl --data-binary @file <url>`, and the server streams it to Redmine's `uploads.json` as the user who asked, then answers the reference that `attachments_upload` returns. A link works once, expires after 5 minutes, and takes at most 5 MiB, counted while the body streams. A request with another user's credential gets 403. One Redmine credential can have at most 100 links waiting, and a call that asks for more than fit gets none. `REDMINE_MCP_UPLOAD_LINK_MAX_BYTES` and `REDMINE_MCP_UPLOAD_LINK_SECONDS`, or `uploadLinks: { maxBytes, ttlSeconds, store }` in `createRedmineMcpHandler`, change the limits. `memoryUploadLinkStore` and the `UploadLinkStore` type are exported for a store that several processes or Worker isolates share.
+
+### Patch Changes
+
+- Updated dependencies [484593d]
+- Updated dependencies [c3f4f0e]
+- Updated dependencies [95d43e2]
+- Updated dependencies [06ec433]
+- Updated dependencies [c6c0c03]
+- Updated dependencies [2d360ba]
+- Updated dependencies [d09ec26]
+- Updated dependencies [2431ff4]
+- Updated dependencies [2f96ddc]
+- Updated dependencies [b65877e]
+- Updated dependencies [406e2a9]
+  - @redmine-ts/sdk@0.13.0
+  - @redmine-ts/toolkit@0.16.0
+
 ## 0.15.0
 
 ### Minor Changes
