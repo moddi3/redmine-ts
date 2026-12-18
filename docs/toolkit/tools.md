@@ -155,7 +155,7 @@ The main entry exports the types of the values above:
 
 ## Resolve an issue update by name
 
-The `@redmine-ts/toolkit/workflows` entry holds typed functions that read Redmine, with no zod, no result budget, and no text for a model. It is experimental, so its exports may change in a minor release. `resolveIssueUpdate(rm, lookups, update)` maps the names in an issue update to ids and checks them, with the rules of [`issues_propose_update`](../mcp/workflow-tools.md#propose-an-issue-update-by-name). It sends no write. `createLookups(rm)` returns a function that gives the cached statuses, trackers, priorities, current user, and custom field definitions. Call it once per client and pass its result, as the tools do.
+The `@redmine-ts/toolkit/workflows` entry holds typed functions that read and write Redmine, with no zod, no result budget, and no text for a model. It is experimental, so its exports may change in a minor release. `resolveIssueUpdate(rm, lookups, update)` maps the names in an issue update to ids and checks them, with the rules of [`issues_propose_update`](../mcp/workflow-tools.md#propose-an-issue-update-by-name). It sends no write. `createLookups(rm)` returns a function that gives the cached statuses, trackers, priorities, current user, and custom field definitions. Call it once per client and pass its result, as the tools do.
 
 ```ts
 import { createRedmine } from "@redmine-ts/sdk";
@@ -182,7 +182,53 @@ if (resolved.refusals.length > 0) {
 }
 ```
 
-The result holds `issue`, `diff`, `picks`, `refusals`, `custom_fields_from`, and `more_members`, as the tool returns them. The tool also adds a new subject to `diff`. `changes` holds the ids that `rm.issues.update` takes for each field that changes. A refused field is left out of it. Send it only when `refusals` is empty, as the example and the `issues_apply_update` tool do. The entry also exports `MAX_MEMBERS` (500), `MAX_LOGIN_LOOKUPS` (25), `MAX_LISTED_PEOPLE` (25), and `LOOKUP_TTL_MS`, the 5 minutes that `createLookups` keeps a list.
+The result holds `issue`, `diff`, `picks`, `refusals`, `custom_fields_from`, and `more_members`, as the tool returns them. The tool also adds a new subject to `diff`. `changes` holds the ids that `rm.issues.update` takes for each field that changes. A refused field is left out of it. Send it only when `refusals` is empty, as the example does. [Update an issue by name](#update-an-issue-by-name) does that and reads the result back. The entry also exports `MAX_MEMBERS` (500), `MAX_LOGIN_LOOKUPS` (25), `MAX_LISTED_PEOPLE` (25), and `LOOKUP_TTL_MS`, the 5 minutes that `createLookups` keeps a list.
+
+## Update an issue by name
+
+`applyIssueUpdate(rm, lookups, update)` runs what the [`issues_apply_update`](../mcp/workflow-tools.md#apply-an-issue-update-by-name) tool runs. It resolves the names as `resolveIssueUpdate` does, and takes `subject` and `notes` beside them. When every name resolves and something changes, it sends one update, then reads the issue back to check what Redmine applied and to find the journal that holds the notes.
+
+```ts
+import { createRedmine } from "@redmine-ts/sdk";
+import { applyIssueUpdate, createLookups } from "@redmine-ts/toolkit/workflows";
+
+const rm = createRedmine({
+  baseUrl: "https://tracker.example.com",
+  auth: { apiKey: process.env.REDMINE_API_KEY! },
+});
+const lookups = createLookups(rm);
+
+const result = await applyIssueUpdate(rm, lookups(), {
+  issue_id: 4812,
+  status: "In Progress",
+  assignee: "me",
+  notes: "Taking this.",
+});
+
+switch (result.outcome) {
+  case "refused":
+    console.error(result.refusals);
+    break;
+  case "unchanged":
+    console.log("Nothing to change.");
+    break;
+  case "written":
+    console.log(result.diff, result.not_applied, result.journal?.note);
+    if (result.unverified !== undefined) {
+      console.warn(`Saved, but reading the ${result.unverified} back failed.`);
+    }
+}
+```
+
+The result has an `outcome`, and each outcome carries `issue`, `picks`, `custom_fields_from`, and `more_members`:
+
+| `outcome`   | Sent       | Also holds                                                    |
+| ----------- | ---------- | ------------------------------------------------------------- |
+| `refused`   | Nothing    | `refusals`, as `resolveIssueUpdate` returns them              |
+| `unchanged` | Nothing    | Nothing more. Notes that are only whitespace count as absent. |
+| `written`   | One update | `changes`, `diff`, `not_applied`, `journal`, and `unverified` |
+
+After a write, `issue` is the issue as read back. `changes` holds what `rm.issues.update` was sent. `diff` lists the changes Redmine applied, and `not_applied` lists the ones it answered success to and left out, each with the value it `wanted` and the `actual` value the issue holds. A `notes` entry in `not_applied` means no new journal of the key's user holds the notes. `journal` is `{ id, note }`, the journal of the notes and its N in `#note-N`, when one journal alone holds them. `unverified` is `"issue"` when reading the issue back failed, so `diff` lists what was sent, and `"notes"` when reading the journals failed, so the notes are unchecked. Redmine answered success in both cases, so do not send the update again.
 
 ## What stays behind MCP
 

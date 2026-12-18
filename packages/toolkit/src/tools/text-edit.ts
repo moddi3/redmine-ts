@@ -5,12 +5,12 @@ import { BY_METHOD } from "../catalog-tools.ts";
 import { wholeText } from "../text-range.ts";
 import { journalOf, journalUri, parseTextUri, wikiUri } from "../text-resources.ts";
 import type { ToolSpec } from "../tools.ts";
-import { findOwnJournal, newestOf } from "./added-journal.ts";
 import { defineTool } from "./define.ts";
 import { bestEffort, ToolError } from "../workflows/errors.ts";
 import { lineDiff } from "../workflows/diff.ts";
 import { invalidInput } from "../workflows/invalid-input.ts";
 import type { Journal } from "../workflows/journals.ts";
+import { findOwnJournal, newestOf } from "../workflows/read-back.ts";
 import { applyEdits, lf } from "../workflows/text-edits.ts";
 
 type Target =

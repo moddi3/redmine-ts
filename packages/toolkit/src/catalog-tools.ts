@@ -25,19 +25,19 @@ import {
   Added,
   CreatedFiles,
   RETURNS_JOURNAL,
+  addedResult,
   attachedFiles,
-  filesAttached,
+  attachedResult,
   returnsAttachments,
-  withoutFailingTheWrite,
-  writeAndReadBack,
 } from "./tools/added-journal.ts";
-import type { WithFiles } from "./tools/added-journal.ts";
 import { createdNewsFiles, pageFiles, uploadsResult } from "./tools/attached-files.ts";
 import { AttachmentEntry, attachmentEntry } from "./tools/attachment-entry.ts";
 import { jsonSchema } from "./tools/define.ts";
 import { invalidInput } from "./workflows/invalid-input.ts";
 import { CHANGE_CAP } from "./workflows/diff.ts";
 import { diffOf, FROM_TO_CAP } from "./workflows/journals.ts";
+import { filesAttached, withoutFailingTheWrite, writeAndReadBack } from "./workflows/read-back.ts";
+import type { WithFiles } from "./workflows/read-back.ts";
 import type { JsonObject } from "./json.ts";
 
 const DRAFT = "https://json-schema.org/draft/2020-12/schema";
@@ -434,7 +434,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
             // Not parsed: a mismatch would fail a create Redmine already saved, and a retry would duplicate it.
             const files = issue as WithFiles;
             if (ids.length > 0) {
-              const added = filesAttached(files, ids);
+              const added = attachedResult(filesAttached(files, ids));
               const uploaded = new Set(ids);
               const others = ask
                 ? []
@@ -443,7 +443,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
                 structured: {
                   ...issue,
                   ...added,
-                  attachments: [...(added.attachments ?? []), ...others.map(attachmentEntry)],
+                  attachments: [...added.attachments, ...others.map(attachmentEntry)],
                 },
               };
             }
@@ -534,12 +534,17 @@ function toolFor(entry: CatalogEntry): ToolSpec {
               ...jsonSchema(Added, "output").properties,
             },
           },
-          run: async (rm, input, context) => {
+          run: async (rm, input, { access, lookups }) => {
             const { issue_id, ...sent } = UpdateIssueInput.parse(input);
-            const added = await writeAndReadBack(rm, context, issue_id, sent, async () => {
+            const write = async () => {
               await call(rm, input);
-            });
-            return { structured: { ok: true, ...added } };
+            };
+            if (!allows(access, "write")) {
+              await write();
+              return { structured: { ok: true } };
+            }
+            const read = await writeAndReadBack(rm, lookups, issue_id, sent, write);
+            return { structured: { ok: true, ...addedResult(read) } };
           },
         };
       }

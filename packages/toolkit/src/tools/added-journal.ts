@@ -1,13 +1,6 @@
-import { checkUploads } from "@redmine-ts/sdk";
-import type { Attachment, Issue } from "@redmine-ts/sdk";
 import { z } from "zod";
-import { allows } from "../tools.ts";
-import type { Client, ToolContext } from "../tools.ts";
 import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
-import { bestEffort } from "../workflows/errors.ts";
-import { noteNumber } from "../workflows/journals.ts";
-import type { Journal } from "../workflows/journals.ts";
-import type { Lookups } from "../workflows/lookups.ts";
+import type { ReadBack, UploadsAttached } from "../workflows/read-back.ts";
 
 export const AddedJournal: z.ZodObject<{ id: z.ZodInt; note: z.ZodInt }> = z
   .object({
@@ -98,145 +91,26 @@ export function returnsAttachments(reattachTool: string): string {
   return `With uploads, attachments lists the files they attached, in the order of uploads, and not_attached the indexes of the rest. A file Redmine dropped for its new filename attaches when sent to ${reattachTool} without filename. Each entry needs a token from attachments_upload, once, and a description of at most 255 characters.`;
 }
 
-interface Upload {
-  token?: string;
-  description?: string;
-}
-
-/**
- * Sends `write`, then reads the issue back to find the journal of the notes and the attached uploads.
- * With `readIssue`, it always reads the issue and returns it, unless that read fails, and with notes it
- * counts the new journals of the key's user that hold them in `notesFound`, unless a read fails.
- */
-export async function writeAndReadBack(
-  rm: Client,
-  { access, lookups }: ToolContext,
-  issue_id: number,
-  sent: {
-    notes?: string | undefined;
-    uploads?: ReadonlyArray<Upload> | undefined;
-    readIssue?: true;
-  },
-  write: () => Promise<void>,
-): Promise<Added & { issue?: Issue; notesFound?: number }> {
-  const notes = sent.notes?.trim() ? sent.notes : undefined;
-  if (!allows(access, "write")) {
-    await write();
-    return {};
-  }
-  const uploads = checkUploads(sent.uploads ?? []);
-  if (notes === undefined && uploads.length === 0 && !sent.readIssue) {
-    await write();
-    return {};
-  }
-  const before =
-    notes === undefined
-      ? undefined
-      : await bestEffort(
-          async () => (await rm.issues.get({ issue_id, include: ["journals"] })).journals ?? [],
-          undefined,
-        );
-  await write();
-  if (before === undefined && uploads.length === 0 && !sent.readIssue) {
-    return {};
-  }
-  const include = uploads.length > 0 ? (["attachments"] as const) : [];
-  const { issue, matching, added } =
-    before === undefined || notes === undefined
-      ? {
-          issue: await withoutFailingTheWrite(rm.issues.get({ issue_id, include })),
-          matching: undefined,
-          added: undefined,
-        }
-      : await findOwnJournal(
-          rm,
-          lookups,
-          issue_id,
-          newestOf(before),
-          (journal) => journal.notes === notes,
-          include,
-        );
+/** The journal and file fields of an issue update's result. */
+export function addedResult({ journal, files }: ReadBack): Added {
   return {
-    ...(sent.readIssue && issue !== undefined && { issue }),
-    ...(sent.readIssue && matching !== undefined && { notesFound: matching.length }),
-    ...(added !== undefined && { journal: { id: added.journal.id, note: added.note } }),
-    ...(uploads.length === 0
-      ? {}
-      : issue === undefined
-        ? { attachments_unread: UNREAD }
-        : filesAttached(issue, uploads)),
+    ...(journal !== undefined && { journal }),
+    ...(files === "unread"
+      ? { attachments_unread: UNREAD }
+      : files === undefined
+        ? {}
+        : attachedResult(files)),
   };
 }
 
-export function withoutFailingTheWrite<T>(read: Promise<T>): Promise<T | undefined> {
-  return read.catch(() => undefined);
+interface AttachedResult {
+  attachments: Array<AttachmentEntry>;
+  not_attached?: Array<number>;
 }
 
-export function newestOf(journals: ReadonlyArray<Journal>): number {
-  return Math.max(0, ...journals.map((journal) => journal.id));
-}
-
-export interface OwnJournal {
-  /** Undefined when reading the issue back failed. */
-  readonly issue: Issue | undefined;
-  /** The journals of the key's user newer than `newest` that `matches` picks. Undefined when a read failed. */
-  readonly matching: ReadonlyArray<Journal> | undefined;
-  /** The only one of `matching`, with its N in #note-N. */
-  readonly added: { readonly journal: Journal; readonly note: number } | undefined;
-}
-
-/**
- * Reads the issue back after a write to find the journal it added. A failed read leaves the result without it
- * and never fails the write, which Redmine has saved by then.
- */
-export async function findOwnJournal(
-  rm: Client,
-  lookups: Lookups,
-  issue_id: number,
-  newest: number,
-  matches: (journal: Journal) => boolean,
-  include: ReadonlyArray<"attachments"> = [],
-): Promise<OwnJournal> {
-  const [issue, me] = await Promise.all([
-    withoutFailingTheWrite(rm.issues.get({ issue_id, include: ["journals", ...include] })),
-    withoutFailingTheWrite(lookups.currentUser()),
-  ]);
-  if (issue === undefined || me === undefined) {
-    return { issue, matching: undefined, added: undefined };
-  }
-  const journals = issue.journals ?? [];
-  const matching = journals.filter(
-    (journal) => journal.id > newest && journal.user?.id === me.id && matches(journal),
-  );
-  const [only, ...more] = matching;
+export function attachedResult({ attached, not_attached }: UploadsAttached): AttachedResult {
   return {
-    issue,
-    matching,
-    added:
-      only === undefined || more.length > 0
-        ? undefined
-        : { journal: only, note: noteNumber(journals, only) },
+    attachments: attached.map(attachmentEntry),
+    ...(not_attached.length === 0 ? {} : { not_attached }),
   };
-}
-
-export interface WithFiles {
-  attachments?: ReadonlyArray<Attachment> | undefined;
-}
-
-export function filesAttached(
-  record: WithFiles,
-  uploads: ReadonlyArray<number | undefined>,
-): Added {
-  const files = new Map((record.attachments ?? []).map((file) => [file.id, file]));
-  const attachments: Array<AttachmentEntry> = [];
-  const not_attached: Array<number> = [];
-  for (const [index, id] of uploads.entries()) {
-    const file = id === undefined ? undefined : files.get(id);
-    if (file === undefined) {
-      not_attached.push(index);
-    } else {
-      attachments.push(attachmentEntry(file));
-    }
-  }
-  return { attachments, ...(not_attached.length === 0 ? {} : { not_attached }) };
 }

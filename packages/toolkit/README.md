@@ -32,7 +32,7 @@ const redmine = createRedmineTools(
 
 ## Resolve names in your own code
 
-The `@redmine-ts/toolkit/workflows` entry holds typed functions that read Redmine, with no zod and no text for a model. It is experimental, so its exports may change in a minor release. `resolveIssueUpdate` maps the names in an issue update to ids and checks them, as the `issues_propose_update` tool does, and it sends no write. [Resolve an issue update by name](https://github.com/moddi3/redmine-ts/blob/main/docs/toolkit/tools.md#resolve-an-issue-update-by-name) shows a call.
+The `@redmine-ts/toolkit/workflows` entry holds typed functions that read and write Redmine, with no zod and no text for a model. It is experimental, so its exports may change in a minor release. `resolveIssueUpdate` maps the names in an issue update to ids and checks them, as the `issues_propose_update` tool does, and it sends no write. `applyIssueUpdate` also writes the update and reads it back, as the `issues_apply_update` tool does, and returns what Redmine applied and the journal of the notes. [Resolve an issue update by name](https://github.com/moddi3/redmine-ts/blob/main/docs/toolkit/tools.md#resolve-an-issue-update-by-name) and [Update an issue by name](https://github.com/moddi3/redmine-ts/blob/main/docs/toolkit/tools.md#update-an-issue-by-name) show a call.
 
 ## License
 
