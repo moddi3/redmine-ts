@@ -731,7 +731,7 @@ function requestedTools(
     | "--plugins"
   >,
   flags: Flags,
-  filesDir: string,
+  filesHint: string,
   workflow?: WorkflowSettings,
 ): { readonly tools?: ReadonlyArray<string> } | { readonly problem: string } {
   const { REDMINE_MCP_TOOLS: fromEnv, "--tools": fromFlag } = settings;
@@ -757,7 +757,9 @@ function requestedTools(
   });
   return none === undefined
     ? { tools: [...tools] }
-    : { problem: `${setting} ${noneListedProblem(none, { plugin: CLI_PLUGINS, filesDir })}` };
+    : {
+        problem: `${setting} ${noneListedProblem(none, { plugin: CLI_PLUGINS, filesDir: filesHint })}`,
+      };
 }
 
 function requestedAccess(fromEnv: Access | undefined, flags: Flags): Access {

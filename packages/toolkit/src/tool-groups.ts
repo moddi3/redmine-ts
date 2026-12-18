@@ -71,7 +71,7 @@ export function withRangeReader(
   return new Set([...selected, textReadTool.name]);
 }
 
-/** Why none of the tools would be listed, for the host to word with its own settings. */
+/** Why none of the tools would be listed. The host words it with its own settings. */
 export type NoneListed =
   | { readonly kind: "plugin"; readonly plugin: Plugin; readonly tool: string }
   | { readonly kind: "files_dir"; readonly tool: string }
@@ -110,7 +110,7 @@ export function noneListed(
   return { kind: "access", access, version };
 }
 
-/** The reason of `noneListed` in English, naming the options of `createRedmineTools`. */
+/** Words a reason of `noneListed` in English, with the options of `createRedmineTools`. */
 export function noneListedText(reason: NoneListed): string {
   switch (reason.kind) {
     case "plugin":

@@ -3,7 +3,7 @@ import { describe, expect, test } from "vite-plus/test";
 import { createRedmineTools, noneListed, noneListedText } from "../../src/index.ts";
 import type { CallToolResult } from "../../src/index.ts";
 
-/** Words of one host, the MCP server, that a program passing its own config never set. */
+/** The MCP server names these settings. A caller of createRedmineTools has none of them. */
 const HOST_WORDS = /REDMINE_|--plugins|--tools|X-Redmine-API-Key|this server/i;
 
 const refuse: typeof fetch = () => {

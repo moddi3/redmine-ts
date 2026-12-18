@@ -376,9 +376,9 @@ A failed Redmine request comes back as a tool result with `isError: true`, never
 
 - A call that the server's own mode refuses.
 - A request in which Redmine may have applied a write.
-- A Redmine 401 on a path outside its REST formats, `.json` and `.xml`.
+- A Redmine 401 on a path outside its REST formats, `.json` and `.xml`. Its JSON has `outside_api: true`.
 
-The first text block says what went wrong and what to do. The last text block is the SDK's error as JSON, with a `kind` such as `validation`, `not_found`, `conflict`, `invalid_input`, `access_denied`, or `unsupported_version`.
+The first text block says what went wrong and what to do. For the kinds `plugin_off`, `not_listed`, `unauthorized`, `unsupported_version`, and `moved` with a `base_url`, the toolkit names its own option there, and the server adds a sentence that names its setting, such as `REDMINE_MCP_PLUGINS` or `REDMINE_URL`. The last text block is the SDK's error as JSON, with a `kind` such as `validation`, `not_found`, `conflict`, `invalid_input`, `access_denied`, or `unsupported_version`.
 
 - A 422 carries Redmine's own messages, such as `Subject cannot be blank`, in the user's language.
 - A 404 says to check the ids.
