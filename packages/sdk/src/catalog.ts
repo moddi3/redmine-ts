@@ -152,3 +152,4 @@ const extras: ReadonlyArray<CatalogEntry> = [
 
 /** One entry per method on the client: the generated namespace methods, then the hand-written extras. */
 export const catalog: ReadonlyArray<CatalogEntry> = [...CATALOG, ...extras];
+// required checks probe
