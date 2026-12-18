@@ -75,25 +75,24 @@ export async function refusingUnseen<T>(
   }
 }
 
-/**
- * Throws the conflict that the SDK throws for a write with `expect: { last_journal_id: seenJournalId }`, when
- * `issue`, read with journals, has journals the caller has not seen.
- */
-export function checkSeenJournal(issue: Issue, seenJournalId: number, op: string): void {
-  const verdict = journalsAfter(issue.journals ?? [], seenJournalId);
-  if (verdict.refusal === null) {
-    return;
+/** Refuses with unseen_journals when `issue`, read with journals, has journals the caller has not seen. */
+export async function checkSeenJournal(
+  rm: Client,
+  context: Pick<ToolContext, "lookups" | "budget">,
+  issue: Issue,
+  seen: number,
+): Promise<void> {
+  const { refusal, journals, newest_journal_id } = journalsAfter(issue.journals ?? [], seen);
+  if (refusal !== null) {
+    throw await unseenJournals(rm, context, {
+      kind: "conflict",
+      reason: refusal,
+      issue_id: issue.id,
+      last_journal_id: seen,
+      newest_journal_id,
+      journals,
+    });
   }
-  const data = {
-    kind: "conflict" as const,
-    reason: verdict.refusal,
-    issue_id: issue.id,
-    last_journal_id: seenJournalId,
-    newest_journal_id: verdict.newest_journal_id,
-    journals: verdict.journals,
-  };
-  Object.defineProperty(data, "journals", { enumerable: false });
-  throw new RedmineError(data, { op });
 }
 
 async function unseenJournals(

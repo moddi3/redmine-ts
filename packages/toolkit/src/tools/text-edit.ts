@@ -6,13 +6,7 @@ import { wholeText } from "../text-range.ts";
 import { journalOf, journalUri, parseTextUri, wikiUri } from "../text-resources.ts";
 import type { ToolSpec } from "../tools.ts";
 import { defineTool } from "./define.ts";
-import {
-  AfterWrite,
-  afterWriteResult,
-  checkSeenJournal,
-  refusingUnseen,
-  SEEN_JOURNAL_ID,
-} from "./seen-journal.ts";
+import { AfterWrite, afterWriteResult, checkSeenJournal, SEEN_JOURNAL_ID } from "./seen-journal.ts";
 import { bestEffort, ToolError } from "../workflows/errors.ts";
 import { lineDiff } from "../workflows/diff.ts";
 import { invalidInput } from "../workflows/invalid-input.ts";
@@ -235,9 +229,7 @@ export const textEditTool: ToolSpec = defineTool({
           include: ["journals"],
         });
         if (seen !== undefined) {
-          await refusingUnseen(rm, context, async () => {
-            checkSeenJournal(issue, seen, "updateIssue");
-          });
+          await checkSeenJournal(rm, context, issue, seen);
         }
         const newest = newestOf(issue.journals ?? []);
         const edit = await prepare(issue.description ?? "");

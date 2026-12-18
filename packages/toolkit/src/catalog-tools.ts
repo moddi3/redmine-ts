@@ -541,7 +541,10 @@ function toolFor(entry: CatalogEntry): ToolSpec {
       if (entry.id === "updateIssue") {
         return {
           ...common,
-          inputSchema: withSeenJournalId(entry.inputSchema),
+          inputSchema: withProperties(
+            entry.inputSchema,
+            jsonSchema(z.object({ seen_journal_id: SEEN_JOURNAL_ID }), "input").properties ?? {},
+          ),
           outputSchema: {
             $schema: DRAFT,
             ...OK,
@@ -753,16 +756,6 @@ const Uploads = z
     }),
   )
   .optional();
-
-/** Adds seen_journal_id, required exactly when SEEN_JOURNAL_ID is. */
-function withSeenJournalId(schema: JsonSchema): JsonSchema {
-  const seen = jsonSchema(z.object({ seen_journal_id: SEEN_JOURNAL_ID }), "input");
-  const required = [...(schema.required ?? []), ...(seen.required ?? [])];
-  return {
-    ...withProperties(schema, seen.properties ?? {}),
-    ...(required.length > 0 && { required }),
-  };
-}
 
 const UpdateIssueInput = z.looseObject({
   issue_id: z.number(),
