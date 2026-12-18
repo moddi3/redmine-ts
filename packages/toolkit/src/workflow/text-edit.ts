@@ -1,6 +1,6 @@
 import { RedmineError } from "@redmine-ts/sdk";
 import { z } from "zod";
-import { HIDDEN } from "../api-keys.ts";
+import { HIDDEN, hideKeys } from "../api-keys.ts";
 import { BY_METHOD } from "../catalog-tools.ts";
 import { wholeText } from "../text-range.ts";
 import { journalOf, journalUri, parseTextUri, wikiUri } from "../text-resources.ts";
@@ -10,7 +10,7 @@ import { lineDiff } from "./diff.ts";
 import { invalidInput } from "./invalid-input.ts";
 import { noteNumber } from "./journals.ts";
 import type { Journal } from "./journals.ts";
-import { applyEdits } from "./text-edits.ts";
+import { applyEdits, lf } from "./text-edits.ts";
 
 type Target =
   | { readonly kind: "description"; readonly issueId: number }
@@ -144,17 +144,26 @@ export const textEditTool: ToolSpec = defineTool({
     }
     const note = comment === "" ? undefined : comment;
     const { redact, unhidden } = context;
+    // Redmine stores a description with CRLF, so writing CRLF keeps the returned hash equal to the next read's.
+    const crlf = (text: string) => target.kind === "description" || text.includes("\r\n");
     const prepare = async (text: string) => {
-      const shown = redact(text);
+      const { text: shown, hidden } = hideKeys(text, redact);
       const current = await wholeText(shown, uri);
       if (current.hash !== hash) {
         throw textChanged(uri, hash, current.hash);
       }
-      const edited = applyEdits(text, edits);
-      if (edited === text) {
+      const changed = applyEdits(shown, edits);
+      if (changed === lf(shown)) {
         throw invalidInput("the edits leave the text as it was, so nothing was written");
       }
-      const after = redact(edited);
+      const after = crlf(text) ? changed.replaceAll("\n", "\r\n") : changed;
+      const parts = after.split(HIDDEN);
+      if (parts.length !== hidden.length + 1) {
+        throw invalidInput(
+          `the edits would form ${HIDDEN}, which stands for the server's credential, so nothing was written`,
+        );
+      }
+      const edited = parts.reduce((real, part, index) => `${real}${hidden[index - 1]}${part}`);
       return { shown, edited, after, ...lineDiff(shown, after, true) };
     };
     switch (target.kind) {
@@ -267,7 +276,7 @@ async function ownJournal(
     return journal.id > newest &&
       journal.user?.id === me.id &&
       detail !== undefined &&
-      lf(detail.new_value ?? "") === lf(after)
+      stored(detail.new_value ?? "") === stored(after)
       ? [{ journal, stored: detail.new_value ?? "", replaced: detail.old_value ?? "" }]
       : [];
   });
@@ -277,4 +286,5 @@ async function ownJournal(
     : { ...only, note: noteNumber(journals, only.journal) };
 }
 
-const lf = (text: string) => text.replaceAll(/\r\n?/g, "\n");
+/** As Redmine compares a stored description: every line break as LF. */
+const stored = (text: string): string => text.replaceAll(/\r\n?/g, "\n");

@@ -1,6 +1,8 @@
+import { HIDDEN } from "../api-keys.ts";
 import { snap } from "../text-range.ts";
 import { ToolError } from "./define.ts";
 import { CHANGE_CAP, LINE_CAP } from "./diff.ts";
+import { invalidInput } from "./invalid-input.ts";
 
 export interface TextEdit {
   readonly old: string;
@@ -8,17 +10,16 @@ export interface TextEdit {
   readonly count?: number | undefined;
 }
 
-/** CRLF compares as LF, and a text with CRLF comes back with CRLF. */
+/** CRLF compares as LF, and the text comes back with LF. A match that overlaps a placeholder is refused. */
 export function applyEdits(text: string, edits: ReadonlyArray<TextEdit>): string {
-  const edited = edits.reduce(
+  return edits.reduce(
     (current, edit, index) =>
       applyEdit(current, lf(edit.old), lf(edit.new), edit.count ?? 1, index),
     lf(text),
   );
-  return text.includes("\r\n") ? edited.replaceAll("\n", "\r\n") : edited;
 }
 
-const lf = (text: string) => text.replaceAll("\r\n", "\n");
+export const lf = (text: string): string => text.replaceAll("\r\n", "\n");
 
 function applyEdit(
   text: string,
@@ -28,6 +29,12 @@ function applyEdit(
   index: number,
 ): string {
   const found = occurrences(text, old);
+  const placeholders = occurrences(text, HIDDEN);
+  if (found.some((at) => placeholders.some((p) => at < p + HIDDEN.length && p < at + old.length))) {
+    throw invalidInput(
+      `edits[${index}].old overlaps ${HIDDEN}, which stands for the server's credential. text_edit keeps the credential as it is, so match text around it`,
+    );
+  }
   const overlap = found.some((at, n) => n > 0 && at - (found[n - 1] ?? 0) < old.length);
   if (found.length === count && !overlap) {
     return text.split(old).join(replacement);

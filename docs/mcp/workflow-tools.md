@@ -87,7 +87,7 @@ Each journal's `note` is its N in the issue page's `#note-N`, and the issue reso
 
 ### How the edits match
 
-Each edit applies to the text that the edits before it left. Its `old` must occur exactly `count` times in that text, and then each occurrence is replaced. `count` above 1 renames a term everywhere, such as `{"old": "staging", "new": "preview", "count": 7}`. The agent must count the occurrences in the whole text, not only in the part it read. The match is exact, letter for letter, with no change of case or spaces. CRLF and LF line breaks compare equal, in the text, in `old` and in `new`. When the text uses CRLF, the written text uses CRLF throughout.
+Each edit applies to the text that the edits before it left. Its `old` must occur exactly `count` times in that text, and then each occurrence is replaced. `count` above 1 renames a term everywhere, such as `{"old": "staging", "new": "preview", "count": 7}`. The agent must count the occurrences in the whole text, not only in the part it read. The match is exact, letter for letter, with no change of case or spaces. CRLF and LF line breaks compare equal, in the text, in `old` and in `new`. When the text uses CRLF, the written text uses CRLF throughout. `text_edit` writes a description with CRLF in every case, because Redmine stores a description that way, so the returned `hash` matches the next read.
 
 The edits apply all or none. When one is refused, nothing is written. Each refusal is an error result whose JSON names the edit by its index in `edits`:
 
@@ -144,7 +144,17 @@ In `no-delete`, an edit that leaves a journal's notes blank is refused with kind
 
 ### The hidden key
 
-Tool results show `[hidden by @redmine-ts/toolkit]` in place of the server's own credential, as [API keys](security.md#api-keys) describes, and the hashes in them are hashes of that hidden text. `text_edit` compares `hash` with the hash of the hidden text, so the hash of any read tool matches. It reads the text for the write without hiding the credential, applies the edits to that text, and writes it back. So an edit never replaces the credential with the placeholder, even on a line it changes. An edit whose `old` or `new` holds the placeholder is refused with kind `invalid_input` before anything is read. The `diff`, `closest`, `overwrote`, and the returned `hash` hide the credential, as every result does.
+Tool results show `[hidden by @redmine-ts/toolkit]` in place of the server's own credential, as [API keys](security.md#api-keys) describes. The hashes in them are hashes of that hidden text.
+
+- `text_edit` compares `hash` with the hash of the hidden text, so the hash of any read tool matches.
+- `text_edit` matches each `old` against the hidden text, so matching sees only the placeholder.
+- The counts, `lines`, `closest`, `diff` and the kind of each refusal come from the hidden text. None of them depends on the credential.
+- `text_edit` refuses an edit whose `old` or `new` holds the placeholder with kind `invalid_input`, before anything is read.
+- `text_edit` refuses an edit with kind `invalid_input` when an occurrence of `old` overlaps the placeholder.
+- `text_edit` refuses the edits with kind `invalid_input` when `new` and the text beside it would form the placeholder.
+- So no edit can match into the credential or change it. Each of these refusals writes nothing.
+- `text_edit` reads the text for the write with the credential left in, and puts each credential back where its placeholder stands. Redmine keeps the credential unchanged.
+- `text_edit` leaves the credential in a successful response only. An error response hides it, as every other response does.
 
 ## Map names to ids with `reference_data`
 

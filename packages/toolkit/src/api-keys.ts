@@ -74,6 +74,9 @@ export function redactingAuth(auth: Auth | undefined): RedactingAuth {
   };
 }
 
+/** The credentials each redactor hides, for `hideKeys`. */
+const CREDENTIALS = new WeakMap<Redact, ReadonlyArray<string>>();
+
 /** Takes `credentials` longest first, and reads them on every call so that a token learned later is hidden too. */
 function redactorOf(credentials: ReadonlyArray<string>): Redact {
   function redact(text: string): string;
@@ -101,7 +104,43 @@ function redactorOf(credentials: ReadonlyArray<string>): Redact {
       ]),
     );
   }
+  CREDENTIALS.set(redact, credentials);
   return redact;
+}
+
+export interface HiddenKeys {
+  /** `redact(text)`. */
+  readonly text: string;
+  /** In order, what each placeholder in `text` stands for. */
+  readonly hidden: ReadonlyArray<string>;
+}
+
+/**
+ * `redact(text)`, and in order what each placeholder in it stands for: a credential, or the placeholder itself
+ * where `text` already held it.
+ */
+export function hideKeys(text: string, redact: Redact): HiddenKeys {
+  // A piece with `hidden` is a placeholder; only the others are searched for the next secret.
+  let pieces: Array<{ text: string; hidden?: string }> = [{ text }];
+  for (const secret of [...(CREDENTIALS.get(redact) ?? []), HIDDEN]) {
+    pieces = pieces.flatMap((piece) => {
+      if (piece.hidden !== undefined) {
+        return [piece];
+      }
+      const [first = "", ...rest] = piece.text.split(secret);
+      return [
+        { text: first },
+        ...rest.flatMap((part) => [{ text: HIDDEN, hidden: secret }, { text: part }]),
+      ];
+    });
+  }
+  const shown = pieces.map((piece) => piece.text).join("");
+  if (shown !== redact(text)) {
+    throw new Error(
+      "The text holds a credential that overlaps another, so text_edit cannot hide it",
+    );
+  }
+  return { text: shown, hidden: pieces.flatMap((piece) => piece.hidden ?? []) };
 }
 
 const MAX_ERROR_DEPTH = 4;
@@ -394,14 +433,19 @@ const SDK_DOWNLOAD_ACCEPT = "*/*";
 
 const API_KEY_IN_TEXT = /("api_key"\s*:\s*)"(?:[^"\\]|\\.)*"?/g;
 
-export function hidingKeys(send: typeof fetch, redact: Redact): typeof fetch {
+/** With `errorsOnly`, a 2xx response passes as it came, and only the others have their keys hidden. */
+export function hidingKeys(
+  send: typeof fetch,
+  redact: Redact,
+  { errorsOnly = false }: { readonly errorsOnly?: boolean } = {},
+): typeof fetch {
   return async (input, init) => {
     const response = await send(input, init);
     // A Response cannot be built with status 0, which a browser gives an opaque redirect.
     if (
       response.type === "opaqueredirect" ||
       response.status < 200 ||
-      (response.ok && isSdkDownload(input, init))
+      (response.ok && (errorsOnly || isSdkDownload(input, init)))
     ) {
       return response;
     }

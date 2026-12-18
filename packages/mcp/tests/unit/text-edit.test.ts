@@ -18,6 +18,9 @@ const Refusal = z.looseObject({});
 const KEY = "a3f9c2e1b7d4058f6e2a9c1b3d5f7e9a0c2e4f61";
 const HIDDEN = "[hidden by @redmine-ts/toolkit]";
 
+/** Redmine stores a description with CRLF line breaks. */
+const crlf = (text: string): string => text.replaceAll(/\r\n|\n|\r/g, "\r\n");
+
 const hashOf = (text: string): string =>
   createHash("sha256").update(text, "utf8").digest("hex").slice(0, 12);
 
@@ -93,6 +96,7 @@ function fake(state: State): Routes {
     "PUT /issues/7.json": ({ body }: Seen) => {
       state.beforePut?.(state);
       const sent = IssuePut.parse(body).issue;
+      const description = crlf(sent.description);
       const id = Math.max(0, ...state.journals.map((entry) => entry.id)) + 1;
       state.journals.push(
         journal(id, sent.notes ?? "", [
@@ -100,11 +104,11 @@ function fake(state: State): Routes {
             property: "attr",
             name: "description",
             old_value: state.description,
-            new_value: sent.description,
+            new_value: description,
           },
         ]),
       );
-      state.description = sent.description;
+      state.description = description;
       return new Response(null, { status: 204 });
     },
     "PUT /journals/81.json": ({ body }: Seen) => {
@@ -180,7 +184,7 @@ describe("text_edit on a description", () => {
       hash: hashOf(before),
       edits: [{ old: "2. Click Save", new: "2. Click Save twice" }],
     });
-    const after = before.replace("2. Click Save", "2. Click Save twice");
+    const after = crlf(before.replace("2. Click Save", "2. Click Save twice"));
     expect(state.description).toBe(after);
     expect(result).toEqual({
       uri: DESCRIPTION,
@@ -231,7 +235,7 @@ describe("text_edit on a description", () => {
       name: "replaces every occurrence when count matches, such as to rename a term",
       description: "foo\nbar foo\nfoo baz",
       edits: [{ old: "foo", new: "qux", count: 3 }],
-      written: "qux\nbar qux\nqux baz",
+      written: "qux\r\nbar qux\r\nqux baz",
     },
   ])("$name", async ({ description, edits, written }) => {
     const state = stateWith({ description });
@@ -274,9 +278,28 @@ describe("text_edit on a description", () => {
       hash: hashOf("a\nb\nc"),
       edits: [{ old: "b", new: "B" }],
     });
-    expect(state.description).toBe("a\nB\nc");
+    expect(state.description).toBe("a\r\nB\r\nc");
     expect(result.overwrote).toEqual({ diff: "@@ line 3 @@\n  c\n+ d from someone else" });
     expect(result.journal).toEqual({ id: 82, note: 2 });
+  });
+
+  it("returns the hash of the description as Redmine stores it when reading the journal back fails", async () => {
+    const state = stateWith({ description: "one" });
+    const { client } = await serve(
+      {
+        ...fake(state),
+        "GET /users/current.json": () => json({ errors: ["Internal error"] }, 500),
+      },
+      { auth: { apiKey: KEY } },
+    );
+    const { structuredContent: result } = await callOk<Edited>(client, "text_edit", {
+      uri: DESCRIPTION,
+      hash: hashOf("one"),
+      edits: [{ old: "one", new: "one\ntwo" }],
+    });
+    expect(state.description).toBe("one\r\ntwo");
+    expect(result.journal).toBeUndefined();
+    expect(result.hash).toBe(hashOf(state.description));
   });
 
   it("adds journal_uri when the diff leaves anything out", async () => {
@@ -535,10 +558,138 @@ describe("text_edit and the hidden key", () => {
       hash: read.structuredContent.description_hash,
       edits: [{ old: "port: 80", new: "port: 8080" }],
     });
-    expect(state.description).toBe(`Config:\napi_key: ${KEY}\nport: 8080`);
+    expect(state.description).toBe(`Config:\r\napi_key: ${KEY}\r\nport: 8080`);
     expect(JSON.stringify(seen.find((entry) => entry.method === "PUT")?.body)).toContain(KEY);
     expect(result.diff).toBe(`@@ line 2 @@\n  api_key: ${HIDDEN}\n- port: 80\n+ port: 8080`);
-    expect(result.hash).toBe(hashOf(`Config:\napi_key: ${HIDDEN}\nport: 8080`));
+    expect(result.hash).toBe(hashOf(`Config:\r\napi_key: ${HIDDEN}\r\nport: 8080`));
     expect(JSON.stringify(result)).not.toContain(KEY);
+  });
+
+  const keyLine = `key: ${KEY}`;
+  const guesses = "0123456789abcdef".split("");
+
+  it("answers each guess at the key's next character the same whatever the key is, and writes nothing", async () => {
+    const other = "0123456789abcdef0123456789abcdef01234567";
+    const servers = await Promise.all(
+      [KEY, other].map(async (apiKey) => {
+        const state = stateWith({ description: `Config:\nkey: ${apiKey}\nport: 80` });
+        const { client, seen } = await serve(fake(state), { auth: { apiKey } });
+        return { client, seen, state, apiKey };
+      }),
+    );
+    for (const guess of guesses) {
+      const answers = await Promise.all(
+        servers.map(({ client }) =>
+          refusal(client, {
+            uri: DESCRIPTION,
+            hash: hashOf(`Config:\nkey: ${HIDDEN}\nport: 80`),
+            edits: [{ old: `key: ${guess}`, new: `key: ${guess}` }],
+          }),
+        ),
+      );
+      expect(answers[0]?.data).toMatchObject({ kind: "edit_not_found", edit: 0 });
+      expect(answers[0]).toEqual(answers[1]);
+    }
+    for (const { seen, state, apiKey } of servers) {
+      expect(writes(seen)).toEqual([]);
+      expect(state.description).toBe(`Config:\nkey: ${apiKey}\nport: 80`);
+    }
+  });
+
+  it("shows closest from the hidden text, so a long line ending in the key shows none of it", async () => {
+    const state = stateWith({ description: `${"x".repeat(330)}${KEY}` });
+    const { client } = await setUp(state);
+    const { data } = await refusal(client, {
+      uri: DESCRIPTION,
+      hash: hashOf(`${"x".repeat(330)}${HIDDEN}`),
+      edits: [{ old: "xxxxxxxxxy", new: "z" }],
+    });
+    expect(data).toMatchObject({ kind: "edit_not_found" });
+    expect(data.closest).toBe(`@@ line 1 @@\n  ${"x".repeat(330)}${HIDDEN.slice(0, 19)}…`);
+    expect(JSON.stringify(data)).not.toContain(KEY.slice(0, 4));
+  });
+
+  it.each([
+    { name: "part of the key", old: `key: ${KEY.slice(0, 4)}`, kind: "edit_not_found" },
+    { name: "part of the placeholder", old: "key: [hidden", kind: "invalid_input" },
+  ])("refuses an edit whose old matches $name, and writes nothing", async ({ old, kind }) => {
+    const state = stateWith({ description: `Config:\n${keyLine}\nport: 80` });
+    const { client, seen } = await setUp(state);
+    const { message, data } = await refusal(client, {
+      uri: DESCRIPTION,
+      hash: hashOf(`Config:\nkey: ${HIDDEN}\nport: 80`),
+      edits: [{ old, new: "key: ZZZZ" }],
+    });
+    expect(data).toMatchObject({ kind });
+    expect(message).not.toContain(KEY.slice(4, 8));
+    expect(writes(seen)).toEqual([]);
+  });
+
+  it("refuses an edit whose new forms the placeholder with the text beside it, and writes nothing", async () => {
+    const description = `${keyLine}\nnote: toolkit]`;
+    const state = stateWith({ description });
+    const { client, seen } = await setUp(state);
+    const { message, data } = await refusal(client, {
+      uri: DESCRIPTION,
+      hash: hashOf(`key: ${HIDDEN}\nnote: toolkit]`),
+      edits: [{ old: "note: ", new: "note: [hidden by @redmine-ts/" }],
+    });
+    expect(data).toMatchObject({ kind: "invalid_input" });
+    expect(message).toContain("would form");
+    expect(writes(seen)).toEqual([]);
+  });
+
+  it("counts and numbers matches in the hidden text, so none falls inside the key", async () => {
+    const state = stateWith({ description: `a\n${keyLine}\nf` });
+    const { client } = await setUp(state);
+    await callOk<Edited>(client, "text_edit", {
+      uri: DESCRIPTION,
+      hash: hashOf(`a\nkey: ${HIDDEN}\nf`),
+      edits: [{ old: "a", new: "b" }],
+    });
+    expect(state.description).toBe(`b\r\n${keyLine}\r\nf`);
+    const { data } = await refusal(client, {
+      uri: DESCRIPTION,
+      hash: hashOf(`b\r\nkey: ${HIDDEN}\r\nf`),
+      edits: [{ old: "f", new: "g", count: 2 }],
+    });
+    expect(data).toMatchObject({ kind: "edit_count_mismatch", lines: [3] });
+  });
+
+  it("writes the real key back unchanged and shows the placeholder, with the key on several lines", async () => {
+    const description = `${keyLine}\nport: 80\nagain: ${KEY}`;
+    const state = stateWith({ description });
+    const { client } = await setUp(state);
+    const { structuredContent: result } = await callOk<Edited>(client, "text_edit", {
+      uri: DESCRIPTION,
+      hash: hashOf(`key: ${HIDDEN}\nport: 80\nagain: ${HIDDEN}`),
+      edits: [{ old: "port: 80", new: "port: 8080" }],
+    });
+    expect(state.description).toBe(`${keyLine}\r\nport: 8080\r\nagain: ${KEY}`);
+    expect(result.diff).toBe(
+      `@@ line 1 @@\n  key: ${HIDDEN}\n- port: 80\n+ port: 8080\n  again: ${HIDDEN}`,
+    );
+    expect(JSON.stringify(result)).not.toContain(KEY.slice(0, 4));
+  });
+
+  it("hides the key in an error body that the SDK cuts", async () => {
+    const state = stateWith();
+    const { client } = await serve(
+      {
+        ...fake(state),
+        "GET /issues/7.json": () =>
+          new Response(`${"x".repeat(2030)}${KEY}`, {
+            status: 500,
+            headers: { "content-type": "text/plain" },
+          }),
+      },
+      { auth: { apiKey: KEY } },
+    );
+    const result = await callError(client, "text_edit", {
+      uri: DESCRIPTION,
+      hash: hashOf(STEPS),
+      edits: [{ old: "Open", new: "Load" }],
+    });
+    expect(JSON.stringify(result)).not.toContain(KEY.slice(0, 8));
   });
 });

@@ -185,6 +185,7 @@ export function createRedmineTools(
     normalize: true,
     fetch: reveal ? send : hidingKeys(send, redact),
   });
+  const unhiddenFetch = reveal ? send : hidingKeys(send, redact, { errorsOnly: true });
   const lookups = createLookups(rm);
   const budget = resultBudget(maxResultBytes);
   const specs = [
@@ -253,7 +254,7 @@ export function createRedmineTools(
       access,
       lookups: lookups(signal),
       redact,
-      unhidden: client.with({ fetch: send }),
+      unhidden: client.with({ fetch: unhiddenFetch }),
       files,
       uploadLinks,
       budget,

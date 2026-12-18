@@ -122,6 +122,34 @@ describeServers("text_edit", (server) => {
     expect(again.hash).toBe(await readHash(uri));
   });
 
+  it("edits a description that holds the server's own key elsewhere, and Redmine keeps the key", async () => {
+    const hidden = "[hidden by @redmine-ts/toolkit]";
+    const id = await issueWith(`Config:\napi_key: ${server.adminKey}\nport: 80`);
+    const uri = `redmine://issues/${id}/description`;
+    const { issue } = await call<{ issue: { description: string; description_hash: string } }>(
+      "issue_context",
+      { issue_id: id },
+    );
+    expect(issue.description).toBe(`Config:\r\napi_key: ${hidden}\r\nport: 80`);
+    const refusal = await refused({
+      uri,
+      hash: issue.description_hash,
+      edits: [{ old: "api_key: [hidden", new: "token: [hidden" }],
+    });
+    expect(refusal.kind).toBe("invalid_input");
+    const result = await call<Edited>("text_edit", {
+      uri,
+      hash: issue.description_hash,
+      edits: [{ old: "port: 80", new: "port: 8080" }],
+    });
+    expect(result.diff).toBe(`@@ line 2 @@\n  api_key: ${hidden}\n- port: 80\n+ port: 8080`);
+    expect(result.hash).toBe(await readHash(uri));
+    expect(JSON.stringify(result).includes(server.adminKey)).toBe(false);
+    // Compared as booleans, so that a failure never prints the key.
+    const stored = (await sdk.issues.get({ issue_id: id })).description;
+    expect(stored === `Config:\r\napi_key: ${server.adminKey}\r\nport: 8080`).toBe(true);
+  });
+
   it("edits a journal's notes, a line break added included, with no journal in the result", async () => {
     const id = await issueWith("Notes host");
     await sdk.issues.update({ issue_id: id, notes: "One line" });
