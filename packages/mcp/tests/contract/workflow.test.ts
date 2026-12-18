@@ -500,7 +500,7 @@ describeServers("workflow tools", (server) => {
     expect(parts.map((part) => part.response_text).join("")).toBe(whole);
   });
 
-  it("returns a description and a note over 4000 characters whole in a result under the budget", async () => {
+  it("returns a description and a note longer than their overview whole in a result under the budget", async () => {
     const description = `Long description ${marker}. ${"d".repeat(5000)}`;
     const issue = await sdk.issues.create({
       project_id: server.projectIdentifier,
@@ -516,7 +516,7 @@ describeServers("workflow tools", (server) => {
     expect(context.journals).toEqual([expect.objectContaining({ notes })]);
   });
 
-  it("cuts a note that takes the result over the budget to its first 4000 characters, and text_read from next_offset returns the rest", async () => {
+  it("cuts a note that takes the result over the budget to an eighth of the budget, and text_read from next_offset returns the rest", async () => {
     const issue = await sdk.issues.create({
       project_id: server.projectIdentifier,
       subject: `MCP long note ${marker}`,
@@ -530,13 +530,14 @@ describeServers("workflow tools", (server) => {
     expect(bytes(context)).toBeLessThanOrEqual(32_000);
     const [first, second] = context.journals;
     assert(first?.notes_range !== undefined);
+    const OVERVIEW = 32_000 / 8 - 2;
     expect(first).toMatchObject({
-      notes: long.slice(0, 4000),
+      notes: long.slice(0, OVERVIEW),
       notes_range: {
         offset: 0,
-        next_offset: 4000,
+        next_offset: OVERVIEW,
         total_length: long.length,
-        remaining: long.length - 4000,
+        remaining: long.length - OVERVIEW,
         uri: `redmine://issues/${issue.id}/journals/${first.id}/notes`,
       },
     });
@@ -725,35 +726,36 @@ describeServers("workflow tools", (server) => {
     ]);
   });
 
+  // A token starts with the attachment's id, and Redmine keeps an upload no issue takes.
+  const idOf = (ref: { token: string }) => Number(ref.token.split(".")[0]);
+  const upload = async (filename: string, content_text: string, description?: string) => {
+    const {
+      uploads: [ref],
+    } = await value<{ uploads: [{ token: string; filename: string }] }>("attachments_upload", {
+      files: [{ filename, content_text, ...(description === undefined ? {} : { description }) }],
+    });
+    cleanup.push(() => sdk.attachments.delete({ attachment_id: idOf(ref) }));
+    return ref;
+  };
+  const file = (
+    ref: { token: string },
+    filename: string,
+    filesize: number,
+    description?: string,
+  ) => ({
+    id: idOf(ref),
+    filename,
+    filesize,
+    content_type: expect.any(String),
+    ...(description === undefined ? {} : { description }),
+  });
+
   it("returns the files issues_update attached by the ids in their tokens, and the uploads Redmine dropped", async () => {
     const issue = await sdk.issues.create({
       project_id: server.projectIdentifier,
       subject: `MCP attached files ${marker}`,
     });
     cleanup.push(() => sdk.issues.delete({ issue_id: issue.id }));
-    // A token starts with the attachment's id, and Redmine keeps an upload no issue takes.
-    const idOf = (ref: { token: string }) => Number(ref.token.split(".")[0]);
-    const upload = async (filename: string, content_text: string, description?: string) => {
-      const {
-        uploads: [ref],
-      } = await value<{ uploads: [{ token: string; filename: string }] }>("attachments_upload", {
-        files: [{ filename, content_text, ...(description === undefined ? {} : { description }) }],
-      });
-      cleanup.push(() => sdk.attachments.delete({ attachment_id: idOf(ref) }));
-      return ref;
-    };
-    const file = (
-      ref: { token: string },
-      filename: string,
-      filesize: number,
-      description?: string,
-    ) => ({
-      id: idOf(ref),
-      filename,
-      filesize,
-      content_type: expect.any(String),
-      ...(description === undefined ? {} : { description }),
-    });
 
     const [a, b] = [await upload("a.log", "aaa", "First run"), await upload("we:ird.txt", "bb")];
     const withNotes = await value<Attached>("issues_update", {
@@ -860,6 +862,52 @@ describeServers("workflow tools", (server) => {
     }
     expect(context.attachments_total).toBe(10);
     expect(context.journals_total).toBe(6);
+  });
+
+  it("returns the files issues_create attached from its own response, and the uploads Redmine dropped", async () => {
+    // Redmine answers 201 and drops a file whose new filename is over 255 characters or only a path.
+    const [long, a, path, blank] = [
+      await upload("k.txt", "kkk"),
+      await upload("a.log", "aaa"),
+      await upload("g.txt", "g"),
+      await upload("l.txt", "llllll"),
+    ];
+    const created = await value<Created & Attached & { not_attached?: Array<number> }>(
+      "issues_create",
+      {
+        project_id: server.projectIdentifier,
+        subject: `MCP created with files ${marker}`,
+        uploads: [
+          { ...long, filename: "😀".repeat(256) },
+          { ...a, filename: "we:ird.log", description: "First run" },
+          { ...path, filename: "logs/" },
+          { ...blank, filename: " ".repeat(300) },
+        ],
+      },
+    );
+    cleanup.push(() => sdk.issues.delete({ issue_id: created.id }));
+    const resent = await value<Attached>("issues_update", {
+      issue_id: created.id,
+      uploads: [{ token: long.token }, { token: path.token }],
+    });
+
+    expect(created.attachments).toEqual([
+      file(a, "we_ird.log", 3, "First run"),
+      file(blank, "l.txt", 6),
+    ]);
+    expect(created.not_attached).toEqual([0, 2]);
+    expect(resent).toEqual({
+      ok: true,
+      attachments: [file(long, "k.txt", 3), file(path, "g.txt", 1)],
+    });
+    const context = await value<IssueContext>("issue_context", { issue_id: created.id });
+    const listed = new Map(
+      context.attachments.map((entry: { id: number }) => [entry.id, entry] as const),
+    );
+    for (const entry of [...created.attachments, ...resent.attachments]) {
+      expect(listed.get(entry.id)).toEqual(entry);
+    }
+    expect(context.attachments_total).toBe(4);
   });
 
   it("labels a subtask added and removed as Subtask on the parent, in issue_context and the resource", async () => {

@@ -2,7 +2,7 @@ import { compile } from "#validator";
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig, RedmineErrorData, RedmineVersion } from "@redmine-ts/sdk";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
-import { hidingKeys, redactor, revealKeys } from "./api-keys.ts";
+import { hidingKeys, redactingAuth, revealKeys } from "./api-keys.ts";
 import type { Redact } from "./api-keys.ts";
 import {
   BY_METHOD,
@@ -67,6 +67,10 @@ export interface RedmineToolsOptions {
   files?: LocalFiles;
   /** Without it, attachments_upload_link is not listed. */
   uploadLinks?: UploadLinks;
+  /**
+   * Gets each request to Redmine and each call the access mode refuses. The URL of a request shows the
+   * placeholder where it holds the credential, unless `dangerouslyRevealApiKeys` is true.
+   */
   observe?: (observation: Observation) => void;
   /**
    * Without it, results show `[hidden by @redmine-ts/toolkit]` in place of each API key and of the credential.
@@ -170,13 +174,15 @@ export function createRedmineTools(
   checkPlugins(plugins);
   const access = config.access ?? "full";
   const reveal = dangerouslyRevealApiKeys === true;
-  const redact: Redact = reveal ? revealKeys : redactor(config.auth);
+  const { auth, redact } = reveal
+    ? { auth: config.auth, redact: revealKeys }
+    : redactingAuth(config.auth);
   const sent = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
-  const send = observe === undefined ? sent : observed(sent, observe);
-  const unhidden = createRedmine({ ...config, normalize: true, fetch: send });
+  const send = observe === undefined ? sent : observed(sent, observe, redact);
+  const unhidden = createRedmine({ ...config, auth, normalize: true, fetch: send });
   const rm = reveal
     ? unhidden
-    : createRedmine({ ...config, normalize: true, fetch: hidingKeys(send, redact) });
+    : createRedmine({ ...config, auth, normalize: true, fetch: hidingKeys(send, redact) });
   const lookups = createLookups(rm);
   const budget = resultBudget(maxResultBytes);
   const specs = [
@@ -299,12 +305,16 @@ function hidingKeysIn<D extends RedmineErrorData>(
   return hidden;
 }
 
-function observed(send: typeof fetch, observe: (observation: Observation) => void): typeof fetch {
+function observed(
+  send: typeof fetch,
+  observe: (observation: Observation) => void,
+  redact: Redact,
+): typeof fetch {
   return async (input, init) => {
     const exchange: Observation = {
       kind: "exchange",
       method: init?.method ?? "GET",
-      url: input instanceof Request ? input.url : String(input),
+      url: redact(input instanceof Request ? input.url : String(input)),
       status: undefined,
     };
     observe(exchange);
@@ -469,7 +479,11 @@ function redmineFailure<D extends RedmineErrorData>(
         return `${tool.name} needs Redmine ${data.since}${data.until ? ` to ${data.until}` : " or newer"}, and this server is configured for ${data.declared}. Nothing was sent.`;
       case "moved": {
         if (data.page === undefined) {
-          return `Redmine answered ${data.status} for ${tool.name}, a redirect to ${data.location}. ${tool.name} does not follow redirects, so nothing was sent there.`;
+          const target =
+            data.location === undefined
+              ? "a redirect"
+              : `${data.status}, a redirect to ${data.location},`;
+          return `Redmine answered ${target} for ${tool.name}. Nothing was sent there.${data.hint === undefined ? "" : ` ${data.hint}`}${data.base_url === undefined ? "" : ` If that is the server's address, use ${data.base_url} as the Redmine URL.`}`;
         }
         const { project_id, wiki_page_title } = data.page;
         const call = tool.name === "wiki_get_start_page" ? "wiki_get" : `${tool.name} again`;

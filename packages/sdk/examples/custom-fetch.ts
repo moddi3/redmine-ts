@@ -23,4 +23,13 @@ const test = createRedmine({ baseUrl: "https://redmine.test", fetch: fakeRedmine
 const issue = await test.issues.get({ issue_id: 42 });
 // sent: [{ method: "GET", url: "https://redmine.test/issues/42.json" }]
 
+const followEverything: typeof fetch = (input, init) =>
+  fetch(input, { ...init, redirect: "follow" });
+
+export const followingRedmine = createRedmine({
+  baseUrl: "https://redmine.example.com",
+  auth: { apiKey: process.env.REDMINE_API_KEY! },
+  fetch: followEverything,
+});
+
 console.log(issue.subject, sent);

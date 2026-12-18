@@ -66,7 +66,31 @@ describe("a wiki title renamed with a redirect", () => {
     });
 
     expect(texts(result)[0]).toBe(
-      `Redmine answered 302 for wiki_delete, a redirect to ${location}. wiki_delete does not follow redirects, so nothing was sent there.`,
+      `Redmine answered 302, a redirect to ${location}, for wiki_delete. Nothing was sent there. The client follows no redirect for a DELETE.`,
     );
+  });
+});
+
+describe("a redirect to another address", () => {
+  it("a read names the address and sends nothing there", async () => {
+    const { client, seen } = await serve({
+      "GET /issues/1.json": () =>
+        new Response("", {
+          status: 301,
+          headers: { location: "https://canonical.test/redmine/issues/1.json" },
+        }),
+    });
+    const result = await callError(client, "issues_get", { issue_id: 1 });
+
+    expect(texts(result)[0]).toBe(
+      "Redmine answered 301, a redirect to https://canonical.test/redmine/issues/1.json, for issues_get. Nothing was sent there. The client follows a redirect only within baseUrl. If that is the server's address, use https://canonical.test/redmine/ as the Redmine URL.",
+    );
+    expect(lastJson(result)).toMatchObject({
+      kind: "moved",
+      status: 301,
+      hint: "The client follows a redirect only within baseUrl.",
+      base_url: "https://canonical.test/redmine/",
+    });
+    expect(sent(seen)).toEqual(["GET /issues/1.json"]);
   });
 });

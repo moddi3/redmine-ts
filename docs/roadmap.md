@@ -20,6 +20,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Next, partly done                 | [Curated triage toolset](#curated-triage-toolset)                                                   | Toolkit      |                                                            |
 | Next                              | [`gen` CLI for an instance config](#gen-cli-for-an-instance-config)                                 | SDK          |                                                            |
 | Next                              | [Follow-ups found while building](#follow-ups-found-while-building)                                 | MCP, SDK     |                                                            |
+| Next, partly done                 | [Report the files a write attached](#report-the-files-a-write-attached)                             | Toolkit, MCP | #167                                                       |
 | Limitation                        | [Revocation in a real client](#revocation-in-a-real-client)                                         | MCP          |                                                            |
 | Limitation                        | [Bodies that keep growing](#bodies-that-keep-growing)                                               | MCP          |                                                            |
 | Limitation                        | [Per-client revocation](#per-client-revocation)                                                     | MCP          |                                                            |
@@ -65,11 +66,13 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Done                              | [Authenticated stalls](#authenticated-stalls)                                                       | MCP          |                                                            |
 | Done in MCP                       | [Journal details as a readable diff](#journal-details-as-a-readable-diff)                           | MCP          |                                                            |
 | Done                              | [Inline uploads in create and update](#inline-uploads-in-create-and-update)                         | SDK          |                                                            |
+| Done                              | [Redirects decided by the client](#redirects-decided-by-the-client)                                 | SDK, MCP     | #180                                                       |
 | Done                              | [Spec fixes upstream](#spec-fixes-upstream)                                                         | SDK          | #65, d-yoshi/redmine-openapi#9, d-yoshi/redmine-openapi#14 |
 | Done                              | [Text formatting as config](#text-formatting-as-config)                                             | Toolkit, MCP |                                                            |
 | Done                              | [Upload files from local directories](#upload-files-from-local-directories)                         | Toolkit, MCP | #139                                                       |
 | Done                              | [Upload files over HTTP with a link](#upload-files-over-http-with-a-link)                           | Toolkit, MCP | #246                                                       |
 | Done                              | [Typed RedmineUP Checklists](#typed-redmineup-checklists)                                           | Toolkit, MCP |                                                            |
+| Done                              | [Key hiding in `observe` and bearer sources](#key-hiding-in-observe-and-bearer-sources)             | Toolkit, MCP | #204                                                       |
 
 ## Next
 
@@ -89,7 +92,9 @@ Done: long text in one record comes back in ranges that fit the budget (#190). T
 
 Done: `raw_request` returns a response over the budget as a range of its compact JSON, with `response_range` in place of `truncated` and `bytes`, and pages a `GET` response with `response_offset` and `response_hash` (#258). Its `uri` is `null`, because no resource holds an API response, so the rest comes from `raw_request` itself. A write is never sent twice, so the rest of a write response cannot be read. A contract test pages an `issues.json` response of about 180 KB to its end on Redmine 6.1, 7.0 and 7.0 under a subpath, with every result within 32,000 bytes. [Page a response with `raw_request`](mcp/tools.md#page-a-response-with-raw_request) describes it.
 
-Done: `issue_context` returns a long description or long notes as their first 4000 characters with a range, so one `text_read` from `next_offset` returns the rest (#260). It takes no `full` and no `notes_offset`, and puts no marker in the text. A diff that leaves anything out comes with `journal_uri`, the journal as Markdown with every diff whole, in `issue_context` and in `issues_get`. The `redmine://issues/{id}` resource ends a cut text with a line that names the `text_read` call for the rest. When the result does not fit even with the description cut, `issue_context` still cuts the description, because that makes the result smaller. [Get text that was cut](mcp/workflow-tools.md#get-text-that-was-cut) describes it. Open: the 4000 characters will become a share of the budget.
+Done: `issue_context` returns a long description or long notes as an overview with a range, so one `text_read` from `next_offset` returns the rest (#260). It takes no `full` and no `notes_offset`, and puts no marker in the text. A diff that leaves anything out comes with `journal_uri`, the journal as Markdown with every diff whole, in `issue_context` and in `issues_get`. The `redmine://issues/{id}` resource ends a cut text with a line that names the `text_read` call for the rest. When the result does not fit even with the description cut, `issue_context` still cuts the description, because that makes the result smaller. [Get text that was cut](mcp/workflow-tools.md#get-text-that-was-cut) describes it.
+
+Done: the overview takes an eighth of the result budget in bytes, in place of a fixed 4000 characters (#270). At the default budget, it takes 4,000 bytes. A Cyrillic note and a Latin note get overviews of the same bytes. The `redmine://issues/{id}` resource takes the same share. The overview ends at a line break in its second half, and never inside a character. At the smallest budget of 1,000 bytes, `issue_context` keeps older journals beside the 125-byte overview of a long note. The fixed 4000 characters left the long note alone on that page.
 
 Done: `text_read` takes `from_end: true`. It returns the last part of a text that fits the budget, from a line start. So one call shows the error at the end of a log. It takes no `offset`. On Redmine 6.1, 7.0 and 7.0 under a subpath, a contract test reads the end of a 400 KB log within 32,000 bytes. [Page a text with `text_read`](mcp/tools.md#page-a-text-with-text_read) describes it.
 
@@ -133,6 +138,12 @@ The planned command reads an instance with an admin key and writes a config with
 ### Follow-ups found while building
 
 Expose filter value words, such as `open`, in the SDK catalog, so that the server does not infer them. Resolve the SDK for tests with tsdown's dev exports instead of tsconfig paths. Shorten the longest tool descriptions. Phase 3 found two SDK bugs. `assigned_to_id: null` did not unassign, and an id list matched only its first id. `@redmine-ts/sdk` fixes both, with `overlay.clearAsEmpty` and `overlay.commaLists`. The `raw_request` description in `packages/toolkit/src/workflow/raw-request.ts` and the `RawRequest` comment in `packages/sdk/src/redmine.ts` name `agile_boards.json` as an example path, which RedmineUP's help pages do not document. Replacing it changes a tool description, so it needs a rerun of the listing-size measurements.
+
+### Report the files a write attached
+
+Five tools take upload tokens. Redmine 6.1 and 7.0 can answer success and drop a file whose new `filename` they reject, so the agent cannot tell from the answer alone which files the record has. `issues_update` returns `attachments` and `not_attached` since #160. `issues_create` does too, from its own 201 response with `include=attachments`, so it sends no other request. [Results](mcp/tools.md#results) describes both.
+
+#167 still tracks four tools. `news_create`, `news_update`, `wiki_update` and `files_create` return nothing about their uploads. The spec gives `news_create`, `news_update` and `files_create` an empty response, so each would need one read after the write. `wiki_update` returns the page and takes `include=attachments`, so it may need none, as `issues_create` did. Measure each on Redmine 6.1 and 7.0 before changing it.
 
 ## Known limitations
 
@@ -363,6 +374,10 @@ The MCP part is done. The normalizer lives in `packages/toolkit/src/workflow/jou
 
 `issues.create`, `issues.update`, `news.create`, `news.update`, and `wiki.update` take `{ file, filename }` entries in `uploads` next to references. Inside the call, they upload those entries in order and then send the record. A failed call carries `error.uploads`, so a retry reuses what Redmine acknowledged. The generator finds these operations through the spec's `uploads` component, and the catalog marks them with `inlineUploads`. `attachments.upload` stays, for a reference you keep and for `files.create`. The MCP server keeps the two-step path. An inline form would add about 4K characters to its most-used tool schemas, and over HTTP all files would share one request body. Revisit that choice if agent evals show agents failing the two-step attach.
 
+### Redirects decided by the client
+
+The SDK sends every request with `redirect: "manual"` and decides each redirect itself (#180). A `GET` follows a redirect under `baseUrl` with its credentials, at most 5 in a row. An attachment download or thumbnail also follows one to `https` elsewhere, such as a signed storage URL, with no credential header and no cookies. Every other redirect fails with `moved`, and the client sends nothing to its `location`. That covers any write, a `GET` that leaves `baseUrl`, `http` to `https` on the same host, `https` to `http`, an address with a user name or password, a path that holds an encoded slash or backslash, and a sixth hop. `data.hint` says why. When the redirect names the same API path at another address, `data.base_url` names the `baseUrl` to set. An error from a storage hop fails with `http`, and the client refreshes no token for it. Before, `fetch` followed redirects on every call but four wiki calls. It kept `X-Redmine-API-Key` on a hop to another host, and it sent a `PUT` or `DELETE` again at the new address. Unit tests against local servers cover 301, 302, 303, 307 and 308 with each method, each kind of target, the hop limit, and downloads. The `wiki`, `attachments`, and `subpath` contract tests pass on Redmine 6.1, 7.0 and 7.0 under a subpath. [Handle redirects](sdk/configuration.md#handle-redirects) describes the rule.
+
 ### Spec fixes upstream
 
 The spec left an issue's `project`, `tracker`, `status`, `priority`, `author`, and `parent.id` optional, though Redmine always sends them. `@redmine-ts/sdk` 0.6.0 marked them as required through an overlay correction. The fix went upstream as d-yoshi/redmine-openapi#9 and d-yoshi/redmine-openapi#10, and shipped in the spec tags `6.1.3-r2` and `7.0.2-r2`. The corrections mechanism is gone.
@@ -395,6 +410,10 @@ The MCP files extension would let a client upload without a shell. The upload ro
 RedmineUP Checklists is the one plugin with typed support. Other plugins stay on `raw_request` and [the plugin recipes](mcp/plugins.md), and typed issue templates are not planned. Checklists Light serves the REST API, so the support needs no paid edition.
 
 [Redmines with plugins](../docker/README.md#test-plugins-on-redmine-61-and-70) run Checklists Light 4.1.0 and issue_templates 1.2.3 on Redmine 6.1 and 7.0. `REDMINE_MCP_PLUGINS=checklists`, or `plugins: ["checklists"]` in the toolkit, adds `checklists_update` and the checklist in `issue_context`, as [Turn on typed support with the plugins setting](mcp/plugins.md#turn-on-typed-support-with-the-plugins-setting) describes, with the reasons for a setting instead of a tool group. The support lives in `@redmine-ts/toolkit` on top of `rm.request`, so the SDK and its closed `issues_update` schema stay as they are. The tool hides the plugin's index-keyed `checklists_attributes`, the `subject` that every change must send again, the positions that the plugin does not shift, and the changes it drops without an error. The plugin contract tests, `vp run test:plugins` in `packages/toolkit`, run it on both Redmines.
+
+### Key hiding in `observe` and bearer sources
+
+The tools hide the credential in two more places. They hide it in the `url` that `observe` gets, where a caller wrote it into a path or a query. They also hide each token that a `BearerSource` returns, from the moment the source returns it. Tools built for another source do not hide that token. [API keys](mcp/security.md#api-keys) states what the server hides and what it does not.
 
 ## MCP server package
 
