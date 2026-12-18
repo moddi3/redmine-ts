@@ -217,7 +217,6 @@ const IssueContextSchema = z.object({
     ),
 });
 
-/** Fails to compile when a journal's schema and `JournalEntry`, which it extends with its text range, drift apart. */
 declare const _mirrors: [
   Assert<
     Equals<

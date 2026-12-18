@@ -422,14 +422,8 @@ type NotAppliedItem = NonNullable<z.output<typeof NotApplied>>[number];
 
 type AppliedOutput = z.output<typeof Applied>;
 
-/** The fields issues_apply_update returns as applyIssueUpdate does. */
 type AsWritten = "issue" | "diff" | "picks" | "journal" | "custom_fields_from" | "more_members";
 
-/**
- * Fails to compile when a schema and the /workflows type it describes drift apart. issues_apply_update throws a
- * refusal, flattens not_applied into one object, and replaces outcome, changes and journals_after_write with
- * message, ok and the seen journal fields, so only the rest is compared.
- */
 declare const _mirrors: [
   Assert<Equals<z.output<typeof Value>, FieldValue>>,
   Assert<Equals<z.output<typeof Candidate>, CandidateValue>>,

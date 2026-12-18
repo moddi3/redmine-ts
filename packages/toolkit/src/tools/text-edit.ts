@@ -71,7 +71,6 @@ const Edit = z.strictObject({
     ),
 });
 
-/** Fails to compile when an edit's schema and `TextEdit` drift apart. */
 declare const _mirrors: [Assert<Equals<z.output<typeof Edit>, TextEdit>>];
 
 export const textEditTool: ToolSpec = defineTool({

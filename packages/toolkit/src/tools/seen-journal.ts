@@ -39,10 +39,6 @@ export const AfterWrite: z.ZodObject<{
 
 type AfterWriteOutput = z.output<typeof AfterWrite>;
 
-/**
- * Fails to compile when `AfterWrite` and `JournalsAfterWrite` drift apart. The result renames newest_journal_id
- * to seen_journal_id, for the next write, and lists the unseen journals by id.
- */
 declare const _mirrors: [
   Assert<Equals<keyof JournalsAfterWrite, "newest_journal_id" | "unseen">>,
   Assert<

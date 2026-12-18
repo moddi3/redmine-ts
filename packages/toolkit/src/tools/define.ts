@@ -43,10 +43,6 @@ type Plain<T> =
       ? { -readonly [K in keyof T]: Plain<T[K]> }
       : T;
 
-/**
- * true when A and B have the same fields, each required or optional alike, with the same types. It ignores
- * readonly and how intersections are split, so the output of a schema compares with a hand-written type.
- */
 export type Equals<A, B> =
   (<T>() => T extends Plain<A> ? 1 : 2) extends <T>() => T extends Plain<B> ? 1 : 2 ? true : false;
 

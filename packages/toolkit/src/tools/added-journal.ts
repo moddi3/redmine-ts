@@ -18,7 +18,6 @@ export const AddedJournal: z.ZodObject<{ id: z.ZodInt; note: z.ZodInt }> = z
 
 export type AddedJournal = z.output<typeof AddedJournal>;
 
-/** Fails to compile when `AddedJournal` and the /workflows type of the same name drift apart. */
 declare const _mirrors: [Assert<Equals<AddedJournal, AddedJournalValue>>];
 
 const DROPPED =
