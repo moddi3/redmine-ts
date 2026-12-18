@@ -39,6 +39,24 @@ jobs:
       - run: vp run gen:check
         working-directory: packages/sdk
 
+  # The Version Packages pull request consumes the changesets, so it adds none.
+  changeset:
+    if: github.event_name == 'pull_request' && github.head_ref != 'changeset-release/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+        with:
+          node-version: "24"
+          run-install: false
+      - run: node scripts/check-changeset.ts "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+
   # release.yml and weekly.yml run rarely, so a bad expression there would only show at release time.
   # jactionlint runs actionlint's checks, shellcheck on run: scripts, and the security and pinning rules.
   jactionlint:

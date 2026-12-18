@@ -89,7 +89,7 @@ Dropping a version that reached end of life is a major release.
 ## Write commits and changesets
 
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org) in the form `type(scope): subject`, such as `fix(sdk): retry 503 on GET only`. The `commit-msg` hook in `.vite-hooks/` rejects any other first line.
-- A user-facing change to a published package needs a changeset. Run `vp run changeset` and commit the file it writes. A change to a package README needs a `patch` changeset, because npm shows the README of the last release. A change only to tests, CI, or other documentation needs none. [docs/releasing.md](docs/releasing.md#add-a-changeset-to-your-change) explains how to pick the bump.
+- A user-facing change to a published package needs a changeset. Run `vp run changeset` and commit the file it writes. A change to a package README needs a `patch` changeset, because npm shows the README of the last release. A change only to tests, CI, or other documentation needs none. CI fails a pull request that changes a package's `src/` and adds no changeset. A refactor with no visible effect adds an empty one with `vp run changeset --empty`. [docs/releasing.md](docs/releasing.md#add-a-changeset-to-your-change) explains how to pick the bump.
 
 ## Lint the workflows
 
