@@ -20,6 +20,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Next, partly done                 | [Curated triage toolset](#curated-triage-toolset)                                                   | Toolkit      |                                                            |
 | Next                              | [`gen` CLI for an instance config](#gen-cli-for-an-instance-config)                                 | SDK          |                                                            |
 | Next                              | [Follow-ups found while building](#follow-ups-found-while-building)                                 | MCP, SDK     |                                                            |
+| Next, partly done                 | [Report the files a write attached](#report-the-files-a-write-attached)                             | Toolkit, MCP | #167                                                       |
 | Limitation                        | [Revocation in a real client](#revocation-in-a-real-client)                                         | MCP          |                                                            |
 | Limitation                        | [Bodies that keep growing](#bodies-that-keep-growing)                                               | MCP          |                                                            |
 | Limitation                        | [Per-client revocation](#per-client-revocation)                                                     | MCP          |                                                            |
@@ -130,6 +131,12 @@ The planned command reads an instance with an admin key and writes a config with
 ### Follow-ups found while building
 
 Expose filter value words, such as `open`, in the SDK catalog, so that the server does not infer them. Resolve the SDK for tests with tsdown's dev exports instead of tsconfig paths. Shorten the longest tool descriptions. Phase 3 found two SDK bugs. `assigned_to_id: null` did not unassign, and an id list matched only its first id. `@redmine-ts/sdk` fixes both, with `overlay.clearAsEmpty` and `overlay.commaLists`. The `raw_request` description in `packages/toolkit/src/workflow/raw-request.ts` and the `RawRequest` comment in `packages/sdk/src/redmine.ts` name `agile_boards.json` as an example path, which RedmineUP's help pages do not document. Replacing it changes a tool description, so it needs a rerun of the listing-size measurements.
+
+### Report the files a write attached
+
+Five tools take upload tokens. Redmine 6.1 and 7.0 can answer success and drop a file whose new `filename` they reject, so the agent cannot tell from the answer alone which files the record has. `issues_update` returns `attachments` and `not_attached` since #160. `issues_create` does too, from its own 201 response with `include=attachments`, so it sends no other request. [Results](mcp/tools.md#results) describes both.
+
+#167 still tracks four tools. `news_create`, `news_update`, `wiki_update` and `files_create` return nothing about their uploads. The spec gives `news_create`, `news_update` and `files_create` an empty response, so each would need one read after the write. `wiki_update` returns the page and takes `include=attachments`, so it may need none, as `issues_create` did. Measure each on Redmine 6.1 and 7.0 before changing it.
 
 ## Known limitations
 
