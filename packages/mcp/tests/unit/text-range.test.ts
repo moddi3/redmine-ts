@@ -1,8 +1,8 @@
 import { ProtocolErrorCode } from "@modelcontextprotocol/client";
 import type { Client } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vite-plus/test";
-import { textContents, texts } from "../connect.ts";
-import type { ToolArgs } from "../connect.ts";
+import { jsonObject, textContents, texts } from "../connect.ts";
+import type { JsonObject, ToolArgs } from "../connect.ts";
 import { callError, callOk, hashOf, json, sent, serve } from "./harness.ts";
 import type { Routes } from "./harness.ts";
 
@@ -1082,5 +1082,163 @@ describe("the hash beside a whole text", () => {
       kept.map((text) => ({ notes: text, notes_hash: hashOf(text) })),
     );
     expect(result.description_hash).toBe(hashOf("Fix the login."));
+  });
+});
+
+describe("the key order of a text field", () => {
+  const journal = (id: number, notes: string) => ({
+    id,
+    user: { id: 1, name: "Redmine Admin" },
+    notes,
+    created_on: "2026-10-03T10:00:00Z",
+    updated_on: "2026-10-03T10:00:00Z",
+    private_notes: false,
+    details: [],
+  });
+  const issue = (description: string, notes: ReadonlyArray<string>): Routes => ({
+    "GET /issues/7.json": () =>
+      json({
+        issue: {
+          id: 7,
+          project: { id: 1, name: "Web" },
+          tracker: { id: 1, name: "Bug" },
+          status: { id: 1, name: "New", is_closed: false },
+          priority: { id: 2, name: "Normal" },
+          author: { id: 1, name: "Redmine Admin" },
+          subject: "Order",
+          description,
+          start_date: null,
+          due_date: null,
+          done_ratio: 0,
+          is_private: false,
+          estimated_hours: null,
+          total_estimated_hours: null,
+          created_on: "2026-10-01T10:00:00Z",
+          updated_on: "2026-10-02T10:00:00Z",
+          closed_on: null,
+          journals: notes.map((text, at) => journal(at + 1, text)),
+        },
+      }),
+  });
+  const attachment = (text: string): Routes => ({
+    "GET /attachments/40.json": () =>
+      json({
+        attachment: {
+          id: 40,
+          filename: "server.log",
+          filesize: new TextEncoder().encode(text).length,
+          content_type: "text/plain",
+          description: null,
+          content_url: "http://redmine.test/attachments/download/40/server.log",
+          author: { id: 1, name: "Redmine Admin" },
+          created_on: "2026-10-01T10:00:00Z",
+        },
+      }),
+    "GET /attachments/download/40/server.log": () => new Response(text),
+  });
+  const long = "l".repeat(40_000);
+  const WIKI = [
+    "warning",
+    "title",
+    "text",
+    "version",
+    "author",
+    "comments",
+    "created_on",
+    "updated_on",
+  ];
+  const ISSUE = [
+    "id",
+    "project",
+    "tracker",
+    "status",
+    "priority",
+    "author",
+    "subject",
+    "description",
+    "start_date",
+    "due_date",
+    "done_ratio",
+    "is_private",
+    "estimated_hours",
+    "total_estimated_hours",
+    "created_on",
+    "updated_on",
+    "closed_on",
+  ];
+  const JOURNAL = ["id", "user", "notes", "created_on", "updated_on", "private_notes", "details"];
+  const ENTRY = ["id", "note", "user", "created_on", "notes", "private_notes", "changes"];
+  const RANGE = ["offset", "next_offset", "total_length", "remaining", "uri", "hash"];
+
+  it.each<[string, Routes, string, ToolArgs, Array<string>, Array<Array<string>>]>([
+    ["wiki_get whole", wiki("Short page"), "wiki_get", PAGE, [...WIKI, "text_hash"], []],
+    ["wiki_get cut", wiki(long), "wiki_get", PAGE, [...WIKI, "text_range"], []],
+    [
+      "attachments_download whole",
+      attachment("Short log"),
+      "attachments_download",
+      { attachment_id: 40 },
+      ["warning", "attachment", "content", "text"],
+      [],
+    ],
+    [
+      "attachments_download cut",
+      attachment(long),
+      "attachments_download",
+      { attachment_id: 40 },
+      ["warning", "attachment", "content", "text", "text_range"],
+      [],
+    ],
+    [
+      "issues_get whole",
+      issue("Fix", ["Note", ""]),
+      "issues_get",
+      { issue_id: 7, include: ["journals"] },
+      ["warning", ...ISSUE, "journals", "description_hash", "journals_omitted", "journals_before"],
+      [[...JOURNAL, "notes_hash"], JOURNAL],
+    ],
+    [
+      "issues_get cut",
+      issue(long, ["Note", long]),
+      "issues_get",
+      { issue_id: 7, include: ["journals"] },
+      ["warning", ...ISSUE, "journals", "journals_omitted", "journals_before", "description_range"],
+      [[...JOURNAL, "notes_range"]],
+    ],
+    [
+      "issue_context whole",
+      issue("Fix", ["Note", ""]),
+      "issue_context",
+      { issue_id: 7 },
+      [...ISSUE, "description_hash"],
+      [[...ENTRY, "notes_hash"], ENTRY],
+    ],
+    [
+      "issue_context cut",
+      issue(long, ["Note", long]),
+      "issue_context",
+      { issue_id: 7 },
+      [...ISSUE, "description_range"],
+      [
+        [...ENTRY, "notes_hash"],
+        [...ENTRY, "notes_range"],
+      ],
+    ],
+  ])("%s keeps its keys in order", async (_name, routes, tool, args, record, journals) => {
+    const { client } = await serve(routes);
+    const result = (await callOk<JsonObject>(client, tool, args)).structuredContent;
+    const shown = result.issue === undefined ? result : jsonObject(result.issue);
+    const entries = Array.isArray(result.journals) ? result.journals.map(jsonObject) : [];
+    expect(Object.keys(shown)).toEqual(record);
+    expect(entries.map((entry) => Object.keys(entry))).toEqual(journals);
+    const ranges = [shown, ...entries].flatMap((value) =>
+      Object.entries(value).flatMap(([key, range]) =>
+        key.endsWith("_range") ? [Object.keys(jsonObject(range))] : [],
+      ),
+    );
+    expect(ranges).toEqual(ranges.map(() => RANGE));
+    expect(ranges.length).toBe(
+      record.concat(...journals).filter((key) => key.endsWith("_range")).length,
+    );
   });
 });
