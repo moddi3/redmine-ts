@@ -1,5 +1,3 @@
-/** Offsets in a text, counted in UTF-16 code units as JavaScript's `length` counts them. */
-
 export function longest(count: number, fits: (count: number) => boolean): number {
   let low = 0;
   let high = count + 1;

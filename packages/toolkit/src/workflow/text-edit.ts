@@ -238,14 +238,13 @@ export const textEditTool: ToolSpec = defineTool({
         if (added === undefined || change === undefined) {
           return { structured: await result(uri, edit.after, edit.diff) };
         }
-        const { journal, note: number } = added;
         const replaced = change.old_value ?? "";
         const overwrote = (await wholeText(replaced, uri)).hash !== hash;
         return {
           structured: {
             ...(await result(uri, change.new_value ?? "", edit.diff)),
-            journal: { id: journal.id, note: number },
-            ...(edit.cut ? { journal_uri: journalUri(target.issueId, journal.id) } : {}),
+            journal: { id: added.journal.id, note: added.note },
+            ...(edit.cut ? { journal_uri: journalUri(target.issueId, added.journal.id) } : {}),
             ...(overwrote
               ? { overwrote: { diff: lineDiff(edit.shown, replaced, true).diff } }
               : {}),
