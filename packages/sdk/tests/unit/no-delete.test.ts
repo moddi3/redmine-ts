@@ -192,6 +192,107 @@ describe("no-delete reads rm.request as Redmine routes it", () => {
   });
 });
 
+describe("no-delete refuses a destroying _destroy in nested attributes", () => {
+  type Raw = RawRequest<"GET" | "POST" | "PUT" | "PATCH">;
+  const update = (checklists_attributes: unknown): Raw => ({
+    method: "PUT",
+    path: "issues/1.json",
+    body: { issue: { checklists_attributes } },
+  });
+  const refused = {
+    "true in an array item": update([{ id: 7, _destroy: true }]),
+    "1 in an index-keyed item": update({ "0": { id: 7, _destroy: 1 } }),
+    '"1" beside a kept item': update({
+      "0": { id: 6, subject: "a" },
+      "1": { id: 7, _destroy: "1" },
+    }),
+    '"true" in a one-record field': update({ id: 7, _destroy: "true" }),
+    "a field nested in another": {
+      method: "PUT",
+      path: "projects/ops.json",
+      body: {
+        project: {
+          boards_attributes: [{ id: 1, topics_attributes: { "0": { id: 2, _destroy: "1" } } }],
+        },
+      },
+    },
+    "a plugin route with PATCH": {
+      method: "PATCH",
+      path: "plugin/things/1.json",
+      body: { thing: { parts_attributes: [{ id: 3, _destroy: "yes" }] } },
+    },
+    "a POST": {
+      method: "POST",
+      path: "plugin/things/1/save.json",
+      body: { parts_attributes: [{ id: 3, _destroy: "1" }] },
+    },
+    "a query key": {
+      method: "PUT",
+      path: "issues/1.json",
+      query: {
+        "issue[checklists_attributes][0][id]": 7,
+        "issue[checklists_attributes][0][_destroy]": "1",
+      },
+    },
+  } satisfies Record<string, Raw>;
+  const sent = {
+    false: update([{ id: 7, _destroy: false }]),
+    "0": update({ "0": { id: 7, _destroy: 0 } }),
+    '"0"': update({ "0": { id: 7, _destroy: "0" } }),
+    '"false"': update([{ id: 7, _destroy: "false" }]),
+    null: update([{ id: 7, _destroy: null }]),
+    "a blank string": update([{ id: 7, _destroy: "" }]),
+    "outside nested attributes": {
+      method: "PUT",
+      path: "plugin/things/1.json",
+      body: { thing: { _destroy: true } },
+    },
+    "a query key that keeps": {
+      method: "PUT",
+      path: "plugin/things/1.json",
+      query: { "thing[parts_attributes][0][_destroy]": "false" },
+    },
+    "a GET": {
+      method: "GET",
+      path: "issues/1.json",
+      query: { "issue[checklists_attributes][0][_destroy]": "1" },
+    },
+  } satisfies Record<string, Raw>;
+
+  test.each(Object.entries(refused))("refuses %s", async (_name, raw) => {
+    const { rm, requests } = client("no-delete");
+    const error = await failure(rm.request(raw));
+
+    expect(error.data).toMatchObject({
+      kind: "access_denied",
+      access: "no-delete",
+      deletes: expect.stringMatching(/^`_destroy` in `\w+_attributes` deletes that record$/),
+    });
+    expect(requests).toHaveLength(0);
+  });
+
+  test("names the innermost field", async () => {
+    const { rm } = client("no-delete");
+    const error = await failure(rm.request(refused["a field nested in another"]));
+
+    expect(error.data).toMatchObject({ deletes: expect.stringContaining("`topics_attributes`") });
+  });
+
+  test.each(Object.entries(sent))("sends %s", async (_name, raw) => {
+    const { rm, requests } = client("no-delete");
+    await rm.request(raw);
+
+    expect(requests).toHaveLength(1);
+  });
+
+  test("full access sends a destroying _destroy", async () => {
+    const { rm, requests } = client("full");
+    await rm.request(refused["true in an array item"]);
+
+    expect(requests).toHaveLength(1);
+  });
+});
+
 describe("no-delete reads a membership before an update that names roles", () => {
   const sent = (requests: ReturnType<typeof client>["requests"]) =>
     requests.map(({ method, url }) => `${method} ${url.pathname}`);

@@ -14,7 +14,7 @@ Three separate controls decide what a tool call can do. Each one covers a differ
 
 - None of them limits the API key itself, which works in any other client too. A key that belongs to an admin can still do everything outside this server. Give the server the key of a user whose Redmine role allows only what the agent needs.
 - Redmine checks a token's permissions on most requests, but not on issue edits, notes, and deletes, which check only the user's role ([Redmine #44271](https://www.redmine.org/issues/44271)). For those, the access mode is the guard that holds. [Scopes and access modes](authentication.md#scopes-and-access-modes) maps OAuth scopes to access modes.
-- The access mode knows the REST routes of Redmine itself. The SDK does not know a plugin endpoint that deletes on a `POST`, `PUT`, or `PATCH`, so `raw_request` sends that request in `no-delete` mode. [Plugin recipes](plugins.md#manage-documents-with-dmsf) name such routes in DMSF, and the role permissions that still allow them.
+- The access mode knows the REST routes of Redmine itself. On any route, `no-delete` also refuses `_destroy` in nested attributes, such as a RedmineUP Checklists item. Apart from that, the SDK does not know a plugin endpoint that deletes on a `POST`, `PUT`, or `PATCH`, so `raw_request` sends that request in `no-delete` mode. [Plugin recipes](plugins.md#manage-documents-with-dmsf) name such routes in DMSF, and the role permissions that still allow them.
 
 ## Safety checklist
 

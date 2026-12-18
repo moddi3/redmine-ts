@@ -666,6 +666,14 @@ describe("tools/call", () => {
       "raw_request",
       { method: "PATCH", path: "memberships/1.json", body: { membership: { role_ids: [] } } },
     ],
+    [
+      "raw_request",
+      {
+        method: "PUT",
+        path: "issues/1.json",
+        body: { issue: { checklists_attributes: { "0": { id: 7, _destroy: "1" } } } },
+      },
+    ],
   ])(
     "refuses %s with input that deletes on a no-delete server, saying what, before sending",
     async (name, args) => {
