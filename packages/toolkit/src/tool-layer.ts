@@ -174,7 +174,7 @@ export function createRedmineTools(
       dir: files?.dir,
       textFormatting,
       readsMore: files?.readDirs !== undefined,
-      linkBytes: uploadLinks?.maxBytes,
+      uploadLinks,
     }),
     ...catalogTools,
   ];

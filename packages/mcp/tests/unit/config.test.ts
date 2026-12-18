@@ -344,6 +344,8 @@ describe("parseCli --http with upload links", () => {
   it.each([
     [{ REDMINE_MCP_UPLOAD_LINK_MAX_BYTES: "5MiB" }, "must be a whole number of bytes"],
     [{ REDMINE_MCP_UPLOAD_LINK_MAX_BYTES: "0" }, "must be at least 1"],
+    [{ REDMINE_MCP_UPLOAD_LINK_MAX_BYTES: "99999999999999999999" }, "must be a whole number"],
+    [{ REDMINE_MCP_UPLOAD_LINK_SECONDS: "99999999999999999999" }, "must be a whole number"],
     [{ REDMINE_MCP_UPLOAD_LINK_SECONDS: "0" }, "must be from 1 to 3600 seconds"],
     [{ REDMINE_MCP_UPLOAD_LINK_SECONDS: "3601" }, "must be from 1 to 3600 seconds"],
     [

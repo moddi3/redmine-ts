@@ -49,13 +49,14 @@ export interface UploadLinkIssuer {
 export const DEFAULT_UPLOAD_LINK_SECONDS = 300;
 export const MAX_UPLOAD_LINK_SECONDS = 3600;
 const MAX_MEMORY_LINKS = 10_000;
+const MAX_LINKS_PER_CALLER = 100;
 const TOKEN = /^[\w-]{43}$/;
 const IV_BYTES = 12;
 const NO_STORE = { "Cache-Control": "no-store" };
 const encoder = new TextEncoder();
 
 export function createUploadLinks(
-  options: UploadLinkOptions,
+  options: UploadLinkOptions & { maxBytes: number },
   context: {
     prefix: string;
     config: Omit<RedmineConfig, "auth">;
@@ -65,7 +66,7 @@ export function createUploadLinks(
 ): UploadLinkIssuer {
   const {
     store = memoryUploadLinkStore(),
-    maxBytes = MAX_UPLOAD_BYTES,
+    maxBytes,
     ttlSeconds = DEFAULT_UPLOAD_LINK_SECONDS,
   } = options;
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
@@ -78,17 +79,41 @@ export function createUploadLinks(
   }
   const { prefix, config, timeoutMs, onError } = context;
   const fetch = withUserAgent(config.fetch);
+  /** The links this issuer made that are not yet taken or expired, by store key. */
+  const waiting = new Map<string, { caller: string; expiresAt: number }>();
+
+  function claim(key: string, caller: string, expiresAt: number) {
+    const now = nowSeconds();
+    let mine = 0;
+    for (const [other, link] of waiting) {
+      if (link.expiresAt <= now) {
+        waiting.delete(other);
+      } else if (link.caller === caller) {
+        mine++;
+      }
+    }
+    if (mine >= MAX_LINKS_PER_CALLER) {
+      throw new Error(
+        `this credential has ${MAX_LINKS_PER_CALLER} upload links waiting, the most it can have. Use them, or wait for them to expire.`,
+      );
+    }
+    waiting.set(key, { caller, expiresAt });
+  }
 
   async function create(credential: Credential, presented: string, file: UploadLinkFile) {
     const token = randomToken();
+    const key = await sha256(token);
+    const caller = await sha256(presented);
     const expiresAt = nowSeconds() + ttlSeconds;
-    const record: LinkRecord = {
-      credential,
-      caller: await sha256(presented),
-      file,
-      expiresAt,
-    };
-    await store.put(await sha256(token), await seal(token, record), ttlSeconds);
+    const record: LinkRecord = { credential, caller, file, expiresAt };
+    const sealed = await seal(token, record);
+    claim(key, caller, expiresAt);
+    try {
+      await store.put(key, sealed, ttlSeconds);
+    } catch (error) {
+      waiting.delete(key);
+      throw error;
+    }
     return { url: prefix + token, expiresAt };
   }
 
@@ -134,9 +159,12 @@ export function createUploadLinks(
       }
       let record: LinkRecord | undefined;
       try {
-        record = TOKEN.test(token)
-          ? await open(token, await store.take(await sha256(token)))
-          : undefined;
+        if (TOKEN.test(token)) {
+          const key = await sha256(token);
+          const sealed = await store.take(key);
+          waiting.delete(key);
+          record = await open(token, sealed);
+        }
       } catch (error) {
         onError?.(forLog(error, redactor()));
         return failure(503, "Upload links cannot be checked right now. Try again in a moment.");
@@ -154,6 +182,14 @@ export function createUploadLinks(
       return upload(request, record);
     },
   };
+}
+
+/** The upload links a handler with this publicUrl serves, or undefined when it serves none. */
+export function servedUploadLinks(
+  publicUrl: string | undefined,
+  maxBytes: number = MAX_UPLOAD_BYTES,
+): { maxBytes: number } | undefined {
+  return hostsUploadLinks(publicUrl) ? { maxBytes } : undefined;
 }
 
 export const LOCALHOST: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);

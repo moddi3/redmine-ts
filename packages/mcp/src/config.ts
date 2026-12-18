@@ -16,6 +16,7 @@ import {
   DEFAULT_UPLOAD_LINK_SECONDS,
   hostsUploadLinks,
   MAX_UPLOAD_LINK_SECONDS,
+  servedUploadLinks,
 } from "./upload-links.ts";
 import { hasControlCharacter } from "./redmine-key.ts";
 import { SERVES_NO_FILES, withFilesHint } from "./files-hint.ts";
@@ -29,7 +30,7 @@ import {
   TEXT_FORMATTINGS,
   TOOL_GROUPS,
 } from "@redmine-ts/toolkit";
-import type { TextFormatting } from "@redmine-ts/toolkit";
+import type { TextFormatting, WorkflowSettings } from "@redmine-ts/toolkit";
 import { LEAST_TO_MOST_STRICT, strictest } from "./access.ts";
 
 export type CliCommand =
@@ -295,7 +296,15 @@ const NOT_READ_OVER_HTTP = {
 const optionalText = z.preprocess(blankToUndefined, z.string().trim().optional());
 
 const wholeNumber = (error: string) =>
-  z.preprocess(blankToUndefined, z.string().regex(/^\d+$/, { error }).transform(Number).optional());
+  z.preprocess(
+    blankToUndefined,
+    z
+      .string()
+      .regex(/^\d+$/, { error })
+      .transform(Number)
+      .refine(Number.isSafeInteger, { error })
+      .optional(),
+  );
 
 const authSecret = z.preprocess(
   blankToUndefined,
@@ -501,12 +510,9 @@ export function parseCli(
   if (!parsed.success) {
     return invalid(parsed.error);
   }
-  const tools = requestedTools(
-    parsed.data,
-    flags,
-    "Set one with REDMINE_MCP_FILES_DIR.",
-    parsed.data.REDMINE_MCP_FILES_DIR,
-  );
+  const tools = requestedTools(parsed.data, flags, "Set one with REDMINE_MCP_FILES_DIR.", {
+    dir: parsed.data.REDMINE_MCP_FILES_DIR,
+  });
   if ("problem" in tools) {
     return { kind: "error", message: tools.problem };
   }
@@ -572,10 +578,12 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
     return invalid(parsed.error);
   }
   const settings = parsed.data;
-  const linkBytes = hostsUploadLinks(settings.REDMINE_MCP_PUBLIC_URL)
-    ? (settings.REDMINE_MCP_UPLOAD_LINK_MAX_BYTES ?? MAX_UPLOAD_BYTES)
-    : undefined;
-  const tools = requestedTools(settings, flags, SERVES_NO_FILES, undefined, linkBytes);
+  const tools = requestedTools(settings, flags, SERVES_NO_FILES, {
+    uploadLinks: servedUploadLinks(
+      settings.REDMINE_MCP_PUBLIC_URL,
+      settings.REDMINE_MCP_UPLOAD_LINK_MAX_BYTES,
+    ),
+  });
   if ("problem" in tools) {
     return { kind: "error", message: tools.problem };
   }
@@ -667,8 +675,7 @@ function requestedTools(
   >,
   flags: Flags,
   filesHint: string,
-  dir?: string,
-  linkBytes?: number,
+  workflow?: WorkflowSettings,
 ): { readonly tools?: ReadonlyArray<string> } | { readonly problem: string } {
   const { REDMINE_MCP_TOOLS: fromEnv, "--tools": fromFlag } = settings;
   if (fromEnv === undefined && fromFlag === undefined) {
@@ -689,7 +696,7 @@ function requestedTools(
   const access = requestedAccess(settings.REDMINE_MCP_ACCESS, flags);
   const none = withFilesHint(
     tools,
-    noneListed(tools, access, settings.REDMINE_VERSION, dir, linkBytes),
+    noneListed(tools, access, settings.REDMINE_VERSION, workflow),
     filesHint,
   );
   return none === undefined ? { tools: [...tools] } : { problem: `${setting} ${none}` };

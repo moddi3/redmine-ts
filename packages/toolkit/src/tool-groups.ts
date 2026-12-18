@@ -4,6 +4,7 @@ import { isListed } from "./tools.ts";
 import { saveTool } from "./workflow/attachments.ts";
 import { WORKFLOW_GROUP } from "./workflow/define.ts";
 import { WORKFLOW_TOOL_NAMES, workflowTools } from "./workflow/index.ts";
+import type { WorkflowSettings } from "./workflow/index.ts";
 
 export const TOOL_GROUPS: ReadonlyMap<string, ReadonlyArray<string>> = new Map(
   [
@@ -48,21 +49,23 @@ export function selectedTools(
   return selection.tools;
 }
 
-/** `linkBytes` stands for upload links, as `workflowTools` takes it. */
 export function noneListed(
   tools: ReadonlySet<string>,
   access: Access,
   version: RedmineVersion | undefined,
-  dir?: string,
-  linkBytes?: number,
+  settings: WorkflowSettings = {},
 ): string | undefined {
-  const listable = [...workflowTools(access, { dir, linkBytes }), ...catalogTools].some(
+  const listable = [...workflowTools(access, settings), ...catalogTools].some(
     (tool) => tools.has(tool.name) && isListed(tool, access, version),
   );
   if (listable) {
     return undefined;
   }
-  if (dir === undefined && tools.has(saveTool.name) && isListed(saveTool, access, version)) {
+  if (
+    settings.dir === undefined &&
+    tools.has(saveTool.name) &&
+    isListed(saveTool, access, version)
+  ) {
     return `no tool that is listed without a files directory, which ${saveTool.name} needs.`;
   }
   return `no tool that the "${access}" access mode lists${version ? ` for Redmine ${version}` : ""}`;

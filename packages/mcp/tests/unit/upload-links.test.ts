@@ -1,7 +1,7 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createRedmineMcpHandler, memoryUploadLinkStore } from "../../src/index.ts";
-import type { RedmineMcpHandlerOptions, UploadLinkStore } from "../../src/index.ts";
+import type { BearerVerifier, RedmineMcpHandlerOptions, UploadLinkStore } from "../../src/index.ts";
 import { texts } from "../connect.ts";
 import { callOk } from "./harness.ts";
 
@@ -22,9 +22,9 @@ function fakeRedmine() {
   let failUploads = false;
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
-    const key = request.headers.get("x-redmine-api-key");
+    const key = request.headers.get("x-redmine-api-key") ?? request.headers.get("authorization");
     const url = new URL(request.url);
-    if (key !== "alice-key" && key !== "bob-key") {
+    if (key !== "alice-key" && key !== "bob-key" && key !== "Bearer redmine-token-of-carol") {
       return new Response(null, { status: 401 });
     }
     if (url.pathname === "/users/current.json") {
@@ -76,7 +76,12 @@ function setup(options: Partial<RedmineMcpHandlerOptions> = {}) {
   return { handle, redmine, errors, send };
 }
 
-async function connect(handle: Handler, key = "alice-key", url = PUBLIC_URL): Promise<Client> {
+async function connect(
+  handle: Handler,
+  key = "alice-key",
+  url = PUBLIC_URL,
+  header = "X-Redmine-API-Key",
+): Promise<Client> {
   const client = new Client(
     { name: "redmine-mcp-tests", version: "0.0.0" },
     { versionNegotiation: { mode: { pin: "2026-07-28" } } },
@@ -84,7 +89,7 @@ async function connect(handle: Handler, key = "alice-key", url = PUBLIC_URL): Pr
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     const headers = new Headers(request.headers);
-    headers.set("X-Redmine-API-Key", key);
+    headers.set(header, key);
     const body = request.body && (await request.arrayBuffer());
     return handle(new Request(request, { method: request.method, headers, body }));
   };
@@ -92,10 +97,30 @@ async function connect(handle: Handler, key = "alice-key", url = PUBLIC_URL): Pr
   return client;
 }
 
-async function links(handle: Handler, files: Array<object> = [{ filename: "shot.png" }]) {
-  const client = await connect(handle);
-  const { structuredContent } = await callOk<Links>(client, "attachments_upload_link", { files });
+async function links(
+  handle: Handler,
+  files: Array<object> = [{ filename: "shot.png" }],
+  client?: Client,
+) {
+  const { structuredContent } = await callOk<Links>(
+    client ?? (await connect(handle)),
+    "attachments_upload_link",
+    { files },
+  );
   return structuredContent;
+}
+
+/** A store that hands back a record even after its time to live, as a store may. */
+function keepingStore(): UploadLinkStore {
+  const records = new Map<string, string>();
+  return {
+    put: async (key, record) => void records.set(key, record),
+    take: async (key) => {
+      const record = records.get(key);
+      records.delete(key);
+      return record;
+    },
+  };
 }
 
 async function listed(handle: Handler, url = PUBLIC_URL): Promise<Array<string>> {
@@ -169,6 +194,16 @@ describe("attachments_upload_link", () => {
     expect(redmine.uploads).toEqual([]);
   });
 
+  it("refuses an expired link from a store that still holds it", async () => {
+    const { handle, redmine, send } = setup({
+      uploadLinks: { ttlSeconds: 60, store: keepingStore() },
+    });
+    const [link] = (await links(handle)).links;
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61_000 });
+    expect((await send(link!.url, "late")).status).toBe(404);
+    expect(redmine.uploads).toEqual([]);
+  });
+
   it("refuses an unknown or malformed token without reaching Redmine", async () => {
     const { redmine, send } = setup();
     for (const token of ["A".repeat(43), "short", "../../oauth/token"]) {
@@ -200,8 +235,20 @@ describe("attachments_upload_link", () => {
   it("refuses a declared Content-Length over the limit before reading the body", async () => {
     const { handle, redmine, send } = setup({ uploadLinks: { maxBytes: 10 } });
     const [link] = (await links(handle)).links;
-    const response = await send(link!.url, new Uint8Array(11), { "content-length": "11" });
+    let read = false;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          read = true;
+          controller.enqueue(new Uint8Array(11));
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const response = await send(link!.url, body, { "content-length": "11" });
     expect(response.status).toBe(413);
+    expect(read).toBe(false);
     expect(redmine.uploads).toEqual([]);
   });
 
@@ -229,6 +276,54 @@ describe("attachments_upload_link", () => {
     const response = await send(link!.url, "x", { "X-Redmine-API-Key": "alice-key" });
     expect(response.status).toBe(201);
     expect(redmine.uploads.map((upload) => upload.key)).toEqual(["alice-key"]);
+  });
+
+  it("makes a link with an OAuth bearer token that uploads with that token", async () => {
+    const verifier: BearerVerifier = {
+      issuer: "https://auth.example.com",
+      verify: async (token) =>
+        token === "carol-token"
+          ? {
+              credential: { bearer: "redmine-token-of-carol" },
+              scopes: ["redmine:write"],
+              resource: PUBLIC_URL,
+              expiresAt: Math.floor(Date.now() / 1000) + 600,
+              clientId: "client",
+            }
+          : undefined,
+    };
+    const { handle, redmine, send } = setup({ verifier });
+    const client = await connect(handle, "Bearer carol-token", PUBLIC_URL, "Authorization");
+    const [link] = (await links(handle, undefined, client)).links;
+    const response = await send(link!.url, "x", { Authorization: "Bearer carol-token" });
+    expect(response.status).toBe(201);
+    expect(redmine.uploads.map((upload) => upload.key)).toEqual(["Bearer redmine-token-of-carol"]);
+  });
+
+  it("caps the links one credential has waiting, and frees one as it is used or expires", async () => {
+    const { handle, send } = setup();
+    const alice = await connect(handle);
+    const twenty = Array.from({ length: 20 }, (_, at) => ({ filename: `${at}.log` }));
+    const made = [];
+    for (let call = 0; call < 5; call++) {
+      made.push(...(await links(handle, twenty, alice)).links);
+    }
+    const refused = await alice.callTool({
+      name: "attachments_upload_link",
+      arguments: { files: [{ filename: "one-more.log" }] },
+    });
+    expect(refused.isError).toBe(true);
+    expect(texts(refused).join("\n")).toContain(
+      "this credential has 100 upload links waiting, the most it can have",
+    );
+    expect((await links(handle, undefined, await connect(handle, "bob-key"))).links).toHaveLength(
+      1,
+    );
+
+    expect((await send(made[0]!.url, "x")).status).toBe(201);
+    expect((await links(handle, undefined, alice)).links).toHaveLength(1);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 301_000 });
+    expect((await links(handle, twenty, alice)).links).toHaveLength(20);
   });
 
   it("hands no link to an API key Redmine refuses", async () => {
@@ -310,6 +405,28 @@ describe("attachments_upload_link", () => {
     });
     expect(result.isError).toBe(true);
     expect(texts(result).join("\n")).toContain("No upload link was made");
+  });
+});
+
+describe("memoryUploadLinkStore", () => {
+  it("drops a record once its time to live ends", async () => {
+    const store = memoryUploadLinkStore();
+    await store.put("key", "record", 60);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61_000 });
+    expect(await store.take("key")).toBeUndefined();
+  });
+
+  it("holds at most 10,000 waiting records, and makes room as they expire", async () => {
+    const store = memoryUploadLinkStore();
+    for (let at = 0; at < 10_000; at++) {
+      await store.put(`key-${at}`, "record", 60);
+    }
+    await expect(store.put("one-more", "record", 60)).rejects.toThrow(
+      "10000 upload links are waiting to be used",
+    );
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61_000 });
+    await store.put("one-more", "record", 60);
+    expect(await store.take("one-more")).toBe("record");
   });
 });
 

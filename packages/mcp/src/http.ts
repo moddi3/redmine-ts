@@ -39,7 +39,7 @@ import {
 import type { Observation, TextFormatting, UploadLinks } from "@redmine-ts/toolkit";
 import { strictest } from "./access.ts";
 import { createRedmineMcpServer } from "./server.ts";
-import { createUploadLinks, hostsUploadLinks, LOCALHOST } from "./upload-links.ts";
+import { createUploadLinks, LOCALHOST, servedUploadLinks } from "./upload-links.ts";
 import type { UploadLinkIssuer, UploadLinkOptions } from "./upload-links.ts";
 import { withUserAgent } from "./user-agent.ts";
 
@@ -255,15 +255,14 @@ export function createRedmineMcpHandler(
       "oauth and verifier need publicUrl, the URL clients reach the MCP endpoint at",
     );
   }
+  const served = servedUploadLinks(publicUrl, uploadLinks?.maxBytes);
   const links =
-    paths !== undefined && hostsUploadLinks(publicUrl)
-      ? createUploadLinks(uploadLinks ?? {}, {
-          prefix: paths.origin + paths.uploads,
-          config,
-          timeoutMs: bodyTimeoutMs,
-          onError,
-        })
-      : undefined;
+    paths &&
+    served &&
+    createUploadLinks(
+      { ...uploadLinks, ...served },
+      { prefix: paths.origin + paths.uploads, config, timeoutMs: bodyTimeoutMs, onError },
+    );
   if (uploadLinks !== undefined && links === undefined) {
     throw new TypeError("uploadLinks needs a publicUrl that is https, or http on localhost");
   }
@@ -272,7 +271,7 @@ export function createRedmineMcpHandler(
     selected &&
     withFilesHint(
       selected,
-      noneListed(selected, access, config.version, undefined, links?.maxBytes),
+      noneListed(selected, access, config.version, { uploadLinks: links }),
       SERVES_NO_FILES,
     );
   if (none !== undefined) {
