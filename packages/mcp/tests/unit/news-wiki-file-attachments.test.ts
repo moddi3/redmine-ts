@@ -255,13 +255,6 @@ describe("news_create with uploads", () => {
   it.each([
     ["the read before the write fails", (call: number) => (call === 1 ? failed() : undefined)],
     ["the read after the write fails", (call: number) => (call === 2 ? failed() : undefined)],
-    [
-      "no news with the title is newer than the read before",
-      (call: number) =>
-        call === 2
-          ? json({ news: [{ id: 7, title: "Release" }], total_count: 1, offset: 0, limit: 25 })
-          : undefined,
-    ],
   ])("says the files are unknown when %s, and sends the write once", async (_, list) => {
     const { client, seen } = await serve(redmine({ list }));
     const result = await callOk<Attached>(client, "news_create", { ...CREATE, uploads: [P] });
@@ -270,6 +263,34 @@ describe("news_create with uploads", () => {
       attachments_unread: expect.stringContaining("reading the news back failed"),
     });
     expect(sent(seen).filter((line) => line.startsWith("POST"))).toHaveLength(1);
+  });
+
+  it("says no news turned up when none with the title is newer than the read before", async () => {
+    const list = (call: number) =>
+      call === 2
+        ? json({ news: [{ id: 7, title: "Release" }], total_count: 1, offset: 0, limit: 25 })
+        : undefined;
+    const { client } = await serve(redmine({ list }));
+    const result = await callOk<Attached>(client, "news_create", { ...CREATE, uploads: [P] });
+    expect(result.structuredContent).toEqual({
+      ok: true,
+      attachments_unread: expect.stringContaining('no news titled "Release" turned up'),
+    });
+  });
+
+  it("finds the first news of a project", async () => {
+    const list = (call: number) =>
+      call === 1 ? json({ news: [], total_count: 0, offset: 0, limit: 1 }) : undefined;
+    const { client } = await serve(redmine({ list }));
+    const result = await callOk<Attached>(client, "news_create", { ...CREATE, uploads: [P] });
+    expect(result.structuredContent).toMatchObject({ attachments: [listed(144, "p.txt")] });
+  });
+
+  it("reads only the news with its title", async () => {
+    const other = { id: 8, title: "Roadmap", attachments: [] };
+    const { client, seen } = await serve(redmine({ alongside: [other] }));
+    await callOk<Attached>(client, "news_create", { ...CREATE, uploads: [P] });
+    expect(sent(seen).slice(3)).toEqual(["GET /news/9.json?include=attachments"]);
   });
 
   it("reads nothing without uploads", async () => {
@@ -360,6 +381,22 @@ describe("wiki_update with uploads", () => {
     const { client, seen } = await serve(redmine());
     await callOk<Attached>(client, "wiki_update", { ...UPDATE, title: "Install", uploads: [P] });
     expect(sent(seen).at(-1)).toBe("GET /projects/web/wiki/Install.json?include=attachments");
+  });
+
+  it("reads the page a redirected title points at", async () => {
+    const routes = redmine();
+    routes["GET /projects/web/wiki/Setup.json"] = () =>
+      new Response("", {
+        status: 302,
+        headers: { location: "http://redmine.test/projects/web/wiki/Install" },
+      });
+    const { client, seen } = await serve(routes);
+    const result = await callOk<Attached>(client, "wiki_update", { ...UPDATE, uploads: [P] });
+    expect(result.structuredContent).toMatchObject({ attachments: [listed(144, "p.txt")] });
+    expect(sent(seen).slice(1)).toEqual([
+      "GET /projects/web/wiki/Setup.json?include=attachments",
+      "GET /projects/web/wiki/Install.json?include=attachments",
+    ]);
   });
 
   it.each([true, false])(
@@ -495,6 +532,20 @@ describe("files_create", () => {
       kind: "invalid_input",
       detail: expect.stringContaining(message),
     });
+    expect(seen).toEqual([]);
+  });
+});
+
+describe("the upload tools on a server without write access", () => {
+  it.each([
+    ["news_create", { project_id: "web", title: "Release", description: "Notes", uploads: [{}] }],
+    ["news_update", { news_id: 5, uploads: [{}] }],
+    ["wiki_update", { project_id: "web", wiki_page_title: "Setup", text: "Steps", uploads: [{}] }],
+    ["files_create", { project_id: "web", token: "" }],
+  ])("%s refuses the write before it checks uploads", async (tool, args) => {
+    const { client, seen } = await serve({}, { access: "read-only" });
+    const result = await callError(client, tool, args);
+    expect(lastJson(result)).toMatchObject({ kind: "access_denied" });
     expect(seen).toEqual([]);
   });
 });

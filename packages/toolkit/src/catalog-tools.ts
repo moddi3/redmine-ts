@@ -33,7 +33,7 @@ import {
   writeAndReadBack,
 } from "./workflow/added-journal.ts";
 import type { WithFiles } from "./workflow/added-journal.ts";
-import { createdNewsFiles, uploadsResult } from "./workflow/attached-files.ts";
+import { createdNewsFiles, pageFiles, uploadsResult } from "./workflow/attached-files.ts";
 import { AttachmentEntry, attachmentEntry } from "./workflow/attachment-entry.ts";
 import { jsonSchema } from "./workflow/define.ts";
 import { invalidInput } from "./workflow/invalid-input.ts";
@@ -485,11 +485,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
               "attachments" in page
                 ? (page as WithFiles)
                 : await withoutFailingTheWrite(
-                    rm.wiki.get({
-                      project_id,
-                      wiki_page_title: title ?? wiki_page_title,
-                      include: ["attachments"],
-                    }),
+                    pageFiles(rm, { project_id, wiki_page_title: title ?? wiki_page_title }),
                   );
             return { structured: { ...page, ...uploadsResult(read, ids, "the page") } };
           },
@@ -562,16 +558,15 @@ function toolFor(entry: CatalogEntry): ToolSpec {
               await write();
               return { structured: { ok: true } };
             }
-            let read;
             if (entry.id === "createNews") {
-              read = await createdNewsFiles(rm, CreateNewsInput.parse(input), write);
-            } else {
-              const { news_id } = UpdateNewsInput.parse(input);
-              await write();
-              read = await withoutFailingTheWrite(
-                rm.news.get({ news_id, include: ["attachments"] }),
-              );
+              const files = await createdNewsFiles(rm, CreateNewsInput.parse(input), ids, write);
+              return { structured: { ok: true, ...files } };
             }
+            const { news_id } = UpdateNewsInput.parse(input);
+            await write();
+            const read = await withoutFailingTheWrite(
+              rm.news.get({ news_id, include: ["attachments"] }),
+            );
             return { structured: { ok: true, ...uploadsResult(read, ids, "the news") } };
           },
         };
