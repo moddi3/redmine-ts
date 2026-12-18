@@ -39,7 +39,7 @@ jobs:
       - run: vp run gen:check
         working-directory: packages/sdk
 
-  # The Version Packages pull request consumes the changesets, so it adds none.
+  # The Version Packages pull request removes the changesets, so it adds none.
   changeset:
     if: github.event_name == 'pull_request' && github.head_ref != 'changeset-release/main'
     runs-on: ubuntu-latest

@@ -1,49 +1,34 @@
-// `node scripts/check-changeset.ts [base]` fails when the commits since `base` (origin/main by default)
-// change the src/ of a published package and add no changeset under .changeset/. CI runs it on every
-// pull request, against the base branch.
-
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 
-/** The src/ files that need a changeset, or none when `added` holds one or no published package changed. */
 export function needingChangeset(
   changed: Array<string>,
   added: Array<string>,
   published: Set<string>,
 ): Array<string> {
-  if (
-    added.some((path) => /^\.changeset\/[^/]+\.md$/.test(path) && path !== ".changeset/README.md")
-  ) {
+  if (added.some((path) => /^\.changeset\/(?!README\.md$)[^/]+\.md$/.test(path))) {
     return [];
   }
   return changed.filter((path) => {
-    const match = /^packages\/([^/]+)\/src\//.exec(path);
-    return match !== null && published.has(match[1]);
+    const name = /^packages\/([^/]+)\/src\//.exec(path)?.[1];
+    return name !== undefined && published.has(name);
   });
 }
 
 function publishedPackages(): Set<string> {
-  const dirs = readdirSync(join(root, "packages"), { withFileTypes: true }).filter((entry) =>
-    entry.isDirectory(),
-  );
-  return new Set(
-    dirs
-      .filter((dir) => {
-        const manifest: unknown = JSON.parse(
-          readFileSync(join(root, "packages", dir.name, "package.json"), "utf8"),
-        );
-        return !(
-          typeof manifest === "object" &&
-          manifest !== null &&
-          "private" in manifest &&
-          manifest.private === true
-        );
-      })
-      .map((dir) => dir.name),
-  );
+  const names = readdirSync(join(root, "packages"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .filter((name) => {
+      const manifest: unknown = JSON.parse(
+        readFileSync(join(root, "packages", name, "package.json"), "utf8"),
+      );
+      return !(manifest instanceof Object && "private" in manifest && manifest.private === true);
+    });
+  return new Set(names);
 }
 
 function diff(base: string, ...args: Array<string>): Array<string> {
