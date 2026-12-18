@@ -724,7 +724,9 @@ describe("tools/call", () => {
       arguments: { group_id: 3, user_ids: [1] },
     });
     expect(result.isError).toBe(true);
-    expect(texts(result)[0]).toContain("needs Redmine 7.0");
+    expect(texts(result)[0]).toBe(
+      "groups_remove_users needs Redmine 7.0 or newer, and version is set to 6.1. Nothing was sent. redmine-mcp reads version from REDMINE_VERSION.",
+    );
     expect(lastJson(result)).toMatchObject({
       kind: "unsupported_version",
       since: "7.0",

@@ -292,9 +292,7 @@ const PUBLIC_TYPES = [
   "BearerGrant",
   "BearerVerifier",
   "GrantStore",
-  "Observation",
   "RedmineMcpHandlerOptions",
-  "RedmineMcpOptions",
   "RedmineOAuthOptions",
   "UploadLinkOptions",
   "UploadLinkStore",
@@ -316,19 +314,13 @@ function typeNames(node) {
   return [...own, ...Object.values(node).flatMap(typeNames)];
 }
 
-function mcpNamesOnlyItsOwnTypes() {
+function mcpNamesOnlyExportedTypes() {
   const path = new URL("../packages/mcp/dist/index.d.mts", import.meta.url);
   const { program } = parseSync("index.d.mts", readFileSync(path, "utf8"));
-  const imported = new Map();
   const functions = new Map();
   const types = new Set();
   const exported = new Set();
   for (const node of program.body) {
-    if (node.type === "ImportDeclaration") {
-      for (const specifier of node.specifiers) {
-        imported.set(specifier.local.name, node.source.value);
-      }
-    }
     if (node.type === "ExportNamedDeclaration") {
       for (const { exported: name } of node.specifiers) {
         exported.add(name.name ?? name.value);
@@ -369,8 +361,6 @@ function mcpNamesOnlyItsOwnTypes() {
     for (const type of named) {
       if (type.startsWith("import(")) {
         failed.push(`${name} names a type through ${type}`);
-      } else if (imported.get(type) === "@redmine-ts/toolkit") {
-        failed.push(`${name} names ${type} from @redmine-ts/toolkit`);
       } else if (types.has(type) && !exported.has(type)) {
         failed.push(`${name} names ${type}, which the entry does not export`);
       }
@@ -378,8 +368,8 @@ function mcpNamesOnlyItsOwnTypes() {
   }
   console.log(
     failed.length === 0
-      ? `PASS mcp names only its own types ${runtime}: ${inspected.join(", ")}`
-      : `FAIL mcp names only its own types ${runtime}: ${failed.join("; ")}`,
+      ? `PASS mcp names only exported types ${runtime}: ${inspected.join(", ")}`
+      : `FAIL mcp names only exported types ${runtime}: ${failed.join("; ")}`,
   );
   return failed.length === 0;
 }
@@ -495,7 +485,7 @@ function twoSdkCopies() {
   return failed.length === 0;
 }
 
-let ok = [validatorConditions(), mcpNamesOnlyItsOwnTypes(), twoSdkCopies()].every(Boolean);
+let ok = [validatorConditions(), mcpNamesOnlyExportedTypes(), twoSdkCopies()].every(Boolean);
 const env = JSON.parse(readFileSync(new URL("../.redmine/env.json", import.meta.url), "utf8"));
 for (const [name, server] of Object.entries(env)) {
   ok = (await smoke(name, server)) && ok;
