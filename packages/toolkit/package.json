@@ -1,6 +1,6 @@
 {
   "name": "@redmine-ts/toolkit",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "description": "Redmine tools for a model, with schemas, access tiers and checked results, for any agent framework",
   "keywords": [
     "agent",
