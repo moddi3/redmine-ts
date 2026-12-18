@@ -1362,6 +1362,29 @@ describe("journals under the result budget", () => {
     expect(bytes(page)).toBeLessThanOrEqual(budget);
   });
 
+  it("returns the newest note whole on a page that leaves older journals out", async () => {
+    const newest = "n".repeat(700);
+    const routes = withJournals([
+      journal(1, [], LONG),
+      journal(2, [], LONG),
+      journal(3, [], newest),
+    ]);
+    const whole = await context((await serve(routes)).client, {});
+    const expected = async (budget: number) => ({
+      ...whole,
+      journals: [
+        { ...whole.journals[1]!, ...(await notesOverview(LONG, 2, budget)) },
+        whole.journals[2]!,
+      ],
+      journals_omitted: 1,
+      journals_before: 2,
+    });
+    const budget = await fittingBudget(expected);
+    const { client } = await serve(routes, {}, { maxResultBytes: budget });
+    expect(await context(client, {})).toEqual(await expected(budget));
+    expect(bytes(await notesOverview(newest, 3, budget))).toBeLessThan(bytes({ notes: newest }));
+  });
+
   it("returns the newer of two long notes whole when either fits whole but not both", async () => {
     const routes = withJournals([
       journal(1, [], "a".repeat(5000)),

@@ -171,7 +171,7 @@ export function startWithin(text: string, bytes: number): number {
   return partEnd(
     text,
     0,
-    jsonRoom(bytes, text.length, (count) => text.slice(0, count)),
+    jsonRoom(bytes, text.length, (count) => text.slice(0, snap(text, count))),
   );
 }
 
