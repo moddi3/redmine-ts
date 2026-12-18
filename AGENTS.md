@@ -61,6 +61,7 @@ This repository holds three npm packages. `@redmine-ts/sdk` in `packages/sdk` is
 | Task                         | Start in                                                 |
 | ---------------------------- | -------------------------------------------------------- |
 | Docker contract-test servers | `docker/compose.yaml` and `scripts/redmine-env.ts`       |
+| Docker Redmines with plugins | `docker/plugins/` and `scripts/redmine-plugins.ts`       |
 | Add a Redmine version        | [CONTRIBUTING.md](CONTRIBUTING.md#add-a-redmine-version) |
 | The vendored spec            | `spec/` and [spec/README.md](spec/README.md)             |
 | Releases                     | [docs/releasing.md](docs/releasing.md)                   |

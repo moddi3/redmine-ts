@@ -1,0 +1,26 @@
+# Redmines with plugins, apart from the contract-test servers in docker/compose.yaml: its own project
+# name, ports and env file, so neither `up` nor `down` of one touches the other.
+# The images hold proprietary RedmineUP assets and must never be pushed. See ./Dockerfile.
+name: redmine-ts-plugins
+
+x-database: &database
+  DATABASE_URL: sqlite3:sqlite/redmine.db?timeout=5000
+
+services:
+  redmine70-plugins:
+    image: redmine-ts-plugins-local:7.0
+    build:
+      context: .
+      args: { REDMINE_VERSION: "7.0" }
+    pull_policy: build
+    ports: ["3170:3000"]
+    environment: *database
+
+  redmine61-plugins:
+    image: redmine-ts-plugins-local:6.1
+    build:
+      context: .
+      args: { REDMINE_VERSION: "6.1" }
+    pull_policy: build
+    ports: ["3161:3000"]
+    environment: *database
