@@ -217,10 +217,24 @@ describeServers("long text in ranges", (server) => {
     );
     expect(await continueRange(journals![0]!.notes, journals![0]!.notes_range!)).toBe(notes);
 
-    const first = await call<unknown>("issue_context", { issue_id: issue.id });
-    expect(JSON.stringify(first.structured)).toContain(
-      `Call issues_get with issue_id ${issue.id} for all of it.`,
+    const context = await call<{ issue: Issue; journals: NonNullable<Issue["journals"]> }>(
+      "issue_context",
+      { issue_id: issue.id },
     );
+    const {
+      issue: shown,
+      journals: [note],
+    } = context.structured;
+    expect(shown.description).toBe(description.slice(0, 4000));
+    expect(shown.description_range).toMatchObject({
+      offset: 0,
+      next_offset: 4000,
+      uri: descriptionUri,
+      hash: description_range!.hash,
+    });
+    expect(note?.notes_range).toMatchObject({ offset: 0, next_offset: 4000, uri: notesUri });
+    expect(await continueRange(shown.description, shown.description_range!)).toBe(description);
+    expect(await continueRange(note!.notes, note!.notes_range!)).toBe(notes);
 
     for (const [uri, whole, hash] of [
       [descriptionUri, description, withJournals.structured.description_range!.hash],
