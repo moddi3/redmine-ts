@@ -4,7 +4,7 @@ import { BY_METHOD } from "../catalog-tools.ts";
 import { roundHours } from "../hours.ts";
 import { fittingCount, jsonBytes } from "../result-budget.ts";
 import type { ResultBudget } from "../result-budget.ts";
-import { TEXT_HASH, TextRange, wholeText, withText } from "../text-range.ts";
+import { TEXT_HASH, TextRange, wholeText, withTextField } from "../text-range.ts";
 import type { TextPart, WholeText } from "../text-range.ts";
 import { descriptionUri, journalUri, notesUri, textLink } from "../text-resources.ts";
 import type { Client, ToolSpec } from "../tools.ts";
@@ -365,7 +365,7 @@ async function firstPage(
     : files.length;
   const record = { ...roundHours(fields), id: issue.id, subject: issue.subject, description };
   const head = {
-    issue: whole === undefined ? record : withText(record, "description", whole),
+    issue: whole === undefined ? record : withTextField(record, "description", whole),
     allowed_statuses: (issue.allowed_statuses ?? []).map(({ id, name, is_closed }) => ({
       id,
       name,
@@ -381,7 +381,8 @@ async function firstPage(
       ? {}
       : { watchers: issue.watchers.map(({ id, name }) => ({ id, name })) }),
   };
-  const short = cut === undefined ? head : { ...head, issue: withText(record, "description", cut) };
+  const short =
+    cut === undefined ? head : { ...head, issue: withTextField(record, "description", cut) };
   const complete = { ...head, attachments: files, attachments_omitted: 0 };
   return fitJournalPage({ complete, described: head, short }, page, fit ? budget : undefined);
 }
@@ -444,7 +445,7 @@ function shown(
   asWhole: boolean,
 ) {
   const text = asWhole ? whole : (cut ?? whole);
-  return text === undefined ? entry : withText(entry, "notes", text);
+  return text === undefined ? entry : withTextField(entry, "notes", text);
 }
 
 interface Heads<H> {

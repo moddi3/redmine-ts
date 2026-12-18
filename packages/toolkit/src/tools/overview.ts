@@ -1,6 +1,6 @@
 import { jsonBytes } from "../result-budget.ts";
 import type { ResultBudget } from "../result-budget.ts";
-import { rangeOf, startWithin, withText } from "../text-range.ts";
+import { rangeOf, startWithin, withTextField } from "../text-range.ts";
 import type { TextPart, TextRange, WholeText } from "../text-range.ts";
 
 /** The most bytes an overview's text takes as JSON. */
@@ -23,7 +23,7 @@ export function overview(
   }
   const end = startWithin(whole.text, size);
   const cut = { text: whole.text.slice(0, end), range: rangeOf(whole, 0, end) };
-  return budget.size(withText({}, field, cut)) < budget.size(withText({}, field, whole))
+  return budget.size(withTextField({}, field, cut)) < budget.size(withTextField({}, field, whole))
     ? cut
     : undefined;
 }

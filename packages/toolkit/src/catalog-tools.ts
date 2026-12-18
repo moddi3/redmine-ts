@@ -7,7 +7,14 @@ import { roundHours } from "./hours.ts";
 import { portable } from "./portable.ts";
 import { fitJournals, fitPage } from "./result-budget.ts";
 import type { ResultBudget } from "./result-budget.ts";
-import { cutField, cutText, hashOutput, rangeOutput, wholeText, withText } from "./text-range.ts";
+import {
+  cutField,
+  cutText,
+  hashOutput,
+  rangeOutput,
+  wholeText,
+  withTextField,
+} from "./text-range.ts";
 import { descriptionUri, journalUri, notesUri, textLink, wikiUri } from "./text-resources.ts";
 import type {
   AdminOnly,
@@ -735,7 +742,10 @@ async function cutIssue(record: Item, budget: ResultBudget) {
       cut
         ? {
             ...start,
-            journals: journals.with(at, withText(journals[at] ?? {}, "notes", { text, range })),
+            journals: journals.with(
+              at,
+              withTextField(journals[at] ?? {}, "notes", { text, range }),
+            ),
           }
         : start,
     );

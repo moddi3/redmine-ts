@@ -168,16 +168,28 @@ export function startWithin(text: string, bytes: number): number {
   );
 }
 
-type WithText<R, F extends string> = R & { readonly [K in `${F}_hash`]?: string } & {
-  readonly [K in `${F}_range`]?: TextRange;
+type WithHash<R, F extends string> = R & { readonly [K in `${F}_hash`]: string };
+
+type WithRange<R, F extends string> = Omit<R, `${F}_hash`> & {
+  readonly [K in `${F}_range`]: TextRange;
 };
 
-export function withText<R extends object, F extends string>(
+export function withTextField<R extends object, F extends string>(
+  record: R,
+  field: F,
+  shown: WholeText,
+): WithHash<R, F>;
+export function withTextField<R extends object, F extends string>(
+  record: R,
+  field: F,
+  shown: TextPart,
+): WithRange<R, F>;
+export function withTextField<R extends object, F extends string>(
   record: R,
   field: F,
   shown: WholeText | TextPart,
-): WithText<R, F>;
-export function withText(
+): WithHash<R, F> | WithRange<R, F>;
+export function withTextField(
   record: JsonObject,
   field: string,
   shown: WholeText | TextPart,
@@ -201,7 +213,7 @@ export async function cutField(
   }
   const whole = await wholeText(text, uri);
   return cutText(whole, 0, budget, "offset", true, (part, range, cut) =>
-    withText(record, field, cut ? { text: part, range } : whole),
+    withTextField(record, field, cut ? { text: part, range } : whole),
   );
 }
 
