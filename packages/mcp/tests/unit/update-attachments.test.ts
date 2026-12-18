@@ -251,77 +251,6 @@ describe("the files issues_update with uploads attached", () => {
     expect(sent(seen)).toEqual(["PUT /issues/7.json"]);
   });
 
-  it.each([
-    ["no token", [P, { filename: "r.txt" }], "uploads[1] has no token"],
-    ["an empty token", [{ token: "", filename: "r.txt" }], "uploads[0] has no token"],
-    [
-      "a token Redmine cannot read",
-      [{ token: "1.unknown", filename: "r.txt" }],
-      "uploads[0].token",
-    ],
-    [
-      "a token with more after its digest",
-      [{ token: "144.0a1b.txt", filename: "r.txt" }],
-      "uploads[0].token",
-    ],
-    [
-      "a token ending in a line break",
-      [{ token: "144.0a1b\n", filename: "r.txt" }],
-      "uploads[0].token",
-    ],
-    ["an uppercase digest", [{ token: "144.0A1B", filename: "r.txt" }], "uploads[0].token"],
-    ["a token with no digest", [{ token: "144.", filename: "r.txt" }], "uploads[0].token"],
-    ["a token with no id", [{ token: ".0a1b", filename: "r.txt" }], "uploads[0].token"],
-    [
-      "the same token twice",
-      [P, Q, { ...P, filename: "p2.txt" }],
-      "uploads[2] names the file of uploads[0], attachment 144",
-    ],
-    [
-      "the same token twice, first used after index 0",
-      [Q, P, { ...P, filename: "p2.txt" }],
-      "uploads[2] names the file of uploads[1], attachment 144",
-    ],
-    [
-      "the same file under a token with a leading zero",
-      [P, { token: "0144.0a1b", filename: "p2.txt" }],
-      "uploads[1] names the file of uploads[0], attachment 144",
-    ],
-  ])("refuse an entry with %s before anything is sent", async (_, uploads, message) => {
-    const { routes } = redmine();
-    const { client, seen } = await serve(routes);
-    const result = await callError(client, "issues_update", { issue_id: 7, uploads });
-    expect(lastJson(result)).toMatchObject({
-      kind: "invalid_input",
-      detail: expect.stringContaining(message),
-    });
-    expect(seen).toEqual([]);
-  });
-
-  it.each([
-    ["256 characters", "d".repeat(256), 256],
-    [
-      "255 astral characters after a no-break space, which strip keeps",
-      `\u00a0${"😀".repeat(255)}`,
-      256,
-    ],
-  ])(
-    "refuse a description of %s, which Redmine drops, before anything is sent",
-    async (_, description, length) => {
-      const { routes } = redmine();
-      const { client, seen } = await serve(routes);
-      const result = await callError(client, "issues_update", {
-        issue_id: 7,
-        uploads: [P, { ...Q, description }],
-      });
-      expect(lastJson(result)).toMatchObject({
-        kind: "invalid_input",
-        detail: expect.stringContaining(`uploads[1].description is ${length} characters`),
-      });
-      expect(seen).toEqual([]);
-    },
-  );
-
   const stripped = { NUL: "\0", tab: "\t", LF: "\n", VT: "\v", FF: "\f", CR: "\r", space: " " };
 
   it.each([
@@ -370,6 +299,80 @@ describe("the files issues_update with uploads attached", () => {
     expect(result.structuredContent).toEqual({ ok: true });
     expect(sent(seen)).toEqual(["PUT /issues/7.json"]);
   });
+});
+
+describe.each([
+  ["issues_update", { issue_id: 7 }],
+  ["issues_create", { project_id: 1, subject: "Login fails" }],
+])("%s", (tool, input) => {
+  it.each([
+    ["no token", [P, { filename: "r.txt" }], "uploads[1] has no token"],
+    ["an empty token", [{ token: "", filename: "r.txt" }], "uploads[0] has no token"],
+    [
+      "a token Redmine cannot read",
+      [{ token: "1.unknown", filename: "r.txt" }],
+      "uploads[0].token",
+    ],
+    [
+      "a token with more after its digest",
+      [{ token: "144.0a1b.txt", filename: "r.txt" }],
+      "uploads[0].token",
+    ],
+    [
+      "a token ending in a line break",
+      [{ token: "144.0a1b\n", filename: "r.txt" }],
+      "uploads[0].token",
+    ],
+    ["an uppercase digest", [{ token: "144.0A1B", filename: "r.txt" }], "uploads[0].token"],
+    ["a token with no digest", [{ token: "144.", filename: "r.txt" }], "uploads[0].token"],
+    ["a token with no id", [{ token: ".0a1b", filename: "r.txt" }], "uploads[0].token"],
+    [
+      "the same token twice",
+      [P, Q, { ...P, filename: "p2.txt" }],
+      "uploads[2] names the file of uploads[0], attachment 144",
+    ],
+    [
+      "the same token twice, first used after index 0",
+      [Q, P, { ...P, filename: "p2.txt" }],
+      "uploads[2] names the file of uploads[1], attachment 144",
+    ],
+    [
+      "the same file under a token with a leading zero",
+      [P, { token: "0144.0a1b", filename: "p2.txt" }],
+      "uploads[1] names the file of uploads[0], attachment 144",
+    ],
+  ])("refuse an entry with %s before anything is sent", async (_, uploads, message) => {
+    const { client, seen } = await serve({});
+    const result = await callError(client, tool, { ...input, uploads });
+    expect(lastJson(result)).toMatchObject({
+      kind: "invalid_input",
+      detail: expect.stringContaining(message),
+    });
+    expect(seen).toEqual([]);
+  });
+
+  it.each([
+    ["256 characters", "d".repeat(256), 256],
+    [
+      "255 astral characters after a no-break space, which strip keeps",
+      `\u00a0${"😀".repeat(255)}`,
+      256,
+    ],
+  ])(
+    "refuse a description of %s, which Redmine drops, before anything is sent",
+    async (_, description, length) => {
+      const { client, seen } = await serve({});
+      const result = await callError(client, tool, {
+        ...input,
+        uploads: [P, { ...Q, description }],
+      });
+      expect(lastJson(result)).toMatchObject({
+        kind: "invalid_input",
+        detail: expect.stringContaining(`uploads[1].description is ${length} characters`),
+      });
+      expect(seen).toEqual([]);
+    },
+  );
 });
 
 describe("issues_update with notes and no uploads", () => {

@@ -149,19 +149,6 @@ describe("the files issues_create with uploads attached", () => {
     expect(sent(seen)).toEqual(["POST /issues.json"]);
   });
 
-  it("refuse the same file under two tokens before anything is sent", async () => {
-    const { client, seen } = await serve(redmine());
-    const result = await callError(client, "issues_create", {
-      ...CREATE,
-      uploads: [P, { token: "0144.0a1b" }],
-    });
-    expect(lastJson(result)).toMatchObject({
-      kind: "invalid_input",
-      detail: expect.stringContaining("uploads[1] names the file of uploads[0], attachment 144"),
-    });
-    expect(seen).toEqual([]);
-  });
-
   it("pass Redmine's refusal through", async () => {
     const routes = redmine({
       post: () => json({ errors: ["1 file(s) could not be saved."] }, 422),

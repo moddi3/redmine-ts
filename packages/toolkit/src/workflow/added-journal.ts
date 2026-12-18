@@ -62,7 +62,7 @@ export const CreatedFiles: z.ZodObject<{
     .array(AttachmentEntry)
     .optional()
     .describe(
-      "With uploads or include attachments: the issue's files, each as issue_context lists it, with id for attachments_download. With uploads, only the files they attached, one for each entry of uploads that is on the issue, in the order of uploads. Redmine may change a filename, such as a:b.txt to a_b.txt.",
+      "The issue's files, each as issue_context lists it, with id for attachments_download. With uploads, only the files they attached, in the order of uploads. Redmine may change a filename, such as a:b.txt to a_b.txt.",
     ),
   not_attached: z
     .array(z.int())
@@ -76,7 +76,7 @@ export const RETURNS_JOURNAL =
   "With notes, journal: {id, note} is the journal they were added in, its id for journals_update and its N in #note-N.";
 
 export const RETURNS_ATTACHMENTS =
-  "With uploads, attachments lists the files they attached, in the order of uploads, and not_attached the indexes of any that are not on the issue. A file Redmine dropped for its new filename attaches when sent again without filename. Each entry needs a token from attachments_upload, once, and a description of at most 255 characters.";
+  "With uploads, attachments lists the files they attached, in the order of uploads, and not_attached the indexes of the rest. A file Redmine dropped for its new filename attaches when sent to issues_update without filename. Each entry needs a token from attachments_upload, once, and a description of at most 255 characters.";
 
 /**
  * The pattern Redmine's Attachment.find_by_token reads a token with. In Ruby, ^ and $ also match at a line

@@ -371,21 +371,21 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           run: async (rm, input) => {
             const { uploads = [], include = [] } = CreateIssueInput.parse(input);
             const ids = uploadIds(uploads);
+            const ask = ids.length > 0 && !include.includes("attachments");
             const issue = await record(
               rm,
-              ids.length === 0 || include.includes("attachments")
-                ? input
-                : { ...input, include: [...include, "attachments"] },
+              ask ? { ...input, include: [...include, "attachments"] } : input,
             );
-            // The catalog types every record as JSON; the client returns an Issue here.
-            const { attachments } = issue as Pick<Issue, "attachments">;
+            // Not parsed: a mismatch would fail a create Redmine already saved, and a retry would duplicate it.
+            const files = issue as Pick<Issue, "attachments">;
+            if (ids.length > 0) {
+              return { structured: { ...issue, ...filesAttached(files, ids) } };
+            }
+            if (files.attachments === undefined) {
+              return { structured: issue };
+            }
             return {
-              structured: {
-                ...issue,
-                ...(ids.length > 0
-                  ? filesAttached({ attachments }, ids)
-                  : attachments && { attachments: attachments.map(attachmentEntry) }),
-              },
+              structured: { ...issue, attachments: files.attachments.map(attachmentEntry) },
             };
           },
         };

@@ -135,7 +135,7 @@ Expose filter value words, such as `open`, in the SDK catalog, so that the serve
 
 Five tools take upload tokens. Redmine 6.1 and 7.0 can answer success and drop a file whose new `filename` they reject, so the agent cannot tell from the answer alone which files the record has. `issues_update` returns `attachments` and `not_attached` since #160. `issues_create` does too, from its own 201 response with `include=attachments`, so it sends no other request. [Results](mcp/tools.md#results) describes both.
 
-Open, from #167: `news_create`, `news_update`, `wiki_update` and `files_create` still return nothing about their uploads. The spec gives `news_create`, `news_update` and `files_create` an empty response, so each would need one read after the write. `wiki_update` returns the page and takes `include=attachments`, so it may need none, as `issues_create` did. Measure each on Redmine 6.1 and 7.0 before changing it.
+#167 still tracks four tools. `news_create`, `news_update`, `wiki_update` and `files_create` return nothing about their uploads. The spec gives `news_create`, `news_update` and `files_create` an empty response, so each would need one read after the write. `wiki_update` returns the page and takes `include=attachments`, so it may need none, as `issues_create` did. Measure each on Redmine 6.1 and 7.0 before changing it.
 
 ## Known limitations
 
