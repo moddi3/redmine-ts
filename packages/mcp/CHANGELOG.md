@@ -1,5 +1,46 @@
 # @redmine-ts/mcp
 
+## 0.21.0
+
+### Minor Changes
+
+- c5db94f: `tools/list` now marks every update tool with `idempotentHint: false`. A client that retries idempotent tools after a timeout no longer retries an update, so it no longer posts a comment twice.
+
+  - `issues_update`, `issues_apply_update`, `issues_transition` and `text_edit` list `idempotentHint: false`. Redmine adds a journal each time one of them sends notes.
+  - Every other tool that sends `PUT` or `PATCH` lists `idempotentHint: false` too, such as `projects_update`, `wiki_update`, `time_entries_update`, `journals_update` and `attachments_update`.
+  - Reads and deletes still list `idempotentHint: true`. `readOnlyHint` and `destructiveHint` do not change.
+
+- 4be0823: The tool descriptions no longer name `REDMINE_URL` or "this server". The description of `raw_request` says that `path` is relative to the base URL. A client that caches `tools/list` sees the new texts once its cache expires.
+
+  An error result now has the toolkit's sentence first, and then the server adds a sentence that names its own setting:
+
+  | Kind                       | The server adds                                                                                                                                        |
+  | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | `plugin_off`               | `redmine-mcp reads that option from REDMINE_MCP_PLUGINS or --plugins.`                                                                                 |
+  | `not_listed`               | `redmine-mcp reads that option from REDMINE_MCP_TOOLS or --tools.`                                                                                     |
+  | `unauthorized`             | `For this server, check REDMINE_API_KEY, or the X-Redmine-API-Key header over HTTP; over OAuth, the sign-in was revoked in Redmine, so sign in again.` |
+  | `unsupported_version`      | `redmine-mcp reads version from REDMINE_VERSION.`                                                                                                      |
+  | `moved`, with a `base_url` | `redmine-mcp reads baseUrl from REDMINE_URL.`                                                                                                          |
+
+  A `raw_request` 401 on a path outside Redmine's API gets no added sentence. Its JSON has the new field `outside_api: true`.
+
+  A tools setting that selects only plugin tools stops the server at startup with a new text, such as `REDMINE_MCP_TOOLS selects no tool that is listed without the checklists plugin, which checklists_update needs. Add it to REDMINE_MCP_PLUGINS or --plugins.` The text no longer ends in `Set one with REDMINE_MCP_FILES_DIR.` when the selection also holds `attachments_save`. `createRedmineMcpHandler` ends the same error with `Add it to the plugins option.`
+
+  The main entry no longer exports `RedmineMcpOptions` or `Observation`. Import `RedmineToolsOptions` and `Observation` from `@redmine-ts/toolkit`. `createRedmineMcpServer` takes `RedmineToolsOptions`.
+
+### Patch Changes
+
+- 59a8188: `text_edit` now returns an error result of kind `invalid_input` when hiding one of the server's credentials forms another in the text. Two tokens of one bearer source can do that. It writes nothing. The request used to fail with a JSON-RPC error and no tool result.
+- f2ebd51: The upload tools refuse the same entries as before, still before they send anything, and the checks now come from the SDK's `checkUploads`. The refusals of a missing token and of a token Redmine cannot read no longer name `attachments_upload`. They say what an upload returns.
+- Updated dependencies [c5db94f]
+- Updated dependencies [59a8188]
+- Updated dependencies [c608f11]
+- Updated dependencies [f2ebd51]
+- Updated dependencies [4be0823]
+- Updated dependencies [f2ebd51]
+  - @redmine-ts/toolkit@0.21.0
+  - @redmine-ts/sdk@0.17.0
+
 ## 0.20.0
 
 ### Minor Changes

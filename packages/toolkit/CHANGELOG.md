@@ -1,5 +1,42 @@
 # @redmine-ts/toolkit
 
+## 0.21.0
+
+### Minor Changes
+
+- c5db94f: `createRedmineTools` now sets `idempotentHint` from the SDK catalog's `safety` instead of the HTTP method. A caller that retries the tools marked idempotent no longer retries an update, so it no longer adds a journal twice.
+
+  - A tool whose operation is `write` has `idempotentHint: false`. That covers every `POST`, `PUT` and `PATCH` tool, such as `issues_update`.
+  - `issues_apply_update`, `issues_transition` and `text_edit` have `idempotentHint: false`.
+
+- 59a8188: `hidingKeys(fetch, redact)` now reads every response body as text, a successful download included. It used to pass a response through unread when the request carried `Accept: */*`, which the SDK sends for a download. A client that downloads files through `hidingKeys` now gets changed bytes. Such a client needs `hidingKeys(fetch, redact, { errorsOnly: true })`. With that option, `hidingKeys` passes each successful response through unread and still hides keys in the others.
+
+  The tools now download every file through a client with `errorsOnly`. `attachments_download`, `attachments_save`, `text_read` and `readText` of `redmine://attachments/{id}` get a file's bytes whatever `Accept` header the SDK sends. `attachments_download` and `readText` still hide the credential in the text of a text file. A failed download still has its keys hidden.
+
+  `text_edit` now returns an error result of kind `invalid_input` when hiding one of its credentials forms another in the text. It used to reject the promise of `call` with a plain `Error`. It writes nothing in either case.
+
+- 4be0823: The tool texts name only the options of `createRedmineTools`. They no longer name the environment variables, flags, or OAuth sign-in of `@redmine-ts/mcp`, and they no longer say "this server".
+
+  - `call` refuses a plugin tool with `checklists_update needs the checklists plugin, which the plugins option leaves out. Nothing was sent.`
+  - `call` refuses a tool that `tools` leaves out, and the text names the `tools` option.
+  - A 401 says `Redmine rejected the credentials (401). Check the API key or token in auth.`
+  - A redirect to another Redmine address says to use that address as `baseUrl`.
+  - A version refusal says that `version` is set to the declared version.
+  - The description of `raw_request` and of its `path` say that the path is relative to the base URL.
+  - The descriptions of `attachments_upload` and `attachments_save` name the files directory, not the server's.
+  - `forLog` writes `forLog could not copy this error for the log` for an error it cannot copy.
+
+  `noneListed` returns a `NoneListed` object instead of a string. The object is `{kind: "plugin", plugin, tool}`, `{kind: "files_dir", tool}`, or `{kind: "access", access, version}`. Your program words it with its own settings. The new `noneListedText(reason)` words it in English with the options of `createRedmineTools`. The main entry exports both `noneListedText` and the type `NoneListed`.
+
+  The JSON of a `raw_request` 401 on a path outside Redmine's API has the new field `outside_api: true`.
+
+### Patch Changes
+
+- f2ebd51: The upload tools refuse the same entries as before, still before they send anything, and the checks now come from the SDK's `checkUploads`. The refusals of a missing token and of a token Redmine cannot read no longer name `attachments_upload`. They say what an upload returns.
+- Updated dependencies [c608f11]
+- Updated dependencies [f2ebd51]
+  - @redmine-ts/sdk@0.17.0
+
 ## 0.20.0
 
 ### Minor Changes

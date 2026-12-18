@@ -1,5 +1,12 @@
 # @redmine-ts/sdk
 
+## 0.17.0
+
+### Minor Changes
+
+- c608f11: `onEvent` events now mask credentials in URLs. A `request` event's `url` shows `REDACTED` in place of the user name, the password, the value of a `key` parameter, and each query value or path that holds the API key or the bearer token that the request sent, in any encoding. When a request goes outside `baseUrl`, such as a download redirected to signed storage, its `url` also shows `REDACTED` in place of the user name, the password, the query, and the fragment. An `error` event masks the `location` of a `moved` error the same way. The error that the call throws keeps the `location` that Redmine sent. The path of an address outside `baseUrl`, an error's `body`, and its `cause` stay as they are.
+- f2ebd51: `issues.create`, `issues.update`, `news.create`, `news.update`, `wiki.update` and `documents.create` now refuse four kinds of `uploads` entries that Redmine would not attach, with `invalid_input`, before they send anything. They refuse an entry without a token, a token that Redmine cannot read, two tokens of one file, and a `description` over 255 characters after Redmine strips its ends. Redmine answered such a `description` with success and dropped the file. The check leaves `filename` alone, and Redmine still drops a file whose name it refuses, such as one over 255 characters. The check also runs on a list of references alone. The error names the entry, such as `uploads[1].description is 300 characters`. The new export `checkUploads(uploads)` runs the same checks without a request and returns the attachment id of each token.
+
 ## 0.16.0
 
 ### Minor Changes
