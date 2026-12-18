@@ -93,6 +93,8 @@ Done: `issue_context` returns a long description or long notes as an overview wi
 
 Done: the overview takes an eighth of the result budget in bytes, 4,000 bytes at the default budget, in place of a fixed 4000 characters. A Cyrillic and a Latin note get overviews of the same bytes, and the `redmine://issues/{id}` resource takes the same share. The overview ends at a line break in its second half and never inside a character. At the smallest budget of 1,000 bytes, a page with a long note keeps older journals beside its overview of 125 bytes, where the fixed 4000 characters left the long note alone on the page.
 
+Done: `text_read` takes `from_end: true`. It returns the last part of a text that fits the budget, from a line start. So one call shows the error at the end of a log. It takes no `offset`. On Redmine 6.1, 7.0 and 7.0 under a subpath, a contract test reads the end of a 400 KB log within 32,000 bytes. [Page a text with `text_read`](mcp/tools.md#page-a-text-with-text_read) describes it.
+
 Done: `issues_get` returns a long or multi-line description change, and a multi-line custom field change, as the line diff that `issue_context` shows, in place of the old and new text (#253). A contract test on Redmine 6.1 and 7.0 edits a description of about 6,000 characters eight times, and the journals shrink from 127,809 bytes to 6,370. [Result size](mcp/tools.md#result-size) describes the diff.
 
 Open, from #168: `issues_get` still returns children, relations, changesets, attachments and watchers whole, so an issue with about 1,000 changesets can pass the budget. `projects_get`, `users_get`, `groups_get` and `news_get` return their includes whole, and stay that way until a real record needs a change.

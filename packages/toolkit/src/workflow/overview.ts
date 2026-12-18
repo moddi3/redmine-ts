@@ -1,6 +1,6 @@
 import { jsonBytes } from "../result-budget.ts";
 import type { ResultBudget } from "../result-budget.ts";
-import { endWithin, wholeText } from "../text-range.ts";
+import { startWithin, wholeText } from "../text-range.ts";
 import type { TextRange } from "../text-range.ts";
 
 /** The bytes an overview's text takes as JSON: an eighth of the budget. */
@@ -27,7 +27,7 @@ export async function overview(
   if (jsonBytes(text) <= size) {
     return undefined;
   }
-  const end = endWithin(text, 0, size);
+  const end = startWithin(text, size);
   const { hash } = await wholeText(text, uri);
   const cut = {
     text: text.slice(0, end),
