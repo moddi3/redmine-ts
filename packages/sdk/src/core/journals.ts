@@ -136,6 +136,7 @@ export function createJournalCheck(
   send: CheckedCall,
 ): (op: Op, input: unknown, options: CallOptions) => Sent {
   const guarded = async (op: Op, input: RawRecord, key: string, options: CallOptions) => {
+    engine.assertAllowed(op);
     const { [key]: proof, ...rest } = input;
     const last_journal_id = readProof(proof, key, op.id);
     return await send(op, rest, options, async () => {

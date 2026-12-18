@@ -81,8 +81,5 @@ try {
   for (const journal of error.data.journals) {
     console.log(`#${journal.id} ${journal.user.name}: ${journal.notes ?? ""}`);
   }
-  await rm.issues.update({
-    ...fixed,
-    expect: { last_journal_id: error.data.newest_journal_id ?? 0 },
-  });
+  // Decide again with these journals. A new update passes error.data.newest_journal_id as last_journal_id.
 }

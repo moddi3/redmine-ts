@@ -183,13 +183,12 @@ describe("issues.update with expect", () => {
     expect(sent.map((r) => r.headers.get("x-redmine-switch-user"))).toEqual(["jsmith", "jsmith"]);
   });
 
-  test("a read-only client refuses before the read", async () => {
+  test("a read-only client refuses before the read, and before it checks the proof", async () => {
     const { rm, requests } = client(issueWith([]), { access: "read-only" });
-    const error = await failure(
-      rm.issues.update({ issue_id: 42, notes: "hi", expect: { last_journal_id: 0 } }),
-    );
-
-    expect(error.data).toMatchObject({ kind: "access_denied", method: "PUT" });
+    for (const proof of [{ last_journal_id: 0 }, { last_journal_id: -1 }]) {
+      const error = await failure(rm.issues.update({ issue_id: 42, notes: "hi", expect: proof }));
+      expect(error.data).toMatchObject({ kind: "access_denied", method: "PUT" });
+    }
     expect(requests).toHaveLength(0);
   });
 
@@ -301,14 +300,25 @@ describe("issues.transition with expect", () => {
     expect(methods(requests)).toEqual(["GET", "PUT"]);
   });
 
-  test("a read-only client refuses before the read", async () => {
+  test("a read-only client refuses before the read, and before it checks the proof", async () => {
     const { rm, requests } = client(issueWith([], statuses), { access: "read-only" });
+    for (const proof of [{ last_journal_id: 0 }, { last_journal_id: -1 }]) {
+      const error = await failure(
+        rm.issues.transition({ issue_id: 42, status_id: 2, expect: proof }),
+      );
+      expect(error.kind).toBe("access_denied");
+    }
+    expect(requests).toHaveLength(0);
+  });
+
+  test("refuses a stale proof even when the issue already has the status and there are no notes", async () => {
+    const { rm, requests } = client(issueWith([journal(7), journal(8)], statuses));
     const error = await failure(
-      rm.issues.transition({ issue_id: 42, status_id: 2, expect: { last_journal_id: 0 } }),
+      rm.issues.transition({ issue_id: 42, status_id: 1, expect: { last_journal_id: 7 } }),
     );
 
-    expect(error.kind).toBe("access_denied");
-    expect(requests).toHaveLength(0);
+    expect(error.data).toMatchObject({ kind: "conflict", reason: "journals_since" });
+    expect(methods(requests)).toEqual(["GET"]);
   });
 });
 

@@ -68,17 +68,15 @@ try {
   for (const journal of error.data.journals) {
     console.log(`#${journal.id} ${journal.user.name}: ${journal.notes ?? ""}`);
   }
-  await rm.issues.update({
-    ...fixed,
-    expect: { last_journal_id: error.data.newest_journal_id ?? 0 },
-  });
+  // Decide again with these journals. A new update passes error.data.newest_journal_id as last_journal_id.
 }
 ```
 
 - With `expect`, the call first sends `GET issues/<id>.json?include=journals` with the same options as the update, `as` included, so it sees the journals that the user it writes as can see. It sends the update only when no visible journal has a higher id than `last_journal_id`, and when `last_journal_id` is `0` or the id of a visible journal of the issue. Otherwise it fails with `conflict`, and nothing is sent. [Handle errors](errors.md#refuse-a-write-over-journals-you-have-not-read) describes the error.
 - The call checks `access`, the declared `version`, the input, and whether a `no-delete` client would refuse the update before it reads. A refused call sends nothing. `expect` itself never reaches Redmine.
 - The client compares ids, never positions. Journal ids come from one sequence for every issue, with gaps, and Redmine lists journals newest first for a user who reads comments that way.
-- `issues.transition` already reads the issue for its allowed statuses. With `expect`, that same read also asks for journals, so the call still sends one `GET`.
+- `issues.transition` already reads the issue for its allowed statuses. With `expect`, that same read also asks for journals, so the call still sends one `GET`. It checks the journals before it compares statuses, so a stale `last_journal_id` refuses even a call that would send nothing, because the issue already has the status.
+- Your own update adds a journal too, and `update` returns nothing. Read the journals again before another update with `expect`.
 - Without `expect`, an update sends no extra request. The read costs one request. On an issue with 1,000 journals, it took about 80 to 90 ms and 312 KB, against about 9 ms without journals, on Redmine 6.1 and 7.0 in the contract-test containers.
 - A journal can still land between the read and the update. The check narrows that window and does not close it.
 - `journalsAfter(journals, lastJournalId)` makes the same comparison on journals you already read, with no request. It returns the journals above `lastJournalId` in ascending order, the highest id, and `refusal`, which is `"journals_since"`, `"journal_unknown"`, or `null` when an update may go ahead.

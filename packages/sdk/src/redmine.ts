@@ -189,9 +189,9 @@ export function createIssueTransition(
   { get, update }: TransitionOps,
 ): Extras["issues"]["transition"] {
   return async ({ issue_id, status_id, notes, expect }, options) => {
+    engine.assertAllowed(update, get);
     const last_journal_id =
       expect === undefined ? undefined : readProof(expect, "expect", update.id);
-    engine.assertAllowed(update, get);
     const include =
       last_journal_id === undefined ? ["allowed_statuses"] : ["journals", "allowed_statuses"];
     const issue = await engine.call(get, { issue_id, include }, options);
