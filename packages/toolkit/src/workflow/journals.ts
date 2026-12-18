@@ -117,10 +117,6 @@ const RawDetail = z.object({
   new_value: z.string().nullable(),
 });
 
-/**
- * `issue` as Redmine sends it, with `diff` in place of `old_value` and `new_value` in each journal detail that
- * `issue_context` shows as a diff.
- */
 export function withDiffs(issue: JsonObject): JsonObject {
   const { journals } = issue;
   if (!Array.isArray(journals)) {
