@@ -155,3 +155,39 @@ describe("a browser's opaque redirect", () => {
     expect(requests).toBe(1);
   });
 });
+
+describe("text_edit and a credential that hiding another forms in the text", () => {
+  /** The newer token starts with the end of the placeholder, so hiding the older one forms it in the text. */
+  const OLDER = "fake-token-aaaaaaaaaaaaaaaaaaaa";
+  const TAIL = "fake-tail-bbbbbbbbbbbb";
+  const NEWER = `toolkit]${TAIL}`;
+
+  test("returns an error result and writes nothing", async () => {
+    let tokens = 0;
+    const writes: Array<string> = [];
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      if (init?.method !== undefined && init.method !== "GET") {
+        writes.push(`${init.method} ${String(input)}`);
+        return new Response(null, { status: 204 });
+      }
+      return json({ issue: { id: 7, description: `${OLDER}${TAIL}`, journals: [] } });
+    };
+    const theirs = tools({ bearer: { token: () => (tokens++ === 0 ? OLDER : NEWER) } }, fetch);
+    await theirs.call("raw_request", { method: "GET", path: "issues/7.json" });
+
+    const result = await theirs.call("text_edit", {
+      uri: "redmine://issues/7/description",
+      hash: "sha256:0",
+      edits: [{ old: "fake", new: "real" }],
+    });
+
+    const last = result.content.at(-1);
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(last?.type === "text" ? last.text : "null")).toMatchObject({
+      kind: "invalid_input",
+    });
+    expect(JSON.stringify(result)).not.toContain(OLDER);
+    expect(JSON.stringify(result)).not.toContain(NEWER);
+    expect(writes).toEqual([]);
+  });
+});

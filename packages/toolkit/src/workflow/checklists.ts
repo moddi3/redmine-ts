@@ -307,7 +307,7 @@ export function checklistsUpdateTool(access: Access): ToolSpec {
         .describe("Every item of the issue's checklist after the change, top first."),
     }),
     tier: "write",
-    annotations: { ...BY_METHOD.PUT.annotations, idempotentHint: false },
+    annotations: BY_METHOD.PUT.annotations,
     run: async (rm, input, { access: mode }) => {
       const { issue_id, add, change, delete: removed } = input;
       if (add.length + change.length + removed.length === 0) {

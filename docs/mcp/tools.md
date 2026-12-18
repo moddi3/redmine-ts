@@ -33,16 +33,16 @@ Eleven hand-written tools, twelve with a files directory or upload links, cover 
 
 Each tool takes its name from the SDK method it calls, as `<resource>_<verb>` in snake case. `rm.issues.list` becomes `issues_list`, `rm.timeEntries.create` becomes `time_entries_create`, and `rm.issues.addWatcher` becomes `issues_add_watcher`. `tools/list` returns them in the SDK's catalog order, so the order is the same on every start.
 
-Every tool has a `title` and all four hints, set from its HTTP method:
+Every tool has a `title` and all four hints. Its HTTP method sets `readOnlyHint` and `destructiveHint`. The SDK catalog's `safety` sets `idempotentHint`: `read` and `idempotent` give `true`, and `write` gives `false`. Today every `GET` is `read`, every `DELETE` is `idempotent`, and every `POST`, `PUT` and `PATCH` is `write`:
 
 | Method           | `readOnlyHint` | `destructiveHint` | `idempotentHint` | `openWorldHint` |
 | ---------------- | -------------- | ----------------- | ---------------- | --------------- |
 | `GET`            | `true`         | `false`           | `true`           | `false`         |
 | `POST`           | `false`        | `false`           | `false`          | `false`         |
-| `PUT` or `PATCH` | `false`        | `true`            | `true`           | `false`         |
+| `PUT` or `PATCH` | `false`        | `true`            | `false`          | `false`         |
 | `DELETE`         | `false`        | `true`            | `true`           | `false`         |
 
-An update counts as destructive because it overwrites data that exists. `openWorldHint` is `false` because the tools reach only your Redmine instance.
+An update counts as destructive because it overwrites data that exists. The SDK marks every update as `write`, so no update is idempotent. On an issue, Redmine adds a journal each time an update carries notes. A client that sends `issues_update` with `notes` again after a timeout posts the comment twice. For the same reason, the SDK does not retry a `write` operation after a timeout, a network error, or a 502, 503 or 504. `openWorldHint` is `false` because the tools reach only your Redmine instance.
 
 Inputs take ids, not names. `reference_data` maps the common names to ids in one call. For an issue update, `issues_propose_update` takes the names and returns the ids, and `issues_apply_update` writes them. A tool's description also names where to find each id it takes. For `user_id`, the description names `people_find`, which finds only a project's members and an issue's people. Where `people_find` cannot find the user, the description names `users_list`. That is the case on the tools that need an admin key, and on `memberships_create`, which adds someone who is not a member yet.
 
@@ -109,23 +109,23 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 
 | Tools setting                  | Plugins      | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
 | ------------------------------ | ------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |
-| (every tool)                   | (none)       | full      |   103 | 313,746 |        143,921 |       104,414 |       41,369 |
-| (every tool)                   | (none)       | no-delete |    84 | 296,590 |        140,957 |        98,651 |       37,418 |
+| (every tool)                   | (none)       | full      |   103 | 313,766 |        143,921 |       104,414 |       41,369 |
+| (every tool)                   | (none)       | no-delete |    84 | 296,610 |        140,957 |        98,651 |       37,418 |
 | (every tool)                   | (none)       | read-only |    47 | 180,194 |         99,270 |        46,550 |       23,402 |
-| `workflow`                     | (none)       | full      |    12 |  67,257 |         43,410 |        10,913 |        9,989 |
-| `workflow`                     | (none)       | no-delete |    12 |  67,364 |         43,410 |        10,913 |       10,096 |
+| `workflow`                     | (none)       | full      |    12 |  67,260 |         43,410 |        10,913 |        9,989 |
+| `workflow`                     | (none)       | no-delete |    12 |  67,367 |         43,410 |        10,913 |       10,096 |
 | `workflow`                     | (none)       | read-only |     7 |  46,148 |         31,763 |         6,364 |        6,259 |
-| `issues,time_entries`          | (none)       | full      |    15 |  65,843 |         31,360 |        24,103 |        6,947 |
-| `issues,time_entries`          | (none)       | no-delete |    10 |  60,571 |         30,580 |        21,878 |        5,845 |
+| `issues,time_entries`          | (none)       | full      |    15 |  65,845 |         31,360 |        24,103 |        6,947 |
+| `issues,time_entries`          | (none)       | no-delete |    10 |  60,573 |         30,580 |        21,878 |        5,845 |
 | `issues,time_entries`          | (none)       | read-only |     5 |  33,568 |         18,868 |        10,410 |        3,168 |
-| `workflow,issues,time_entries` | (none)       | full      |    26 | 130,116 |         73,534 |        34,390 |       16,040 |
-| `workflow,issues,time_entries` | (none)       | no-delete |    21 | 124,951 |         72,754 |        32,165 |       15,045 |
+| `workflow,issues,time_entries` | (none)       | full      |    26 | 130,121 |         73,534 |        34,390 |       16,040 |
+| `workflow,issues,time_entries` | (none)       | no-delete |    21 | 124,956 |         72,754 |        32,165 |       15,045 |
 | `workflow,issues,time_entries` | (none)       | read-only |    11 |  76,732 |         49,395 |        16,148 |        8,531 |
-| (every tool)                   | `checklists` | full      |   104 | 317,974 |        145,274 |       106,262 |       42,140 |
-| (every tool)                   | `checklists` | no-delete |    85 | 300,828 |        142,310 |       100,499 |       38,199 |
+| (every tool)                   | `checklists` | full      |   104 | 317,994 |        145,274 |       106,262 |       42,140 |
+| (every tool)                   | `checklists` | no-delete |    85 | 300,848 |        142,310 |       100,499 |       38,199 |
 | (every tool)                   | `checklists` | read-only |    47 | 180,870 |         99,895 |        46,550 |       23,453 |
-| `workflow,checklists`          | `checklists` | full      |    13 |  71,485 |         44,763 |        12,761 |       10,760 |
-| `workflow,checklists`          | `checklists` | no-delete |    13 |  71,602 |         44,763 |        12,761 |       10,877 |
+| `workflow,checklists`          | `checklists` | full      |    13 |  71,488 |         44,763 |        12,761 |       10,760 |
+| `workflow,checklists`          | `checklists` | no-delete |    13 |  71,605 |         44,763 |        12,761 |       10,877 |
 | `workflow,checklists`          | `checklists` | read-only |     7 |  46,824 |         32,388 |         6,364 |        6,310 |
 
 ### Choose tools by group
@@ -138,7 +138,7 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 - When `--tools` and `REDMINE_MCP_TOOLS` are both set, the server lists only the tools that both select.
 - An unknown name stops the server at startup, and the message lists the groups. For a name that starts with a group, such as `issues_lst`, it also lists the tools of that group. The `tools` option throws a `TypeError` instead.
 - A selection that the access mode or the declared version leaves empty also stops the server at startup, such as `issues_delete` with `read-only`, and so does `attachments_save` without a files directory. `createRedmineMcpHandler` throws a `TypeError` for it. The admin check does not, because it depends on each key.
-- A call to a tool that the setting leaves out returns an error result that names the `tools` option, `REDMINE_MCP_TOOLS`, `--tools`, and the tool's group, and the server sends nothing to Redmine. Its JSON has the kind `not_listed`.
+- A call to a tool that the setting leaves out returns an error result that names the setting and the tool's group, and the server sends nothing to Redmine. Its JSON has the kind `not_listed`.
 - The server leaves out of its instructions each sentence that names a tool it does not list, and the paragraph on paging when it lists no list tool. Tool descriptions stay the same, so `issue_context` still names `issues_get`.
 - The `checklists` group holds the plugin tools of the `checklists` plugin. The tools setting filters them like any group, but never lists them without the [plugins setting](#plugin-tools). A selection that names only `checklists` without that setting stops the server at startup.
 - `raw_request` is listed only when the setting names `workflow` or `raw_request`. It reaches every REST path, plugins included, so it covers the operations the chosen groups leave out. Keep it unless the agent must stay with the typed tools. [Safety checklist](security.md#safety-checklist) says what it can reach.
@@ -376,9 +376,9 @@ A failed Redmine request comes back as a tool result with `isError: true`, never
 
 - A call that the server's own mode refuses.
 - A request in which Redmine may have applied a write.
-- A Redmine 401 on a path outside its REST formats, `.json` and `.xml`. Its JSON has `outside_api: true`.
+- A Redmine 401 on a path outside its REST formats, `.json` and `.xml`.
 
-The first text block says what went wrong and what to do. For the kinds `plugin_off`, `not_listed`, `unauthorized`, `unsupported_version`, and `moved` with a `base_url`, the toolkit names its own option there, and the server adds a sentence that names its setting, such as `REDMINE_MCP_PLUGINS` or `REDMINE_URL`. The last text block is the SDK's error as JSON, with a `kind` such as `validation`, `not_found`, `conflict`, `invalid_input`, `access_denied`, or `unsupported_version`.
+The first text block says what went wrong and what to do. The last text block is the SDK's error as JSON, with a `kind` such as `validation`, `not_found`, `conflict`, `invalid_input`, `access_denied`, or `unsupported_version`.
 
 - A 422 carries Redmine's own messages, such as `Subject cannot be blank`, in the user's language.
 - A 404 says to check the ids.

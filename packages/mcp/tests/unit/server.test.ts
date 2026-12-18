@@ -259,7 +259,7 @@ describe("tools/list", () => {
     expect(await toolNames("full", "7.0")).toContain("groups_remove_users");
   });
 
-  it("sets every hint explicitly by HTTP method", async () => {
+  it("sets every hint explicitly by HTTP method, and idempotentHint by safety", async () => {
     const { client } = await server();
     const { tools } = await client.listTools();
     const hints = (name: string) => {
@@ -284,7 +284,7 @@ describe("tools/list", () => {
     expect(hints("issues_update")).toMatchObject({
       readOnlyHint: false,
       destructiveHint: true,
-      idempotentHint: true,
+      idempotentHint: false,
       openWorldHint: false,
     });
     expect(hints("issues_delete")).toMatchObject({
@@ -293,6 +293,22 @@ describe("tools/list", () => {
       idempotentHint: true,
       openWorldHint: false,
     });
+  });
+
+  it("lists idempotentHint false on every tool that adds a journal when called again", async () => {
+    const { client } = await server();
+    const { tools } = await client.listTools();
+    const idempotent = (name: string) =>
+      tools.find((tool) => tool.name === name)?.annotations?.idempotentHint;
+    for (const name of ["issues_update", "issues_apply_update", "issues_transition", "text_edit"]) {
+      expect(idempotent(name), name).toBe(false);
+    }
+    for (const entry of catalog) {
+      const name = toolName(entry);
+      if (tools.some((tool) => tool.name === name)) {
+        expect(idempotent(name), name).toBe(entry.safety !== "write");
+      }
+    }
   });
 
   it("publishes input and output schemas that compile under strict draft 2020-12", async () => {

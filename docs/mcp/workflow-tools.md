@@ -83,7 +83,7 @@ Each journal's `note` is its N in the issue page's `#note-N`, and the issue reso
 - `edits` is a list of `{old, new, count}`. `old` is not empty. `count` is 1 by default.
 - `comment` becomes the notes of the journal that records a description edit, in the same write. For a wiki page, it becomes the comment of the new version. A journal's notes have no place for it, so `comment` on them is refused with kind `invalid_input`.
 
-`text_edit` is a write tool in the `workflow` group. `read-only` does not list it. Its hints are those of a `PUT`.
+`text_edit` is a write tool in the `workflow` group. `read-only` does not list it. Its hints are those of a `PUT`, so its `idempotentHint` is `false`.
 
 ### How the edits match
 
@@ -152,6 +152,7 @@ Tool results show `[hidden by @redmine-ts/toolkit]` in place of the server's own
 - `text_edit` refuses an edit whose `old` or `new` holds the placeholder with kind `invalid_input`, before anything is read.
 - `text_edit` refuses an edit with kind `invalid_input` when an occurrence of `old` overlaps the placeholder.
 - `text_edit` refuses the edits with kind `invalid_input` when `new` and the text beside it would form the placeholder.
+- `text_edit` refuses the edits with kind `invalid_input` when hiding one of the server's credentials forms another in the text. Two tokens of one `BearerSource` can do that. It could not tell their placeholders apart.
 - So no edit can match into the credential or change it. Each of these refusals writes nothing.
 - `text_edit` reads the text for the write with the credential left in, and puts each credential back where its placeholder stands. Redmine keeps the credential unchanged.
 - `text_edit` leaves the credential in a successful response only. An error response hides it, as every other response does.

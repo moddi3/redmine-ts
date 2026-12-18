@@ -17,7 +17,7 @@ export interface TextTemplate {
   readonly mimeType: string;
 }
 
-type Reading = Pick<ToolContext, "lookups" | "redact">;
+type Reading = Pick<ToolContext, "lookups" | "redact" | "unhidden">;
 
 interface TextSource extends TextTemplate {
   readonly pattern: RegExp;
@@ -93,7 +93,7 @@ const SOURCES: ReadonlyArray<TextSource> = [
     description: `The content of a text attachment, such as a log, as text, up to ${humanLimit(MAX_UPLOAD_BYTES)}.`,
     mimeType: "text/plain",
     pattern: /^redmine:\/\/attachments\/([1-9]\d*)$/,
-    read: async (rm, { redact }, [id]) => {
+    read: async (rm, { redact, unhidden }, [id]) => {
       const attachment = await rm.attachments.get({ attachment_id: Number(id) });
       if (kindOf(attachment) !== "text") {
         throw invalidInput(
@@ -103,7 +103,7 @@ const SOURCES: ReadonlyArray<TextSource> = [
       if (attachment.filesize > MAX_UPLOAD_BYTES) {
         throw tooLargeForText(attachment, attachment.filesize);
       }
-      return attachmentText(rm, attachment, redact);
+      return attachmentText(unhidden, attachment, redact);
     },
   },
 ];
@@ -144,13 +144,13 @@ function tooLargeForText(attachment: Attachment, size: number) {
   );
 }
 
-/** A download comes as Redmine stores it, so the credential is hidden in the whole text, before a cut can split it. */
+/** `unhidden` downloads the file as Redmine stores it. This function hides the credential in the whole text, before a cut can split it. */
 export async function attachmentText(
-  rm: Client,
+  unhidden: Client,
   attachment: Attachment,
   redact: Redact,
 ): Promise<string> {
-  const bytes = await (await rm.attachments.download(attachment)).bytes();
+  const bytes = await (await unhidden.attachments.download(attachment)).bytes();
   if (bytes.byteLength > MAX_UPLOAD_BYTES) {
     throw tooLargeForText(attachment, bytes.byteLength);
   }
