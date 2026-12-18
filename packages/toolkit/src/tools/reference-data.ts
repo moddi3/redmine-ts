@@ -7,8 +7,7 @@ import type { ResultBudget } from "../result-budget.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { defineTool } from "./define.ts";
 import { LOOKUP_TTL_MS, MAX_MEMBERS, projectMembers } from "../workflows/lookups.ts";
-import type { MembersRead } from "../workflows/lookups.ts";
-import type { Lookups } from "../workflows/lookups.ts";
+import type { Lookups, MembersRead } from "../workflows/lookups.ts";
 
 const IdName = z.object({ id: z.int(), name: z.string() });
 

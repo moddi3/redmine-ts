@@ -49,13 +49,12 @@ test.each(["./node", "./workflows"] as const)("the entry %s reaches no zod", (en
 
 test("no file in src/workflows reaches zod, so the /workflows entry can take any of them", () => {
   const dir = resolve(root, "src/workflows");
-  const files = readdirSync(dir).map((file) => resolve(dir, file));
-  const reaching = files.flatMap((file) => {
-    const seen = new Map<string, string>();
-    imports(file, seen);
-    return seen.has("zod") ? [`zod from ${seen.get("zod")}`] : [];
-  });
-  expect(reaching).toEqual([]);
+  const files = readdirSync(dir);
+  const seen = new Map<string, string>();
+  for (const file of files) {
+    imports(resolve(dir, file), seen);
+  }
+  expect(seen.get("zod")).toBeUndefined();
   expect(files.length).toBeGreaterThan(5);
 });
 
