@@ -101,7 +101,7 @@ function removedLinesWithKey(at: number): string {
 
 const CHANGE_AT = 340;
 const EXCERPT_LEAD = 40;
-const RAW_RESPONSE_KEPT = 562;
+const RAW_RESPONSE_KEPT = 319;
 
 describe("the server's own key across a cut", () => {
   it.each(across(TEXT_CAP))(
@@ -209,7 +209,7 @@ describe("the server's own key across a cut", () => {
         { maxResultBytes: 1000 },
       );
       const result = await callOk(client, "raw_request", { method: "GET", path: "custom.json" });
-      expect(result.structuredContent).toMatchObject({ truncated: true });
+      expect(result.structuredContent).toMatchObject({ response_range: { offset: 0 } });
       expect(keyParts(JSON.stringify(result))).toEqual([]);
     },
   );

@@ -28,17 +28,25 @@ export const TextRange: z.ZodObject<{
     .describe("Names this version of the whole text; pass it to text_read to notice a change."),
 });
 
-export type TextRange = z.output<typeof TextRange>;
+export type TextRange<Uri extends string | null = string> = Omit<
+  z.output<typeof TextRange>,
+  "uri"
+> & {
+  uri: Uri;
+};
 
-export interface WholeText {
+export interface WholeText<Uri extends string | null = string> {
   readonly text: string;
-  readonly uri: string;
+  readonly uri: Uri;
   readonly hash: string;
 }
 
 const HASH_CHARS = 12;
 
-export async function wholeText(text: string, uri: string): Promise<WholeText> {
+export async function wholeText<Uri extends string | null>(
+  text: string,
+  uri: Uri,
+): Promise<WholeText<Uri>> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0"));
   return { text, uri, hash: hex.join("").slice(0, HASH_CHARS) };
@@ -52,13 +60,13 @@ const ROOM_FLOOR = 1 / 4;
  * `offset` that fits, with `cut` true. Only a `paged` part takes the floor; another one can come back empty, with
  * `next_offset` at its own offset.
  */
-export function cutText<T>(
-  { text, uri, hash }: WholeText,
+export function cutText<T, Uri extends string | null = string>(
+  { text, uri, hash }: WholeText<Uri>,
   offset: number,
   budget: ResultBudget,
   input: string,
   paged: boolean,
-  build: (part: string, range: TextRange, cut: boolean) => T,
+  build: (part: string, range: TextRange<Uri>, cut: boolean) => T,
 ): T {
   if (offset > text.length) {
     throw refused(
