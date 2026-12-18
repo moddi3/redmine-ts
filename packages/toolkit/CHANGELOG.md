@@ -1,5 +1,55 @@
 # @redmine-ts/toolkit
 
+## 0.16.0
+
+### Minor Changes
+
+- c3f4f0e: `attachments_download` returns a text attachment up to 5 MiB, up from 100 KiB, and holds to the result budget. A text that fits comes whole. A longer one comes as its first range in `text`, with `text_range` `{offset, next_offset, total_length, remaining, uri, hash}` and a resource link to `redmine://attachments/{id}`, and `text_read` pages the rest. A text over 5 MiB still returns `content: "none"` and a note, and nothing is downloaded.
+
+  - The output schema changes: `text` can hold the first range of the text, and `text_range` is new.
+  - The `tools` option lists `text_read` beside `attachments_download`.
+  - The server's credential is hidden in the whole text of an attachment before it is cut, so no range holds part of it. `text_read` and `readText` read it the same way.
+
+- 95d43e2: Breaking: `attachments_upload` takes `files`, a list of 1 to 20 entries, and returns `{uploads}`, one reference per entry in order. Each entry takes the fields the tool took before. With `path`, `filename` defaults to the last segment of the path. The tool checks every entry before it sends anything. When Redmine refuses a file after it stored earlier ones, the error data has `kind: "upload_stopped"`, the stored references in `uploads`, and the failed index in `failed`, so a retry sends only the rest. An unknown key inside a list entry is now named in the error, such as `unknown argument "path"; files[0] takes ...`.
+- 06ec433: `issue_context` returns long text as ranges and puts no marker in the text.
+
+  - A description or a note over 4000 characters that does not fit comes as its first 4000 characters, with `description_range` in `issue` or `notes_range` in the journal. Its `uri` names `redmine://issues/{issue_id}/description` or `redmine://issues/{issue_id}/journals/{journal_id}/notes`, so one `text_read` from `next_offset` returns the rest. The result links each cut text as a resource.
+  - `full` and `notes_offset` are gone, and a call that passes either is refused with kind `invalid_input`. Read one journal whole with `text_read` or a resource read of `redmine://issues/{issue_id}/journals/{journal_id}`, and older journals with `journals_before`.
+  - A diff that leaves anything out comes with `journal_uri`, the journal as Markdown with every diff whole, in `issue_context` and in `issues_get`. The `[clipped: …]` marker is gone from descriptions, notes and diffs.
+  - `readIssue` ends a cut text with a line that names the call for the rest, such as `[shown 4000 of 9107 characters; the rest: text_read {"uri":"redmine://issues/7/journals/41/notes","offset":4000}]`.
+
+- c6c0c03: `issues_get` with `include: ["journals"]` returns a description change whose old or new text spans lines or passes 350 characters, and a custom field change whose old or new value spans lines, as `{property, name, diff}`. The diff is the one `issue_context` shows, with the same caps, in place of `old_value` and `new_value`. A diff that leaves anything out comes with `journal_uri`, the journal as Markdown with every diff whole. Other details keep Redmine's shape. Before, each edit of a long description carried the whole old and new text.
+- 2d360ba: Long text in one record is cut into ranges that fit the result budget, with a resource link to the whole text after the JSON.
+
+  - `wiki_get`, `wiki_get_version` and `wiki_get_start_page` return the first range of the page text, with `text_range`, when it passes the budget.
+  - `issues_get` returns the first range of the description, with `description_range`. With journals, it cuts the notes of the journals it keeps, from the newest, and returns `notes_range`.
+  - `text_read` pages the rest of a range from `issues_get` or a wiki page tool: pass its `uri`, `next_offset` as `offset`, and `hash`. Those tools take no offset of their own.
+  - The `tools` option lists `text_read` whenever the tools it keeps include one that returns ranges: `issues_get`, `issue_context` or a wiki page tool. `tools: ["issues_get"]` lists `issues_get` and `text_read`.
+  - `issue_context` returns a long description or long notes as their first range, with `description_range` or `notes_range`, as the next changeset describes.
+  - Each range field holds `{offset, next_offset, total_length, remaining, uri, hash}`. `remaining` counts the characters after the range and is 0 at the end. `uri` names the resource that holds the whole text, with the version for a wiki page. `hash` is the first 12 hex characters of the SHA-256 of the whole text, the same for every range of it.
+  - A range ends at a line break in its second half when there is one, unless it reaches the end of the text, and never inside a character.
+  - `readText(uri)` returns `{ text, mimeType }`: the whole text behind a link and its template's MIME type, or `undefined` for a URI that no template matches. `TEXT_TEMPLATES` lists the URI templates it reads. `ContentBlock` now includes `ResourceLink`.
+
+- d09ec26: `raw_request` returns a response over the result budget as a range of its compact JSON and pages a `GET` response with the new `response_offset` and `response_hash` inputs.
+
+  - The result over the budget is `{status, response_text, response_range, message}`. `response_range` holds `{offset, next_offset, total_length, remaining, uri, hash}`, cut as the other range fields are, and its `uri` is always `null`. For the next range, send the same `GET` again with `response_offset` set to `next_offset` and `response_hash` set to `hash`. The server sends the `GET` again on every call.
+  - With `response_hash`, a response that changed since is refused with kind `text_changed`.
+  - `response_offset` or `response_hash` on a `POST`, `PUT`, `PATCH` or `DELETE` is refused with kind `invalid_input` before anything is sent. A write response over the budget still comes cut, and its message says that the rest cannot be read again.
+  - Breaking: the result no longer carries `truncated` or `bytes`. `response_range.remaining` above 0 says that the response was cut, and `total_length` counts UTF-16 code units, not bytes.
+
+- 2431ff4: `localFiles(dir, { readDirs, moreReadDirs })` names more directories that `attachments_upload` reads by absolute path and never writes. `moreReadDirs` is called only for an absolute path outside the files directory and `readDirs`, so its list may change. The path rules of the files directory apply there too: symlinks are followed, and a path that resolves outside every allowed directory is refused with a message that lists them. `LocalFiles` gains an optional `readDirs`, and the description of `path` mentions the extra directories when it is set.
+- 2f96ddc: The new `text_read` tool in the `workflow` group pages a cut text by the `uri` of its range and an `offset`, held to the result budget. With `hash`, it refuses with kind `text_changed` when the text changed since.
+
+  - Two new text templates: `redmine://issues/{issue_id}/journals/{journal_id}` returns one journal as Markdown with its notes and every change in full, and `redmine://attachments/{id}` returns a text attachment's content up to 5 MiB, refusing a larger one with kind `invalid_input` before it downloads anything. `text_read` and `readText` read both.
+
+- b65877e: `plugins: ["checklists"]` adds typed support for the RedmineUP Checklists plugin: the `checklists_update` tool, in its own `checklists` group, and `checklist` and `checklist_unavailable` in the first page of `issue_context` and in `readIssue`. `checklists_update` adds, renames, ticks, moves and deletes items in one call, refuses `delete` in `no-delete` before any request, and reports changes the plugin drops. Without `plugins`, the tools list nothing new and send no checklist request. `PLUGINS` and `checkPlugins` are exported, and `noneListed` reads `plugins` from its settings argument.
+- 406e2a9: `createRedmineTools` takes `uploadLinks`, an object with `maxBytes` and `create(files)`, which returns one link for each file in order, and then lists `attachments_upload_link`. The tool takes `files: [{filename, content_type, description}]` and returns `{links, expires_at, max_bytes}`. The description of `attachments_upload` points to it when it is listed. The `UploadLinks`, `UploadLinkFile`, and `WorkflowSettings` types are exported. `noneListed` takes `WorkflowSettings`, `{dir, textFormatting, readsMore, uploadLinks}`, as its fourth argument in place of `dir`, so `uploadLinks: {maxBytes}` lists the link tool as `createRedmineTools` does.
+
+### Patch Changes
+
+- Updated dependencies [484593d]
+  - @redmine-ts/sdk@0.13.0
+
 ## 0.15.0
 
 ### Minor Changes
