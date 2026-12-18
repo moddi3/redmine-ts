@@ -1,6 +1,7 @@
 import { RedmineError, VERSIONS } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { portable } from "../portable.ts";
+import type { Plugin } from "../plugins.ts";
 import type {
   Annotations,
   Client,
@@ -21,6 +22,8 @@ export interface WorkflowTool<I extends z.ZodObject, O extends z.ZodObject> {
   readonly output: O;
   readonly annotations: Annotations;
   readonly tier: Tier;
+  readonly group?: string;
+  readonly plugin?: Plugin;
   readonly budgeted?: boolean;
   readonly alwaysLoad?: true;
   readonly reusedAsInput?: boolean;
@@ -36,11 +39,11 @@ export const WORKFLOW_GROUP = "workflow";
 export function defineTool<I extends z.ZodObject, O extends z.ZodObject>(
   tool: WorkflowTool<I, O>,
 ): ToolSpec {
-  const { input, output, run, ...rest } = tool;
+  const { input, output, run, group = WORKFLOW_GROUP, ...rest } = tool;
   const outputSchema = jsonSchema(output, "output");
   return {
     ...rest,
-    group: WORKFLOW_GROUP,
+    group,
     inputSchema: jsonSchema(input, "input"),
     outputSchema: tool.reusedAsInput ? outputSchema : allowWarning(outputSchema),
     since: VERSIONS[0],

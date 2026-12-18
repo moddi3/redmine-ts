@@ -47,7 +47,8 @@
     "test": "vp test",
     "check": "vp check",
     "prepublishOnly": "vp run build",
-    "test:contract": "REDMINE_CONTRACT=1 vp test --project contract"
+    "test:contract": "REDMINE_CONTRACT=1 vp test --project contract",
+    "test:plugins": "REDMINE_PLUGINS=1 vp test --project plugins"
   },
   "dependencies": {
     "@cfworker/json-schema": "catalog:",

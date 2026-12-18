@@ -28,6 +28,8 @@ interface PluginServerEnv {
   adminKey: string;
   memberKey: string;
   doerKey: string;
+  viewerKey: string;
+  outsiderKey: string;
   projectIdentifier: string;
 }
 
@@ -47,6 +49,8 @@ function asPluginServerEnv(value: unknown, name: string): PluginServerEnv {
     adminKey: field("adminKey"),
     memberKey: field("memberKey"),
     doerKey: field("doerKey"),
+    viewerKey: field("viewerKey"),
+    outsiderKey: field("outsiderKey"),
     projectIdentifier: field("projectIdentifier"),
   };
 }
@@ -78,12 +82,16 @@ end
 admin = seed_user('admin', { admin: true, firstname: 'Redmine', lastname: 'Admin', mail: 'admin@example.net' }, 'plugins-admin-pass-1')
 member = seed_user('member', { admin: false, firstname: 'Mia', lastname: 'Member', mail: 'member@example.net' }, 'plugins-member-pass-1')
 doer = seed_user('doer', { admin: false, firstname: 'Dan', lastname: 'Doer', mail: 'doer@example.net' }, 'plugins-doer-pass-1')
+viewer = seed_user('viewer', { admin: false, firstname: 'Vic', lastname: 'Viewer', mail: 'viewer@example.net' }, 'plugins-viewer-pass-1')
+outsider = seed_user('outsider', { admin: false, firstname: 'Oli', lastname: 'Outsider', mail: 'outsider@example.net' }, 'plugins-outsider-pass-1')
 
 editor_role = seed_role('Checklist Editor', %i[view_issues add_issues edit_issues add_issue_notes
                                                view_checklists edit_checklists done_checklists
                                                show_issue_templates edit_issue_templates])
 doer_role = seed_role('Checklist Doer', %i[view_issues edit_issues add_issue_notes view_checklists done_checklists
                                            show_issue_templates])
+viewer_role = seed_role('Checklist Viewer', %i[view_issues edit_issues add_issue_notes view_checklists])
+outsider_role = seed_role('Issue Editor', %i[view_issues edit_issues add_issue_notes])
 
 # Checklists has no project module. issue_templates has one.
 project = Project.find_by(identifier: 'plugins-test') || Project.new(identifier: 'plugins-test')
@@ -93,7 +101,7 @@ project.tracker_ids = Tracker.pluck(:id)
 project.enabled_module_names = %w[issue_tracking issue_templates]
 project.save!
 
-[[member, editor_role], [doer, doer_role]].each do |user, role|
+[[member, editor_role], [doer, doer_role], [viewer, viewer_role], [outsider, outsider_role]].each do |user, role|
   membership = Member.find_by(project_id: project.id, user_id: user.id) || Member.new(project: project, user: user)
   membership.role_ids = [role.id]
   membership.save!
@@ -103,6 +111,8 @@ puts '${seedMarker}' + JSON.generate(
   adminKey: admin.api_key,
   memberKey: member.api_key,
   doerKey: doer.api_key,
+  viewerKey: viewer.api_key,
+  outsiderKey: outsider.api_key,
   projectIdentifier: project.identifier
 )
 `;

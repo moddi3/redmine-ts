@@ -1,6 +1,7 @@
 import { VERSIONS } from "@redmine-ts/sdk";
 import type { Access, Redmine, RedmineVersion } from "@redmine-ts/sdk";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
+import type { Plugin } from "./plugins.ts";
 import type { ResultBudget } from "./result-budget.ts";
 import type { Lookups } from "./workflow/lookups.ts";
 import type { JsonObject } from "./json.ts";
@@ -111,6 +112,8 @@ export interface ToolSpec {
   readonly since: RedmineVersion;
   readonly until: RedmineVersion | null;
   readonly adminOnly?: AdminOnly;
+  /** Listed and run only when the plugins option names it. */
+  readonly plugin?: Plugin;
   readonly budgeted?: boolean;
   readonly alwaysLoad?: true;
   readonly reusedAsInput?: boolean;

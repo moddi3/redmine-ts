@@ -146,6 +146,42 @@ describe("parseCli", () => {
     },
   );
 
+  it("reads REDMINE_MCP_PLUGINS and --plugins over stdio and HTTP, and turns on the plugins of both", () => {
+    const checklists = { REDMINE_MCP_PLUGINS: " checklists , " };
+    expect(parseCli([], { ...env, ...checklists })).toMatchObject({
+      kind: "serve",
+      plugins: ["checklists"],
+    });
+    expect(parseCli(["--plugins", "checklists"], env)).toMatchObject({ plugins: ["checklists"] });
+    expect(
+      parseCli(["--http", "--plugins", "checklists"], { REDMINE_URL: env.REDMINE_URL }),
+    ).toMatchObject({ kind: "http", options: { plugins: ["checklists"] } });
+    expect(parseCli([], { ...env, REDMINE_MCP_PLUGINS: " " })).not.toHaveProperty("plugins");
+    expect(parseCli([], env)).not.toHaveProperty("plugins");
+  });
+
+  it.each([
+    [[], { REDMINE_MCP_PLUGINS: "checklists,agile" }, "REDMINE_MCP_PLUGINS"],
+    [["--http"], { REDMINE_MCP_PLUGINS: "agile" }, "REDMINE_MCP_PLUGINS"],
+    [["--plugins", "agile"], {}, "--plugins"],
+  ])("refuses an unknown plugin with %j", (argv, settings, name) => {
+    expect(parseCli(argv, { ...env, ...settings })).toEqual({
+      kind: "error",
+      message: `${name} names "agile", which is not a plugin. The plugins are checklists`,
+    });
+  });
+
+  it("refuses REDMINE_MCP_TOOLS that selects only the checklists group without the plugin", () => {
+    expect(parseCli([], { ...env, REDMINE_MCP_TOOLS: "checklists" })).toEqual({
+      kind: "error",
+      message:
+        "REDMINE_MCP_TOOLS selects no tool that is listed without the checklists plugin setting (REDMINE_MCP_PLUGINS, --plugins, or the plugins option), which checklists_update needs",
+    });
+    expect(
+      parseCli([], { ...env, REDMINE_MCP_TOOLS: "checklists", REDMINE_MCP_PLUGINS: "checklists" }),
+    ).toMatchObject({ kind: "serve", tools: ["checklists_update"], plugins: ["checklists"] });
+  });
+
   it("never echoes the API key", () => {
     const command = parseCli([], {
       REDMINE_URL: KEY,
