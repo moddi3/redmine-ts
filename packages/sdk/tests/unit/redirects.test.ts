@@ -143,7 +143,8 @@ describe("a redirect outside baseUrl", () => {
       const error = await failure(engineAt(`${server.origin}/redmine`).call(op, input));
 
       expect(error.data).toMatchObject({ kind: "moved", status: 307 });
-      expect(error.data.kind === "moved" && error.data.hint).toContain(
+      expect(error.data.kind === "moved" && error.data.base_url).toBe(`${target.origin}/redmine/`);
+      expect(error.message).toContain(
         `If that is the server's address, set baseUrl to ${target.origin}/redmine/.`,
       );
       expect(server.seen).toHaveLength(1);
@@ -170,7 +171,8 @@ describe("a redirect outside baseUrl", () => {
         kind: "moved",
         status: 302,
         location: `http://localhost:${server.port}/elsewhere/redmine/issues/1.json`,
-        hint: `The client follows a redirect only within baseUrl. If that is the server's address, set baseUrl to http://localhost:${server.port}/elsewhere/redmine/.`,
+        hint: "The client follows a redirect only within baseUrl.",
+        base_url: `http://localhost:${server.port}/elsewhere/redmine/`,
       });
       expect(server.seen.map((s) => [s.headers.host, s.path])).toEqual([
         [`127.0.0.1:${server.port}`, "/redmine/issues/1.json"],
@@ -194,7 +196,8 @@ describe("a redirect outside baseUrl", () => {
       kind: "moved",
       status: 301,
       location: `${server.origin}${location}`,
-      hint: `The client follows a redirect only within baseUrl. If that is the server's address, set baseUrl to ${server.origin}${address}.`,
+      hint: "The client follows a redirect only within baseUrl.",
+      base_url: `${server.origin}${address}`,
     });
     expect(server.seen).toHaveLength(1);
   });
@@ -244,8 +247,12 @@ describe("a redirect outside baseUrl", () => {
         kind: "moved",
         status: 301,
         location: target,
-        hint: `The client does not follow http to https, and this request already sent its credentials over http in clear text. Set baseUrl to https://${host}/${path}.`,
+        hint: "The client does not follow http to https, and this request already sent its credentials over http in clear text.",
+        base_url: `https://${host}/${path}`,
       });
+      expect(error.message).toContain(
+        `in clear text. If that is the server's address, set baseUrl to https://${host}/${path}.`,
+      );
       expect(tls.seen).toEqual([]);
     },
   );
@@ -272,6 +279,47 @@ describe("a redirect outside baseUrl", () => {
     });
     expect(seen).toEqual(["https://tracker.test/redmine/issues/1.json"]);
   });
+
+  test.each([
+    ["a user name and password within baseUrl", "http://u:p@127.0.0.1:PORT/redmine/x.json"],
+    ["a user name within baseUrl", "http://u@127.0.0.1:PORT/redmine/x.json"],
+  ])("a GET to an address with %s is moved and sends nothing there", async (_name, location) => {
+    const server = await listen((path) =>
+      path === "/redmine/issues/1.json"
+        ? to(location.replace("PORT", String(server.port)))
+        : json({ issue }),
+    );
+    const error = await failure(
+      engineAt(`${server.origin}/redmine`).call(ops.getIssue, { issue_id: 1 }),
+    );
+
+    expect(error.data).toMatchObject({
+      kind: "moved",
+      status: 302,
+      hint: "The client follows no redirect to an address with a user name or password.",
+    });
+    expect(server.seen).toHaveLength(1);
+  });
+
+  test.each(["/redmine/..%2fevil", "/redmine/..%2Fevil", "/redmine/a%5cb", "/redmine/a%5C..%5Cb"])(
+    "a GET to %s within baseUrl is moved, because a proxy may decode it outside the base",
+    async (location) => {
+      const server = await listen((path) =>
+        path === "/redmine/issues/1.json" ? to(location) : json({ issue }),
+      );
+      const error = await failure(
+        engineAt(`${server.origin}/redmine`).call(ops.getIssue, { issue_id: 1 }),
+      );
+
+      expect(error.data).toEqual({
+        kind: "moved",
+        status: 302,
+        location: `${server.origin}${location}`,
+        hint: "The client follows no redirect whose path holds an encoded slash or backslash, which a proxy may route outside baseUrl.",
+      });
+      expect(server.seen).toHaveLength(1);
+    },
+  );
 
   test("a stream upload redirected with 307 is moved, and nothing reaches the target", async () => {
     const target = await listen(() => json({ upload: { token: "t" } }));
@@ -398,6 +446,53 @@ describe("attachment downloads", () => {
     },
   );
 
+  test.each(downloads)(
+    "%s redirected to https with a user name in its address is moved and sends nothing there",
+    async (_name, op, input) => {
+      const server = await listen(() => to("https://tracker.test@evil.test/x"));
+      const tls = stubTls(() => ({ status: 200, body: "file bytes" }));
+      const error = await failure(
+        engineAt(`${server.origin}/redmine`, { fetch: tls.fetch }).call(op, input),
+      );
+
+      expect(error.data).toMatchObject({
+        kind: "moved",
+        status: 302,
+        hint: "The client follows no redirect to an address with a user name or password.",
+      });
+      expect(tls.seen).toEqual([]);
+    },
+  );
+
+  test.each(downloads)(
+    "%s whose storage answers 401 fails as http 401, with no refresh and no second request",
+    async (_name, op, input) => {
+      const server = await listen(() => to("https://storage.test/signed?sig=1"));
+      const tls = stubTls(() => ({ status: 401, body: "signature expired" }));
+      let refreshes = 0;
+      const error = await failure(
+        engineAt(`${server.origin}/redmine`, {
+          auth: {
+            bearer: {
+              token: () => "token",
+              refresh: () => {
+                refreshes++;
+                return "fresh";
+              },
+            },
+          },
+          fetch: tls.fetch,
+          retry: { attempts: 2, baseMs: 1, maxMs: 1 },
+        }).call(op, input),
+      );
+
+      expect(error.data).toEqual({ kind: "http", status: 401, body: "signature expired" });
+      expect(refreshes).toBe(0);
+      expect(server.seen).toHaveLength(1);
+      expect(tls.seen).toHaveLength(1);
+    },
+  );
+
   test("a download redirected within baseUrl keeps the key", async () => {
     const server = await listen((path) =>
       path.endsWith("/b.txt")
@@ -432,9 +527,9 @@ test("a browser's opaque redirect is moved without a location", async () => {
   expect(error.data).toEqual({
     kind: "moved",
     status: 0,
-    hint: "The browser hides where a redirect points, so the client cannot check it. Set baseUrl to the address the server redirects to.",
+    hint: "The browser hides where the server redirects, so the client follows no redirect. Check the server's real address.",
   });
   expect(error.message).toBe(
-    "Redmine answered a redirect on getIssue. Nothing was sent there. The browser hides where a redirect points, so the client cannot check it. Set baseUrl to the address the server redirects to.",
+    "Redmine answered a redirect on getIssue. Nothing was sent there. The browser hides where the server redirects, so the client follows no redirect. Check the server's real address.",
   );
 });

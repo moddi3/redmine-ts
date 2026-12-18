@@ -83,9 +83,14 @@ describe("a redirect to another address", () => {
     const result = await callError(client, "issues_get", { issue_id: 1 });
 
     expect(texts(result)[0]).toBe(
-      "Redmine answered 301, a redirect to https://canonical.test/redmine/issues/1.json, for issues_get. Nothing was sent there. The client follows a redirect only within baseUrl. If that is the server's address, set baseUrl to https://canonical.test/redmine/.",
+      "Redmine answered 301, a redirect to https://canonical.test/redmine/issues/1.json, for issues_get. Nothing was sent there. The client follows a redirect only within baseUrl. If that is the server's address, use https://canonical.test/redmine/ as the Redmine URL.",
     );
-    expect(lastJson(result)).toMatchObject({ kind: "moved", status: 301 });
+    expect(lastJson(result)).toMatchObject({
+      kind: "moved",
+      status: 301,
+      hint: "The client follows a redirect only within baseUrl.",
+      base_url: "https://canonical.test/redmine/",
+    });
     expect(sent(seen)).toEqual(["GET /issues/1.json"]);
   });
 });

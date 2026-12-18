@@ -397,7 +397,12 @@ const API_KEY_IN_TEXT = /("api_key"\s*:\s*)"(?:[^"\\]|\\.)*"?/g;
 export function hidingKeys(send: typeof fetch, redact: Redact): typeof fetch {
   return async (input, init) => {
     const response = await send(input, init);
-    if (response.ok && isSdkDownload(input, init)) {
+    // A Response cannot be built with status 0, which a browser gives an opaque redirect.
+    if (
+      response.type === "opaqueredirect" ||
+      response.status < 200 ||
+      (response.ok && isSdkDownload(input, init))
+    ) {
       return response;
     }
     const text = await response.text();

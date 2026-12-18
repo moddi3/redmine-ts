@@ -484,7 +484,7 @@ function redmineFailure<D extends RedmineErrorData>(
             data.location === undefined
               ? "a redirect"
               : `${data.status}, a redirect to ${data.location},`;
-          return `Redmine answered ${target} for ${tool.name}. Nothing was sent there.${data.hint === undefined ? "" : ` ${data.hint}`}`;
+          return `Redmine answered ${target} for ${tool.name}. Nothing was sent there.${data.hint === undefined ? "" : ` ${data.hint}`}${data.base_url === undefined ? "" : ` If that is the server's address, use ${data.base_url} as the Redmine URL.`}`;
         }
         const { project_id, wiki_page_title } = data.page;
         const call = tool.name === "wiki_get_start_page" ? "wiki_get" : `${tool.name} again`;

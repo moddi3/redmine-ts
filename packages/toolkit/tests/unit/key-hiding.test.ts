@@ -122,3 +122,36 @@ describe("a bearer token from a function", () => {
     expect(result.structuredContent).toEqual({ response: { quoted: CREDENTIAL } });
   });
 });
+
+describe("a browser's opaque redirect", () => {
+  test.each([
+    ["hiding keys", undefined],
+    ["revealing keys", { dangerouslyRevealApiKeys: true }],
+  ])("is moved without a location after one request, %s", async (_name, options) => {
+    let requests = 0;
+    const opaque: typeof fetch = async () => {
+      requests++;
+      return Object.defineProperties(new Response(null), {
+        type: { value: "opaqueredirect" },
+        status: { value: 0 },
+        ok: { value: false },
+      });
+    };
+    const result = await createRedmineTools(
+      {
+        baseUrl: "https://redmine.test",
+        auth: { apiKey: CREDENTIAL },
+        fetch: opaque,
+        retry: { attempts: 2, baseMs: 0, maxMs: 0 },
+      },
+      options,
+    ).call("issues_get", { issue_id: 1 });
+    const last = result.content.at(-1);
+    const error: unknown = JSON.parse(last?.type === "text" ? last.text : "null");
+
+    expect(result.isError).toBe(true);
+    expect(error).toMatchObject({ kind: "moved", status: 0 });
+    expect(error).not.toHaveProperty("location");
+    expect(requests).toBe(1);
+  });
+});

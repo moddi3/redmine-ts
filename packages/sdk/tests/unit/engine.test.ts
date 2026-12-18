@@ -558,7 +558,8 @@ describe("redirects on wiki calls, against local servers", () => {
       expect(error.data).toMatchObject({
         kind: "moved",
         status: 301,
-        hint: `The client follows a redirect only within baseUrl. If that is the server's address, set baseUrl to ${canonical.origin}/redmine/.`,
+        hint: "The client follows a redirect only within baseUrl.",
+        base_url: `${canonical.origin}/redmine/`,
       });
       expect(canonical.seen).toEqual([]);
     },
@@ -610,7 +611,8 @@ describe("redirects on wiki calls, against local servers", () => {
       location: new URL(location, server.origin).href,
       ...(movedTo === undefined
         ? {
-            hint: "The client follows no redirect for a DELETE. If that is the server's address, set baseUrl to http://localhost:1/redmine/.",
+            hint: "The client follows no redirect for a DELETE.",
+            base_url: "http://localhost:1/redmine/",
           }
         : { page: movedTo }),
     });
