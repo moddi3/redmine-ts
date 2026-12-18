@@ -346,6 +346,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           inputSchema: entry.inputSchema,
           outputSchema: issueOutput(output.schema),
           budgeted: true,
+          returnsRanges: true,
           run: async (rm, input, { budget }) =>
             cutIssue(fitJournals(withDiffs(await record(rm, input)), budget), budget),
         };
@@ -356,6 +357,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           inputSchema: entry.inputSchema,
           outputSchema: withProperties(output.schema, { text_range: rangeOutput() }),
           budgeted: true,
+          returnsRanges: true,
           run: async (rm, input, { budget }) => {
             const page = await record(rm, input);
             const uri = wikiUri(String(input.project_id), String(page.title), Number(page.version));

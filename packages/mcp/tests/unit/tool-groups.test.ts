@@ -13,6 +13,7 @@ const env = {
 };
 
 const ISSUES_AND_TIME_ENTRIES = [
+  "text_read",
   "issues_list",
   "issues_create",
   "issues_delete_many",
@@ -55,6 +56,35 @@ describe("the tools setting", () => {
     ]);
   });
 
+  it("adds text_read when it lists a tool that returns ranges, and only then", async () => {
+    expect(await names(["issues_get"])).toEqual(["text_read", "issues_get"]);
+    expect(await names(["wiki"])).toEqual(["text_read", ...TOOL_GROUPS.get("wiki")!]);
+    expect(await names(["issue_context"])).toEqual(["issue_context", "text_read"]);
+    expect(await names(["time_entries"])).not.toContain("text_read");
+    expect(await names(["issues_list"])).toEqual(["issues_list"]);
+    expect(await names(["text_read"])).toEqual(["text_read"]);
+    const workflow = await names(["workflow"]);
+    expect(workflow.filter((name) => name === "text_read")).toHaveLength(1);
+    expect(workflow).toEqual((await names(["workflow", "issues_get"])).slice(0, -1));
+  });
+
+  it("calls text_read when it was added for a tool that returns ranges", async () => {
+    const { client } = await serve(
+      {
+        "GET /projects/web/wiki/Big/3.json": () =>
+          json({ wiki_page: { title: "Big", text: "Short page", version: 3 } }),
+      },
+      {},
+      { tools: ["wiki_get"] },
+    );
+    const read = await client.callTool({
+      name: "text_read",
+      arguments: { uri: "redmine://projects/web/wiki/Big?version=3" },
+    });
+    expect(read.isError).toBeFalsy();
+    expect(read.structuredContent).toMatchObject({ text: "Short page" });
+  });
+
   it("refuses a call to a tool it leaves out, naming the setting and the tool's group", async () => {
     const { client, seen } = await serve(
       { "GET /issues/1.json": () => json({ issue: { id: 1 } }) },
@@ -75,7 +105,11 @@ describe("the tools setting", () => {
   });
 
   it("only removes tools: the access mode still hides and refuses writes in the groups it names", async () => {
-    expect(await names(["issues"], "read-only")).toEqual(["issues_list", "issues_get"]);
+    expect(await names(["issues"], "read-only")).toEqual([
+      "text_read",
+      "issues_list",
+      "issues_get",
+    ]);
     const { client, seen } = await serve({}, { access: "read-only" }, { tools: ["issues"] });
     const write = await client.callTool({ name: "issues_delete", arguments: { issue_id: 1 } });
     expect(texts(write)[0]).toContain('which the "read-only" access mode refuses');
@@ -178,6 +212,24 @@ describe("REDMINE_MCP_TOOLS and --tools", () => {
       options: { tools: ["issues_get"] },
     });
     expect(parseCli([], { ...env, REDMINE_MCP_TOOLS: " " })).not.toHaveProperty("tools");
+  });
+
+  it("list text_read with a tool that returns ranges, also when both are set", async () => {
+    const one = parseCli([], { ...env, REDMINE_MCP_TOOLS: "issues_get" });
+    expect(one).toMatchObject({ kind: "serve", tools: ["issues_get"] });
+    expect(await names(one.kind === "serve" ? (one.tools ?? []) : [])).toEqual([
+      "text_read",
+      "issues_get",
+    ]);
+    const both = parseCli(["--tools", "wiki"], {
+      ...env,
+      REDMINE_MCP_TOOLS: "wiki_get,time_entries",
+    });
+    expect(both).toMatchObject({ kind: "serve", tools: ["wiki_get"] });
+    expect(await names(both.kind === "serve" ? (both.tools ?? []) : [])).toEqual([
+      "text_read",
+      "wiki_get",
+    ]);
   });
 
   it("list only the tools both select when both are set", () => {

@@ -241,6 +241,27 @@ describe("createRedmineTools", () => {
     },
   );
 
+  test.each(ACCESS)(
+    "lists text_read in %s mode beside any tool that returns ranges, and only then",
+    (access) => {
+      const names = (tools: ReadonlyArray<string>) =>
+        createRedmineTools(
+          { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" }, access, fetch: refuse },
+          { tools },
+        ).tools.map((tool) => tool.name);
+      expect(names(["issues_get"])).toEqual(["text_read", "issues_get"]);
+      expect(names(["wiki"])).toEqual(
+        ["text_read", ...TOOL_GROUPS.get("wiki")!].filter((name) => names([name]).includes(name)),
+      );
+      for (const name of ["wiki_get", "wiki_get_version", "wiki_get_start_page", "issue_context"]) {
+        expect(names([name])).toContain("text_read");
+      }
+      expect(names(["time_entries"])).not.toContain("text_read");
+      expect(names(["text_read"])).toEqual(["text_read"]);
+      expect(names(["workflow"]).filter((name) => name === "text_read")).toEqual(["text_read"]);
+    },
+  );
+
   test("lists only the tools that tools selects, and refuses the others without a request", async () => {
     const redmine = createRedmineTools(
       { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" }, fetch: refuse },

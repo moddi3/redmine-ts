@@ -115,6 +115,8 @@ export interface ToolSpec {
   /** Listed and run only when the plugins option names it. */
   readonly plugin?: Plugin;
   readonly budgeted?: boolean;
+  /** Can return a `<field>_range`, so a tools setting that lists it also lists text_read. */
+  readonly returnsRanges?: true;
   readonly alwaysLoad?: true;
   readonly reusedAsInput?: boolean;
   readonly run: (rm: Client, input: JsonObject, context: ToolContext) => Promise<ToolResult>;

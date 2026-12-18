@@ -292,6 +292,7 @@ function defineIssueContext(checklists: boolean): ToolSpec {
     output: checklists ? WithChecklist : IssueContextSchema,
     ...BY_METHOD.GET,
     budgeted: true,
+    returnsRanges: true,
     alwaysLoad: true,
     run: async (rm, input, { lookups, budget }) => {
       if (input.notes_offset !== undefined && input.full.length !== 1) {

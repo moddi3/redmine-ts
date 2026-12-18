@@ -114,9 +114,9 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 | `workflow`                     | (none)       | full      |    11 |  61,016 |         39,297 |         9,846 |        9,153 |
 | `workflow`                     | (none)       | no-delete |    11 |  61,118 |         39,297 |         9,846 |        9,255 |
 | `workflow`                     | (none)       | read-only |     7 |  43,614 |         29,266 |         6,603 |        5,983 |
-| `issues,time_entries`          | (none)       | full      |    14 |  61,517 |         29,094 |        23,477 |        5,738 |
-| `issues,time_entries`          | (none)       | no-delete |     9 |  56,245 |         28,314 |        21,252 |        4,636 |
-| `issues,time_entries`          | (none)       | read-only |     4 |  30,087 |         17,134 |         9,784 |        2,272 |
+| `issues,time_entries`          | (none)       | full      |    15 |  64,292 |         30,330 |        23,992 |        6,537 |
+| `issues,time_entries`          | (none)       | no-delete |    10 |  59,020 |         29,550 |        21,767 |        5,435 |
+| `issues,time_entries`          | (none)       | read-only |     5 |  32,862 |         18,370 |        10,299 |        3,071 |
 | `workflow,issues,time_entries` | (none)       | full      |    25 | 122,532 |         68,391 |        33,323 |       14,891 |
 | `workflow,issues,time_entries` | (none)       | no-delete |    20 | 117,362 |         67,611 |        31,098 |       13,891 |
 | `workflow,issues,time_entries` | (none)       | read-only |    11 |  73,700 |         46,400 |        16,387 |        8,255 |
@@ -131,8 +131,9 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 
 `REDMINE_MCP_TOOLS`, `--tools`, or the `tools` option when you [embed the server](embedding.md) names the groups and tools the server lists, such as `REDMINE_MCP_TOOLS=workflow,issues,time_entries`. A client that loads every tool's schema in each session then loads fewer, as [Listing size](#listing-size) shows. Without the setting, the server lists every tool.
 
-- The setting only removes tools. The access mode, the declared version, and the admin check still apply to the tools it names. `REDMINE_MCP_TOOLS=issues` with `read-only` lists `issues_list` and `issues_get`.
+- The setting only removes tools. The access mode, the declared version, and the admin check still apply to the tools it names. `REDMINE_MCP_TOOLS=issues` with `read-only` lists `issues_list`, `issues_get` and `text_read`, by the next rule.
 - A tool name selects one tool, so `workflow,issues_get` lists the workflow tools and `issues_get`.
+- `text_read` comes with any listed tool that can return a [range](#read-long-text-in-ranges): `issues_get`, `wiki_get`, `wiki_get_version`, `wiki_get_start_page` and `issue_context`. So `REDMINE_MCP_TOOLS=issues_get` lists `issues_get` and `text_read`, and so does `wiki` with the wiki tools, while `time_entries` lists no `text_read`. The server adds it after the access mode and the selection apply, so when `--tools` and `REDMINE_MCP_TOOLS` are both set, it adds `text_read` when the tools that both select hold one of those tools. `text_read` is a read tool, so every access mode keeps it.
 - When `--tools` and `REDMINE_MCP_TOOLS` are both set, the server lists only the tools that both select.
 - An unknown name stops the server at startup, and the message lists the groups. For a name that starts with a group, such as `issues_lst`, it also lists the tools of that group. The `tools` option throws a `TypeError` instead.
 - A selection that the access mode or the declared version leaves empty also stops the server at startup, such as `issues_delete` with `read-only`, and so does `attachments_save` without a files directory. `createRedmineMcpHandler` throws a `TypeError` for it. The admin check does not, because it depends on each key.
@@ -310,7 +311,7 @@ The text is cut by bytes first and by lines second, because the budget counts by
 
 #### Page a text with `text_read`
 
-`text_read` takes `{uri, offset, hash}` and returns `{uri, text, range}`, with `range` as above. `uri` is a range's `uri` or any URI of the templates below, `offset` is `0` by default, and `hash` is optional. It is a read tool in the `workflow` group, so every access mode lists it. A [`tools` setting](#choose-tools-by-group) that names `wiki` or `issues` without `workflow` leaves it out, so name `text_read` too, or read the `uri` as a resource. It holds to the result budget and cuts the text as the tools in the table do. A text that fits comes whole, with `next_offset` `null` and `remaining` `0`. For a wiki page URI without `?version`, `range.uri` names the version it read, so the next call with `range.uri` reads the same version. Call it again with `offset` set to `range.next_offset` and the same `hash` until `remaining` is `0`.
+`text_read` takes `{uri, offset, hash}` and returns `{uri, text, range}`, with `range` as above. `uri` is a range's `uri` or any URI of the templates below, `offset` is `0` by default, and `hash` is optional. It is a read tool in the `workflow` group, so every access mode lists it. A [`tools` setting](#choose-tools-by-group) that lists any tool in the table above lists `text_read` too. It holds to the result budget and cuts the text as the tools in the table do. A text that fits comes whole, with `next_offset` `null` and `remaining` `0`. For a wiki page URI without `?version`, `range.uri` names the version it read, so the next call with `range.uri` reads the same version. Call it again with `offset` set to `range.next_offset` and the same `hash` until `remaining` is `0`.
 
 - When `hash` is given and the text no longer has it, such as after an edit to the wiki page, `text_read` refuses with kind `text_changed`. Its message says to start again from offset 0 without `hash`, and its JSON carries the new `hash`.
 - An offset past the end of the text, or one inside a character, is refused with kind `invalid_input`.

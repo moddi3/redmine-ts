@@ -191,7 +191,10 @@ describe("the plugins option", () => {
     expect(names({ tools: ["workflow"], plugins: ["checklists"] })).not.toContain(
       "checklists_update",
     );
-    expect(names({ tools: ["checklists_update", "issue_context"] })).toEqual(["issue_context"]);
+    expect(names({ tools: ["checklists_update", "issue_context"] })).toEqual([
+      "issue_context",
+      "text_read",
+    ]);
   });
 
   test("names the plugin setting when a selection lists only plugin tools", () => {

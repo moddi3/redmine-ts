@@ -25,6 +25,7 @@ export interface WorkflowTool<I extends z.ZodObject, O extends z.ZodObject> {
   readonly group?: string;
   readonly plugin?: Plugin;
   readonly budgeted?: boolean;
+  readonly returnsRanges?: true;
   readonly alwaysLoad?: true;
   readonly reusedAsInput?: boolean;
   readonly run: (
