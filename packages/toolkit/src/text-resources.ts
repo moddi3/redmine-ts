@@ -67,7 +67,6 @@ const WIKI_URI = /^redmine:\/\/projects\/([^/?]+)\/wiki\/([^/?]+)(?:\?version=([
 const DESCRIPTION_URI = /^redmine:\/\/issues\/([1-9]\d*)\/description$/;
 const NOTES_URI = /^redmine:\/\/issues\/([1-9]\d*)\/journals\/([1-9]\d*)\/notes$/;
 
-/** The whole text a link of `TEXT_TEMPLATES` names, or undefined for another URI. */
 export async function readText(rm: Client, uri: string): Promise<string | undefined> {
   const wiki = WIKI_URI.exec(uri);
   if (wiki !== null) {

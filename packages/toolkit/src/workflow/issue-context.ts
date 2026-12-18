@@ -292,7 +292,6 @@ export const issueContextTool: ToolSpec = defineTool({
   },
 });
 
-/** Windows the notes of journals in full, the one notes_offset names from there, while the result passes the budget. */
 function windowNotes(
   context: IssueContext,
   { issue_id, full, notes_offset = 0 }: ContextInput,
@@ -305,14 +304,18 @@ function windowNotes(
       continue;
     }
     const start = structured;
-    const offset = full.length === 1 ? notes_offset : 0;
-    if (offset === 0 && budget.size(start) <= budget.bytes) {
+    if (notes_offset === 0 && budget.size(start) <= budget.bytes) {
       continue;
     }
-    structured = windowText(journal.notes, offset, budget, "notes_offset", (notes, notes_window) =>
-      notes_window === undefined
-        ? start
-        : { ...start, journals: start.journals.with(at, { ...journal, notes, notes_window }) },
+    structured = windowText(
+      journal.notes,
+      notes_offset,
+      budget,
+      "notes_offset",
+      (notes, notes_window) =>
+        notes_window === undefined
+          ? start
+          : { ...start, journals: start.journals.with(at, { ...journal, notes, notes_window }) },
     );
     if (structured !== start) {
       links.push(notesLink(issue_id, journal.id));

@@ -11,13 +11,9 @@ export interface TextWindow {
   readonly total_length: number;
 }
 
+/** A window takes this share of the budget even when the rest of the result already fills it, so each call moves on. */
 const ROOM_FLOOR = 1 / 4;
 
-/**
- * The whole text while `build(text)` fits the budget and `offset` is 0. Otherwise the window from `offset` whose
- * result fits, ending at a line break when one falls in its second half. When the rest of the result leaves less
- * than a quarter of the budget, the window takes a quarter anyway, so each call moves on.
- */
 export function windowText<T>(
   text: string,
   offset: number,
@@ -62,7 +58,6 @@ export function windowText<T>(
   return from(windowEnd(text, offset, offset + room));
 }
 
-/** The largest count from 0 to `count` that `fits`, which holds up to some count and fails after it. */
 function longest(count: number, fits: (count: number) => boolean): number {
   let low = 0;
   let high = count + 1;
@@ -77,7 +72,6 @@ function longest(count: number, fits: (count: number) => boolean): number {
   return low;
 }
 
-/** Moves `end` back off a surrogate pair, then to the last line break in the window's second half. */
 function windowEnd(text: string, offset: number, end: number): number {
   const whole = isHigh(text, end - 1) && end > offset + 1 ? end - 1 : end;
   const line = text.lastIndexOf("\n", whole - 1) + 1;
@@ -88,7 +82,6 @@ const isHigh = (text: string, at: number) => /[\uD800-\uDBFF]/.test(text.charAt(
 
 const isLow = (text: string, at: number) => /[\uDC00-\uDFFF]/.test(text.charAt(at));
 
-/** Replaces `record[field]` with a window and adds `<field>_window`, or returns `record` when it fits whole. */
 export function windowField(
   record: JsonObject,
   field: string,

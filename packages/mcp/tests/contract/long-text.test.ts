@@ -31,7 +31,6 @@ interface Context {
   journals: Array<{ notes: string; notes_window?: Window }>;
 }
 
-/** About `size` characters of Markdown, Cyrillic included, on lines of varied length. */
 function longText(size: number, label: string): string {
   const lines: Array<string> = [];
   for (let n = 0; lines.join("\n").length < size; n += 1) {

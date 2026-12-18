@@ -448,7 +448,6 @@ function issueOutput(schema: JsonSchema): JsonSchema {
   });
 }
 
-/** Windows the description from `offset`, then the notes of kept journals, newest first, while the record passes the budget. */
 function windowIssue(record: Item, offset: number, budget: ResultBudget) {
   const links: Array<ResourceLink> = [];
   let issue = windowField(record, "description", offset, budget, "description_offset");
