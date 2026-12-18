@@ -140,6 +140,16 @@ export const createNews = op({
   safety: "write",
 });
 
+export const updateNews = op({
+  id: "updateNews",
+  method: "PUT",
+  path: "news/{news_id}.json",
+  pathParams: ["news_id"],
+  body: { kind: "json", envelope: "news", siblings: [], uploads: "uploads" },
+  response: { kind: "empty" },
+  safety: "write",
+});
+
 export const updateWikiPage = op({
   id: "updateWikiPage",
   method: "PUT",
@@ -297,6 +307,7 @@ export const ops = {
   updateIssue,
   createIssue,
   createNews,
+  updateNews,
   updateWikiPage,
   getWikiPage,
   getWikiPageByVersion,
@@ -323,7 +334,7 @@ export const SLOTS = {
     update: updateIssue,
     remove: deleteIssue,
   },
-  news: { create: createNews },
+  news: { create: createNews, update: updateNews },
   wiki: { get: getWikiPage, update: updateWikiPage, remove: deleteWikiPage },
   documents: { create: createDocument },
   users: { create: createUser },

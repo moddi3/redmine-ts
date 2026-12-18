@@ -247,4 +247,66 @@ describeServers("inline uploads", (server) => {
     expect(error.data).toMatchObject({ kind: "access_denied", method: "POST" });
     expect(quiet.requests()).toEqual([]);
   });
+
+  it("Redmine answers success to a description over 255 characters and drops the file, so the client refuses it first", async () => {
+    const issue = await newIssue();
+    const kept = await admin.attachments.upload({ file: new Blob(["k"]), filename: "kept.txt" });
+    const long = await admin.attachments.upload({ file: new Blob(["l"]), filename: "long.txt" });
+    // The raw request skips the client's check. Redmine strips both ends before it counts.
+    await admin.request({
+      method: "PUT",
+      path: `issues/${issue.id}.json`,
+      body: {
+        issue: {
+          uploads: [
+            { token: kept.token, description: ` ${"d".repeat(255)}\n` },
+            { token: long.token, description: "d".repeat(256) },
+          ],
+        },
+      },
+    });
+    const names = async () =>
+      (await admin.issues.get({ issue_id: issue.id, include: ["attachments"] })).attachments
+        .map((a) => a.filename)
+        .sort();
+    expect(await names()).toEqual(["kept.txt"]);
+
+    log.events.length = 0;
+    const error = await failed(
+      admin.issues.update({
+        issue_id: issue.id,
+        uploads: [{ token: long.token, description: "d".repeat(256) }],
+      }),
+    );
+    expect(error.data).toMatchObject({
+      kind: "invalid_input",
+      detail: expect.stringContaining("uploads[0].description is 256 characters"),
+    });
+    expect(log.requests()).toEqual([]);
+
+    await admin.issues.update({
+      issue_id: issue.id,
+      uploads: [{ token: long.token, description: "d".repeat(255) }],
+    });
+    expect(await names()).toEqual(["kept.txt", "long.txt"]);
+  });
+
+  it("files.create answers 404 to a token it cannot read and to a description over 255 characters", async () => {
+    const { id: project_id } = await project();
+    const upload = await admin.attachments.upload({ file: new Blob(["f"]), filename: "f.txt" });
+    const refused = await Promise.all(
+      [
+        { token: `${idOf(upload)}.unknown` },
+        { token: "" },
+        { token: upload.token, description: "d".repeat(256) },
+      ].map(
+        async (entry) => (await failed(admin.files.create({ project_id, ...entry }))).data.kind,
+      ),
+    );
+    expect(refused).toEqual(["not_found", "not_found", "not_found"]);
+
+    await admin.files.create({ project_id, token: upload.token, description: "d".repeat(255) });
+    const listed = await admin.files.list({ project_id }).all();
+    expect(listed.map((f) => f.id)).toContain(idOf(upload));
+  });
 });

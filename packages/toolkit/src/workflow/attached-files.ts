@@ -7,7 +7,7 @@ type UploadsResult = Omit<Added, "journal">;
 
 export function uploadsResult(
   record: WithFiles | undefined,
-  ids: ReadonlyArray<number>,
+  ids: ReadonlyArray<number | undefined>,
   name: string,
 ): UploadsResult {
   return record === undefined
@@ -24,7 +24,7 @@ export function uploadsResult(
 export async function createdNewsFiles(
   rm: Client,
   { project_id, title }: { project_id: number | string; title: string },
-  ids: ReadonlyArray<number>,
+  ids: ReadonlyArray<number | undefined>,
   write: () => Promise<void>,
 ): Promise<UploadsResult> {
   const newest = await withoutFailingTheWrite(

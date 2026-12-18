@@ -1,4 +1,4 @@
-import { VERSIONS } from "@redmine-ts/sdk";
+import { checkUploads, VERSIONS } from "@redmine-ts/sdk";
 import type { Listing } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import type { CatalogEntry, JsonSchema } from "@redmine-ts/sdk/catalog";
@@ -28,7 +28,6 @@ import {
   attachedFiles,
   filesAttached,
   returnsAttachments,
-  uploadIds,
   withoutFailingTheWrite,
   writeAndReadBack,
 } from "./workflow/added-journal.ts";
@@ -426,7 +425,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           }),
           run: async (rm, input, { access }) => {
             const { uploads = [], include = [] } = CreateIssueInput.parse(input);
-            const ids = allows(access, "write") ? uploadIds(uploads) : [];
+            const ids = allows(access, "write") ? checkUploads(uploads) : [];
             const ask = ids.length > 0 && !include.includes("attachments");
             const issue = await record(
               rm,
@@ -475,7 +474,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
               uploads = [],
               include = [],
             } = UpdateWikiPageInput.parse(input);
-            const ids = allows(access, "write") ? uploadIds(uploads) : [];
+            const ids = allows(access, "write") ? checkUploads(uploads) : [];
             if (ids.length === 0) {
               return { structured: withAttachmentEntries(await record(rm, input)) };
             }
@@ -551,7 +550,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           outputSchema: { $schema: DRAFT, ...withProperties(OK, NEWS_FILES_OUTPUT) },
           run: async (rm, input, { access }) => {
             const { uploads = [] } = WithUploads.parse(input);
-            const ids = allows(access, "write") ? uploadIds(uploads) : [];
+            const ids = allows(access, "write") ? checkUploads(uploads) : [];
             const write = async () => {
               await call(rm, input);
             };
@@ -580,7 +579,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           run: async (rm, input, { access }) => {
             const file = CreateFileInput.parse(input);
             const [id] = allows(access, "write")
-              ? uploadIds([file], (_, field) => field ?? "the file")
+              ? checkUploads([file], (_, field) => field ?? "the file")
               : [];
             await call(rm, input);
             if (id === undefined) {
