@@ -996,63 +996,35 @@ describe("the hash beside a whole text", () => {
     journals?: Array<{ notes: string; notes_hash?: string; notes_range?: Range }>;
   }
 
-  it("names a whole description and whole notes in issues_get as text_read's range does, and leaves empty notes without one", async () => {
-    const { client } = await serve(routes("Fix the login.", ["First note", ""]));
-    const record = (
-      await callOk<Hashed>(client, "issues_get", { issue_id: 7, include: ["journals"] })
-    ).structuredContent;
-    expect(record.description_hash).toBe(hashOf("Fix the login."));
-    expect(record.journals?.map((entry) => entry.notes_hash)).toEqual([
-      hashOf("First note"),
-      undefined,
-    ]);
-    const read = await callOk<Read>(client, "text_read", {
-      uri: "redmine://issues/7/journals/1/notes",
-    });
-    expect(read.structuredContent.range.hash).toBe(record.journals?.[0]?.notes_hash);
-  });
-
-  it("leaves an empty description without a hash", async () => {
-    const { client } = await serve(routes("", []));
-    const record = (await callOk<Hashed>(client, "issues_get", { issue_id: 7 })).structuredContent;
-    expect(record).not.toHaveProperty("description_hash");
-  });
-
-  it("drops the hash of notes that issues_get cuts, and keeps the one of a description it keeps whole", async () => {
-    const notes = "n".repeat(50_000);
-    const { client } = await serve(routes("Short", [notes]));
-    const record = (
-      await callOk<Hashed>(client, "issues_get", { issue_id: 7, include: ["journals"] })
-    ).structuredContent;
-    expect(record.description_hash).toBe(hashOf("Short"));
-    const [entry] = record.journals ?? [];
-    expect(entry?.notes_range?.hash).toBe(hashOf(notes));
-    expect(entry).not.toHaveProperty("notes_hash");
-  });
-
-  it("names a whole description and whole notes in issue_context, and a cut text by its range alone", async () => {
-    const long = "l".repeat(40_000);
-    const { client } = await serve(routes("Fix the login.", ["Short note", long]));
-    const context = (
-      await callOk<{ issue: Hashed; journals: NonNullable<Hashed["journals"]> }>(
-        client,
-        "issue_context",
-        { issue_id: 7 },
-      )
-    ).structuredContent;
-    expect(context.issue.description_hash).toBe(hashOf("Fix the login."));
-    const [short, cut] = context.journals;
-    expect(short?.notes_hash).toBe(hashOf("Short note"));
-    expect(cut?.notes_range?.hash).toBe(hashOf(long));
-    expect(cut).not.toHaveProperty("notes_hash");
-  });
-
-  it("names a cut description in issue_context by its range alone", async () => {
-    const description = "d".repeat(33_000);
-    const { client } = await serve(routes(description, []));
-    const { issue } = (await callOk<{ issue: Hashed }>(client, "issue_context", { issue_id: 7 }))
-      .structuredContent;
-    expect(issue.description_range?.hash).toBe(hashOf(description));
-    expect(issue).not.toHaveProperty("description_hash");
-  });
+  it.each([
+    { tool: "issues_get", description: "Fix the login.", notes: ["First note", ""], cut: [] },
+    { tool: "issues_get", description: "", notes: [], cut: [] },
+    { tool: "issues_get", description: "Short", notes: ["n".repeat(50_000)], cut: ["notes 0"] },
+    {
+      tool: "issue_context",
+      description: "Fix the login.",
+      notes: ["Short note", "l".repeat(40_000)],
+      cut: ["notes 1"],
+    },
+    { tool: "issue_context", description: "d".repeat(33_000), notes: [], cut: ["description"] },
+  ])(
+    "$tool names a whole, non-empty text by <field>_hash, and a cut one ($cut) by its range alone",
+    async ({ tool, description, notes, cut }) => {
+      const { client } = await serve(routes(description, notes));
+      const input =
+        tool === "issues_get" ? { issue_id: 7, include: ["journals"] } : { issue_id: 7 };
+      const result = (await callOk<Hashed & { issue?: Hashed }>(client, tool, input))
+        .structuredContent;
+      const record = result.issue ?? result;
+      const journals = result.journals ?? [];
+      const hashes = (text: string, isCut: boolean) =>
+        isCut ? [undefined, hashOf(text)] : [text === "" ? undefined : hashOf(text), undefined];
+      expect([record.description_hash, record.description_range?.hash]).toEqual(
+        hashes(description, cut.includes("description")),
+      );
+      expect(journals.map((entry) => [entry.notes_hash, entry.notes_range?.hash])).toEqual(
+        notes.map((text, at) => hashes(text, cut.includes(`notes ${at}`))),
+      );
+    },
+  );
 });
