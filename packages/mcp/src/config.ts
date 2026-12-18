@@ -19,7 +19,7 @@ import {
   servedUploadLinks,
 } from "./upload-links.ts";
 import { hasControlCharacter } from "./redmine-key.ts";
-import { SERVES_NO_FILES, withFilesHint } from "./files-hint.ts";
+import { CLI_PLUGINS, noneListedProblem, SERVES_NO_FILES } from "./host-texts.ts";
 import {
   DEFAULT_RESULT_BYTES,
   MAX_RESULT_BYTES,
@@ -731,7 +731,7 @@ function requestedTools(
     | "--plugins"
   >,
   flags: Flags,
-  filesHint: string,
+  filesDir: string,
   workflow?: WorkflowSettings,
 ): { readonly tools?: ReadonlyArray<string> } | { readonly problem: string } {
   const { REDMINE_MCP_TOOLS: fromEnv, "--tools": fromFlag } = settings;
@@ -751,15 +751,13 @@ function requestedTools(
         ? "REDMINE_MCP_TOOLS selects"
         : "REDMINE_MCP_TOOLS and --tools select";
   const access = requestedAccess(settings.REDMINE_MCP_ACCESS, flags);
-  const none = withFilesHint(
-    tools,
-    noneListed(tools, access, settings.REDMINE_VERSION, {
-      ...workflow,
-      plugins: requestedPlugins(settings),
-    }),
-    filesHint,
-  );
-  return none === undefined ? { tools: [...tools] } : { problem: `${setting} ${none}` };
+  const none = noneListed(tools, access, settings.REDMINE_VERSION, {
+    ...workflow,
+    plugins: requestedPlugins(settings),
+  });
+  return none === undefined
+    ? { tools: [...tools] }
+    : { problem: `${setting} ${noneListedProblem(none, { plugin: CLI_PLUGINS, filesDir })}` };
 }
 
 function requestedAccess(fromEnv: Access | undefined, flags: Flags): Access {

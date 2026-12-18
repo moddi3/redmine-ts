@@ -621,7 +621,7 @@ describe("text_read", () => {
     const { client, seen } = await serve(wiki(text));
     const result = await callError(client, "text_read", { uri: "redmine://issues/7" });
     expect(texts(result)[0]).toMatch(
-      /^Invalid input for text_read: uri redmine:\/\/issues\/7 names no text this server reads\. It reads redmine:\/\/projects\/\{project_id\}\/wiki\/\{title\}\{\?version\}, /,
+      /^Invalid input for text_read: uri redmine:\/\/issues\/7 names no text that text_read reads\. It reads redmine:\/\/projects\/\{project_id\}\/wiki\/\{title\}\{\?version\}, /,
     );
     expect(seen).toEqual([]);
   });

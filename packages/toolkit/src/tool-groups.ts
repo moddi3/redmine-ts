@@ -1,5 +1,6 @@
 import type { Access, RedmineVersion } from "@redmine-ts/sdk";
 import { catalogTools } from "./catalog-tools.ts";
+import type { Plugin } from "./plugins.ts";
 import { isListed } from "./tools.ts";
 import type { ToolSpec } from "./tools.ts";
 import { saveTool } from "./workflow/attachments.ts";
@@ -70,12 +71,22 @@ export function withRangeReader(
   return new Set([...selected, textReadTool.name]);
 }
 
+/** Why none of the tools would be listed, for the host to word with its own settings. */
+export type NoneListed =
+  | { readonly kind: "plugin"; readonly plugin: Plugin; readonly tool: string }
+  | { readonly kind: "files_dir"; readonly tool: string }
+  | {
+      readonly kind: "access";
+      readonly access: Access;
+      readonly version: RedmineVersion | undefined;
+    };
+
 export function noneListed(
   tools: ReadonlySet<string>,
   access: Access,
   version: RedmineVersion | undefined,
   settings: WorkflowSettings = {},
-): string | undefined {
+): NoneListed | undefined {
   const { plugins = [] } = settings;
   const selectable = [
     ...workflowTools(access, settings),
@@ -87,16 +98,28 @@ export function noneListed(
   }
   const needsPlugin = selectable.find((tool) => tool.plugin !== undefined);
   if (needsPlugin?.plugin !== undefined) {
-    return `no tool that is listed without the ${needsPlugin.plugin} plugin setting (REDMINE_MCP_PLUGINS, --plugins, or the plugins option), which ${needsPlugin.name} needs`;
+    return { kind: "plugin", plugin: needsPlugin.plugin, tool: needsPlugin.name };
   }
   if (
     settings.dir === undefined &&
     tools.has(saveTool.name) &&
     isListed(saveTool, access, version)
   ) {
-    return `no tool that is listed without a files directory, which ${saveTool.name} needs.`;
+    return { kind: "files_dir", tool: saveTool.name };
   }
-  return `no tool that the "${access}" access mode lists${version ? ` for Redmine ${version}` : ""}`;
+  return { kind: "access", access, version };
+}
+
+/** The reason of `noneListed` in English, naming the options of `createRedmineTools`. */
+export function noneListedText(reason: NoneListed): string {
+  switch (reason.kind) {
+    case "plugin":
+      return `no tool that is listed without the ${reason.plugin} plugin in the plugins option, which ${reason.tool} needs`;
+    case "files_dir":
+      return `no tool that is listed without a files directory in the files option, which ${reason.tool} needs`;
+    case "access":
+      return `no tool that the "${reason.access}" access mode lists${reason.version ? ` for Redmine ${reason.version}` : ""}`;
+  }
 }
 
 function unknownName(name: string): string {

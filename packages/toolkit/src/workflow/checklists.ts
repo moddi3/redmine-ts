@@ -279,8 +279,8 @@ function misplacedIds(
 
 const DELETES: Readonly<Record<Access, string>> = {
   full: "Redmine has no undo for delete.",
-  "no-delete": "This server's no-delete access mode refuses delete.",
-  "read-only": "This server is read-only and refuses this tool.",
+  "no-delete": "The no-delete access mode refuses delete.",
+  "read-only": "The read-only access mode refuses this tool.",
 };
 
 export function checklistsUpdateTool(access: Access): ToolSpec {

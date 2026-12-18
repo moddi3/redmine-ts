@@ -4,7 +4,5 @@ export type { RedmineOAuthOptions } from "./oauth/server.ts";
 export { memoryGrantStore } from "./oauth/store.ts";
 export type { GrantStore } from "./oauth/store.ts";
 export { createRedmineMcpServer } from "./server.ts";
-export type { RedmineMcpOptions } from "./server.ts";
-export type { Observation } from "@redmine-ts/toolkit";
 export { memoryUploadLinkStore } from "./upload-links.ts";
 export type { UploadLinkOptions, UploadLinkStore } from "./upload-links.ts";

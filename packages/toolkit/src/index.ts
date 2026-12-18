@@ -15,7 +15,14 @@ export { TEXT_TEMPLATES } from "./text-resources.ts";
 export type { TextTemplate } from "./text-resources.ts";
 export type { TextFormatting } from "./text-formatting.ts";
 export { allows, isApiPath } from "./tools.ts";
-export { noneListed, selectedTools, selectTools, TOOL_GROUPS } from "./tool-groups.ts";
+export {
+  noneListed,
+  noneListedText,
+  selectedTools,
+  selectTools,
+  TOOL_GROUPS,
+} from "./tool-groups.ts";
+export type { NoneListed } from "./tool-groups.ts";
 export { UnknownToolError } from "./unknown-tool.ts";
 export { DEFAULT_JOURNALS } from "./workflow/issue-context.ts";
 export type {

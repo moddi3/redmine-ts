@@ -159,7 +159,7 @@ describe("REDMINE_MCP_READ_DIRS", () => {
     const tool = (await client.listTools()).tools.find(({ name }) => name === "attachments_upload");
     expect(tool?.inputSchema).toHaveProperty(
       "properties.files.items.properties.path.description",
-      expect.stringContaining("a directory the server may read from"),
+      expect.stringContaining("a directory the tools may read from"),
     );
   });
 

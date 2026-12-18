@@ -50,7 +50,7 @@ export const textReadTool: ToolSpec = defineTool({
     }
     const read = await readPinned(rm, { lookups, redact }, uri);
     if (read === undefined) {
-      throw invalidInput(`uri ${uri} names no text this server reads. It reads ${TEMPLATES}`);
+      throw invalidInput(`uri ${uri} names no text that text_read reads. It reads ${TEMPLATES}`);
     }
     const whole = await wholeText(read.text, read.uri);
     if (hash !== undefined && hash !== whole.hash) {

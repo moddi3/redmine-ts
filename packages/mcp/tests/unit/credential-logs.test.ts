@@ -628,7 +628,7 @@ describe("forLog", () => {
       },
     });
     expect(String(forLog(error, redact))).toBe(
-      "Error: The server could not copy this error for the log",
+      "Error: forLog could not copy this error for the log",
     );
   });
 
@@ -654,7 +654,7 @@ describe("forLog", () => {
 
   it("returns a small error for a thrown object that has no prototype", () => {
     expect(forLog(Object.create(null), redact).message).toBe(
-      "The server could not copy this error for the log",
+      "forLog could not copy this error for the log",
     );
   });
 

@@ -177,7 +177,7 @@ describe("parseCli", () => {
     expect(parseCli([], { ...env, REDMINE_MCP_TOOLS: "checklists" })).toEqual({
       kind: "error",
       message:
-        "REDMINE_MCP_TOOLS selects no tool that is listed without the checklists plugin setting (REDMINE_MCP_PLUGINS, --plugins, or the plugins option), which checklists_update needs",
+        "REDMINE_MCP_TOOLS selects no tool that is listed without the checklists plugin, which checklists_update needs. Add it to REDMINE_MCP_PLUGINS or --plugins.",
     });
     expect(
       parseCli([], { ...env, REDMINE_MCP_TOOLS: "checklists", REDMINE_MCP_PLUGINS: "checklists" }),

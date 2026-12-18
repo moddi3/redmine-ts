@@ -27,7 +27,7 @@
       {
         "name": "raw_request",
         "title": "Send a raw Redmine request",
-        "description": "Sends one request to any Redmine REST path with this server's credentials. Prefer the typed tools; use this for plugin endpoints, such as agile_boards.json, and fields or parameters the typed tools miss. path is relative to REDMINE_URL with no leading slash, such as issues/7.json; query holds URL parameters; body is any JSON value, sent as is, and not allowed on GET. This server is read-only: only GET is sent, and any other method is refused before sending. Returns {response}: the parsed JSON, or null when Redmine sends no body. Over the result budget it returns {status, response_text, response_range, message}: Redmine's HTTP status, such as 201, and the part of its compact JSON that fits. Narrow the request first with limit and offset, fields or include; for the rest of a GET, resend it with response_offset and response_hash until remaining is 0.",
+        "description": "Sends one request to any Redmine REST path with the configured credentials. Prefer the typed tools; use this for plugin endpoints, such as agile_boards.json, and fields or parameters the typed tools miss. path is relative to the base URL with no leading slash, such as issues/7.json; query holds URL parameters; body is any JSON value, sent as is, and not allowed on GET. Read-only access sends only GET and refuses any other method before sending. Returns {response}: the parsed JSON, or null when Redmine sends no body. Over the result budget it returns {status, response_text, response_range, message}: Redmine's HTTP status, such as 201, and the part of its compact JSON that fits. Narrow the request first with limit and offset, fields or include; for the rest of a GET, resend it with response_offset and response_hash until remaining is 0.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -39,7 +39,7 @@
             "path": {
               "type": "string",
               "minLength": 1,
-              "description": "Relative to REDMINE_URL, such as issues/7.json."
+              "description": "Relative to the base URL, such as issues/7.json."
             },
             "query": {
               "description": "URL parameters, such as {status_id: \"*\", limit: 5}.",
