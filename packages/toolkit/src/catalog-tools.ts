@@ -1,5 +1,5 @@
 import { VERSIONS } from "@redmine-ts/sdk";
-import type { Listing } from "@redmine-ts/sdk";
+import type { Issue, Listing } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import type { CatalogEntry, JsonSchema } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
@@ -22,10 +22,14 @@ import { allowWarning } from "./user-text.ts";
 import { isJsonObject } from "./json.ts";
 import {
   Added,
+  CreatedFiles,
   RETURNS_ATTACHMENTS,
   RETURNS_JOURNAL,
+  filesAttached,
+  uploadIds,
   writeAndReadBack,
 } from "./workflow/added-journal.ts";
+import { attachmentEntry } from "./workflow/attachment-entry.ts";
 import { jsonSchema } from "./workflow/define.ts";
 import { invalidInput } from "./workflow/invalid-input.ts";
 import { CHANGE_CAP } from "./workflow/diff.ts";
@@ -357,6 +361,35 @@ function toolFor(entry: CatalogEntry): ToolSpec {
             cutIssue(fitJournals(withDiffs(await record(rm, input), journalUri), budget), budget),
         };
       }
+      if (entry.id === "createIssue") {
+        return {
+          ...common,
+          inputSchema: entry.inputSchema,
+          outputSchema: withProperties(output.schema, {
+            ...jsonSchema(CreatedFiles, "output").properties,
+          }),
+          run: async (rm, input) => {
+            const { uploads = [], include = [] } = CreateIssueInput.parse(input);
+            const ids = uploadIds(uploads);
+            const issue = await record(
+              rm,
+              ids.length === 0 || include.includes("attachments")
+                ? input
+                : { ...input, include: [...include, "attachments"] },
+            );
+            // The catalog types every record as JSON; the client returns an Issue here.
+            const { attachments } = issue as Pick<Issue, "attachments">;
+            return {
+              structured: {
+                ...issue,
+                ...(ids.length > 0
+                  ? filesAttached({ attachments }, ids)
+                  : attachments && { attachments: attachments.map(attachmentEntry) }),
+              },
+            };
+          },
+        };
+      }
       if (WIKI_PAGES.has(entry.id)) {
         return {
           ...common,
@@ -484,18 +517,25 @@ async function cutIssue(record: Item, budget: ResultBudget) {
   return { structured: issue, extra: links };
 }
 
+const Uploads = z
+  .array(
+    z.looseObject({
+      token: z.string().optional(),
+      filename: z.string().optional(),
+      description: z.string().optional(),
+    }),
+  )
+  .optional();
+
 const UpdateIssueInput = z.looseObject({
   issue_id: z.number(),
   notes: z.string().optional(),
-  uploads: z
-    .array(
-      z.looseObject({
-        token: z.string().optional(),
-        filename: z.string().optional(),
-        description: z.string().optional(),
-      }),
-    )
-    .optional(),
+  uploads: Uploads,
+});
+
+const CreateIssueInput = z.looseObject({
+  include: z.array(z.string()).optional(),
+  uploads: Uploads,
 });
 
 type Item = JsonObject;
@@ -728,7 +768,10 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
     { text: effect, priority: PRIORITY.effect },
     { text: returns, priority: PRIORITY.returns },
     { text: entry.id === "updateIssue" ? RETURNS_JOURNAL : "", priority: PRIORITY.toolNote },
-    { text: entry.id === "updateIssue" ? RETURNS_ATTACHMENTS : "", priority: PRIORITY.toolNote },
+    {
+      text: entry.id === "updateIssue" || entry.id === "createIssue" ? RETURNS_ATTACHMENTS : "",
+      priority: PRIORITY.toolNote,
+    },
     {
       text: output.kind === "list" ? "A large page may end before limit; follow next_offset." : "",
       priority: PRIORITY.paging,

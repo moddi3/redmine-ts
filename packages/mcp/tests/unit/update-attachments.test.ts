@@ -265,14 +265,27 @@ describe("the files issues_update with uploads attached", () => {
       "uploads[0].token",
     ],
     [
+      "a token ending in a line break",
+      [{ token: "144.0a1b\n", filename: "r.txt" }],
+      "uploads[0].token",
+    ],
+    ["an uppercase digest", [{ token: "144.0A1B", filename: "r.txt" }], "uploads[0].token"],
+    ["a token with no digest", [{ token: "144.", filename: "r.txt" }], "uploads[0].token"],
+    ["a token with no id", [{ token: ".0a1b", filename: "r.txt" }], "uploads[0].token"],
+    [
       "the same token twice",
       [P, Q, { ...P, filename: "p2.txt" }],
-      "uploads[2] repeats the token of uploads[0]",
+      "uploads[2] names the file of uploads[0], attachment 144",
     ],
     [
       "the same token twice, first used after index 0",
       [Q, P, { ...P, filename: "p2.txt" }],
-      "uploads[2] repeats the token of uploads[1]",
+      "uploads[2] names the file of uploads[1], attachment 144",
+    ],
+    [
+      "the same file under a token with a leading zero",
+      [P, { token: "0144.0a1b", filename: "p2.txt" }],
+      "uploads[1] names the file of uploads[0], attachment 144",
     ],
   ])("refuse an entry with %s before anything is sent", async (_, uploads, message) => {
     const { routes } = redmine();
