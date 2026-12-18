@@ -7,7 +7,6 @@ export const proxiedStoreError = (marker: string): Error =>
     },
   });
 
-/** Errors that forLog must copy bounded and quickly, each with what the copy shows in its place. */
 export const makeErrorsToCopy = (marker: string) =>
   ({
     "a cause chain of 10,000 errors": {
