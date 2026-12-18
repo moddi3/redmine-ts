@@ -1,5 +1,5 @@
 import { checkUploads, VERSIONS } from "@redmine-ts/sdk";
-import type { Core, LatestVersion, Listing, Redmine } from "@redmine-ts/sdk";
+import type { Core, Download, LatestVersion, Listing, Redmine } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import type { CatalogEntry, JsonSchema } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
@@ -55,12 +55,18 @@ import type { JsonObject } from "./json.ts";
 
 const DRAFT = "https://json-schema.org/draft/2020-12/schema";
 
-const HAND_WRITTEN = new Set([
-  "transitionIssue",
-  "uploadAttachment",
-  "downloadAttachment",
-  "downloadAttachmentThumbnail",
-]);
+const HAND_WRITTEN = [
+  "issues.transition",
+  "attachments.upload",
+  "attachments.download",
+  "attachments.thumbnail",
+] as const satisfies ReadonlyArray<Operation>;
+
+const HAND_WRITTEN_OPERATIONS: ReadonlySet<string> = new Set(HAND_WRITTEN);
+
+function isCatalogTool(entry: Pick<CatalogEntry, "namespace" | "verb">): boolean {
+  return !HAND_WRITTEN_OPERATIONS.has(`${entry.namespace}.${entry.verb}`);
+}
 
 export const HEAVY_KEYS: ReadonlyArray<string> = [
   "description",
@@ -211,14 +217,6 @@ const ID_SOURCES = new Map([
   ["role_ids", "roles_list"],
 ]);
 
-const USER_ID_SOURCES = new Map([
-  ["updateUser", "users_list"],
-  ["deleteUser", "users_list"],
-  ["addUserToGroup", "users_list"],
-  ["removeUserFromGroup", "users_list"],
-  ["createMembership", "users_list with an admin key"],
-]);
-
 const JOURNAL_CURSOR = {
   journals_omitted: {
     type: "integer",
@@ -343,6 +341,23 @@ type Operation = {
   [N in keyof Namespaces & string]: `${N}.${keyof Namespaces[N] & string}`;
 }[keyof Namespaces & string];
 
+/** The catalog's output kind of an operation, read from what its client method returns. */
+type OutputKind<O extends Operation> = O extends `${infer N extends keyof Namespaces}.${infer V}`
+  ? V extends keyof Namespaces[N]
+    ? Namespaces[N][V] extends (...args: never) => infer R
+      ? R extends Listing<unknown>
+        ? "list"
+        : R extends Promise<infer T>
+          ? [T] extends [void]
+            ? "empty"
+            : [T] extends [Download]
+              ? "binary"
+              : "item"
+          : never
+      : never
+    : never
+  : never;
+
 type Built = Pick<ToolSpec, "outputSchema" | "run" | "budgeted" | "returnsRanges"> &
   Partial<Pick<ToolSpec, "inputSchema">>;
 
@@ -356,14 +371,24 @@ interface ItemParts {
   readonly record: (rm: Client, input: JsonObject) => Promise<Item>;
 }
 
-interface Override {
-  readonly item?: (parts: ItemParts) => Built;
-  readonly empty?: (parts: OperationParts) => Built;
+interface Notes {
   readonly notes?: ReadonlyArray<string>;
+  /** Where the tool's user_id comes from, in place of people_find. */
+  readonly userIdSource?: string;
   readonly idsNote?: string;
 }
 
-const WIKI_PAGE: Override = {
+/** `item` builds an operation that returns a record, `empty` one that returns nothing. */
+type Override<K = "item" | "empty"> = Notes & {
+  readonly item?: K extends "item" ? (parts: ItemParts) => Built : never;
+  readonly empty?: K extends "empty" ? (parts: OperationParts) => Built : never;
+};
+
+type Overrides = {
+  readonly [O in Exclude<Operation, (typeof HAND_WRITTEN)[number]>]?: Override<OutputKind<O>>;
+};
+
+const WIKI_PAGE: Override<"item"> = {
   item: ({ output, record }) => ({
     outputSchema: withProperties(output, {
       text_range: rangeOutput(),
@@ -390,7 +415,7 @@ function newsWrite(
     ids: ReadonlyArray<number | undefined>,
     write: () => Promise<void>,
   ) => Promise<JsonObject>,
-): Override {
+): Override<"empty"> {
   return {
     empty: ({ call }) => ({
       outputSchema: { $schema: DRAFT, ...withProperties(OK, NEWS_FILES_OUTPUT) },
@@ -411,7 +436,7 @@ function newsWrite(
   };
 }
 
-const OVERRIDES: Readonly<Partial<Record<Operation, Override>>> = {
+const OVERRIDES: Overrides = {
   "issues.get": {
     item: ({ output, record }) => ({
       outputSchema: issueOutput(output),
@@ -569,36 +594,37 @@ const OVERRIDES: Readonly<Partial<Record<Operation, Override>>> = {
     notes: [RETURNS_FILE],
   },
   "memberships.create": {
+    userIdSource: "users_list with an admin key",
     idsNote:
       "people_find searches only a project's members and an issue's people, so it does not find a user who is not a member yet.",
   },
+  "users.update": { userIdSource: "users_list" },
+  "users.delete": { userIdSource: "users_list" },
+  "groups.addUser": { userIdSource: "users_list" },
+  "groups.removeUser": { userIdSource: "users_list" },
 };
 
-const BY_OPERATION = new Map(Object.entries(OVERRIDES));
+const BY_OPERATION: ReadonlyMap<string, Override> = new Map(Object.entries(OVERRIDES));
 
 function overrideOf(entry: Pick<CatalogEntry, "namespace" | "verb">): Override {
   return BY_OPERATION.get(`${entry.namespace}.${entry.verb}`) ?? {};
 }
 
-export const catalogTools: ReadonlyArray<ToolSpec> = catalog
-  .filter((entry) => !HAND_WRITTEN.has(entry.id))
-  .map((entry) => {
-    const tool = toolFor(entry);
-    const where = entry.inputSchema.properties?.where;
-    return {
-      ...tool,
-      inputSchema: portable(tool.inputSchema),
-      outputSchema: allowWarning(portable(tool.outputSchema)),
-      ...(where === undefined
-        ? {}
-        : { listedInputSchema: portable(withFilterTable(tool.inputSchema, where)) }),
-    };
-  });
+export const catalogTools: ReadonlyArray<ToolSpec> = catalog.filter(isCatalogTool).map((entry) => {
+  const tool = toolFor(entry);
+  const where = entry.inputSchema.properties?.where;
+  return {
+    ...tool,
+    inputSchema: portable(tool.inputSchema),
+    outputSchema: allowWarning(portable(tool.outputSchema)),
+    ...(where === undefined
+      ? {}
+      : { listedInputSchema: portable(withFilterTable(tool.inputSchema, where)) }),
+  };
+});
 
 export const LIST_TOOLS: ReadonlySet<string> = new Set(
-  catalog
-    .filter((entry) => !HAND_WRITTEN.has(entry.id) && entry.output.kind === "list")
-    .map(toolName),
+  catalog.filter((entry) => isCatalogTool(entry) && entry.output.kind === "list").map(toolName),
 );
 
 function toolFor(entry: CatalogEntry): ToolSpec {
@@ -1053,10 +1079,9 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
     ...entry.inputSchema.properties,
     ...entry.inputSchema.properties?.where?.properties,
   };
+  const { notes = [], userIdSource, idsNote = "" } = overrideOf(entry);
   const ids = [...ID_SOURCES].flatMap(([key, source]) =>
-    key in inputs
-      ? [`${key} from ${(key === "user_id" && USER_ID_SOURCES.get(entry.id)) || source}`]
-      : [],
+    key in inputs ? [`${key} from ${(key === "user_id" && userIdSource) || source}`] : [],
   );
   const version = [
     entry.since !== VERSIONS[0] ? `Needs Redmine ${entry.since} or newer.` : "",
@@ -1066,7 +1091,6 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
   const spec = sentences(entry.description).filter(
     (sentence) => !said.some((text) => restates(sentence, text)),
   );
-  const { notes = [], idsNote = "" } = overrideOf(entry);
   const parts: Array<{ text: string; priority: number }> = [
     { text: `${entry.title}.`, priority: PRIORITY.identity },
     {
