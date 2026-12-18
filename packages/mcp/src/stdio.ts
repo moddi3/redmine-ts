@@ -18,6 +18,7 @@ export function stdioServer(
     maxResultBytes,
     tools,
     textFormatting,
+    plugins,
   } = command;
   const admin = checkCredential(config, { onError }).then((verdict) =>
     verdict.kind === "ok" ? verdict.admin : undefined,
@@ -38,6 +39,7 @@ export function stdioServer(
         admin: await admin,
         tools,
         textFormatting,
+        plugins,
       },
       roots,
     );

@@ -19,11 +19,12 @@ import {
   MAX_RESULT_BYTES,
   MIN_RESULT_BYTES,
   noneListed,
+  PLUGINS,
   selectTools,
   TEXT_FORMATTINGS,
   TOOL_GROUPS,
 } from "@redmine-ts/toolkit";
-import type { TextFormatting } from "@redmine-ts/toolkit";
+import type { Plugin, TextFormatting } from "@redmine-ts/toolkit";
 import { LEAST_TO_MOST_STRICT, strictest } from "./access.ts";
 
 export type CliCommand =
@@ -37,6 +38,7 @@ export type CliCommand =
       maxResultBytes?: number;
       tools?: ReadonlyArray<string>;
       textFormatting?: TextFormatting;
+      plugins?: ReadonlyArray<Plugin>;
     }
   | {
       kind: "http";
@@ -51,7 +53,7 @@ export type CliCommand =
 const DEFAULT_PORT = 3737;
 
 export const USAGE: string = `Usage: redmine-mcp [--read-only] [--no-delete] [--tools <names>]
-                   [--dangerously-reveal-api-keys]
+                   [--plugins <names>] [--dangerously-reveal-api-keys]
        redmine-mcp --http [--port <n>] [--host <addr>] [--allow-origin <hostname|origin>]...
                           [--allow-host <hostname>]... [--api-key-login]
                           [--allow-client <hostname>]...
@@ -87,6 +89,9 @@ ${wrap([...TOOL_GROUPS.keys()].join(", "), 23)}
   REDMINE_MCP_TEXT_FORMATTING
                        Optional: common_mark, textile or none, Redmine's Text
                        formatting setting; the tools then name only its syntax
+  REDMINE_MCP_PLUGINS  Optional: comma-separated Redmine plugins to add tools for:
+                       ${PLUGINS.join(", ")}. checklists lists checklists_update
+                       and adds the checklist to issue_context. Default none
 
 Environment for OAuth over HTTP:
   REDMINE_MCP_PUBLIC_URL
@@ -109,6 +114,8 @@ Flags:
   --no-delete          Hide and refuse deletes
   --tools <names>      Same as REDMINE_MCP_TOOLS. With both, only the tools in both
                        are listed
+  --plugins <names>    Same as REDMINE_MCP_PLUGINS. With both, the plugins of
+                       both are on
   --dangerously-reveal-api-keys
                        Return API keys as Redmine sends them. Without it, each
                        api_key value, and REDMINE_API_KEY in JSON string values
@@ -171,6 +178,32 @@ const toolList = z.preprocess(
         return z.NEVER;
       }
       return selection.tools;
+    }),
+);
+
+const pluginList = z.preprocess(
+  blankToUndefined,
+  z
+    .string()
+    .optional()
+    .transform((raw, ctx) => {
+      if (raw === undefined) {
+        return undefined;
+      }
+      const names = raw
+        .split(",")
+        .map((name) => name.trim())
+        .filter((name) => name !== "");
+      const plugins = PLUGINS.filter((plugin) => names.includes(plugin));
+      const unknown = names.find((name) => !plugins.some((plugin) => plugin === name));
+      if (unknown !== undefined) {
+        ctx.addIssue({
+          code: "custom",
+          message: `names "${unknown}", which is not a plugin. The plugins are ${PLUGINS.join(", ")}`,
+        });
+        return z.NEVER;
+      }
+      return plugins;
     }),
 );
 
@@ -249,6 +282,8 @@ const Env = z.object({
     blankToUndefined,
     z.enum(TEXT_FORMATTINGS, { error: `must be one of ${TEXT_FORMATTINGS.join(", ")}` }).optional(),
   ),
+  REDMINE_MCP_PLUGINS: pluginList,
+  "--plugins": pluginList,
   REDMINE_MCP_MAX_RESULT_BYTES: z.preprocess(
     blankToUndefined,
     z
@@ -400,6 +435,7 @@ interface Flags {
   "read-only"?: boolean;
   "no-delete"?: boolean;
   tools?: Array<string>;
+  plugins?: Array<string>;
   "dangerously-reveal-api-keys"?: boolean;
   http?: boolean;
   port?: string;
@@ -431,6 +467,7 @@ export function parseCli(
         "read-only": { type: "boolean" },
         "no-delete": { type: "boolean" },
         tools: { type: "string", multiple: true },
+        plugins: { type: "string", multiple: true },
         "dangerously-reveal-api-keys": { type: "boolean" },
         http: { type: "boolean" },
         port: { type: "string" },
@@ -461,7 +498,11 @@ export function parseCli(
     };
   }
 
-  const parsed = Env.safeParse({ ...env, "--tools": flags.tools?.join(",") });
+  const parsed = Env.safeParse({
+    ...env,
+    "--tools": flags.tools?.join(","),
+    "--plugins": flags.plugins?.join(","),
+  });
   if (!parsed.success) {
     return invalid(parsed.error);
   }
@@ -485,6 +526,7 @@ export function parseCli(
     REDMINE_MCP_MAX_RESULT_BYTES,
     REDMINE_MCP_TEXT_FORMATTING,
   } = parsed.data;
+  const plugins = requestedPlugins(parsed.data);
   const readRoots = REDMINE_MCP_READ_ROOTS === "true";
   if (REDMINE_MCP_FILES_DIR === undefined && (REDMINE_MCP_READ_DIRS !== undefined || readRoots)) {
     return {
@@ -510,6 +552,7 @@ export function parseCli(
     ...(REDMINE_MCP_TEXT_FORMATTING === undefined
       ? {}
       : { textFormatting: REDMINE_MCP_TEXT_FORMATTING }),
+    ...(plugins.length === 0 ? {} : { plugins }),
     ...tools,
   };
 }
@@ -525,6 +568,7 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
   const parsed = HttpSettings.safeParse({
     ...env,
     "--tools": flags.tools?.join(","),
+    "--plugins": flags.plugins?.join(","),
     "--port": flags.port,
     "--host": flags.host,
     "--allow-origin": flags["allow-origin"],
@@ -543,6 +587,7 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
   const { REDMINE_URL, REDMINE_VERSION, REDMINE_MCP_ACCESS, REDMINE_MCP_PUBLIC_URL } = settings;
   const { REDMINE_MCP_MAX_RESULT_BYTES, REDMINE_MCP_TEXT_FORMATTING } = settings;
   const { "--port": port, "--host": host, "--allow-origin": allowedOrigins } = settings;
+  const plugins = requestedPlugins(settings);
   const proxyHosts = settings["--allow-host"];
   const loopback =
     host === "localhost" || host === "::1" || (isIPv4(host) && host.startsWith("127."));
@@ -576,6 +621,7 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
       ...(REDMINE_MCP_TEXT_FORMATTING === undefined
         ? {}
         : { textFormatting: REDMINE_MCP_TEXT_FORMATTING }),
+      ...(plugins.length === 0 ? {} : { plugins }),
       ...tools,
     },
     warnings: Object.entries(NOT_READ_OVER_HTTP)
@@ -609,10 +655,22 @@ function oauthOptions(settings: z.infer<typeof HttpSettings>): RedmineOAuthOptio
     : { ...shared, apiKeyLogin: true };
 }
 
+function requestedPlugins(
+  settings: Pick<z.infer<typeof Env>, "REDMINE_MCP_PLUGINS" | "--plugins">,
+): ReadonlyArray<Plugin> {
+  const { REDMINE_MCP_PLUGINS: fromEnv = [], "--plugins": fromFlag = [] } = settings;
+  return PLUGINS.filter((plugin) => fromEnv.includes(plugin) || fromFlag.includes(plugin));
+}
+
 function requestedTools(
   settings: Pick<
     z.infer<typeof Env>,
-    "REDMINE_MCP_TOOLS" | "--tools" | "REDMINE_MCP_ACCESS" | "REDMINE_VERSION"
+    | "REDMINE_MCP_TOOLS"
+    | "--tools"
+    | "REDMINE_MCP_ACCESS"
+    | "REDMINE_VERSION"
+    | "REDMINE_MCP_PLUGINS"
+    | "--plugins"
   >,
   flags: Flags,
   filesHint: string,
@@ -637,7 +695,7 @@ function requestedTools(
   const access = requestedAccess(settings.REDMINE_MCP_ACCESS, flags);
   const none = withFilesHint(
     tools,
-    noneListed(tools, access, settings.REDMINE_VERSION, dir),
+    noneListed(tools, access, settings.REDMINE_VERSION, dir, requestedPlugins(settings)),
     filesHint,
   );
   return none === undefined ? { tools: [...tools] } : { problem: `${setting} ${none}` };

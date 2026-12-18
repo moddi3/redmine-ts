@@ -27,6 +27,7 @@ import type { KeyVerdict } from "./redmine-key.ts";
 import {
   allows,
   checkResultBytes,
+  checkPlugins,
   checkTextFormatting,
   DEFAULT_RESULT_BYTES,
   forLog,
@@ -36,7 +37,7 @@ import {
   redactor,
   selectedTools,
 } from "@redmine-ts/toolkit";
-import type { Observation, TextFormatting } from "@redmine-ts/toolkit";
+import type { Observation, Plugin, TextFormatting } from "@redmine-ts/toolkit";
 import { strictest } from "./access.ts";
 import { createRedmineMcpServer } from "./server.ts";
 import { withUserAgent } from "./user-agent.ts";
@@ -158,6 +159,11 @@ export interface RedmineMcpHandlerOptions extends Omit<RedmineConfig, "auth"> {
    * unknown value throws a TypeError when you create the handler.
    */
   textFormatting?: TextFormatting;
+  /**
+   * The Redmine plugins every request's server adds tools for, as `plugins` of
+   * createRedmineMcpServer. An unknown name throws a TypeError when you create the handler.
+   */
+  plugins?: ReadonlyArray<Plugin>;
 }
 
 type RequestAuth =
@@ -229,16 +235,22 @@ export function createRedmineMcpHandler(
     maxResultBytes = DEFAULT_RESULT_BYTES,
     tools,
     textFormatting,
+    plugins,
     ...config
   } = rest;
   validateRedmineConfig(config);
   checkResultBytes(maxResultBytes);
   checkTextFormatting(textFormatting);
+  checkPlugins(plugins);
   const access = config.access ?? "full";
   const selected = selectedTools(tools);
   const none =
     selected &&
-    withFilesHint(selected, noneListed(selected, access, config.version), SERVES_NO_FILES);
+    withFilesHint(
+      selected,
+      noneListed(selected, access, config.version, undefined, plugins),
+      SERVES_NO_FILES,
+    );
   if (none !== undefined) {
     throw new TypeError(`tools selects ${none}`);
   }
@@ -295,6 +307,7 @@ export function createRedmineMcpHandler(
           admin: redmine.admin,
           tools,
           textFormatting,
+          plugins,
           ...(redmine.kind === "bearer" ? { observe: redmine.observe } : {}),
         },
       );

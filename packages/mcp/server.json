@@ -46,6 +46,11 @@
           "description": "Redmine's Text formatting setting. The tools then name only that syntax",
           "choices": ["common_mark", "textile", "none"],
           "format": "string"
+        },
+        {
+          "name": "REDMINE_MCP_PLUGINS",
+          "description": "Comma-separated Redmine plugins to add tools for: checklists, for RedmineUP Checklists. Default none",
+          "format": "string"
         }
       ]
     },
@@ -89,6 +94,11 @@
           "name": "REDMINE_MCP_TEXT_FORMATTING",
           "description": "Redmine's Text formatting setting. The tools then name only that syntax",
           "choices": ["common_mark", "textile", "none"],
+          "format": "string"
+        },
+        {
+          "name": "REDMINE_MCP_PLUGINS",
+          "description": "Comma-separated Redmine plugins to add tools for: checklists, for RedmineUP Checklists. Default none",
           "format": "string"
         }
       ]
