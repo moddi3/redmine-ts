@@ -500,7 +500,7 @@ describeServers("workflow tools", (server) => {
     expect(parts.map((part) => part.response_text).join("")).toBe(whole);
   });
 
-  it("returns a description and a note over 4000 characters whole in a result under the budget", async () => {
+  it("returns a description and a note longer than their overview whole in a result under the budget", async () => {
     const description = `Long description ${marker}. ${"d".repeat(5000)}`;
     const issue = await sdk.issues.create({
       project_id: server.projectIdentifier,
@@ -516,7 +516,7 @@ describeServers("workflow tools", (server) => {
     expect(context.journals).toEqual([expect.objectContaining({ notes })]);
   });
 
-  it("cuts a note that takes the result over the budget to its first 4000 characters, and text_read from next_offset returns the rest", async () => {
+  it("cuts a note that takes the result over the budget to an eighth of the budget, and text_read from next_offset returns the rest", async () => {
     const issue = await sdk.issues.create({
       project_id: server.projectIdentifier,
       subject: `MCP long note ${marker}`,
@@ -530,13 +530,14 @@ describeServers("workflow tools", (server) => {
     expect(bytes(context)).toBeLessThanOrEqual(32_000);
     const [first, second] = context.journals;
     assert(first?.notes_range !== undefined);
+    const OVERVIEW = 32_000 / 8 - 2;
     expect(first).toMatchObject({
-      notes: long.slice(0, 4000),
+      notes: long.slice(0, OVERVIEW),
       notes_range: {
         offset: 0,
-        next_offset: 4000,
+        next_offset: OVERVIEW,
         total_length: long.length,
-        remaining: long.length - 4000,
+        remaining: long.length - OVERVIEW,
         uri: `redmine://issues/${issue.id}/journals/${first.id}/notes`,
       },
     });
