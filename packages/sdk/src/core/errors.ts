@@ -47,7 +47,7 @@ export type RedmineErrorData =
         | "page_cap";
       hint: string;
     }
-  /** A 2xx read without the record under its root key, such as a proxy's own JSON. `body` is truncated to 2 KiB. */
+  /** A 2xx answer to a `GET` of one record without an object under the root key, such as a proxy's own JSON. */
   | { kind: "protocol"; reason: "missing_record"; hint: string; status: number; body: string }
   | { kind: "network"; message: string }
   /**

@@ -1,8 +1,7 @@
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
 import { lastJson } from "../connect.ts";
 import type { ToolArgs } from "../connect.ts";
-import { callError, callOk, json, serve } from "./harness.ts";
+import { callError, callOk, hashOf, json, serve, writes } from "./harness.ts";
 import type { Routes, Seen } from "./harness.ts";
 
 // A proxy or a plugin can answer an issue read with 200 and its own JSON in place of the issue.
@@ -44,8 +43,6 @@ function routes(issue: (request: Seen) => Response): Routes {
       json({ user: { id: 1, login: "admin", firstname: "Redmine", lastname: "Admin" } }),
   };
 }
-
-const writes = (seen: ReadonlyArray<Seen>) => seen.filter((request) => request.method !== "GET");
 
 describe("an issue read that answers 200 without an issue", () => {
   it.each<[string, ToolArgs]>([
@@ -89,12 +86,12 @@ describe("an issue read that answers 200 without an issue", () => {
     );
     const result = await callOk(client, "text_edit", {
       uri: "redmine://issues/7/description",
-      hash: createHash("sha256").update("Steps", "utf8").digest("hex").slice(0, 12),
+      hash: hashOf("Steps"),
       edits: [{ old: "Steps", new: "Step" }],
     });
     expect(result.structuredContent).toMatchObject({ uri: "redmine://issues/7/description" });
     expect(result.structuredContent).not.toHaveProperty("journal");
-    expect(writes(seen)).toHaveLength(1);
+    expect(writes(seen)).toEqual(["PUT /issues/7.json"]);
   });
 
   it("issues_apply_update still writes once, unverified, when only the journal reads answer so", async () => {
@@ -108,6 +105,6 @@ describe("an issue read that answers 200 without an issue", () => {
     const result = await callOk(client, "issues_apply_update", { issue_id: 7, notes: "Fixed." });
     expect(result.structuredContent).toMatchObject({ unverified: true });
     expect(result.structuredContent).not.toHaveProperty("journal");
-    expect(writes(seen)).toHaveLength(1);
+    expect(writes(seen)).toEqual(["PUT /issues/7.json"]);
   });
 });

@@ -1,10 +1,9 @@
-import { createHash } from "node:crypto";
 import { ProtocolErrorCode } from "@modelcontextprotocol/client";
 import type { Client } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vite-plus/test";
 import { textContents, texts } from "../connect.ts";
 import type { ToolArgs } from "../connect.ts";
-import { callError, callOk, json, sent, serve } from "./harness.ts";
+import { callError, callOk, hashOf, json, sent, serve } from "./harness.ts";
 import type { Routes } from "./harness.ts";
 
 const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
@@ -19,9 +18,6 @@ interface Range {
   uri: string;
   hash: string;
 }
-
-const hashOf = (text: string): string =>
-  createHash("sha256").update(text, "utf8").digest("hex").slice(0, 12);
 
 interface Page {
   title: string;

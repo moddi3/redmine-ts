@@ -1,11 +1,10 @@
-import { createHash } from "node:crypto";
 import type { Client } from "@modelcontextprotocol/client";
 import type { Access } from "@redmine-ts/sdk";
 import { describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { texts } from "../connect.ts";
 import type { ToolArgs } from "../connect.ts";
-import { callError, callOk, json, sent, serve } from "./harness.ts";
+import { callError, callOk, hashOf, json, serve, writes } from "./harness.ts";
 import type { Routes, Seen } from "./harness.ts";
 
 const IssuePut = z.object({
@@ -20,9 +19,6 @@ const HIDDEN = "[hidden by @redmine-ts/toolkit]";
 
 /** Redmine stores a description with CRLF line breaks. */
 const crlf = (text: string): string => text.replaceAll(/\r\n|\n|\r/g, "\r\n");
-
-const hashOf = (text: string): string =>
-  createHash("sha256").update(text, "utf8").digest("hex").slice(0, 12);
 
 interface Detail {
   property: string;
@@ -165,8 +161,6 @@ async function setUp(
   const { client, seen } = await serve(fake(state), { auth: { apiKey: KEY }, access });
   return { client, seen, state };
 }
-
-const writes = (seen: ReadonlyArray<Seen>) => sent(seen).filter((line) => !line.startsWith("GET "));
 
 async function refusal(client: Client, args: ToolArgs) {
   const result = await callError(client, "text_edit", args);

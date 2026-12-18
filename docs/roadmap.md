@@ -234,7 +234,7 @@ Add 6.0 only if real instances need it. 6.0 is legacy stable. The spec's tags co
 
 ### Optional response validation
 
-The SDK does not validate responses today. It checks only that a `GET` of one record holds an object under its root key (#278). An opt-in hook that accepts any [Standard Schema](https://standardschema.dev) validator would let users plug in Zod 4 or a similar library without a dependency in the package. A dev mode could also log responses that differ from the spec's JSON Schema. Source: "Open questions" in `docs/architecture.md`.
+The SDK does not validate responses today. It checks only that the answer to a `GET` of one record holds an object under the root key (#278). An opt-in hook that accepts any [Standard Schema](https://standardschema.dev) validator would let users plug in Zod 4 or a similar library without a dependency in the package. A dev mode could also log responses that differ from the spec's JSON Schema. Source: "Open questions" in `docs/architecture.md`.
 
 ### `/testing` entrypoint
 
