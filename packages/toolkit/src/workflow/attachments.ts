@@ -10,7 +10,7 @@ import type { Annotations, LocalFiles, ToolSpec } from "../tools.ts";
 import { defineTool, ToolError } from "./define.ts";
 import { invalidInput } from "./invalid-input.ts";
 import { imageType, kindOf, mediaType } from "./attachment-kind.ts";
-import { humanSize, MAX_UPLOAD_BYTES } from "./file-size.ts";
+import { humanLimit, humanSize, MAX_UPLOAD_BYTES } from "./file-size.ts";
 
 const MAX_IMAGE_BYTES = 1024 * 1024;
 
@@ -80,7 +80,7 @@ export function uploadTool(
     name: "attachments_upload",
     title: "Upload files",
     description: [
-      `Uploads up to ${MAX_UPLOAD_FILES} files to Redmine, the first step of attaching them. Each entry of files gives ${sources}, at most ${humanSize(MAX_UPLOAD_BYTES)}.`,
+      `Uploads up to ${MAX_UPLOAD_FILES} files to Redmine, the first step of attaching them. Each entry of files gives ${sources}, at most ${humanLimit(MAX_UPLOAD_BYTES)}.`,
       ...(links
         ? [`For a file on your machine, ${UPLOAD_LINK_TOOL} sends it without base64.`]
         : []),
@@ -157,7 +157,7 @@ export function uploadLinkTool(maxBytes: number): ToolSpec {
       `Returns one-time links that send up to ${MAX_UPLOAD_FILES} files from your machine to Redmine, so their bytes never pass through the conversation.`,
       "Send each file in one request: curl -sS --data-binary @<local path> '<url>'.",
       `It answers {token, filename, content_type, description}, the same reference attachments_upload returns: pass it in the uploads array of ${ATTACH_TOOLS}.`,
-      `A link works once, takes at most ${humanSize(maxBytes)}, and expires at expires_at. A refused upload answers {error} and needs a new link.`,
+      `A link works once, takes at most ${humanLimit(maxBytes)}, and expires at expires_at. A refused upload answers {error} and needs a new link.`,
       "The upload runs as you. Redmine keeps an unattached upload until an admin prunes it, so upload only what you attach.",
     ].join(" "),
     input: z.strictObject({
@@ -328,7 +328,7 @@ function filesDir(files: LocalFiles | undefined): LocalFiles {
 function tooLarge(size: number): void {
   if (size > MAX_UPLOAD_BYTES) {
     throw invalidInput(
-      `the file is ${humanSize(size)}, over this server's ${humanSize(MAX_UPLOAD_BYTES)} upload limit`,
+      `the file is ${humanSize(size)}, over this server's ${humanLimit(MAX_UPLOAD_BYTES)} upload limit`,
     );
   }
 }
@@ -339,7 +339,7 @@ export function downloadTool(files: boolean): ToolSpec {
     name: "attachments_download",
     title: "Download an attachment",
     description: [
-      `Reads an attachment's content. Images (PNG, JPEG, GIF, WebP) up to ${humanSize(MAX_IMAGE_BYTES)} come back as image content, and text files (text/*, JSON, XML, CSV, YAML, logs) up to ${humanSize(MAX_UPLOAD_BYTES)} as text.`,
+      `Reads an attachment's content. Images (PNG, JPEG, GIF, WebP) up to ${humanLimit(MAX_IMAGE_BYTES)} come back as image content, and text files (text/*, JSON, XML, CSV, YAML, logs) up to ${humanLimit(MAX_UPLOAD_BYTES)} as text.`,
       "A text over the result budget comes in ranges: text holds the first part, and text_read with text_range.uri, next_offset as offset, and hash returns the next.",
       "thumbnail: true returns Redmine's thumbnail of an image instead, which also works for larger images.",
       `Any other or larger file returns its metadata and a note.${save}`,
@@ -390,7 +390,7 @@ export function downloadTool(files: boolean): ToolSpec {
       const cap = kind === "image" ? MAX_IMAGE_BYTES : MAX_UPLOAD_BYTES;
       const tooLarge = (size: number) =>
         none(
-          `${attachment.filename} is ${humanSize(size)}, over the ${humanSize(cap)} limit for ${kind === "image" ? "inline images. thumbnail: true returns a smaller version." : "reading an attachment as text."}`,
+          `${attachment.filename} is ${humanSize(size)}, over the ${humanLimit(cap)} limit for ${kind === "image" ? "inline images. thumbnail: true returns a smaller version." : "reading an attachment as text."}`,
         );
       if (!thumbnail && attachment.filesize > cap) {
         return tooLarge(attachment.filesize);
