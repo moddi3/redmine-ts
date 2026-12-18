@@ -168,17 +168,33 @@ export function isApiPath(url: string): boolean {
   return /\.(?:json|xml)$/.test(new URL(url, "http://redmine.invalid/").pathname);
 }
 
-export function isListed(
+/** What decides whether a tool is listed. */
+export interface Listing {
+  readonly access: Access;
+  readonly version: RedmineVersion | undefined;
+  readonly plugins: ReadonlyArray<Plugin>;
+  /** Known only per request, as an OAuth user's admin flag is, so a check at startup leaves it undefined. */
+  readonly admin: boolean | undefined;
+}
+
+/** The first rule that leaves `tool` out of the listing, or undefined when it is listed. */
+export function whyUnlisted(
   tool: ToolSpec,
-  access: Access,
-  version: RedmineVersion | undefined,
-): boolean {
-  if (!allows(access, toolTier(tool))) {
-    return false;
+  { access, version, plugins, admin }: Listing,
+): "access" | "plugin" | "admin" | undefined {
+  if (!allows(access, toolTier(tool)) || (version !== undefined && !supports(version, tool))) {
+    return "access";
   }
-  if (version === undefined) {
-    return true;
+  if (tool.plugin !== undefined && !plugins.includes(tool.plugin)) {
+    return "plugin";
   }
+  if (admin === false && tool.adminOnly !== undefined) {
+    return "admin";
+  }
+  return undefined;
+}
+
+function supports(version: RedmineVersion, tool: ToolSpec): boolean {
   const at = VERSIONS.indexOf(version);
   return (
     at >= VERSIONS.indexOf(tool.since) &&

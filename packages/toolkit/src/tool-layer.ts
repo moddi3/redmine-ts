@@ -5,7 +5,6 @@ import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { hidingKeys, redactingAuth, revealKeys } from "./api-keys.ts";
 import type { Redact } from "./api-keys.ts";
 import {
-  catalogTools,
   DEFAULT_LIMIT,
   HEAVY_KEYS,
   LIST_TOOLS,
@@ -24,8 +23,8 @@ import type { Plugin } from "./plugins.ts";
 import { checkTextFormatting, WRITING_TEXT } from "./text-formatting.ts";
 import { readText } from "./text-resources.ts";
 import type { TextFormatting } from "./text-formatting.ts";
-import { allows, isListed, tierOf, toolTier } from "./tools.ts";
-import { selectedTools, TOOL_NAMES, withRangeReader } from "./tool-groups.ts";
+import { allows, tierOf, toolTier, whyUnlisted } from "./tools.ts";
+import { buildTools, selectedTools, TOOL_NAMES, withRangeReader } from "./tool-groups.ts";
 import { withoutUndefinedKeys } from "./undefined-keys.ts";
 import type {
   Annotations,
@@ -45,7 +44,6 @@ import type { Validate } from "./validator/validate.ts";
 import { WORKFLOW_GROUP } from "./tools/define.ts";
 import { ToolError } from "./workflows/errors.ts";
 import { invalidInput } from "./workflows/invalid-input.ts";
-import { pluginTools, workflowTools } from "./tools/index.ts";
 import { issueMarkdown } from "./tools/issue-context.ts";
 import { createLookups } from "./workflows/lookups.ts";
 import { textReadTool } from "./tools/text-read.ts";
@@ -195,22 +193,16 @@ export function createRedmineTools(
   const unhidden = rm.with({ fetch: unhiddenFetch });
   const lookups = createLookups(rm);
   const budget = resultBudget(maxResultBytes);
-  const specs = [
-    ...workflowTools(access, {
-      dir: files?.dir,
-      textFormatting,
-      readsMore: files?.readDirs !== undefined,
-      uploadLinks,
-      plugins,
-    }),
-    ...catalogTools,
-    ...pluginTools(access),
-  ];
+  const specs = buildTools(access, {
+    dir: files?.dir,
+    textFormatting,
+    readsMore: files?.readDirs !== undefined,
+    uploadLinks,
+    plugins,
+  });
   const byName = new Map(specs.map((tool) => [tool.name, tool]));
-  const shown = (tool: ToolSpec) =>
-    (tool.plugin === undefined || plugins.includes(tool.plugin)) &&
-    isListed(tool, access, config.version) &&
-    (admin !== false || tool.adminOnly === undefined);
+  const listing = { access, version: config.version, plugins, admin };
+  const shown = (tool: ToolSpec) => whyUnlisted(tool, listing) === undefined;
   const selected = withRangeReader(selectedTools(tools), specs.filter(shown));
   const chars = resultChars(maxResultBytes);
   const answer = async (

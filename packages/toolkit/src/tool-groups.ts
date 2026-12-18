@@ -1,11 +1,10 @@
 import type { Access, RedmineVersion } from "@redmine-ts/sdk";
 import { catalogTools } from "./catalog-tools.ts";
 import type { Plugin } from "./plugins.ts";
-import { isListed } from "./tools.ts";
-import type { ToolSpec } from "./tools.ts";
-import { saveTool } from "./tools/attachments.ts";
+import { whyUnlisted } from "./tools.ts";
+import type { Listing, ToolSpec } from "./tools.ts";
 import { WORKFLOW_GROUP } from "./tools/define.ts";
-import { pluginTools, WORKFLOW_TOOL_NAMES, workflowTools } from "./tools/index.ts";
+import { FILES_DIR_TOOLS, pluginTools, WORKFLOW_TOOL_NAMES, workflowTools } from "./tools/index.ts";
 import type { WorkflowSettings } from "./tools/index.ts";
 import { textReadTool } from "./tools/text-read.ts";
 
@@ -23,6 +22,11 @@ export const TOOL_GROUPS: ReadonlyMap<string, ReadonlyArray<string>> = new Map(
 );
 
 export const TOOL_NAMES: ReadonlySet<string> = new Set([...TOOL_GROUPS.values()].flat());
+
+/** Every tool `createRedmineTools` can call with these settings, before the listing rules and the tools option. */
+export function buildTools(access: Access, settings: WorkflowSettings): ReadonlyArray<ToolSpec> {
+  return [...workflowTools(access, settings), ...catalogTools, ...pluginTools(access)];
+}
 
 export function selectTools(
   names: ReadonlyArray<string>,
@@ -81,31 +85,32 @@ export type NoneListed =
       readonly version: RedmineVersion | undefined;
     };
 
+/** Leaves `admin` unset, since a host knows it only per request, so the tools that need an admin key count as listed. */
 export function noneListed(
   tools: ReadonlySet<string>,
   access: Access,
   version: RedmineVersion | undefined,
   settings: WorkflowSettings = {},
 ): NoneListed | undefined {
-  const { plugins = [] } = settings;
-  const selectable = [
-    ...workflowTools(access, settings),
-    ...catalogTools,
-    ...pluginTools(access),
-  ].filter((tool) => tools.has(tool.name) && isListed(tool, access, version));
-  if (selectable.some((tool) => tool.plugin === undefined || plugins.includes(tool.plugin))) {
+  const listing: Listing = { access, version, plugins: settings.plugins ?? [], admin: undefined };
+  const failing = buildTools(access, settings)
+    .filter((tool) => tools.has(tool.name))
+    .map((tool) => ({ tool, rule: whyUnlisted(tool, listing) }));
+  if (failing.some(({ rule }) => rule === undefined)) {
     return undefined;
   }
-  const needsPlugin = selectable.find((tool) => tool.plugin !== undefined);
+  const needsPlugin = failing.find(({ rule }) => rule === "plugin")?.tool;
   if (needsPlugin?.plugin !== undefined) {
     return { kind: "plugin", plugin: needsPlugin.plugin, tool: needsPlugin.name };
   }
-  if (
-    settings.dir === undefined &&
-    tools.has(saveTool.name) &&
-    isListed(saveTool, access, version)
-  ) {
-    return { kind: "files_dir", tool: saveTool.name };
+  const needsDir =
+    settings.dir === undefined
+      ? FILES_DIR_TOOLS.find(
+          (tool) => tools.has(tool.name) && whyUnlisted(tool, listing) === undefined,
+        )
+      : undefined;
+  if (needsDir !== undefined) {
+    return { kind: "files_dir", tool: needsDir.name };
   }
   return { kind: "access", access, version };
 }
