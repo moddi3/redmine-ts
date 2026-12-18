@@ -119,7 +119,7 @@ export function checkJournals(
 type Sent = Dispatched | Promise<Awaited<Dispatched>>;
 
 /** A call that runs `before`, when given, after its local checks and before it sends the write. */
-export type CheckedCall = (
+type CheckedCall = (
   op: Op,
   input: unknown,
   options: CallOptions,

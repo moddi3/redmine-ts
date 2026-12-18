@@ -23,7 +23,7 @@ export type Dispatched = Listing<JsonValue> | Promise<Settled>;
 export interface Engine {
   readonly config: ResolvedConfig;
   call<O extends Op>(op: O, input: InputOf<O>, options?: CallOptions): ReturnOf<O>;
-  /** `before` runs once the write's local checks pass, before its first attempt, as a journal check needs. */
+  /** `before` runs once the local checks pass, before the first attempt. */
   dispatch(op: Op, input: unknown, options: CallOptions, before?: () => Promise<void>): Dispatched;
   assertAllowed(...steps: ReadonlyArray<Op>): void;
   checkDeletion(op: Op, plan: Plan, options: CallOptions): Promise<RedmineError | undefined>;
