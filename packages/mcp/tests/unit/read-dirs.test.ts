@@ -227,6 +227,20 @@ describe("REDMINE_MCP_READ_ROOTS", () => {
     expect(asked).toBe(2);
   });
 
+  it("keeps roots a modern client answered to the call that asked for them", async () => {
+    const client = await connect(
+      { REDMINE_MCP_READ_ROOTS: "true" },
+      { era: "modern", roots: () => [fileUri(project)] },
+    );
+    const path = join(project, "tmp", "shot.png");
+    expect((await upload(client, path)).isError).toBeFalsy();
+    const declined = { inputResponses: { other: { action: "decline" } } };
+    const retry = await client.callTool(
+      Object.assign({ name: "attachments_upload", arguments: { files: [{ path }] } }, declined),
+    );
+    expect(retry.isError, texts(retry).join("\n")).toBe(true);
+  });
+
   it("does not ask a modern client for roots for an absolute path in the files directory or a read directory", async () => {
     let asked = 0;
     const client = await connect(
