@@ -1,5 +1,21 @@
 # @redmine-ts/toolkit
 
+## 0.25.0
+
+### Minor Changes
+
+- c37f451: `isApiPath` is no longer exported. Import it from `@redmine-ts/sdk` instead. It works the same.
+- 110c2fd: `readText(uri)` now also reads `redmine://issues/{id}`, and returns the issue's Markdown with `mimeType` `text/markdown`. `readIssue` is gone: call `readText("redmine://issues/<id>")` and take `text`. `TEXT_TEMPLATES` now lists the issue template first, so it holds every template the MCP server lists. `DEFAULT_JOURNALS` is no longer exported. `issue_context` and the issue resource still include the newest 20 journals.
+
+  The MCP server answers a read of a missing issue with `redmine://issues/<id> does not exist or this API key cannot see it`, as it does for the other templates. It used to say `Issue <id> does not exist or this API key cannot see it`. Its `resources/templates/list` and the text of its successful reads are unchanged.
+
+- 7682900: `noneListed` returns `{kind: "upload_links", tool}` when the tools select only `attachments_upload_link` and no upload links are set, where it returned the `access` reason. `noneListedText` words it as `no tool that is listed without the uploadLinks option, which attachments_upload_link needs`. The server's startup message for that selection now says to set `REDMINE_MCP_PUBLIC_URL` to an https URL, or an http URL on localhost, and over stdio it says to serve over `--http`. `createRedmineMcpHandler` throws a `TypeError` that says to set `publicUrl`.
+
+### Patch Changes
+
+- Updated dependencies [c37f451]
+  - @redmine-ts/sdk@0.19.0
+
 ## 0.24.0
 
 ### Minor Changes
