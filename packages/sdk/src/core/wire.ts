@@ -473,8 +473,17 @@ export function interpret(
   });
 
   if (status >= 200 && status < 300) {
+    const root = op.method === "GET" && op.response.kind === "item" ? op.response.unwrap : null;
+    const missingRecord = (): Outcome =>
+      fail({
+        kind: "protocol",
+        reason: "missing_record",
+        hint: `expected an object under "${root}"`,
+        status,
+        body: truncate(text),
+      });
     if (text.trim() === "") {
-      return { type: "ok", value: undefined };
+      return root === null ? { type: "ok", value: undefined } : missingRecord();
     }
     if (contentType !== null && !/json/i.test(contentType)) {
       return fail({
@@ -483,8 +492,9 @@ export function interpret(
         hint: `expected JSON but got "${contentType}"; baseUrl may point at a login page or the wrong subpath (e.g. a missing "/redmine"), or the REST API is disabled`,
       });
     }
+    let value: JsonValue;
     try {
-      return { type: "ok", value: parseJson(text) };
+      value = parseJson(text);
     } catch {
       return fail({
         kind: "protocol",
@@ -492,6 +502,10 @@ export function interpret(
         hint: "the response body is not valid JSON",
       });
     }
+    if (root !== null && !(isRecord(value) && isRecord(value[root]))) {
+      return missingRecord();
+    }
+    return { type: "ok", value };
   }
 
   if (response.type === "opaqueredirect") {

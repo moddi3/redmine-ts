@@ -47,6 +47,8 @@ export type RedmineErrorData =
         | "page_cap";
       hint: string;
     }
+  /** A 2xx answer to a `GET` of one record without an object under the root key, such as a proxy's own JSON. */
+  | { kind: "protocol"; reason: "missing_record"; hint: string; status: number; body: string }
   | { kind: "network"; message: string }
   /**
    * A bearer `token()` threw or rejected, so this request was not sent. Earlier requests of the same call, such as

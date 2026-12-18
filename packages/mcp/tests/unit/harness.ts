@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Client } from "@modelcontextprotocol/client";
 import type { RedmineConfig } from "@redmine-ts/sdk";
 import { expect } from "vite-plus/test";
@@ -55,6 +56,13 @@ export async function serve(
 export function sent(seen: ReadonlyArray<Seen>): Array<string> {
   return seen.map(({ method, url }) => `${method} ${url.pathname}${url.search}`);
 }
+
+export const writes = (seen: ReadonlyArray<Seen>): Array<string> =>
+  sent(seen).filter((line) => !line.startsWith("GET "));
+
+/** The hash that text tools return and that `text_edit` checks. */
+export const hashOf = (text: string): string =>
+  createHash("sha256").update(text, "utf8").digest("hex").slice(0, 12);
 
 export async function outputOf<T>(
   client: Client,
