@@ -80,6 +80,9 @@ describe("noneListed", () => {
       kind: "upload_links",
       tool: "attachments_upload_link",
     });
+    expect(
+      noneListed(new Set(["attachments_save", "attachments_upload_link"]), "full", undefined),
+    ).toEqual({ kind: "upload_links", tool: "attachments_upload_link" });
     expect(noneListed(new Set(["attachments_upload_link"]), "read-only", undefined)).toEqual({
       kind: "access",
       access: "read-only",

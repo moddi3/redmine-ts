@@ -108,18 +108,18 @@ export function noneListed(
     return { kind: "plugin", plugin: needsPlugin.plugin, tool: needsPlugin.name };
   }
   if (
-    settings.dir === undefined &&
-    tools.has(saveTool.name) &&
-    whyUnlisted(saveTool, listing) === undefined
-  ) {
-    return { kind: "files_dir", tool: saveTool.name };
-  }
-  if (
     settings.uploadLinks === undefined &&
     tools.has(UPLOAD_LINK.name) &&
     whyUnlisted(UPLOAD_LINK, listing) === undefined
   ) {
     return { kind: "upload_links", tool: UPLOAD_LINK.name };
+  }
+  if (
+    settings.dir === undefined &&
+    tools.has(saveTool.name) &&
+    whyUnlisted(saveTool, listing) === undefined
+  ) {
+    return { kind: "files_dir", tool: saveTool.name };
   }
   return { kind: "access", access, version };
 }
