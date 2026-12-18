@@ -18,7 +18,7 @@ A change only to tests, CI, or documentation outside the package READMEs needs n
 
 Run `vp run changeset status` to see which packages the pending changesets bump.
 
-CI fails a pull request that changes a file under `packages/sdk/src`, `packages/toolkit/src`, or `packages/mcp/src` and adds no changeset. A change with no visible effect, such as a refactor, still needs one, and `vp run changeset --empty` writes an empty changeset that releases nothing. Run `node scripts/check-changeset.ts` to check your branch against `origin/main` before you push. The Version Packages pull request skips this check, because it removes the changesets.
+CI fails a pull request that changes a file under `packages/sdk/src`, `packages/toolkit/src`, or `packages/mcp/src` and adds no changeset. A change with no visible effect, such as a refactor, still needs one, and `vp run changeset --empty` writes an empty changeset that releases nothing. Run `node scripts/check-changeset.ts` to check your branch against `origin/main` before you push.
 
 ## Which packages share a version
 

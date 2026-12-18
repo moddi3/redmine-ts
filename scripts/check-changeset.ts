@@ -32,17 +32,22 @@ function publishedPackages(): Set<string> {
 }
 
 function diff(base: string, ...args: Array<string>): Array<string> {
-  return execFileSync("git", ["diff", "--name-only", ...args, `${base}...HEAD`], {
+  return execFileSync("git", ["diff", "--name-only", "-z", ...args, `${base}...HEAD`], {
     cwd: root,
     encoding: "utf8",
   })
-    .split("\n")
+    .split("\0")
     .filter(Boolean);
 }
 
 if (process.argv[1] === import.meta.filename) {
   const base = process.argv[2] ?? "origin/main";
-  const files = needingChangeset(diff(base), diff(base, "--diff-filter=A"), publishedPackages());
+  // Without --no-renames, a file moved out of src lists only its new path.
+  const files = needingChangeset(
+    diff(base, "--no-renames"),
+    diff(base, "--diff-filter=A"),
+    publishedPackages(),
+  );
   if (files.length > 0) {
     console.error(
       `These files change a published package since ${base}, and no changeset comes with them:`,
