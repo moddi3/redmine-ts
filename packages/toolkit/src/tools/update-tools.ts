@@ -1,10 +1,11 @@
 import { RedmineError } from "@redmine-ts/sdk";
-import type { IdName as IdNameValue, Issue } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import type { ToolSpec } from "../tools.ts";
-import { AddedJournal, RETURNS_JOURNAL, writeAndReadBack } from "./added-journal.ts";
+import { AddedJournal, RETURNS_JOURNAL } from "./added-journal.ts";
 import { defineTool } from "./define.ts";
+import { applyIssueUpdate, withText } from "../workflows/apply-issue-update.ts";
+import type { NotApplied as NotAppliedValue } from "../workflows/apply-issue-update.ts";
 import { ToolError } from "../workflows/errors.ts";
 import {
   MAX_LISTED_PEOPLE,
@@ -13,10 +14,7 @@ import {
 } from "../workflows/issue-update.ts";
 import type {
   Candidate as CandidateValue,
-  FieldChange,
-  FieldValue,
   Refusal as RefusalValue,
-  ResolvedIssueUpdate,
 } from "../workflows/issue-update.ts";
 import { MAX_MEMBERS } from "../workflows/lookups.ts";
 
@@ -312,88 +310,62 @@ export const applyUpdateTool: ToolSpec = defineTool({
     more_members: MoreMembers,
   }),
   ...BY_METHOD.PUT,
-  run: async (rm, { subject, notes: givenNotes, ...byName }, context) => {
-    // Redmine adds no journal for notes that are blank.
-    const notes = givenNotes?.trim() ? givenNotes : undefined;
-    if (context.access === "read-only") {
+  run: async (rm, { subject, notes, ...byName }, { access, lookups }) => {
+    if (access === "read-only") {
       throw new RedmineError(
-        { kind: "access_denied", access: context.access, method: "PUT" },
+        { kind: "access_denied", access, method: "PUT" },
         { op: "updateIssue" },
       );
     }
-    const resolved = await resolveIssueUpdate(rm, context.lookups, byName);
-    const { issue, refusals } = resolved;
-    if (refusals.length > 0) {
-      throw new ToolError(
-        [
-          `Nothing was changed on issue ${issue.id}.`,
-          ...refusals.map(refusalText),
-          ...(refusals.some(({ kind }) => LISTING.has(kind))
-            ? ["Pass names from these lists."]
-            : []),
-          ...(refusals.some(isPerson) ? ["people_find returns the ids of people by name."] : []),
-        ].join(" "),
-        { kind: "names_refused", issue_id: issue.id, refusals },
-      );
+    const result = await applyIssueUpdate(rm, lookups, { ...byName, subject, notes });
+    switch (result.outcome) {
+      case "refused": {
+        const { issue, refusals } = result;
+        throw new ToolError(
+          [
+            `Nothing was changed on issue ${issue.id}.`,
+            ...refusals.map(refusalText),
+            ...(refusals.some(({ kind }) => LISTING.has(kind))
+              ? ["Pass names from these lists."]
+              : []),
+            ...(refusals.some(isPerson) ? ["people_find returns the ids of people by name."] : []),
+          ].join(" "),
+          { kind: "names_refused", issue_id: issue.id, refusals },
+        );
+      }
+      case "unchanged": {
+        const { outcome: _, ...named } = result;
+        return { structured: { ok: true as const, ...named, diff: [] } };
+      }
+      case "written": {
+        const { outcome: _, changes, diff, not_applied, journal, unverified, ...named } = result;
+        const ok =
+          diff.length > 0 ||
+          (changes.notes !== undefined && !not_applied.some(({ field }) => field === "notes"));
+        const left = not_applied.map(notAppliedText).join(", ");
+        const message =
+          unverified === "issue"
+            ? UNVERIFIED
+            : not_applied.length > 0
+              ? ok
+                ? `Saved, but Redmine did not apply: ${left}.`
+                : `Redmine answered success but applied none of the update: ${left}.`
+              : unverified === "notes"
+                ? NOTES_UNVERIFIED
+                : undefined;
+        return {
+          structured: {
+            ...(message !== undefined && { message }),
+            ok,
+            ...named,
+            diff,
+            ...(not_applied.length > 0 && { not_applied }),
+            ...(unverified !== undefined && { unverified: true as const }),
+            ...(journal && { journal }),
+          },
+        };
+      }
     }
-    const { changes, diff, refusals: _none, ...rest } = withText(resolved, subject, notes);
-    if (Object.keys(changes).length === 0) {
-      return { structured: { ok: true as const, ...rest, diff } };
-    }
-    const {
-      journal,
-      issue: after,
-      notesFound,
-    } = await writeAndReadBack(rm, context, issue.id, { notes, readIssue: true }, async () => {
-      await rm.issues.update({ issue_id: issue.id, ...changes });
-    });
-    if (after === undefined) {
-      return {
-        structured: {
-          message: UNVERIFIED,
-          ok: true as const,
-          ...rest,
-          diff,
-          unverified: true as const,
-          ...(journal && { journal }),
-        },
-      };
-    }
-    const applied = diff.filter((change) => sameValue(change.to, actualValue(after, change)));
-    const notesUnchecked = notes !== undefined && notesFound === undefined;
-    const not_applied: Array<NotAppliedValue> = [
-      ...diff.flatMap((change) => {
-        const actual = actualValue(after, change);
-        return sameValue(change.to, actual)
-          ? []
-          : [{ field: change.field, ...customFieldOf(change), wanted: change.to, actual }];
-      }),
-      ...(notes !== undefined && notesFound === 0
-        ? [{ field: "notes" as const, wanted: notes }]
-        : []),
-    ];
-    const ok = applied.length > 0 || (notes !== undefined && notesFound !== 0);
-    const left = not_applied.map(notAppliedText).join(", ");
-    const message =
-      not_applied.length === 0
-        ? notesUnchecked
-          ? NOTES_UNVERIFIED
-          : undefined
-        : ok
-          ? `Saved, but Redmine did not apply: ${left}.`
-          : `Redmine answered success but applied none of the update: ${left}.`;
-    return {
-      structured: {
-        ...(message !== undefined && { message }),
-        ok,
-        ...rest,
-        issue: { id: after.id, subject: after.subject, project: idName(after.project) },
-        diff: applied,
-        ...(not_applied.length > 0 && { not_applied }),
-        ...(notesUnchecked && { unverified: true as const }),
-        ...(journal && { journal }),
-      },
-    };
   },
 });
 
@@ -403,87 +375,12 @@ const UNVERIFIED =
 const NOTES_UNVERIFIED =
   "Saved, but reading the journals back failed, so whether Redmine kept the notes is unchecked.";
 
-interface NotAppliedValue {
-  field: Change["field"] | "notes";
-  custom_field?: IdNameValue;
-  wanted: Shown;
-  actual?: Shown;
-}
-
-type Change = FieldChange | { field: "subject"; from: string; to: string };
-
-type Shown = string | FieldValue | Array<FieldValue> | null;
-
-/** The value the issue holds for the field of `change`, shaped like `change.to`. */
-function actualValue(issue: Issue, change: Change): Shown {
-  switch (change.field) {
-    case "subject":
-      return issue.subject;
-    case "status":
-      return idName(issue.status);
-    case "tracker":
-      return idName(issue.tracker);
-    case "priority":
-      return idName(issue.priority);
-    case "assignee":
-      return issue.assigned_to ? idName(issue.assigned_to) : null;
-    case "target_version":
-      return issue.fixed_version ? idName(issue.fixed_version) : null;
-    case "category":
-      return issue.category ? idName(issue.category) : null;
-    case "custom_field": {
-      const value = issue.custom_fields?.find(({ id }) => id === change.custom_field?.id)?.value;
-      const known = [change.from, change.to].flat().flatMap((one) => (one === null ? [] : [one]));
-      const shown = (value === null || value === undefined ? [] : [value].flat())
-        .filter((id) => id !== "")
-        .map((id) => ({ id, name: known.find((one) => String(one.id) === id)?.name ?? null }));
-      return Array.isArray(change.to) ? shown : (shown[0] ?? null);
-    }
-  }
-}
-
-function sameValue(wanted: Shown, actual: Shown): boolean {
-  const key = (value: Shown): string =>
-    (value === null ? [] : typeof value === "string" ? [value.trim()] : [value].flat())
-      .map((one) => (typeof one === "string" ? one : String(one.id)))
-      .toSorted()
-      .join("\n");
-  return key(wanted) === key(actual);
-}
-
-function customFieldOf(change: Change): { custom_field?: IdNameValue } {
-  return change.field !== "subject" && change.custom_field
-    ? { custom_field: change.custom_field }
-    : {};
-}
-
-function notAppliedText({ field, custom_field, actual }: NotAppliedValue): string {
-  if (field === "notes" || actual === undefined) {
+function notAppliedText(left: NotAppliedValue): string {
+  if (left.field === "notes") {
     return "notes (no new journal holds them)";
   }
+  const { field, custom_field, actual } = left;
   const values = actual === null ? [] : typeof actual === "string" ? [actual] : [actual].flat();
   const shown = values.map((one) => `"${typeof one === "string" ? one : (one.name ?? one.id)}"`);
   return `${custom_field ? `custom field "${custom_field.name}"` : field} (is ${shown.length === 0 ? "empty" : shown.join(", ")})`;
-}
-
-function idName({ id, name }: IdNameValue): IdNameValue {
-  return { id, name };
-}
-
-/** Adds the subject and notes to the changes, and a new subject to the diff. */
-function withText(resolved: ResolvedIssueUpdate, subject?: string, notes?: string) {
-  const { issue, changes, diff } = resolved;
-  const newSubject = subject !== undefined && subject !== issue.subject;
-  return {
-    ...resolved,
-    diff: [
-      ...(newSubject ? [{ field: "subject" as const, from: issue.subject, to: subject }] : []),
-      ...diff,
-    ],
-    changes: {
-      ...changes,
-      ...(newSubject && { subject }),
-      ...(notes?.trim() && { notes }),
-    },
-  };
 }

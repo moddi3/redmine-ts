@@ -226,6 +226,26 @@ describe("createRedmineTools", () => {
     });
   });
 
+  test.each([
+    ["issues_update", { issue_id: 1, notes: "Done." }],
+    ["issues_transition", { issue_id: 1, status: 3, notes: "Done." }],
+  ] as const)(
+    "%s with notes reads nothing before read-only access refuses it",
+    async (name, input) => {
+      const sent: Array<string> = [];
+      const { call } = tools("read-only", async (request) => {
+        sent.push(String(request));
+        return json({});
+      });
+      const result = await call(name, input);
+      expect(result.isError).toBe(true);
+      expect(result.content[0]).toMatchObject({
+        text: expect.stringContaining('"read-only" access mode refuses'),
+      });
+      expect(sent).toEqual([]);
+    },
+  );
+
   test.each(ACCESS)(
     "asks Claude Code to load issue_context and reference_data upfront, and no other tool, in %s access",
     (access) => {

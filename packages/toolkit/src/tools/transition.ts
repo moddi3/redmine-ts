@@ -4,11 +4,13 @@ import { catalog } from "@redmine-ts/sdk/catalog";
 import type { CatalogEntry } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
+import { allows } from "../tools.ts";
 import type { Client, ToolSpec } from "../tools.ts";
-import { AddedJournal, RETURNS_JOURNAL, writeAndReadBack } from "./added-journal.ts";
+import { AddedJournal, RETURNS_JOURNAL } from "./added-journal.ts";
 import { defineTool } from "./define.ts";
 import { bestEffort, ToolError } from "../workflows/errors.ts";
 import type { Lookups } from "../workflows/lookups.ts";
+import { writeAndReadBack } from "../workflows/read-back.ts";
 
 const transitionIssue = transitionEntry();
 
@@ -51,13 +53,12 @@ export function transitionTool(access: Access): ToolSpec {
       journal: AddedJournal.optional(),
     }),
     ...BY_METHOD.PUT,
-    run: async (rm, { issue_id, status, notes }, context) => {
-      const { lookups } = context;
+    run: async (rm, { issue_id, status, notes }, { lookups }) => {
       const target =
         typeof status === "number"
           ? { id: status, name: null }
           : await statusNamed(rm, access, issue_id, status);
-      const { journal } = await writeAndReadBack(rm, context, issue_id, { notes }, async () => {
+      const write = async () => {
         try {
           await rm.issues.transition({
             issue_id,
@@ -70,7 +71,13 @@ export function transitionTool(access: Access): ToolSpec {
           }
           throw error;
         }
-      });
+      };
+      let journal: AddedJournal | undefined;
+      if (allows(access, "write")) {
+        ({ journal } = await writeAndReadBack(rm, lookups, issue_id, { notes }, write));
+      } else {
+        await write();
+      }
       const name = target.name ?? (await nameOf(lookups, target.id));
       return {
         structured: {

@@ -1,7 +1,9 @@
 import { RedmineError } from "@redmine-ts/sdk";
 import type { Client } from "../tools.ts";
-import { filesAttached, withoutFailingTheWrite } from "./added-journal.ts";
-import type { Added, WithFiles } from "./added-journal.ts";
+import { attachedResult } from "./added-journal.ts";
+import type { Added } from "./added-journal.ts";
+import { filesAttached, withoutFailingTheWrite } from "../workflows/read-back.ts";
+import type { WithFiles } from "../workflows/read-back.ts";
 
 type UploadsResult = Omit<Added, "journal">;
 
@@ -14,7 +16,7 @@ export function uploadsResult(
     ? {
         attachments_unread: `The write was saved, but reading ${name} back failed, so it is not known which uploads were attached.`,
       }
-    : filesAttached(record, ids);
+    : attachedResult(filesAttached(record, ids));
 }
 
 /**

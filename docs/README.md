@@ -30,6 +30,7 @@ Pick the task you have. Each page links to more detail.
 
 - [Use the tools without MCP, in an agent loop or an AI framework](toolkit/tools.md)
 - [Resolve an issue update by name in your own code, with the `/workflows` entry](toolkit/tools.md#resolve-an-issue-update-by-name)
+- [Update an issue by name and check what Redmine applied, with the `/workflows` entry](toolkit/tools.md#update-an-issue-by-name)
 
 ## Check what is supported
 
