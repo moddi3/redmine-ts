@@ -1,5 +1,7 @@
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import type { Access } from "@redmine-ts/sdk";
+import { MAX_UPLOAD_BYTES } from "@redmine-ts/toolkit";
+import type { UploadLinks } from "@redmine-ts/toolkit";
 import { createRedmineMcpServer } from "../src/index.ts";
 
 const ACCESS: ReadonlyArray<Access> = ["full", "no-delete", "read-only"];
@@ -7,6 +9,11 @@ const SELECTIONS: ReadonlyArray<string | undefined> =
   process.argv.length > 2
     ? process.argv.slice(2)
     : [undefined, "workflow", "issues,time_entries", "workflow,issues,time_entries"];
+
+const uploadLinks: UploadLinks = {
+  maxBytes: MAX_UPLOAD_BYTES,
+  create: () => Promise.reject(new Error("listing-size makes no links")),
+};
 
 const bytes = (value: unknown): number =>
   new TextEncoder().encode(JSON.stringify(value) ?? "").length;
@@ -20,7 +27,11 @@ async function listing(access: Access, selection: string | undefined) {
       access,
       fetch: async () => new Response("{}", { status: 404 }),
     },
-    { admin: true, ...(selection === undefined ? {} : { tools: selection.split(",") }) },
+    {
+      admin: true,
+      uploadLinks,
+      ...(selection === undefined ? {} : { tools: selection.split(",") }),
+    },
   );
   const [clientEnd, serverEnd] = InMemoryTransport.createLinkedPair();
   await server.connect(serverEnd);

@@ -184,7 +184,7 @@ function grownBufferLength(current: number, needed: number, ceiling: number, fre
 }
 
 /** Cancelling at once would destroy the socket on Node before the answer is written. */
-function linger(reader: ReadableStreamDefaultReader<Uint8Array>): void {
+export function linger(reader: ReadableStreamDefaultReader<Uint8Array>): void {
   const timer = setTimeout(() => void reader.cancel().catch(() => undefined), LINGER_MS);
   const drain = async (): Promise<void> => {
     let chunk = await reader.read();

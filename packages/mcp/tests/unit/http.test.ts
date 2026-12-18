@@ -6,7 +6,7 @@ import type { BearerGrant, BearerVerifier, RedmineMcpHandlerOptions } from "../.
 import { texts } from "../connect.ts";
 import { outputOf } from "./harness.ts";
 import { specifiers } from "../../../toolkit/tests/specifiers.ts";
-import { toolCount } from "../../../toolkit/tests/tool-counts.ts";
+import { toolCount, withUploadLink } from "../../../toolkit/tests/tool-counts.ts";
 import toolkit from "../../../toolkit/package.json" with { type: "json" };
 
 const TOOLKIT = new URL("../../../toolkit/", import.meta.url);
@@ -808,7 +808,9 @@ describe("createRedmineMcpHandler with a verifier", () => {
   it("sends the grant's Redmine credential, never the token, in the token's access mode", async () => {
     const { call, seen } = gated();
     const listed = await call({ Authorization: "Bearer alice" });
-    expect((await listed.text()).match(/"name":"/g)).toHaveLength(toolCount("no-delete"));
+    expect((await listed.text()).match(/"name":"/g)).toHaveLength(
+      withUploadLink(toolCount("no-delete"), "no-delete"),
+    );
     const called = await call({ Authorization: "Bearer alice" }, "tools/call");
     expect(await called.text()).toContain("New for Bearer [hidden by @redmine-ts/toolkit]");
     expect(seen).toEqual(["Bearer redmine-token-of-alice"]);

@@ -1,8 +1,12 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { lastJson, texts } from "../connect.ts";
@@ -14,6 +18,13 @@ import { z } from "zod";
 
 const Created = z.object({ id: z.number() });
 const Uploaded = z.object({ uploads: z.array(z.looseObject({ token: z.string() })) });
+const Linked = z.object({ links: z.array(z.object({ filename: z.string(), url: z.string() })) });
+const UploadRef = z.strictObject({
+  token: z.string(),
+  filename: z.string(),
+  content_type: z.string().optional(),
+  description: z.string().optional(),
+});
 
 const cli = fileURLToPath(new URL("../../dist/cli.mjs", import.meta.url));
 
@@ -23,12 +34,22 @@ interface Running {
   stderr: () => string;
 }
 
-async function start(server: ContractServer, ...flags: Array<string>): Promise<Running> {
+async function start(
+  server: ContractServer,
+  flags: Array<string> = [],
+  env: Record<string, string> = {},
+): Promise<Running> {
   if (!existsSync(cli)) {
     throw new Error(`${cli} is missing: run \`vp run build\` first`);
   }
-  const child = spawn(process.execPath, [cli, "--http", "--port", "0", ...flags], {
-    env: { PATH: process.env.PATH, REDMINE_URL: server.baseUrl, REDMINE_VERSION: server.version },
+  const port = flags.includes("--port") ? [] : ["--port", "0"];
+  const child = spawn(process.execPath, [cli, "--http", ...port, ...flags], {
+    env: {
+      PATH: process.env.PATH,
+      REDMINE_URL: server.baseUrl,
+      REDMINE_VERSION: server.version,
+      ...env,
+    },
     stdio: ["ignore", "ignore", "pipe"],
   });
   let stderr = "";
@@ -44,6 +65,42 @@ async function start(server: ContractServer, ...flags: Array<string>): Promise<R
   });
   return { child, url, stderr: () => stderr };
 }
+
+async function freePort(): Promise<number> {
+  const probe = createServer().listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const bound = probe.address();
+  probe.close();
+  await once(probe, "close");
+  if (bound === null || typeof bound === "string") {
+    throw new TypeError("The probe is not listening on a TCP port");
+  }
+  return bound.port;
+}
+
+async function startWithLinks(
+  server: ContractServer,
+  env: Record<string, string> = {},
+): Promise<Running & { publicUrl: string }> {
+  const port = await freePort();
+  const publicUrl = `http://localhost:${port}/team/mcp`;
+  const running = await start(server, ["--port", String(port)], {
+    REDMINE_MCP_PUBLIC_URL: publicUrl,
+    ...env,
+  });
+  return { ...running, publicUrl };
+}
+
+async function linkFor(client: Client, file: Record<string, string>): Promise<string> {
+  const made = await client.callTool({
+    name: "attachments_upload_link",
+    arguments: { files: [file] },
+  });
+  expect(made.isError, texts(made).join("\n")).toBeFalsy();
+  return Linked.parse(made.structuredContent).links[0]!.url;
+}
+
+const curl = promisify(execFile);
 
 async function connect(url: URL, key: string, era: "legacy" | "modern"): Promise<Client> {
   const client = new Client(
@@ -64,7 +121,7 @@ describeServers("Streamable HTTP", (server) => {
   const created: Array<number> = [];
 
   beforeAll(async () => {
-    [full, readOnly] = await Promise.all([start(server), start(server, "--read-only")]);
+    [full, readOnly] = await Promise.all([start(server), start(server, ["--read-only"])]);
   });
 
   afterAll(async () => {
@@ -259,7 +316,7 @@ describeServers("Streamable HTTP", (server) => {
 
   it("answers a browser's preflight and sends CORS headers on the CLI's allowed origin", async () => {
     const allowed = "https://app.example.com";
-    const running = await start(server, "--allow-origin", allowed);
+    const running = await start(server, ["--allow-origin", allowed]);
     try {
       const preflight = await fetch(running.url, {
         method: "OPTIONS",
@@ -286,6 +343,101 @@ describeServers("Streamable HTTP", (server) => {
         headers: { Origin: "http://app.example.com", "Access-Control-Request-Method": "POST" },
       });
       expect(other.status).toBe(403);
+    } finally {
+      running.child.kill();
+      await once(running.child, "exit");
+    }
+  });
+
+  it("uploads with curl through a link under a base path, as the caller, and attaches the token", async () => {
+    const running = await startWithLinks(server);
+    const dir = mkdtempSync(join(tmpdir(), "redmine-mcp-link-"));
+    try {
+      const client = await connect(new URL(running.publicUrl), server.jsmithKey, "modern");
+      const url = await linkFor(client, {
+        filename: "shot.png",
+        content_type: "image/png",
+        description: "Sent through a link",
+      });
+      expect(url.startsWith(`${running.publicUrl}/uploads/`)).toBe(true);
+      const file = join(dir, "shot.png");
+      writeFileSync(file, Buffer.alloc(2 * 1024 * 1024, "png"));
+      const sent = await curl("curl", ["-sS", "--data-binary", `@${file}`, url]);
+      const ref = UploadRef.parse(JSON.parse(sent.stdout));
+      expect(ref).toMatchObject({
+        filename: "shot.png",
+        content_type: "image/png",
+        description: "Sent through a link",
+      });
+      const again = await curl("curl", ["-sS", "-w", "%{http_code}", "--data-binary", "x", url]);
+      expect(again.stdout).toMatch(/404$/);
+
+      const issue = await client.callTool({
+        name: "issues_create",
+        arguments: {
+          project_id: server.projectIdentifier,
+          subject: `MCP upload link ${Date.now().toString(36)}`,
+          uploads: [ref],
+        },
+      });
+      expect(issue.isError, texts(issue).join("\n")).toBeFalsy();
+      const issue_id = Created.parse(issue.structuredContent).id;
+      created.push(issue_id);
+      const read = await client.callTool({
+        name: "issues_get",
+        arguments: { issue_id, include: ["attachments"] },
+      });
+      const me = await client.callTool({ name: "users_current", arguments: {} });
+      expect(read.structuredContent).toMatchObject({
+        attachments: [
+          {
+            filename: "shot.png",
+            filesize: 2 * 1024 * 1024,
+            description: "Sent through a link",
+            author: { id: Created.parse(me.structuredContent).id },
+          },
+        ],
+      });
+      expect(running.stderr()).not.toContain(url.slice(-43));
+      expect(running.stderr()).not.toContain(server.jsmithKey);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      running.child.kill();
+      await once(running.child, "exit");
+    }
+  });
+
+  it("answers 413 to a streamed body over the link's limit, and serves the next link", async () => {
+    const running = await startWithLinks(server, { REDMINE_MCP_UPLOAD_LINK_MAX_BYTES: "65536" });
+    try {
+      const client = await connect(new URL(running.publicUrl), server.jsmithKey, "modern");
+      const chunk = new Uint8Array(64 * 1024);
+      let sent = 0;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (sent === 16) {
+            controller.close();
+            return;
+          }
+          sent++;
+          controller.enqueue(chunk);
+        },
+      });
+      const over = await fetch(await linkFor(client, { filename: "big.bin" }), {
+        method: "POST",
+        body,
+        duplex: "half",
+      });
+      expect(over.status).toBe(413);
+      expect(await over.json()).toEqual({
+        error: "The file is over this link's limit of 65536 bytes.",
+      });
+      const fits = await fetch(await linkFor(client, { filename: "small.bin" }), {
+        method: "POST",
+        body: new Uint8Array(1024),
+      });
+      expect(fits.status).toBe(201);
+      expect(UploadRef.parse(await fits.json())).toMatchObject({ filename: "small.bin" });
     } finally {
       running.child.kill();
       await once(running.child, "exit");
