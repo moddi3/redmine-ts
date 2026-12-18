@@ -12,6 +12,7 @@ import { UNTRUSTED } from "../user-text.ts";
 import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
 import { ChecklistItem, checklistOf } from "./checklists.ts";
 import { defineTool } from "./define.ts";
+import type { Assert, SameShape } from "./define.ts";
 import { bestEffort } from "../workflows/errors.ts";
 import { CHANGE_CAP, LINE_CAP } from "../workflows/diff.ts";
 import { journalBody, journalHeading, quote } from "./journal-markdown.ts";
@@ -215,6 +216,15 @@ const IssueContextSchema = z.object({
       "Pass as journals_before, with the same journals_after and notes_only, for the next older page. null when no older journal is left out, or when journals is 0.",
     ),
 });
+
+declare const _mirrors: [
+  Assert<
+    SameShape<
+      Omit<z.output<typeof IssueContextSchema>["journals"][number], "notes_range" | "notes_hash">,
+      JournalEntry
+    >
+  >,
+];
 
 const WithChecklist = IssueContextSchema.extend({
   checklist: z

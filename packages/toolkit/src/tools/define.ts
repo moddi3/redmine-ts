@@ -36,6 +36,18 @@ export interface WorkflowTool<I extends z.ZodObject, O extends z.ZodObject> {
 
 export const WORKFLOW_GROUP = "workflow";
 
+type Plain<T> =
+  T extends ReadonlyArray<infer U>
+    ? Array<Plain<U>>
+    : T extends object
+      ? { -readonly [K in keyof T]: Plain<T[K]> }
+      : T;
+
+export type SameShape<A, B> =
+  (<T>() => T extends Plain<A> ? 1 : 2) extends <T>() => T extends Plain<B> ? 1 : 2 ? true : false;
+
+export type Assert<T extends true> = T;
+
 export function defineTool<I extends z.ZodObject, O extends z.ZodObject>(
   tool: WorkflowTool<I, O>,
 ): ToolSpec {

@@ -3,6 +3,7 @@ import { BY_METHOD } from "../catalog-tools.ts";
 import type { ToolSpec } from "../tools.ts";
 import { AddedJournal, RETURNS_JOURNAL } from "./added-journal.ts";
 import { defineTool } from "./define.ts";
+import type { Assert, SameShape } from "./define.ts";
 import {
   AfterWrite,
   afterWriteResult,
@@ -11,7 +12,12 @@ import {
   SEEN_JOURNAL_ID,
 } from "./seen-journal.ts";
 import { applyIssueUpdate, withText } from "../workflows/apply-issue-update.ts";
-import type { NotApplied as NotAppliedValue } from "../workflows/apply-issue-update.ts";
+import type {
+  IssueChange,
+  IssueUpdateToApply,
+  NotApplied as NotAppliedValue,
+  WrittenIssueUpdate,
+} from "../workflows/apply-issue-update.ts";
 import { ToolError } from "../workflows/errors.ts";
 import {
   MAX_LISTED_PEOPLE,
@@ -20,7 +26,10 @@ import {
 } from "../workflows/issue-update.ts";
 import type {
   Candidate as CandidateValue,
+  FieldValue,
+  PersonPick,
   Refusal as RefusalValue,
+  ResolvedIssueUpdate,
 } from "../workflows/issue-update.ts";
 import { MAX_MEMBERS } from "../workflows/lookups.ts";
 
@@ -231,6 +240,36 @@ function listed(candidates: ReadonlyArray<CandidateValue>): string {
     .join(", ");
 }
 
+const ProposeInput = z.strictObject({
+  ...ByName,
+  subject: ByName.subject.describe("Shown in the result as given."),
+  notes: ByName.notes.describe("Shown in the result as given."),
+});
+
+const Proposal = z.object({
+  issue: IssueRef,
+  diff: Diff,
+  picks: Picks,
+  refusals: z.array(Refusal).describe("Empty when every name was resolved."),
+  changes: z
+    .object({
+      status_id: z.int().optional(),
+      tracker_id: z.int().optional(),
+      priority_id: z.int().optional(),
+      assigned_to_id: z.int().nullable().optional(),
+      fixed_version_id: z.int().nullable().optional(),
+      category_id: z.int().nullable().optional(),
+      custom_fields: z
+        .array(z.object({ id: z.int(), value: z.union([z.string(), z.array(z.string())]) }))
+        .optional(),
+      subject: z.string().optional(),
+      notes: z.string().optional(),
+    })
+    .describe("The fields that change, as issues_update takes them."),
+  custom_fields_from: CustomFieldsFrom,
+  more_members: MoreMembers,
+});
+
 export const proposeUpdateTool: ToolSpec = defineTool({
   name: "issues_propose_update",
   title: "Propose an issue update by name",
@@ -239,38 +278,47 @@ export const proposeUpdateTool: ToolSpec = defineTool({
     ...MATCHING,
     "Returns {issue, diff, picks, refusals, changes, custom_fields_from, more_members}; changes holds the fields issues_update takes; send them only when refusals is empty.",
   ].join(" "),
-  input: z.strictObject({
-    ...ByName,
-    subject: ByName.subject.describe("Shown in the result as given."),
-    notes: ByName.notes.describe("Shown in the result as given."),
-  }),
-  output: z.object({
-    issue: IssueRef,
-    diff: Diff,
-    picks: Picks,
-    refusals: z.array(Refusal).describe("Empty when every name was resolved."),
-    changes: z
-      .object({
-        status_id: z.int().optional(),
-        tracker_id: z.int().optional(),
-        priority_id: z.int().optional(),
-        assigned_to_id: z.int().nullable().optional(),
-        fixed_version_id: z.int().nullable().optional(),
-        category_id: z.int().nullable().optional(),
-        custom_fields: z
-          .array(z.object({ id: z.int(), value: z.union([z.string(), z.array(z.string())]) }))
-          .optional(),
-        subject: z.string().optional(),
-        notes: z.string().optional(),
-      })
-      .describe("The fields that change, as issues_update takes them."),
-    custom_fields_from: CustomFieldsFrom,
-    more_members: MoreMembers,
-  }),
+  input: ProposeInput,
+  output: Proposal,
   ...BY_METHOD.GET,
   run: async (rm, { subject, notes, ...byName }, { lookups }) => ({
     structured: withText(await resolveIssueUpdate(rm, lookups, byName), subject, notes),
   }),
+});
+
+const ApplyInput = z.strictObject({
+  ...ByName,
+  subject: ByName.subject.describe("The new subject."),
+  notes: ByName.notes.describe("Added as a journal entry with the change."),
+  seen_journal_id: SEEN_JOURNAL_ID,
+});
+
+const Applied = z.object({
+  message: z
+    .string()
+    .optional()
+    .describe("Set when Redmine left out part of the update, or it could not be read back."),
+  ok: z
+    .boolean()
+    .describe(
+      "Redmine applied at least part of the update. false: it answered success but applied none of it, and not_applied lists what it left out.",
+    ),
+  issue: IssueRef,
+  diff: Diff,
+  not_applied: NotApplied,
+  unverified: z
+    .literal(true)
+    .optional()
+    .describe(
+      "Reading the issue or its journals back failed, so diff lists what was sent and the notes are unchecked. Redmine answered success, so do not send the update again; issue_context shows what it holds.",
+    ),
+  picks: Picks,
+  journal: AddedJournal.optional().describe(
+    "The journal that holds the notes. Absent when no notes were sent, when not_applied names the notes, when unverified is set, and when two new journals of the key's user hold the same notes, which saved them but leaves unknown which journal is this update's.",
+  ),
+  custom_fields_from: CustomFieldsFrom,
+  more_members: MoreMembers,
+  ...AfterWrite.shape,
 });
 
 export const applyUpdateTool: ToolSpec = defineTool({
@@ -285,39 +333,8 @@ export const applyUpdateTool: ToolSpec = defineTool({
     "Returns {message, ok, issue, diff, not_applied, unverified, picks, journal, custom_fields_from, more_members, seen_journal_id, unseen_after_write}.",
     RETURNS_JOURNAL,
   ].join(" "),
-  input: z.strictObject({
-    ...ByName,
-    subject: ByName.subject.describe("The new subject."),
-    notes: ByName.notes.describe("Added as a journal entry with the change."),
-    seen_journal_id: SEEN_JOURNAL_ID,
-  }),
-  output: z.object({
-    message: z
-      .string()
-      .optional()
-      .describe("Set when Redmine left out part of the update, or it could not be read back."),
-    ok: z
-      .boolean()
-      .describe(
-        "Redmine applied at least part of the update. false: it answered success but applied none of it, and not_applied lists what it left out.",
-      ),
-    issue: IssueRef,
-    diff: Diff,
-    not_applied: NotApplied,
-    unverified: z
-      .literal(true)
-      .optional()
-      .describe(
-        "Reading the issue or its journals back failed, so diff lists what was sent and the notes are unchecked. Redmine answered success, so do not send the update again; issue_context shows what it holds.",
-      ),
-    picks: Picks,
-    journal: AddedJournal.optional().describe(
-      "The journal that holds the notes. Absent when no notes were sent, when not_applied names the notes, when unverified is set, and when two new journals of the key's user hold the same notes, which saved them but leaves unknown which journal is this update's.",
-    ),
-    custom_fields_from: CustomFieldsFrom,
-    more_members: MoreMembers,
-    ...AfterWrite.shape,
-  }),
+  input: ApplyInput,
+  output: Applied,
   ...BY_METHOD.PUT,
   write: { method: "PUT", op: "updateIssue" },
   run: async (rm, { subject, notes, seen_journal_id, ...byName }, context) => {
@@ -400,3 +417,54 @@ function notAppliedText(left: NotAppliedValue): string {
   const shown = values.map((one) => `"${typeof one === "string" ? one : (one.name ?? one.id)}"`);
   return `${custom_field ? `custom field "${custom_field.name}"` : field} (is ${shown.length === 0 ? "empty" : shown.join(", ")})`;
 }
+
+type NotAppliedItem = NonNullable<z.output<typeof NotApplied>>[number];
+
+type KeysOf<T> = T extends unknown ? keyof T : never;
+
+type NotAppliedKey = "field" | "custom_field" | "wanted" | "actual";
+
+type AppliedOutput = z.output<typeof Applied>;
+
+type PassedThrough = "issue" | "diff" | "picks" | "journal" | "custom_fields_from" | "more_members";
+
+declare const _mirrors: [
+  Assert<SameShape<z.output<typeof Value>, FieldValue>>,
+  Assert<SameShape<z.output<typeof Candidate>, CandidateValue>>,
+  Assert<SameShape<z.output<typeof Refusal>, RefusalValue>>,
+  Assert<SameShape<z.output<typeof Picks>[number], PersonPick>>,
+  Assert<SameShape<z.output<typeof Diff>[number], IssueChange>>,
+  Assert<SameShape<z.output<typeof IssueRef>, ResolvedIssueUpdate["issue"]>>,
+  Assert<SameShape<z.output<typeof ProposeInput>, Omit<IssueUpdateToApply, "seen_journal_id">>>,
+  Assert<SameShape<z.output<typeof Proposal>, ReturnType<typeof withText>>>,
+  Assert<SameShape<z.output<typeof ApplyInput>, IssueUpdateToApply>>,
+  Assert<SameShape<Pick<AppliedOutput, PassedThrough>, Pick<WrittenIssueUpdate, PassedThrough>>>,
+  Assert<
+    SameShape<
+      Exclude<keyof WrittenIssueUpdate, keyof AppliedOutput>,
+      "outcome" | "changes" | "journals_after_write"
+    >
+  >,
+  Assert<
+    SameShape<
+      Exclude<keyof AppliedOutput, keyof WrittenIssueUpdate>,
+      "message" | "ok" | "seen_journal_id" | "unseen_after_write"
+    >
+  >,
+  Assert<SameShape<keyof NotAppliedItem, NotAppliedKey>>,
+  Assert<SameShape<KeysOf<NotAppliedValue>, NotAppliedKey>>,
+  Assert<SameShape<NotAppliedItem["field"], NotAppliedValue["field"]>>,
+  Assert<
+    SameShape<
+      NotAppliedItem["custom_field"],
+      Extract<NotAppliedValue, { actual: unknown }>["custom_field"]
+    >
+  >,
+  Assert<SameShape<NotAppliedItem["wanted"], NotAppliedValue["wanted"]>>,
+  Assert<
+    SameShape<
+      Exclude<NotAppliedItem["actual"], undefined>,
+      Extract<NotAppliedValue, { actual: unknown }>["actual"]
+    >
+  >,
+];
