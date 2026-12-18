@@ -1,5 +1,11 @@
 # @redmine-ts/sdk
 
+## 0.15.0
+
+### Minor Changes
+
+- b01e1af: A call option `fetch` sends one call's requests in place of the client's `fetch`. The call still counts against `maxConcurrent`, so `rm.with({ fetch })` gives a derived client that shares the limit.
+
 ## 0.14.0
 
 ### Minor Changes
