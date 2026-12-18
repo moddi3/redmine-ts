@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import { cutTail, cutText, TextRange, wholeText } from "../text-range.ts";
-import { readPinned, TEXT_TEMPLATES } from "../text-resources.ts";
+import { readPinned, WHOLE_TEXT_TEMPLATES } from "../text-resources.ts";
 import type { ToolSpec } from "../tools.ts";
 import { defineTool } from "./define.ts";
 import { ToolError } from "../workflows/errors.ts";
 import { invalidInput } from "../workflows/invalid-input.ts";
 
-const TEMPLATES = TEXT_TEMPLATES.map((template) => template.uriTemplate).join(", ");
+const TEMPLATES = WHOLE_TEXT_TEMPLATES.map((template) => template.uriTemplate).join(", ");
 
 export const textReadTool: ToolSpec = defineTool({
   name: "text_read",

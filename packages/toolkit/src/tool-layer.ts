@@ -21,7 +21,7 @@ import {
 import { checkPlugins } from "./plugins.ts";
 import type { Plugin } from "./plugins.ts";
 import { checkTextFormatting, WRITING_TEXT } from "./text-formatting.ts";
-import { readText } from "./text-resources.ts";
+import { readText } from "./resources.ts";
 import type { TextFormatting } from "./text-formatting.ts";
 import { allows, tierOf, toolTier, whyUnlisted } from "./tools.ts";
 import { buildTools, selectedTools, TOOL_NAMES, withRangeReader } from "./tool-groups.ts";
@@ -44,7 +44,6 @@ import type { Validate } from "./validator/validate.ts";
 import { WORKFLOW_GROUP } from "./tools/define.ts";
 import { ToolError } from "./workflows/errors.ts";
 import { invalidInput } from "./workflows/invalid-input.ts";
-import { issueMarkdown } from "./tools/issue-context.ts";
 import { createLookups } from "./workflows/lookups.ts";
 import { textReadTool } from "./tools/text-read.ts";
 import { isJsonObject } from "./json.ts";
@@ -136,11 +135,10 @@ export interface RedmineTools {
     args?: JsonObject,
     options?: { readonly signal?: AbortSignal },
   ): Promise<CallToolResult>;
-  /** The Markdown of the `redmine://issues/{id}` resource. Rejects with a `RedmineError` with keys hidden and no `cause`. */
-  readIssue(id: number): Promise<string>;
   /**
-   * The whole text behind a URI of `TEXT_TEMPLATES`, as `<field>_range.uri` names it, with the template's MIME
-   * type, or undefined for another URI. Rejects as `readIssue` does.
+   * The text behind a URI of `TEXT_TEMPLATES`, such as an issue's Markdown or the whole text a
+   * `<field>_range.uri` names, with the template's MIME type, or undefined for another URI. Rejects
+   * with a `RedmineError` with keys hidden and no `cause`.
    */
   readText(uri: string): Promise<{ readonly text: string; readonly mimeType: string } | undefined>;
 }
@@ -275,12 +273,20 @@ export function createRedmineTools(
       signal?.throwIfAborted();
       return result;
     },
-    readIssue: (id) =>
-      hidingKeysOnError(redact, () =>
-        issueMarkdown(rm, lookups(), id, plugins.includes("checklists"), budget),
-      ),
     readText: (uri) =>
-      hidingKeysOnError(redact, () => readText(rm, { lookups: lookups(), redact, unhidden }, uri)),
+      hidingKeysOnError(redact, () =>
+        readText(
+          rm,
+          {
+            lookups: lookups(),
+            redact,
+            unhidden,
+            checklists: plugins.includes("checklists"),
+            budget,
+          },
+          uri,
+        ),
+      ),
   };
 }
 

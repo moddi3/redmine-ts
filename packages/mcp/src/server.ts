@@ -11,11 +11,11 @@ import type {
 } from "@modelcontextprotocol/server";
 import type { RedmineConfig } from "@redmine-ts/sdk";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
-import { createRedmineTools, UnknownToolError } from "@redmine-ts/toolkit";
+import { createRedmineTools, TEXT_TEMPLATES, UnknownToolError } from "@redmine-ts/toolkit";
 import type { CallToolResult, RedmineTool, RedmineToolsOptions } from "@redmine-ts/toolkit";
 import pkg from "../package.json" with { type: "json" };
 import { withSettings } from "./host-texts.ts";
-import { readResource, RESOURCE_TEMPLATES } from "./resources.ts";
+import { readResource } from "./resources.ts";
 import { withUserAgent } from "./user-agent.ts";
 
 export interface ClientRoots {
@@ -83,7 +83,7 @@ export function redmineMcpServer(
   });
   server.setRequestHandler("resources/list", () => ({ resources: [] }));
   server.setRequestHandler("resources/templates/list", () => ({
-    resourceTemplates: [...RESOURCE_TEMPLATES],
+    resourceTemplates: [...TEXT_TEMPLATES],
   }));
   server.setRequestHandler("resources/read", (request) =>
     readResource(redmine, request.params.uri),
