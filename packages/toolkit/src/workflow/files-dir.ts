@@ -51,7 +51,6 @@ async function existing(dirs: ReadonlyArray<string>): Promise<ReadonlyArray<stri
   return [...new Set(found.filter((dir) => dir !== undefined))];
 }
 
-/** A relative path resolves only against the first root, the files directory. */
 async function fileInside(
   roots: ReadonlyArray<string>,
   path: string,

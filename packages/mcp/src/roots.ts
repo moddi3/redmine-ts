@@ -50,7 +50,7 @@ export function clientRoots(onError: (error: Error) => void): ClientRoots {
   };
 }
 
-/** A root that is not a local file URL, such as file://host/share on macOS, names no directory. */
+/** fileURLToPath throws for a scheme other than file:, and outside Windows for a host such as file://host/share. */
 function directories(roots: ReadonlyArray<Root>): ReadonlyArray<string> {
   return roots.flatMap(({ uri }) => {
     try {

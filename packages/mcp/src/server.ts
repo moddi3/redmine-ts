@@ -19,7 +19,6 @@ import { withUserAgent } from "./user-agent.ts";
 
 export type RedmineMcpOptions = RedmineToolsOptions;
 
-/** The local directories of the client's MCP roots, which attachments_upload may read. `roots.ts` builds it. */
 export interface ClientRoots {
   dirs(): Promise<ReadonlyArray<string>>;
   /** A 2025-era client is asked once it initializes, and again when it says its roots changed. */
