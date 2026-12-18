@@ -3,7 +3,7 @@ import { BY_METHOD } from "../catalog-tools.ts";
 import type { ToolSpec } from "../tools.ts";
 import { AddedJournal, RETURNS_JOURNAL } from "./added-journal.ts";
 import { defineTool } from "./define.ts";
-import type { Assert, Equals } from "./define.ts";
+import type { Assert, SameShape } from "./define.ts";
 import {
   AfterWrite,
   afterWriteResult,
@@ -422,35 +422,35 @@ type NotAppliedItem = NonNullable<z.output<typeof NotApplied>>[number];
 
 type AppliedOutput = z.output<typeof Applied>;
 
-type AsWritten = "issue" | "diff" | "picks" | "journal" | "custom_fields_from" | "more_members";
+type PassedThrough = "issue" | "diff" | "picks" | "journal" | "custom_fields_from" | "more_members";
 
 declare const _mirrors: [
-  Assert<Equals<z.output<typeof Value>, FieldValue>>,
-  Assert<Equals<z.output<typeof Candidate>, CandidateValue>>,
-  Assert<Equals<z.output<typeof Refusal>, RefusalValue>>,
-  Assert<Equals<z.output<typeof Picks>[number], PersonPick>>,
-  Assert<Equals<z.output<typeof Diff>[number], IssueChange>>,
-  Assert<Equals<z.output<typeof IssueRef>, ResolvedIssueUpdate["issue"]>>,
-  Assert<Equals<z.output<typeof ProposeInput>, Omit<IssueUpdateToApply, "seen_journal_id">>>,
-  Assert<Equals<z.output<typeof Proposal>, ReturnType<typeof withText>>>,
-  Assert<Equals<z.output<typeof ApplyInput>, IssueUpdateToApply>>,
-  Assert<Equals<Pick<AppliedOutput, AsWritten>, Pick<WrittenIssueUpdate, AsWritten>>>,
+  Assert<SameShape<z.output<typeof Value>, FieldValue>>,
+  Assert<SameShape<z.output<typeof Candidate>, CandidateValue>>,
+  Assert<SameShape<z.output<typeof Refusal>, RefusalValue>>,
+  Assert<SameShape<z.output<typeof Picks>[number], PersonPick>>,
+  Assert<SameShape<z.output<typeof Diff>[number], IssueChange>>,
+  Assert<SameShape<z.output<typeof IssueRef>, ResolvedIssueUpdate["issue"]>>,
+  Assert<SameShape<z.output<typeof ProposeInput>, Omit<IssueUpdateToApply, "seen_journal_id">>>,
+  Assert<SameShape<z.output<typeof Proposal>, ReturnType<typeof withText>>>,
+  Assert<SameShape<z.output<typeof ApplyInput>, IssueUpdateToApply>>,
+  Assert<SameShape<Pick<AppliedOutput, PassedThrough>, Pick<WrittenIssueUpdate, PassedThrough>>>,
   Assert<
-    Equals<
+    SameShape<
       Exclude<keyof WrittenIssueUpdate, keyof AppliedOutput>,
       "outcome" | "changes" | "journals_after_write"
     >
   >,
   Assert<
-    Equals<
+    SameShape<
       Exclude<keyof AppliedOutput, keyof WrittenIssueUpdate>,
       "message" | "ok" | "seen_journal_id" | "unseen_after_write"
     >
   >,
-  Assert<Equals<NotAppliedItem["field"], NotAppliedValue["field"]>>,
-  Assert<Equals<NotAppliedItem["wanted"], NotAppliedValue["wanted"]>>,
+  Assert<SameShape<NotAppliedItem["field"], NotAppliedValue["field"]>>,
+  Assert<SameShape<NotAppliedItem["wanted"], NotAppliedValue["wanted"]>>,
   Assert<
-    Equals<
+    SameShape<
       Exclude<NotAppliedItem["actual"], undefined>,
       Extract<NotAppliedValue, { actual: unknown }>["actual"]
     >

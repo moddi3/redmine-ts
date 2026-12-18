@@ -11,7 +11,7 @@ import { UNTRUSTED } from "../user-text.ts";
 import { AttachmentEntry, attachmentEntry } from "./attachment-entry.ts";
 import { ChecklistItem, checklistOf } from "./checklists.ts";
 import { defineTool } from "./define.ts";
-import type { Assert, Equals } from "./define.ts";
+import type { Assert, SameShape } from "./define.ts";
 import { bestEffort } from "../workflows/errors.ts";
 import { CHANGE_CAP, LINE_CAP } from "../workflows/diff.ts";
 import { journalBody, journalHeading, quote } from "./journal-markdown.ts";
@@ -219,7 +219,7 @@ const IssueContextSchema = z.object({
 
 declare const _mirrors: [
   Assert<
-    Equals<
+    SameShape<
       Omit<z.output<typeof IssueContextSchema>["journals"][number], "notes_range" | "notes_hash">,
       JournalEntry
     >

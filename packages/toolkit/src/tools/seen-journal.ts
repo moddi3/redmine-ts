@@ -4,7 +4,7 @@ import { z } from "zod";
 import { fittingCount } from "../result-budget.ts";
 import { journalUri } from "../text-resources.ts";
 import type { Client, ToolContext } from "../tools.ts";
-import type { Assert, Equals } from "./define.ts";
+import type { Assert, SameShape } from "./define.ts";
 import { bestEffort, ToolError } from "../workflows/errors.ts";
 import { journalEntry, labelsOf, resolveNames } from "../workflows/journals.ts";
 import type { JournalsAfterWrite } from "../workflows/read-back.ts";
@@ -40,12 +40,15 @@ export const AfterWrite: z.ZodObject<{
 type AfterWriteOutput = z.output<typeof AfterWrite>;
 
 declare const _mirrors: [
-  Assert<Equals<keyof JournalsAfterWrite, "newest_journal_id" | "unseen">>,
+  Assert<SameShape<keyof JournalsAfterWrite, "newest_journal_id" | "unseen">>,
   Assert<
-    Equals<AfterWriteOutput["seen_journal_id"], JournalsAfterWrite["newest_journal_id"] | undefined>
+    SameShape<
+      AfterWriteOutput["seen_journal_id"],
+      JournalsAfterWrite["newest_journal_id"] | undefined
+    >
   >,
   Assert<
-    Equals<
+    SameShape<
       NonNullable<AfterWriteOutput["unseen_after_write"]>[number],
       JournalsAfterWrite["unseen"][number]["id"]
     >

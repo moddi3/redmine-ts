@@ -43,7 +43,7 @@ type Plain<T> =
       ? { -readonly [K in keyof T]: Plain<T[K]> }
       : T;
 
-export type Equals<A, B> =
+export type SameShape<A, B> =
   (<T>() => T extends Plain<A> ? 1 : 2) extends <T>() => T extends Plain<B> ? 1 : 2 ? true : false;
 
 export type Assert<T extends true> = T;

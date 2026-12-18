@@ -6,7 +6,7 @@ import { wholeText } from "../text-range.ts";
 import { journalOf, journalUri, parseTextUri, wikiUri } from "../text-resources.ts";
 import type { ToolSpec } from "../tools.ts";
 import { defineTool } from "./define.ts";
-import type { Assert, Equals } from "./define.ts";
+import type { Assert, SameShape } from "./define.ts";
 import { AfterWrite, afterWriteResult, checkSeenJournal, SEEN_JOURNAL_ID } from "./seen-journal.ts";
 import { bestEffort, ToolError } from "../workflows/errors.ts";
 import { lineDiff } from "../workflows/diff.ts";
@@ -71,7 +71,7 @@ const Edit = z.strictObject({
     ),
 });
 
-declare const _mirrors: [Assert<Equals<z.output<typeof Edit>, TextEdit>>];
+declare const _mirrors: [Assert<SameShape<z.output<typeof Edit>, TextEdit>>];
 
 export const textEditTool: ToolSpec = defineTool({
   name: "text_edit",
