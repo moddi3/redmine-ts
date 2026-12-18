@@ -85,11 +85,11 @@ ChatGPT sends the token endpoint as `aud`, so the check keeps accepting it, as R
 
 The [result budget](#result-budget) trims list pages, `issues_get` journals, and `raw_request` responses.
 
-Done: long text in one record comes back in ranges that fit the budget (#190). The wiki page tools cut the page text, `issues_get` the description and the notes it keeps, and `issue_context` the notes of a journal in `full`. Each range field carries `remaining`, the `uri` of the whole text and its `hash`, and comes with a resource link to the whole text. `text_read` pages any of them, and reads one journal as Markdown or a text attachment by URI. `issues_get` and the wiki page tools return the first range and take no offset of their own, so the rest always comes from `text_read`. A contract test reads a wiki page of about 200 KB, a description of about 120,000 characters and a note of about 80,000 to their ends through `text_read` on Redmine 6.1 and 7.0, with every result within 32,000 bytes. [Read long text in ranges](mcp/tools.md#read-long-text-in-ranges) describes the ranges, `text_read` and the resource templates.
+Done: long text in one record comes back in ranges that fit the budget (#190). The wiki page tools cut the page text, `issues_get` the description and the notes it keeps, and `issue_context` the notes of a journal in `full`. Each range field carries `remaining`, the `uri` of the whole text and its `hash`, and comes with a resource link to the whole text. `text_read` pages any of them, and reads one journal as Markdown or a text attachment by URI. `issues_get` and the wiki page tools return the first range and take no offset of their own, so the rest always comes from `text_read`. `attachments_download` returns a text attachment up to 5 MiB the same way, as `text` and `text_range`, so a large log can be read without a files directory. A contract test reads a wiki page of about 200 KB, a description of about 120,000 characters, a note of about 80,000 and a log attachment of about 400 KB to their ends through `text_read` on Redmine 6.1 and 7.0, with every result within 32,000 bytes. [Read long text in ranges](mcp/tools.md#read-long-text-in-ranges) describes the ranges, `text_read` and the resource templates.
 
 Done: `issues_get` returns a long or multi-line description change, and a multi-line custom field change, as the line diff that `issue_context` shows, in place of the old and new text (#253). A contract test on Redmine 6.1 and 7.0 edits a description of about 6,000 characters eight times, and the journals shrink from 127,809 bytes to 6,370. [Result size](mcp/tools.md#result-size) describes the diff.
 
-Open, from #168: `issues_get` still returns children, relations, changesets, attachments and watchers whole, so an issue with about 1,000 changesets can pass the budget. `issue_context` does not clip the changes of a journal in `full`. `projects_get`, `users_get`, `groups_get` and `news_get` return their includes whole, and stay that way until a real record needs a change. `attachments_download` keeps its own cap of 100 KiB of text.
+Open, from #168: `issues_get` still returns children, relations, changesets, attachments and watchers whole, so an issue with about 1,000 changesets can pass the budget. `issue_context` does not clip the changes of a journal in `full`. `projects_get`, `users_get`, `groups_get` and `news_get` return their includes whole, and stay that way until a real record needs a change.
 
 ### Smaller tool schemas
 
@@ -258,7 +258,7 @@ Phase 3 added hand-written workflow tools that run on the same tool path as the 
 - `reference_data` maps names to ids and caches globals for 5 minutes per server.
 - `issues_transition` sets a status by id or name. A refusal lists the allowed statuses by id and name.
 - `attachments_upload` takes text, base64, or a path in `REDMINE_MCP_FILES_DIR`, capped at 5 MiB a file.
-- `attachments_download` returns small images as image content, small text as text, and thumbnails.
+- `attachments_download` returns small images as image content, text up to 5 MiB as text in ranges, and thumbnails.
 - `attachments_save` exists only with a files directory.
 - `raw_request` appears in every mode, and its hints and description depend on the mode.
 - The `redmine://issues/{id}` resource returns the issue as Markdown.

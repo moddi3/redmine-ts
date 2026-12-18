@@ -1,13 +1,13 @@
 import { RedmineError } from "@redmine-ts/sdk";
-import type { Issue } from "@redmine-ts/sdk";
-import type { Client, ResourceLink } from "./tools.ts";
+import type { Attachment, Issue } from "@redmine-ts/sdk";
+import type { Redact } from "./api-keys.ts";
+import type { Client, ResourceLink, ToolContext } from "./tools.ts";
 import { kindOf } from "./workflow/attachment-kind.ts";
 import { humanSize, MAX_UPLOAD_BYTES } from "./workflow/file-size.ts";
 import { invalidInput } from "./workflow/invalid-input.ts";
 import { journalMarkdown } from "./workflow/journal-markdown.ts";
 import { journalEntry, labelsOf, resolveNames } from "./workflow/journals.ts";
 import { NEVER_CLIP } from "./workflow/clip.ts";
-import type { Lookups } from "./workflow/lookups.ts";
 
 export interface TextTemplate {
   readonly uriTemplate: string;
@@ -17,12 +17,14 @@ export interface TextTemplate {
   readonly mimeType: string;
 }
 
+type Reading = Pick<ToolContext, "lookups" | "redact">;
+
 interface TextSource extends TextTemplate {
   readonly pattern: RegExp;
   /** A text whose URI named no version comes back with the URI of the version read. */
   read(
     rm: Client,
-    lookups: Lookups,
+    reading: Reading,
     segments: ReadonlyArray<string | undefined>,
   ): Promise<string | { readonly text: string; readonly uri: string }>;
 }
@@ -74,7 +76,7 @@ const SOURCES: ReadonlyArray<TextSource> = [
       "One journal of an issue as Markdown: its notes and every change, with ids resolved to names and nothing cut.",
     mimeType: "text/markdown",
     pattern: /^redmine:\/\/issues\/([1-9]\d*)\/journals\/([1-9]\d*)$/,
-    read: async (rm, lookups, [issueId, journalId]) => {
+    read: async (rm, { lookups }, [issueId, journalId]) => {
       const issue = await rm.issues.get({
         issue_id: Number(issueId),
         include: ["journals", "attachments"],
@@ -91,7 +93,7 @@ const SOURCES: ReadonlyArray<TextSource> = [
     description: `The content of a text attachment, such as a log, as text, up to ${humanSize(MAX_UPLOAD_BYTES)}.`,
     mimeType: "text/plain",
     pattern: /^redmine:\/\/attachments\/([1-9]\d*)$/,
-    read: async (rm, _, [id]) => {
+    read: async (rm, { redact }, [id]) => {
       const attachment = await rm.attachments.get({ attachment_id: Number(id) });
       if (kindOf(attachment) !== "text") {
         throw invalidInput(
@@ -103,7 +105,7 @@ const SOURCES: ReadonlyArray<TextSource> = [
           `attachment ${attachment.id}, ${attachment.filename}, is ${humanSize(attachment.filesize)}, over the ${humanSize(MAX_UPLOAD_BYTES)} limit for reading an attachment as text. attachments_download with attachment_id ${attachment.id} returns the file's metadata`,
         );
       }
-      return new TextDecoder().decode(await (await rm.attachments.download(attachment)).bytes());
+      return attachmentText(rm, attachment, redact);
     },
   },
 ];
@@ -132,6 +134,21 @@ function journalOf(issue: Issue, journalId: number) {
 
 export function wikiUri(projectId: string, title: string, version: number): string {
   return `redmine://projects/${encodeURIComponent(projectId)}/wiki/${encodeURIComponent(title)}?version=${version}`;
+}
+
+export function attachmentUri(id: number): string {
+  return `redmine://attachments/${id}`;
+}
+
+/** A download comes as Redmine stores it, so the credential is hidden in the whole text, before a cut can split it. */
+export async function attachmentText(
+  rm: Client,
+  attachment: Attachment,
+  redact: Redact,
+): Promise<string> {
+  return redact(
+    new TextDecoder().decode(await (await rm.attachments.download(attachment)).bytes()),
+  );
 }
 
 export function descriptionUri(issueId: number): string {
@@ -173,7 +190,7 @@ export function textLink(uri: string): ResourceLink {
 
 export async function readPinned(
   rm: Client,
-  lookups: Lookups,
+  reading: Reading,
   uri: string,
 ): Promise<{ readonly text: string; readonly mimeType: string; readonly uri: string } | undefined> {
   const found = sourceOf(uri);
@@ -181,7 +198,7 @@ export async function readPinned(
     return undefined;
   }
   const { source, segments } = found;
-  const read = await source.read(rm, lookups, segments);
+  const read = await source.read(rm, reading, segments);
   return typeof read === "string"
     ? { text: read, mimeType: source.mimeType, uri }
     : { ...read, mimeType: source.mimeType };
@@ -189,9 +206,9 @@ export async function readPinned(
 
 export async function readText(
   rm: Client,
-  lookups: Lookups,
+  reading: Reading,
   uri: string,
 ): Promise<{ readonly text: string; readonly mimeType: string } | undefined> {
-  const read = await readPinned(rm, lookups, uri);
+  const read = await readPinned(rm, reading, uri);
   return read && { text: read.text, mimeType: read.mimeType };
 }

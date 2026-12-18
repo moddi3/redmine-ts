@@ -204,6 +204,7 @@ describe("anthropic/maxResultSizeChars", () => {
           "wiki_get",
           "wiki_get_version",
           "wiki_get_start_page",
+          "attachments_download",
         ].includes(tool.name) || Object.hasOwn(tool.outputSchema?.properties ?? {}, "next_offset"),
     );
     return { tools, budgeted };
@@ -232,6 +233,7 @@ describe("anthropic/maxResultSizeChars", () => {
           "issues_get",
           "raw_request",
           "wiki_get",
+          "attachments_download",
           "issues_list",
           "time_entries_list",
         ]),

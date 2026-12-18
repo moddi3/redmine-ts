@@ -804,3 +804,83 @@ describe("text_read", () => {
     expect(texts(result)[0]).toMatch(/issue 7 has no journal 99 that this key can read/);
   });
 });
+
+describe("a text attachment through attachments_download", () => {
+  const log = Array.from(
+    { length: 12_000 },
+    (_, n) => `[${n}] step ${n % 3 === 0 ? "ok 🙂" : "done ✓"}`,
+  ).join("\n");
+  const size = new TextEncoder().encode(log).length;
+  const meta = (id: number, filename: string, filesize: number) => ({
+    id,
+    filename,
+    filesize,
+    content_type: "text/plain",
+    description: null,
+    content_url: `http://redmine.test/attachments/download/${id}/${filename}`,
+    author: { id: 1, name: "Redmine Admin" },
+    created_on: "2026-10-01T10:00:00Z",
+  });
+  const ROUTES: Routes = {
+    "GET /attachments/40.json": () => json({ attachment: meta(40, "server.log", size) }),
+    "GET /attachments/download/40/server.log": () => new Response(log),
+    "GET /attachments/41.json": () =>
+      json({ attachment: meta(41, "huge.log", 5 * 1024 * 1024 + 1) }),
+    "GET /attachments/download/41/huge.log": () => {
+      throw new Error("huge.log must not be downloaded");
+    },
+  };
+
+  interface Downloaded {
+    content: string;
+    text: string;
+    text_range?: Range;
+  }
+
+  it("returns a text over the budget as a first range that text_read pages to its end", async () => {
+    expect(size).toBeGreaterThan(100 * 1024);
+    const { client } = await serve(ROUTES);
+    const result = await callOk<Downloaded>(client, "attachments_download", { attachment_id: 40 });
+    const first = result.structuredContent;
+    expect(bytes(first)).toBeLessThanOrEqual(32_000);
+    expect(first).toMatchObject({ content: "text" });
+    expect(first.text_range).toMatchObject({
+      offset: 0,
+      next_offset: first.text.length,
+      total_length: log.length,
+      remaining: log.length - first.text.length,
+      uri: "redmine://attachments/40",
+      hash: hashOf(log),
+    });
+    expect(result.content.at(-1)).toMatchObject({
+      type: "resource_link",
+      uri: "redmine://attachments/40",
+    });
+    const rest = await readRest(client, first.text_range!);
+    expect(rest.length).toBeGreaterThan(1);
+    expect([first.text, ...rest.map((part) => part.text)].join("")).toBe(log);
+    expect(rest.at(-1)!.range).toMatchObject({ next_offset: null, remaining: 0 });
+  });
+
+  it("names the same text, by uri and hash, as text_read from offset 0", async () => {
+    const { client } = await serve(ROUTES);
+    const downloaded = (
+      await callOk<Downloaded>(client, "attachments_download", { attachment_id: 40 })
+    ).structuredContent;
+    const read = (await callOk<Read>(client, "text_read", { uri: "redmine://attachments/40" }))
+      .structuredContent;
+    expect(read.text.startsWith(downloaded.text)).toBe(true);
+    const { uri, hash, total_length } = read.range;
+    expect(downloaded.text_range).toMatchObject({ uri, hash, total_length });
+  });
+
+  it("returns only metadata for a text over 5 MiB, without downloading it", async () => {
+    const { client, seen } = await serve(ROUTES);
+    const result = await callOk(client, "attachments_download", { attachment_id: 41 });
+    expect(result.structuredContent).toMatchObject({
+      content: "none",
+      note: "huge.log is 5.0 MB, over the 5.0 MB limit for reading an attachment as text.",
+    });
+    expect(sent(seen)).toEqual(["GET /attachments/41.json"]);
+  });
+});

@@ -60,6 +60,7 @@ describe("the tools setting", () => {
     expect(await names(["issues_get"])).toEqual(["text_read", "issues_get"]);
     expect(await names(["wiki"])).toEqual(["text_read", ...TOOL_GROUPS.get("wiki")!]);
     expect(await names(["issue_context"])).toEqual(["issue_context", "text_read"]);
+    expect(await names(["attachments_download"])).toEqual(["text_read", "attachments_download"]);
     expect(await names(["time_entries"])).not.toContain("text_read");
     expect(await names(["issues_list"])).toEqual(["issues_list"]);
     expect(await names(["text_read"])).toEqual(["text_read"]);

@@ -1,6 +1,7 @@
 import { VERSIONS } from "@redmine-ts/sdk";
 import type { Access, Redmine, RedmineVersion } from "@redmine-ts/sdk";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
+import type { Redact } from "./api-keys.ts";
 import type { Plugin } from "./plugins.ts";
 import type { ResultBudget } from "./result-budget.ts";
 import type { Lookups } from "./workflow/lookups.ts";
@@ -66,6 +67,7 @@ export interface UploadLinks {
 export interface ToolContext {
   readonly access: Access;
   readonly lookups: Lookups;
+  readonly redact: Redact;
   readonly files: LocalFiles | undefined;
   readonly uploadLinks: UploadLinks | undefined;
   readonly budget: ResultBudget;
