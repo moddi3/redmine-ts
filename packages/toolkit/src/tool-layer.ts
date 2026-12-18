@@ -174,8 +174,8 @@ export function createRedmineTools(
   checkPlugins(plugins);
   const access = config.access ?? "full";
   const reveal = dangerouslyRevealApiKeys === true;
-  const { auth, redact } = reveal
-    ? { auth: config.auth, redact: revealKeys }
+  const { auth, redact, credentials } = reveal
+    ? { auth: config.auth, redact: revealKeys, credentials: [] }
     : redactingAuth(config.auth);
   const sent = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const send = observe === undefined ? sent : observed(sent, observe, redact);
@@ -186,6 +186,7 @@ export function createRedmineTools(
     fetch: reveal ? send : hidingKeys(send, redact),
   });
   const unhiddenFetch = reveal ? send : hidingKeys(send, redact, { errorsOnly: true });
+  const unhidden = rm.with({ fetch: unhiddenFetch });
   const lookups = createLookups(rm);
   const budget = resultBudget(maxResultBytes);
   const specs = [
@@ -254,6 +255,7 @@ export function createRedmineTools(
       access,
       lookups: lookups(signal),
       redact,
+      credentials,
       unhidden: client.with({ fetch: unhiddenFetch }),
       files,
       uploadLinks,
@@ -281,7 +283,7 @@ export function createRedmineTools(
         issueMarkdown(rm, lookups(), id, plugins.includes("checklists"), budget),
       ),
     readText: (uri) =>
-      hidingKeysOnError(redact, () => readText(rm, { lookups: lookups(), redact }, uri)),
+      hidingKeysOnError(redact, () => readText(rm, { lookups: lookups(), redact, unhidden }, uri)),
   };
 }
 

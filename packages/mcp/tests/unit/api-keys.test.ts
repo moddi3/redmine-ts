@@ -265,6 +265,10 @@ describe("hidingKeys", () => {
       "a Request whose init asks for */*",
       () => [new Request(url), { headers: { Accept: "*/*" } }] as const,
     ],
+    [
+      "Accept */*, as the SDK asks for a download",
+      () => [url, { headers: { Accept: "*/*" } }] as const,
+    ],
   ])("hides both keys in an answer to %s", async (_, args) => {
     const [input, init] = args();
     const text = await (await hidingKeys(async () => answer(), redact)(input, init)).text();
@@ -272,11 +276,20 @@ describe("hidingKeys", () => {
     expect(text).not.toContain(CREDENTIAL);
   });
 
-  it("passes a file through when init asks for */*, as the SDK does for a download", async () => {
-    const response = await hidingKeys(async () => answer(), redact)(url, {
-      headers: { Accept: "*/*" },
+  it("passes a success through with errorsOnly, whatever the request asks for", async () => {
+    const response = await hidingKeys(async () => answer(), redact, { errorsOnly: true })(url, {
+      headers: { Accept: "application/json" },
     });
     expect(await response.text()).toBe(body);
+  });
+
+  it("hides both keys in an error with errorsOnly", async () => {
+    const response = await hidingKeys(async () => new Response(body, { status: 500 }), redact, {
+      errorsOnly: true,
+    })(url, { headers: { Accept: "*/*" } });
+    const text = await response.text();
+    expect(text).not.toContain(OTHER_KEY);
+    expect(text).not.toContain(CREDENTIAL);
   });
 
   it("hides the rest of an api_key value after an escaped quote in a body that is not JSON", async () => {
@@ -311,12 +324,12 @@ describe("hidingKeys", () => {
   ]);
 
   it.each(downloads.map((entry) => [entry.id, entry] as const))(
-    "leaves the bytes of %s unchanged, so the SDK's download marker and the pass-through agree",
+    "leaves the bytes of %s unchanged with errorsOnly",
     async (_, entry) => {
       const rm = createRedmine({
         baseUrl: "http://redmine.test",
         auth: { apiKey: CREDENTIAL },
-        fetch: hidingKeys(async () => new Response(nonUtf8AroundKey), redact),
+        fetch: hidingKeys(async () => new Response(nonUtf8AroundKey), redact, { errorsOnly: true }),
       });
       const call = downloadCalls.get(entry.id);
       assert(call, `no call for the catalog's ${entry.namespace}.${entry.verb}`);

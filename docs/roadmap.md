@@ -423,7 +423,7 @@ A failed read after a saved write gives `attachments_unread`, not an error. Meas
 
 ### Key hiding in `observe` and bearer sources
 
-The tools hide the credential in two more places. They hide it in the `url` that `observe` gets, where a caller wrote it into a path or a query. They also hide each token that a `BearerSource` returns, from the moment the source returns it. Tools built for another source do not hide that token. [API keys](mcp/security.md#api-keys) states what the server hides and what it does not.
+The tools hide the credential in two more places. They hide it in the `url` that `observe` gets, where a caller wrote it into a path or a query. They also hide each token that a `BearerSource` returns, from the moment the source returns it. Tools built for another source do not hide that token. The download tools read through the client that `text_edit` uses. That client passes a successful response unchanged, so a file keeps its bytes whatever `Accept` header the SDK sends. `text_edit` answers `invalid_input` when hiding one credential forms another in the text. [API keys](mcp/security.md#api-keys) states what the server hides and what it does not.
 
 ## MCP server package
 

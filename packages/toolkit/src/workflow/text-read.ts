@@ -44,11 +44,11 @@ export const textReadTool: ToolSpec = defineTool({
   }),
   ...BY_METHOD.GET,
   budgeted: true,
-  run: async (rm, { uri, offset, from_end, hash }, { lookups, redact, budget }) => {
+  run: async (rm, { uri, offset, from_end, hash }, { lookups, redact, unhidden, budget }) => {
     if (from_end && offset !== undefined) {
       throw invalidInput("from_end takes no offset. Pass one or the other.");
     }
-    const read = await readPinned(rm, { lookups, redact }, uri);
+    const read = await readPinned(rm, { lookups, redact, unhidden }, uri);
     if (read === undefined) {
       throw invalidInput(`uri ${uri} names no text this server reads. It reads ${TEMPLATES}`);
     }
