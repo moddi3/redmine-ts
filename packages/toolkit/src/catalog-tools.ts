@@ -509,7 +509,7 @@ async function cutIssue(record: Item, budget: ResultBudget) {
   const id = Number(record.id);
   const uri = descriptionUri(id);
   const notes = await Promise.all(
-    journalsOf(record).map(async (journal) =>
+    journalsOf(record).map((journal) =>
       typeof journal.notes === "string" && journal.notes !== ""
         ? wholeText(journal.notes, notesUri(id, Number(journal.id)))
         : undefined,

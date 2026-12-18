@@ -450,13 +450,17 @@ async function journalPage(
   };
 }
 
-function shown({ entry, cut }: { entry: HashedEntry; cut: Overview | undefined }) {
+function shown({
+  entry,
+  cut,
+}: {
+  entry: JournalEntry & { readonly notes_hash?: string };
+  cut: Overview | undefined;
+}) {
   return cut === undefined
     ? entry
     : { ...withoutKey(entry, "notes_hash"), notes: cut.text, notes_range: cut.range };
 }
-
-type HashedEntry = JournalEntry & { readonly notes_hash?: string };
 
 function withoutKey<T extends object, K extends keyof T>(record: T, key: K): Omit<T, K> {
   const { [key]: _, ...rest } = record;
