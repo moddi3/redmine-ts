@@ -17,7 +17,7 @@ export interface TextTemplate {
   readonly mimeType: string;
 }
 
-type Reading = Pick<ToolContext, "lookups" | "redact" | "unhidden">;
+export type Reading = Pick<ToolContext, "lookups" | "redact" | "unhidden">;
 
 interface TextSource extends TextTemplate {
   readonly pattern: RegExp;
@@ -108,7 +108,7 @@ const SOURCES: ReadonlyArray<TextSource> = [
   },
 ];
 
-export const TEXT_TEMPLATES: ReadonlyArray<TextTemplate> = SOURCES.map(
+export const WHOLE_TEXT_TEMPLATES: ReadonlyArray<TextTemplate> = SOURCES.map(
   ({ uriTemplate, name, title, description, mimeType }) => ({
     uriTemplate,
     name,
@@ -219,13 +219,4 @@ export async function readPinned(
   return typeof read === "string"
     ? { text: read, mimeType: source.mimeType, uri }
     : { ...read, mimeType: source.mimeType };
-}
-
-export async function readText(
-  rm: Client,
-  reading: Reading,
-  uri: string,
-): Promise<{ readonly text: string; readonly mimeType: string } | undefined> {
-  const read = await readPinned(rm, reading, uri);
-  return read && { text: read.text, mimeType: read.mimeType };
 }

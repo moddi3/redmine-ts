@@ -1,10 +1,9 @@
-import { RedmineError } from "@redmine-ts/sdk";
+import { isApiPath, RedmineError } from "@redmine-ts/sdk";
 import type { Access } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { BY_METHOD } from "../catalog-tools.ts";
 import type { JsonObject } from "../json.ts";
 import { cutText, TextRange, wholeText } from "../text-range.ts";
-import { isApiPath } from "../tools.ts";
 import type { Annotations, ToolSpec } from "../tools.ts";
 import { hasUserText, UNTRUSTED } from "../user-text.ts";
 import { defineTool } from "./define.ts";

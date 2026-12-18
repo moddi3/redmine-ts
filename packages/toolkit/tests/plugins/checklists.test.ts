@@ -224,7 +224,7 @@ describePluginServers("RedmineUP Checklists", (server) => {
   });
 
   it("puts the checklist in the issue resource", async () => {
-    const markdown = await member.readIssue(issueId);
+    const markdown = (await member.readText(`redmine://issues/${issueId}`))?.text;
     expect(markdown).toContain("## Checklist");
     expect(markdown).toContain("- [x] Reproduce");
     expect(markdown).toContain("- **Release**");

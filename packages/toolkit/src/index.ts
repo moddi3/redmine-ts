@@ -11,10 +11,10 @@ export {
 export { checkPlugins, PLUGINS } from "./plugins.ts";
 export type { Plugin } from "./plugins.ts";
 export { checkTextFormatting, TEXT_FORMATTINGS } from "./text-formatting.ts";
-export { TEXT_TEMPLATES } from "./text-resources.ts";
+export { TEXT_TEMPLATES } from "./resources.ts";
 export type { TextTemplate } from "./text-resources.ts";
 export type { TextFormatting } from "./text-formatting.ts";
-export { allows, isApiPath } from "./tools.ts";
+export { allows } from "./tools.ts";
 export {
   noneListed,
   noneListedText,
@@ -24,7 +24,6 @@ export {
 } from "./tool-groups.ts";
 export type { NoneListed } from "./tool-groups.ts";
 export { UnknownToolError } from "./unknown-tool.ts";
-export { DEFAULT_JOURNALS } from "./tools/issue-context.ts";
 export type {
   Annotations,
   CallToolResult,

@@ -12,7 +12,7 @@ import {
   verifyBearerToken,
 } from "@modelcontextprotocol/server";
 import type { AuthInfo } from "@modelcontextprotocol/server";
-import { createRedmine, RedmineError } from "@redmine-ts/sdk";
+import { createRedmine, isApiPath, RedmineError } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig } from "@redmine-ts/sdk";
 import { createBodyBudget, RETRY_AFTER_SECONDS } from "./body-budget.ts";
 import type { BodyRefusal } from "./body-budget.ts";
@@ -31,7 +31,6 @@ import {
   checkTextFormatting,
   DEFAULT_RESULT_BYTES,
   forLog,
-  isApiPath,
   MAX_UPLOAD_BYTES,
   noneListed,
   redactor,
@@ -278,7 +277,11 @@ export function createRedmineMcpHandler(
   const none =
     selected && noneListed(selected, access, config.version, { uploadLinks: links, plugins });
   if (none !== undefined) {
-    const remedies = { plugin: "Add it to the plugins option.", filesDir: SERVES_NO_FILES };
+    const remedies = {
+      plugin: "Add it to the plugins option.",
+      filesDir: SERVES_NO_FILES,
+      uploadLinks: "Set publicUrl to an https URL, or an http URL on localhost.",
+    };
     throw new TypeError(`tools selects ${noneListedProblem(none, remedies)}`);
   }
   const authorizationServer: AuthorizationServer | undefined =

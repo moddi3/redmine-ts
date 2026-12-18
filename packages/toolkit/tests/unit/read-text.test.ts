@@ -1,6 +1,6 @@
 import { RedmineError } from "@redmine-ts/sdk";
 import { describe, expect, test, vi } from "vite-plus/test";
-import { createRedmineTools } from "../../src/index.ts";
+import { createRedmineTools, TEXT_TEMPLATES } from "../../src/index.ts";
 
 const KEY = "k3y-0123456789abcdef-0123456789";
 const HIDDEN = "[hidden by @redmine-ts/toolkit]";
@@ -61,26 +61,42 @@ async function rejection(promise: Promise<unknown>): Promise<RedmineError> {
   return error;
 }
 
-describe("readIssue", () => {
+describe("readText of an issue", () => {
   test("returns the issue as Markdown", async () => {
-    const lines = (await redmine(() => json({ issue: ISSUE })).readIssue(7)).split("\n");
+    const read = await redmine(() => json({ issue: ISSUE })).readText("redmine://issues/7");
+    expect(read?.mimeType).toBe("text/markdown");
+    const lines = (read?.text ?? "").split("\n");
     expect(lines).toContain("# Bug #7: Login fails");
     expect(lines).toContain("- Status: In Progress");
     expect(lines.some((line) => line.endsWith("Steps to reproduce"))).toBe(true);
+  });
+
+  test("lists the issue template first and returns undefined, without a request, for another URI", async () => {
+    expect(TEXT_TEMPLATES[0]).toMatchObject({
+      uriTemplate: "redmine://issues/{id}",
+      name: "issue",
+    });
+    const issue = vi.fn(() => json({ issue: ISSUE }));
+    for (const uri of ["redmine://issues/0", "redmine://issues/abc", "redmine://issues/7/"]) {
+      expect(await redmine(issue).readText(uri)).toBeUndefined();
+    }
+    expect(issue).not.toHaveBeenCalled();
   });
 
   test.each([
     [404, "not_found"],
     [403, "forbidden"],
   ])("rejects a %i with kind %s", async (status, kind) => {
-    const error = await rejection(redmine(() => json({}, status)).readIssue(7));
+    const error = await rejection(redmine(() => json({}, status)).readText("redmine://issues/7"));
     expect(error.kind).toBe(kind);
     expect(error.op).toBe("getIssue");
   });
 
   test("hides the API key in the message, the data and the JSON of the error", async () => {
     const body = JSON.stringify({ error: `boom ${KEY}`, api_key: KEY });
-    const error = await rejection(redmine(() => new Response(body, { status: 500 })).readIssue(7));
+    const error = await rejection(
+      redmine(() => new Response(body, { status: 500 })).readText("redmine://issues/7"),
+    );
     expect(error.data).toEqual({
       kind: "http",
       status: 500,
@@ -96,7 +112,7 @@ describe("readIssue", () => {
         baseUrl: "http://redmine.test",
         auth: { apiKey: KEY },
         fetch: () => Promise.reject(new TypeError(`fetch failed ${KEY}`)),
-      }).readIssue(7),
+      }).readText("redmine://issues/7"),
     );
     expect(error.data).toEqual({ kind: "network", message: `fetch failed ${HIDDEN}` });
     expect(error.message).toBe(`Network error on getIssue: fetch failed ${HIDDEN}`);
@@ -121,7 +137,7 @@ describe("readIssue", () => {
         baseUrl: "http://redmine.test",
         auth: { apiKey: KEY },
         fetch: () => Promise.reject(thrown),
-      }).readIssue(7),
+      }).readText("redmine://issues/7"),
     );
     expect(error.message).toBe(`upstream failed during issue sync for ${HIDDEN}`);
     expect(error.op).toBe(`syncIssue ${HIDDEN}`);
@@ -148,7 +164,7 @@ describe("readIssue", () => {
       redmine(
         () => new Response("boom", { status: 500, headers: { "x-request-id": `trace-${KEY}` } }),
         reveal,
-      ).readIssue(7),
+      ).readText("redmine://issues/7"),
     );
     expect(error.request_id).toBe(shown);
     expect(error.toJSON().request_id).toBe(shown);
@@ -168,7 +184,7 @@ describe("readIssue", () => {
         baseUrl: "http://redmine.test",
         auth: { apiKey: KEY },
         fetch: () => Promise.reject(thrown),
-      }).readIssue(7),
+      }).readText("redmine://issues/7"),
     );
     expect(error.message).toBe(`upstream failed during issue sync for ${HIDDEN}`);
     expect(error.op).toBe(`syncIssue ${HIDDEN}`);
@@ -185,7 +201,7 @@ describe("readIssue", () => {
   test("keeps the API key with dangerouslyRevealApiKeys", async () => {
     const body = JSON.stringify({ api_key: KEY });
     const error = await rejection(
-      redmine(() => new Response(body, { status: 500 }), true).readIssue(7),
+      redmine(() => new Response(body, { status: 500 }), true).readText("redmine://issues/7"),
     );
     expect(error.data).toEqual({ kind: "http", status: 500, body });
   });

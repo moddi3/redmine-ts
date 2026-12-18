@@ -19,7 +19,13 @@ import {
   servedUploadLinks,
 } from "./upload-links.ts";
 import { hasControlCharacter } from "./redmine-key.ts";
-import { CLI_PLUGINS, noneListedProblem, SERVES_NO_FILES } from "./host-texts.ts";
+import {
+  CLI_PLUGINS,
+  HTTP_UPLOAD_LINKS,
+  noneListedProblem,
+  SERVES_NO_FILES,
+  STDIO_UPLOAD_LINKS,
+} from "./host-texts.ts";
 import {
   DEFAULT_RESULT_BYTES,
   MAX_RESULT_BYTES,
@@ -548,9 +554,12 @@ export function parseCli(
   if (!parsed.success) {
     return invalid(parsed.error);
   }
-  const tools = requestedTools(parsed.data, flags, "Set one with REDMINE_MCP_FILES_DIR.", {
-    dir: parsed.data.REDMINE_MCP_FILES_DIR,
-  });
+  const tools = requestedTools(
+    parsed.data,
+    flags,
+    { filesDir: "Set one with REDMINE_MCP_FILES_DIR.", uploadLinks: STDIO_UPLOAD_LINKS },
+    { dir: parsed.data.REDMINE_MCP_FILES_DIR },
+  );
   if ("problem" in tools) {
     return { kind: "error", message: tools.problem };
   }
@@ -619,12 +628,17 @@ function httpCommand(flags: Flags, env: Readonly<Record<string, string | undefin
     return invalid(parsed.error);
   }
   const settings = parsed.data;
-  const tools = requestedTools(settings, flags, SERVES_NO_FILES, {
-    uploadLinks: servedUploadLinks(
-      settings.REDMINE_MCP_PUBLIC_URL,
-      settings.REDMINE_MCP_UPLOAD_LINK_MAX_BYTES,
-    ),
-  });
+  const tools = requestedTools(
+    settings,
+    flags,
+    { filesDir: SERVES_NO_FILES, uploadLinks: HTTP_UPLOAD_LINKS },
+    {
+      uploadLinks: servedUploadLinks(
+        settings.REDMINE_MCP_PUBLIC_URL,
+        settings.REDMINE_MCP_UPLOAD_LINK_MAX_BYTES,
+      ),
+    },
+  );
   if ("problem" in tools) {
     return { kind: "error", message: tools.problem };
   }
@@ -729,7 +743,7 @@ function requestedTools(
     | "--plugins"
   >,
   flags: Flags,
-  filesHint: string,
+  remedies: { readonly filesDir: string; readonly uploadLinks: string },
   workflow?: WorkflowSettings,
 ): { readonly tools?: ReadonlyArray<string> } | { readonly problem: string } {
   const { REDMINE_MCP_TOOLS: fromEnv, "--tools": fromFlag } = settings;
@@ -756,7 +770,7 @@ function requestedTools(
   return none === undefined
     ? { tools: [...tools] }
     : {
-        problem: `${setting} ${noneListedProblem(none, { plugin: CLI_PLUGINS, filesDir: filesHint })}`,
+        problem: `${setting} ${noneListedProblem(none, { plugin: CLI_PLUGINS, ...remedies })}`,
       };
 }
 

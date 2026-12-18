@@ -256,12 +256,14 @@ describe("issue_context with checklists", () => {
   });
 
   test("adds a Checklist section to the issue resource only with plugins", async () => {
-    const markdown = await build(fakeRedmine().fetch).readIssue(7);
+    const markdown = (await build(fakeRedmine().fetch).readText("redmine://issues/7"))?.text;
     expect(markdown).toContain("## Checklist");
     expect(markdown).toContain("- [ ] Reproduce");
     expect(markdown).toContain("- **Release**");
     const redmine = fakeRedmine();
-    expect(await build(redmine.fetch, {}).readIssue(7)).not.toContain("Checklist");
+    expect((await build(redmine.fetch, {}).readText("redmine://issues/7"))?.text).not.toContain(
+      "Checklist",
+    );
     expect(redmine.requests.map(({ path }) => path)).not.toContain("/issues/7/checklists.json");
   });
 

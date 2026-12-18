@@ -3,8 +3,9 @@ import { catalogTools } from "./catalog-tools.ts";
 import type { Plugin } from "./plugins.ts";
 import { whyUnlisted } from "./tools.ts";
 import type { Listing, ToolSpec } from "./tools.ts";
-import { saveTool } from "./tools/attachments.ts";
+import { saveTool, uploadLinkTool } from "./tools/attachments.ts";
 import { WORKFLOW_GROUP } from "./tools/define.ts";
+import { MAX_UPLOAD_BYTES } from "./tools/file-size.ts";
 import { pluginTools, WORKFLOW_TOOL_NAMES, workflowTools } from "./tools/index.ts";
 import type { WorkflowSettings } from "./tools/index.ts";
 import { textReadTool } from "./tools/text-read.ts";
@@ -79,11 +80,14 @@ export function withRangeReader(
 export type NoneListed =
   | { readonly kind: "plugin"; readonly plugin: Plugin; readonly tool: string }
   | { readonly kind: "files_dir"; readonly tool: string }
+  | { readonly kind: "upload_links"; readonly tool: string }
   | {
       readonly kind: "access";
       readonly access: Access;
       readonly version: RedmineVersion | undefined;
     };
+
+const UPLOAD_LINK = uploadLinkTool(MAX_UPLOAD_BYTES);
 
 /** Leaves `admin` unset, since a host knows it only per request, so the tools that need an admin key count as listed. */
 export function noneListed(
@@ -104,6 +108,13 @@ export function noneListed(
     return { kind: "plugin", plugin: needsPlugin.plugin, tool: needsPlugin.name };
   }
   if (
+    settings.uploadLinks === undefined &&
+    tools.has(UPLOAD_LINK.name) &&
+    whyUnlisted(UPLOAD_LINK, listing) === undefined
+  ) {
+    return { kind: "upload_links", tool: UPLOAD_LINK.name };
+  }
+  if (
     settings.dir === undefined &&
     tools.has(saveTool.name) &&
     whyUnlisted(saveTool, listing) === undefined
@@ -120,6 +131,8 @@ export function noneListedText(reason: NoneListed): string {
       return `no tool that is listed without the ${reason.plugin} plugin in the plugins option, which ${reason.tool} needs`;
     case "files_dir":
       return `no tool that is listed without a files directory in the files option, which ${reason.tool} needs`;
+    case "upload_links":
+      return `no tool that is listed without the uploadLinks option, which ${reason.tool} needs`;
     case "access":
       return `no tool that the "${reason.access}" access mode lists${reason.version ? ` for Redmine ${reason.version}` : ""}`;
   }

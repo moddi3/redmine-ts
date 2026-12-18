@@ -287,6 +287,28 @@ describe("REDMINE_MCP_TOOLS and --tools", () => {
     ).toThrow(
       "tools selects no tool that is listed without a files directory, which attachments_save needs. Over HTTP the server serves no local files.",
     );
+    expect(parseCli([], { ...env, REDMINE_MCP_TOOLS: "attachments_upload_link" })).toEqual({
+      kind: "error",
+      message:
+        "REDMINE_MCP_TOOLS selects no tool that is listed without upload links, which attachments_upload_link needs. Over stdio the server hands out no upload links. Serve over --http instead. Set REDMINE_MCP_PUBLIC_URL to an https URL, or an http URL on localhost.",
+    });
+    expect(parseCli(["--http", "--tools", "attachments_upload_link"], env)).toEqual({
+      kind: "error",
+      message:
+        "--tools selects no tool that is listed without upload links, which attachments_upload_link needs. Set REDMINE_MCP_PUBLIC_URL to an https URL, or an http URL on localhost.",
+    });
+    expect(() =>
+      createRedmineMcpHandler({
+        baseUrl: "http://redmine.test",
+        tools: ["attachments_upload_link"],
+      }),
+    ).toThrow(
+      "tools selects no tool that is listed without upload links, which attachments_upload_link needs. Set publicUrl to an https URL, or an http URL on localhost.",
+    );
+    expect(parseCli(["--http", "--read-only", "--tools", "attachments_upload_link"], env)).toEqual({
+      kind: "error",
+      message: '--tools selects no tool that the "read-only" access mode lists',
+    });
     expect(
       parseCli(["--read-only"], { ...env, REDMINE_MCP_TOOLS: "attachments_save,issues_delete" }),
     ).toMatchObject({ kind: "error", message: expect.stringContaining("REDMINE_MCP_FILES_DIR") });

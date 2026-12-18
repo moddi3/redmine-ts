@@ -76,6 +76,18 @@ describe("noneListed", () => {
       kind: "files_dir",
       tool: "attachments_save",
     });
+    expect(noneListed(new Set(["attachments_upload_link"]), "full", undefined)).toEqual({
+      kind: "upload_links",
+      tool: "attachments_upload_link",
+    });
+    expect(
+      noneListed(new Set(["attachments_save", "attachments_upload_link"]), "full", undefined),
+    ).toEqual({ kind: "upload_links", tool: "attachments_upload_link" });
+    expect(noneListed(new Set(["attachments_upload_link"]), "read-only", undefined)).toEqual({
+      kind: "access",
+      access: "read-only",
+      version: undefined,
+    });
     expect(noneListed(new Set(["issues_delete"]), "read-only", "6.1")).toEqual({
       kind: "access",
       access: "read-only",
@@ -94,6 +106,9 @@ describe("noneListed", () => {
     );
     expect(noneListedText({ kind: "files_dir", tool: "attachments_save" })).toBe(
       "no tool that is listed without a files directory in the files option, which attachments_save needs",
+    );
+    expect(noneListedText({ kind: "upload_links", tool: "attachments_upload_link" })).toBe(
+      "no tool that is listed without the uploadLinks option, which attachments_upload_link needs",
     );
     expect(noneListedText({ kind: "access", access: "read-only", version: "6.1" })).toBe(
       'no tool that the "read-only" access mode lists for Redmine 6.1',

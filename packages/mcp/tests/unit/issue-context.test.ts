@@ -2130,7 +2130,7 @@ describe("redmine://issues/{id}", () => {
   it("answers a missing issue with an MCP error", async () => {
     const { client } = await serve(ROUTES);
     await expect(client.readResource({ uri: "redmine://issues/999" })).rejects.toThrow(
-      /Issue 999 does not exist/,
+      "redmine://issues/999 does not exist or this API key cannot see it",
     );
   });
 });

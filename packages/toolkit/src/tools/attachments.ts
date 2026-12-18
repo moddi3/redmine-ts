@@ -3,7 +3,7 @@ import type { Attachment } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
 import { BY_METHOD, toolName } from "../catalog-tools.ts";
-import { cutText, TEXT_RANGE, TextRange, wholeText, withTextField } from "../text-range.ts";
+import { cutText, TEXT_RANGE, TextRange, wholeText } from "../text-range.ts";
 import { attachmentText, attachmentUri, textLink } from "../text-resources.ts";
 import type { TextFormatting } from "../text-formatting.ts";
 import type { Annotations, LocalFiles, ToolSpec } from "../tools.ts";
@@ -399,7 +399,7 @@ export function downloadTool(files: boolean): ToolSpec {
         const whole = await wholeText(await attachmentText(unhidden, attachment, redact), uri);
         const shown = { attachment: metadata, content: "text" as const, text: whole.text };
         const structured = cutText(whole, 0, budget, "offset", true, (text, range, cut) =>
-          cut ? withTextField(shown, "text", { text, range }) : shown,
+          cut ? { ...shown, text, text_range: range } : shown,
         );
         return { structured, extra: "text_range" in structured ? [textLink(uri)] : [] };
       }
