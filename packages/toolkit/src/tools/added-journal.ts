@@ -91,7 +91,6 @@ export function returnsAttachments(reattachTool: string): string {
   return `With uploads, attachments lists the files they attached, in the order of uploads, and not_attached the indexes of the rest. A file Redmine dropped for its new filename attaches when sent to ${reattachTool} without filename. Each entry needs a token from attachments_upload, once, and a description of at most 255 characters.`;
 }
 
-/** The journal and file fields of an issue update's result. */
 export function addedResult({ journal, files }: ReadBack): Added {
   return {
     ...(journal !== undefined && { journal }),

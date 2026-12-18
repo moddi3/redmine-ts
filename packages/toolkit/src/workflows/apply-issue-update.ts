@@ -94,7 +94,6 @@ export async function applyIssueUpdate(
   update: IssueUpdateToApply,
 ): Promise<AppliedIssueUpdate> {
   const { subject, notes: given, ...byName } = update;
-  // Redmine adds no journal for notes that are blank.
   const notes = given?.trim() ? given : undefined;
   const resolved = await resolveIssueUpdate(rm, lookups, byName);
   const { changes: _changes, diff: _diff, refusals, ...named } = resolved;
@@ -106,16 +105,13 @@ export async function applyIssueUpdate(
     return { outcome: "unchanged", ...named };
   }
   const issue_id = named.issue.id;
-  const read = await writeAndReadBack(
-    rm,
-    lookups,
-    issue_id,
-    { notes, readIssue: true },
-    async () => {
-      await rm.issues.update({ issue_id, ...changes });
-    },
-  );
-  const after = read.issue;
+  const {
+    issue: after,
+    journal,
+    notesFound,
+  } = await writeAndReadBack(rm, lookups, issue_id, { notes, readIssue: true }, async () => {
+    await rm.issues.update({ issue_id, ...changes });
+  });
   if (after === undefined) {
     return { outcome: "written", ...named, changes, diff, not_applied: [], unverified: "issue" };
   }
@@ -126,7 +122,7 @@ export async function applyIssueUpdate(
         ? []
         : [{ field: change.field, ...customFieldOf(change), wanted: change.to, actual }];
     }),
-    ...(notes !== undefined && read.notesFound === 0
+    ...(notes !== undefined && notesFound === 0
       ? [{ field: "notes" as const, wanted: notes }]
       : []),
   ];
@@ -137,8 +133,8 @@ export async function applyIssueUpdate(
     changes,
     diff: diff.filter((change) => sameValue(change.to, actualValue(after, change))),
     not_applied,
-    ...(read.journal && { journal: read.journal }),
-    ...(notes !== undefined && read.notesFound === undefined && { unverified: "notes" as const }),
+    ...(journal && { journal }),
+    ...(notes !== undefined && notesFound === undefined && { unverified: "notes" as const }),
   };
 }
 
