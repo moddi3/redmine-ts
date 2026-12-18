@@ -251,7 +251,6 @@ const KEEPS_RECORD = new Set<unknown>([
   "OFF",
 ]);
 
-/** Names the innermost `*_attributes` field that holds a destroying `_destroy`, at any depth. */
 function destroyingField(value: unknown, field?: string): string | undefined {
   const children = Array.isArray(value)
     ? value.map((item) => [undefined, item] as const)
