@@ -17,13 +17,14 @@ const TIERS: Record<Access, ReadonlyArray<Tier>> = {
 };
 
 const REFUSED_BEFORE_SENDING: Record<Access, ReadonlyArray<string>> = {
-  full: ["text_read", "text_edit", "people_find", "attachments_upload"],
+  full: ["text_read", "text_edit", "people_find", "attachments_upload", "files_create"],
   "no-delete": [
     "text_read",
     "text_edit",
     "people_find",
     "attachments_upload",
     "memberships_update",
+    "files_create",
   ],
   "read-only": ["text_read", "people_find"],
 };
@@ -351,6 +352,32 @@ describe("createRedmineTools", () => {
     cancel.abort(reason);
     await expect(call).rejects.toBe(reason);
     expect(sent[0]?.aborted).toBe(true);
+  });
+
+  test("news_create sends no write when its signal aborts during the read before it", async () => {
+    const sent: Array<string> = [];
+    const answer: typeof fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      sent.push(`${init?.method ?? "GET"} ${url.pathname}`);
+      if (init?.method === "POST") {
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      return new Promise((_resolve, reject) => {
+        const signal = init?.signal ?? new AbortController().signal;
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    };
+    const cancel = new AbortController();
+    const reason = new Error("cancelled");
+    const call = tools("full", answer).call(
+      "news_create",
+      { project_id: "web", title: "Release", description: "Notes", uploads: [{ token: "1.0a" }] },
+      { signal: cancel.signal },
+    );
+    await expect.poll(() => sent.length).toBe(1);
+    cancel.abort(reason);
+    await expect(call).rejects.toBe(reason);
+    expect(sent).toEqual(["GET /projects/web/news.json"]);
   });
 
   test("call rejects without a request when its signal is already aborted", async () => {

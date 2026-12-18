@@ -1,5 +1,5 @@
 import { VERSIONS } from "@redmine-ts/sdk";
-import type { Issue, Listing } from "@redmine-ts/sdk";
+import type { Listing } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import type { CatalogEntry, JsonSchema } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
@@ -24,13 +24,17 @@ import { isJsonObject } from "./json.ts";
 import {
   Added,
   CreatedFiles,
-  RETURNS_ATTACHMENTS,
   RETURNS_JOURNAL,
+  attachedFiles,
   filesAttached,
+  returnsAttachments,
   uploadIds,
+  withoutFailingTheWrite,
   writeAndReadBack,
 } from "./workflow/added-journal.ts";
-import { attachmentEntry } from "./workflow/attachment-entry.ts";
+import type { WithFiles } from "./workflow/added-journal.ts";
+import { createdNewsFiles, pageFiles, uploadsResult } from "./workflow/attached-files.ts";
+import { AttachmentEntry, attachmentEntry } from "./workflow/attachment-entry.ts";
 import { jsonSchema } from "./workflow/define.ts";
 import { invalidInput } from "./workflow/invalid-input.ts";
 import { CHANGE_CAP } from "./workflow/diff.ts";
@@ -122,6 +126,17 @@ export const BY_METHOD: Readonly<
 };
 
 const DESCRIPTION_LIMIT = 999;
+
+const REATTACH_TOOL = new Map([
+  ["createIssue", "issues_update"],
+  ["updateIssue", "issues_update"],
+  ["createNews", "news_update"],
+  ["updateNews", "news_update"],
+  ["updateWikiPage", "wiki_update"],
+]);
+
+const RETURNS_FILE =
+  "attachments lists the file as issue_context lists it. Redmine answers 404 when it does not attach the file: its token is unknown or already used, or it refuses the new filename. token comes from attachments_upload, and description is at most 255 characters.";
 
 const PRIORITY = {
   identity: 0,
@@ -217,6 +232,42 @@ const DIFF_DETAIL: JsonSchema = {
     },
   },
   required: ["property", "name", "diff"],
+};
+
+const NEWS_FILES_OUTPUT = {
+  ...jsonSchema(attachedFiles("the news", "write"), "output").properties,
+};
+
+const WIKI_FILES_OUTPUT = {
+  ...jsonSchema(
+    attachedFiles(
+      "the page",
+      "write",
+      "Redmine also skips a file already attached elsewhere, and answers success.",
+    ),
+    "output",
+  ).properties,
+};
+
+const FILE_UNREAD =
+  "The file was saved, but reading it back failed. files_list lists the project's files.";
+
+const FILE_OUTPUT = {
+  ...jsonSchema(
+    z.object({
+      attachments: z
+        .array(AttachmentEntry)
+        .optional()
+        .describe(
+          "The file, as issue_context lists it, with id for attachments_download. Redmine may change its filename, such as a:b.txt to a_b.txt.",
+        ),
+      attachments_unread: z
+        .string()
+        .optional()
+        .describe("In place of attachments: why the result cannot show the file."),
+    }),
+    "output",
+  ).properties,
 };
 
 const WIKI_PAGES = new Set(["getWikiPage", "getWikiPageByVersion", "getWikiStartPage"]);
@@ -381,7 +432,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
               ask ? { ...input, include: [...include, "attachments"] } : input,
             );
             // Not parsed: a mismatch would fail a create Redmine already saved, and a retry would duplicate it.
-            const files = issue as Pick<Issue, "attachments">;
+            const files = issue as WithFiles;
             if (ids.length > 0) {
               const added = filesAttached(files, ids);
               const uploaded = new Set(ids);
@@ -396,12 +447,47 @@ function toolFor(entry: CatalogEntry): ToolSpec {
                 },
               };
             }
-            if (files.attachments === undefined) {
-              return { structured: issue };
+            return { structured: withAttachmentEntries(issue) };
+          },
+        };
+      }
+      if (entry.id === "updateWikiPage") {
+        const { attachments: _, ...pageFields } = output.schema.properties ?? {};
+        return {
+          ...common,
+          inputSchema: entry.inputSchema,
+          // The file fields sit outside anyOf, so the OK branch allows more properties.
+          outputSchema: {
+            $schema: DRAFT,
+            type: "object",
+            properties: WIKI_FILES_OUTPUT,
+            anyOf: [
+              { ...withoutDraft(output.schema), properties: pageFields },
+              { ...OK, additionalProperties: true },
+            ],
+          },
+          run: async (rm, input, { access }) => {
+            const {
+              project_id,
+              wiki_page_title,
+              title,
+              uploads = [],
+              include = [],
+            } = UpdateWikiPageInput.parse(input);
+            const ids = allows(access, "write") ? uploadIds(uploads) : [];
+            if (ids.length === 0) {
+              return { structured: withAttachmentEntries(await record(rm, input)) };
             }
-            return {
-              structured: { ...issue, attachments: files.attachments.map(attachmentEntry) },
-            };
+            const asked = include.includes("attachments") ? include : [...include, "attachments"];
+            // Redmine answers 201 with the new page and its files, and 204 with nothing for a page it updated.
+            const page = await record(rm, { ...input, include: asked });
+            const read =
+              "attachments" in page
+                ? (page as WithFiles)
+                : await withoutFailingTheWrite(
+                    pageFiles(rm, { project_id, wiki_page_title: title ?? wiki_page_title }),
+                  );
+            return { structured: { ...page, ...uploadsResult(read, ids, "the page") } };
           },
         };
       }
@@ -457,6 +543,63 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           },
         };
       }
+      if (entry.id === "createNews" || entry.id === "updateNews") {
+        return {
+          ...common,
+          inputSchema: entry.inputSchema,
+          outputSchema: { $schema: DRAFT, ...withProperties(OK, NEWS_FILES_OUTPUT) },
+          run: async (rm, input, { access }) => {
+            const { uploads = [] } = WithUploads.parse(input);
+            const ids = allows(access, "write") ? uploadIds(uploads) : [];
+            const write = async () => {
+              await call(rm, input);
+            };
+            if (ids.length === 0) {
+              await write();
+              return { structured: { ok: true } };
+            }
+            if (entry.id === "createNews") {
+              const files = await createdNewsFiles(rm, CreateNewsInput.parse(input), ids, write);
+              return { structured: { ok: true, ...files } };
+            }
+            const { news_id } = UpdateNewsInput.parse(input);
+            await write();
+            const read = await withoutFailingTheWrite(
+              rm.news.get({ news_id, include: ["attachments"] }),
+            );
+            return { structured: { ok: true, ...uploadsResult(read, ids, "the news") } };
+          },
+        };
+      }
+      if (entry.id === "createFile") {
+        return {
+          ...common,
+          inputSchema: entry.inputSchema,
+          outputSchema: { $schema: DRAFT, ...withProperties(OK, FILE_OUTPUT) },
+          run: async (rm, input, { access }) => {
+            const file = CreateFileInput.parse(input);
+            const [id] = allows(access, "write")
+              ? uploadIds([file], (_, field) => field ?? "the file")
+              : [];
+            await call(rm, input);
+            if (id === undefined) {
+              return { structured: { ok: true } };
+            }
+            // Redmine answers 404 when it does not attach the file, so after a 204 the file is attached.
+            const attached = await withoutFailingTheWrite(
+              rm.attachments.get({ attachment_id: id }),
+            );
+            return {
+              structured: {
+                ok: true,
+                ...(attached === undefined
+                  ? { attachments_unread: FILE_UNREAD }
+                  : { attachments: [attachmentEntry(attached)] }),
+              },
+            };
+          },
+        };
+      }
       return {
         ...common,
         inputSchema: entry.inputSchema,
@@ -469,6 +612,13 @@ function toolFor(entry: CatalogEntry): ToolSpec {
     case "binary":
       throw new Error(`${entry.id} returns a file and needs a hand-written tool`);
   }
+}
+
+function withAttachmentEntries(record: Item): Item {
+  const { attachments } = record as WithFiles;
+  return attachments === undefined
+    ? record
+    : { ...record, attachments: attachments.map(attachmentEntry) };
 }
 
 function withProperties(
@@ -591,6 +741,24 @@ const CreateIssueInput = z.looseObject({
   include: z.array(z.string()).optional(),
   uploads: Uploads,
 });
+
+const ProjectId = z.union([z.number(), z.string()]);
+
+const WithUploads = z.looseObject({ uploads: Uploads });
+
+const CreateNewsInput = z.looseObject({ project_id: ProjectId, title: z.string() });
+
+const UpdateNewsInput = z.looseObject({ news_id: z.number() });
+
+const UpdateWikiPageInput = z.looseObject({
+  project_id: ProjectId,
+  wiki_page_title: z.string(),
+  title: z.string().optional(),
+  include: z.array(z.string()).optional(),
+  uploads: Uploads,
+});
+
+const CreateFileInput = z.looseObject({ token: z.string(), description: z.string().optional() });
 
 type Item = JsonObject;
 
@@ -809,6 +977,7 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
   const spec = sentences(entry.description).filter(
     (sentence) => !said.some((text) => restates(sentence, text)),
   );
+  const reattachTool = REATTACH_TOOL.get(entry.id);
   const parts: Array<{ text: string; priority: number }> = [
     { text: `${entry.title}.`, priority: PRIORITY.identity },
     {
@@ -823,7 +992,11 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
     { text: returns, priority: PRIORITY.returns },
     { text: entry.id === "updateIssue" ? RETURNS_JOURNAL : "", priority: PRIORITY.toolNote },
     {
-      text: entry.id === "updateIssue" || entry.id === "createIssue" ? RETURNS_ATTACHMENTS : "",
+      text: reattachTool
+        ? returnsAttachments(reattachTool)
+        : entry.id === "createFile"
+          ? RETURNS_FILE
+          : "",
       priority: PRIORITY.toolNote,
     },
     {

@@ -20,7 +20,6 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Next, partly done                 | [Curated triage toolset](#curated-triage-toolset)                                                   | Toolkit      |                                                            |
 | Next                              | [`gen` CLI for an instance config](#gen-cli-for-an-instance-config)                                 | SDK          |                                                            |
 | Next                              | [Follow-ups found while building](#follow-ups-found-while-building)                                 | MCP, SDK     |                                                            |
-| Next, partly done                 | [Report the files a write attached](#report-the-files-a-write-attached)                             | Toolkit, MCP | #167                                                       |
 | Limitation                        | [Revocation in a real client](#revocation-in-a-real-client)                                         | MCP          |                                                            |
 | Limitation                        | [Bodies that keep growing](#bodies-that-keep-growing)                                               | MCP          |                                                            |
 | Limitation                        | [Per-client revocation](#per-client-revocation)                                                     | MCP          |                                                            |
@@ -72,6 +71,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Done                              | [Upload files from local directories](#upload-files-from-local-directories)                         | Toolkit, MCP | #139                                                       |
 | Done                              | [Upload files over HTTP with a link](#upload-files-over-http-with-a-link)                           | Toolkit, MCP | #246                                                       |
 | Done                              | [Typed RedmineUP Checklists](#typed-redmineup-checklists)                                           | Toolkit, MCP |                                                            |
+| Done                              | [Report the files a write attached](#report-the-files-a-write-attached)                             | Toolkit, MCP | #167                                                       |
 | Done                              | [Key hiding in `observe` and bearer sources](#key-hiding-in-observe-and-bearer-sources)             | Toolkit, MCP | #204                                                       |
 
 ## Next
@@ -138,12 +138,6 @@ The planned command reads an instance with an admin key and writes a config with
 ### Follow-ups found while building
 
 Expose filter value words, such as `open`, in the SDK catalog, so that the server does not infer them. Resolve the SDK for tests with tsdown's dev exports instead of tsconfig paths. Shorten the longest tool descriptions. Phase 3 found two SDK bugs. `assigned_to_id: null` did not unassign, and an id list matched only its first id. `@redmine-ts/sdk` fixes both, with `overlay.clearAsEmpty` and `overlay.commaLists`. The `raw_request` description in `packages/toolkit/src/workflow/raw-request.ts` and the `RawRequest` comment in `packages/sdk/src/redmine.ts` name `agile_boards.json` as an example path, which RedmineUP's help pages do not document. Replacing it changes a tool description, so it needs a rerun of the listing-size measurements.
-
-### Report the files a write attached
-
-Five tools take upload tokens. Redmine 6.1 and 7.0 can answer success and drop a file whose new `filename` they reject, so the agent cannot tell from the answer alone which files the record has. `issues_update` returns `attachments` and `not_attached` since #160. `issues_create` does too, from its own 201 response with `include=attachments`, so it sends no other request. [Results](mcp/tools.md#results) describes both.
-
-#167 still tracks four tools. `news_create`, `news_update`, `wiki_update` and `files_create` return nothing about their uploads. The spec gives `news_create`, `news_update` and `files_create` an empty response, so each would need one read after the write. `wiki_update` returns the page and takes `include=attachments`, so it may need none, as `issues_create` did. Measure each on Redmine 6.1 and 7.0 before changing it.
 
 ## Known limitations
 
@@ -410,6 +404,17 @@ The MCP files extension would let a client upload without a shell. The upload ro
 RedmineUP Checklists is the one plugin with typed support. Other plugins stay on `raw_request` and [the plugin recipes](mcp/plugins.md), and typed issue templates are not planned. Checklists Light serves the REST API, so the support needs no paid edition.
 
 [Redmines with plugins](../docker/README.md#test-plugins-on-redmine-61-and-70) run Checklists Light 4.1.0 and issue_templates 1.2.3 on Redmine 6.1 and 7.0. `REDMINE_MCP_PLUGINS=checklists`, or `plugins: ["checklists"]` in the toolkit, adds `checklists_update` and the checklist in `issue_context`, as [Turn on typed support with the plugins setting](mcp/plugins.md#turn-on-typed-support-with-the-plugins-setting) describes, with the reasons for a setting instead of a tool group. The support lives in `@redmine-ts/toolkit` on top of `rm.request`, so the SDK and its closed `issues_update` schema stay as they are. The tool hides the plugin's index-keyed `checklists_attributes`, the `subject` that every change must send again, the positions that the plugin does not shift, and the changes it drops without an error. The plugin contract tests, `vp run test:plugins` in `packages/toolkit`, run it on both Redmines.
+
+### Report the files a write attached
+
+Six tools take upload tokens. Redmine 6.1 and 7.0 can answer success and drop a file whose new `filename` they reject, so the agent cannot tell from the answer alone which files the record has. Each tool now returns `attachments` and, where Redmine answers success for a dropped file, `not_attached`. [Results](mcp/tools.md#results) describes each one.
+
+- `issues_update` since #160 reads the issue once after the write. `issues_create` reads the files from its own 201 response with `include=attachments`.
+- `news_update` reads the news once after its 204. `news_create` answers 204 without the new id, so it reads the project's newest news before the write and the news with the same title after it.
+- `wiki_update` reads the files from its 201 for a new page, and reads the page once after a 204 for one that exists.
+- `files_create` needs no `not_attached`, because Redmine answers 404 for a file it drops. It reads the file once after its 204.
+
+A failed read after a saved write gives `attachments_unread`, not an error. Measured on 6.1, 7.0 and 7.0 under a subpath on 2026-12-18, before the change.
 
 ### Key hiding in `observe` and bearer sources
 

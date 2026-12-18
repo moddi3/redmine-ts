@@ -1,4 +1,4 @@
-import type { Issue } from "@redmine-ts/sdk";
+import type { Attachment, Issue } from "@redmine-ts/sdk";
 import { z } from "zod";
 import { allows } from "../tools.ts";
 import type { Client, ToolContext } from "../tools.ts";
@@ -25,6 +25,37 @@ const DROPPED =
 const UNREAD =
   "The update was saved, but reading the issue's attachments back failed, so it is not known which uploads were attached. issue_context lists the files the issue has.";
 
+export function attachedFiles(
+  record: string,
+  write: string,
+  alsoNotAttached = "",
+): z.ZodObject<{
+  attachments: z.ZodOptional<z.ZodArray<typeof AttachmentEntry>>;
+  not_attached: z.ZodOptional<z.ZodArray<z.ZodInt>>;
+  attachments_unread: z.ZodOptional<z.ZodString>;
+}> {
+  return z.object({
+    attachments: z
+      .array(AttachmentEntry)
+      .optional()
+      .describe(
+        `With uploads: the files on ${record} after the ${write}, one for each entry of uploads that is, in the order of uploads, each as issue_context lists it, with id for attachments_download. Redmine may change a filename, such as a:b.txt to a_b.txt.`,
+      ),
+    not_attached: z
+      .array(z.int())
+      .optional()
+      .describe(
+        `Indexes in uploads whose file is not on ${record} after the ${write}. ${DROPPED} The file keeps its token, so send it again without filename and Redmine attaches it under the name it was uploaded with.${alsoNotAttached ? ` ${alsoNotAttached}` : ""} Absent when every file is on ${record}.`,
+      ),
+    attachments_unread: z
+      .string()
+      .optional()
+      .describe(
+        `With uploads, in place of attachments and not_attached: why the result cannot say which files the ${write} attached.`,
+      ),
+  });
+}
+
 export const Added: z.ZodObject<{
   journal: z.ZodOptional<typeof AddedJournal>;
   attachments: z.ZodOptional<z.ZodArray<typeof AttachmentEntry>>;
@@ -32,24 +63,11 @@ export const Added: z.ZodObject<{
   attachments_unread: z.ZodOptional<z.ZodString>;
 }> = z.object({
   journal: AddedJournal.optional(),
-  attachments: z
-    .array(AttachmentEntry)
-    .optional()
-    .describe(
-      "With uploads: the files on the issue after the update, one for each entry of uploads that is, in the order of uploads, each as issue_context lists it, with id for attachments_download. Redmine may change a filename, such as a:b.txt to a_b.txt.",
-    ),
-  not_attached: z
-    .array(z.int())
-    .optional()
-    .describe(
-      `Indexes in uploads whose file is not on the issue after the update. ${DROPPED} The file keeps its token, so send it again without filename and Redmine attaches it under the name it was uploaded with. An index is also listed when someone removed the file after the update. Upload that file again if the issue still needs it. Absent when every file is on the issue.`,
-    ),
-  attachments_unread: z
-    .string()
-    .optional()
-    .describe(
-      "With uploads, in place of attachments and not_attached: why the result cannot say which files the update attached.",
-    ),
+  ...attachedFiles(
+    "the issue",
+    "update",
+    "An index is also listed when someone removed the file after the update. Upload that file again if the issue still needs it.",
+  ).shape,
 });
 
 export type Added = z.output<typeof Added>;
@@ -75,8 +93,9 @@ export const CreatedFiles: z.ZodObject<{
 export const RETURNS_JOURNAL =
   "With notes, journal: {id, note} is the journal they were added in, its id for journals_update and its N in #note-N.";
 
-export const RETURNS_ATTACHMENTS =
-  "With uploads, attachments lists the files they attached, in the order of uploads, and not_attached the indexes of the rest. A file Redmine dropped for its new filename attaches when sent to issues_update without filename. Each entry needs a token from attachments_upload, once, and a description of at most 255 characters.";
+export function returnsAttachments(reattachTool: string): string {
+  return `With uploads, attachments lists the files they attached, in the order of uploads, and not_attached the indexes of the rest. A file Redmine dropped for its new filename attaches when sent to ${reattachTool} without filename. Each entry needs a token from attachments_upload, once, and a description of at most 255 characters.`;
+}
 
 /**
  * The pattern Redmine's Attachment.find_by_token reads a token with. In Ruby, ^ and $ also match at a line
@@ -163,22 +182,26 @@ export async function writeAndReadBack(
   };
 }
 
-function withoutFailingTheWrite<T>(read: Promise<T>): Promise<T | undefined> {
+export function withoutFailingTheWrite<T>(read: Promise<T>): Promise<T | undefined> {
   return read.catch(() => undefined);
 }
 
-export function uploadIds(uploads: ReadonlyArray<Upload>): Array<number> {
+export function uploadIds(
+  uploads: ReadonlyArray<Upload>,
+  at = (index: number, field?: string): string =>
+    field === undefined ? `uploads[${index}]` : `uploads[${index}].${field}`,
+): Array<number> {
   const seen = new Map<number, number>();
   return uploads.map(({ token, description }, index) => {
     if (!token) {
       throw invalidInput(
-        `uploads[${index}] has no token, and Redmine attaches nothing for it. attachments_upload returns the reference to pass`,
+        `${at(index)} has no token, and Redmine attaches nothing for it. attachments_upload returns the reference to pass`,
       );
     }
     const digits = TOKEN.exec(token)?.[1];
     if (digits === undefined) {
       throw invalidInput(
-        `uploads[${index}].token is not a token attachments_upload returns, such as 12.9f86d081884c7d65`,
+        `${at(index, "token")} is not a token attachments_upload returns, such as 12.9f86d081884c7d65`,
       );
     }
     const id = Number(digits);
@@ -192,7 +215,7 @@ export function uploadIds(uploads: ReadonlyArray<Upload>): Array<number> {
     const length = Array.from(stripped(description ?? "")).length;
     if (length > MAX_DESCRIPTION) {
       throw invalidInput(
-        `uploads[${index}].description is ${length} characters once Redmine strips its ends. Redmine keeps at most ${MAX_DESCRIPTION}, and over that it answers success but drops the file. Shorten it`,
+        `${at(index, "description")} is ${length} characters once Redmine strips its ends. Redmine keeps at most ${MAX_DESCRIPTION} and drops a file with a longer one. Shorten it`,
       );
     }
     return id;
@@ -217,11 +240,12 @@ function journalsHolding(
   );
 }
 
-export function filesAttached(
-  issue: Pick<Issue, "attachments">,
-  uploads: ReadonlyArray<number>,
-): Added {
-  const files = new Map((issue.attachments ?? []).map((file) => [file.id, file]));
+export interface WithFiles {
+  attachments?: ReadonlyArray<Attachment> | undefined;
+}
+
+export function filesAttached(record: WithFiles, uploads: ReadonlyArray<number>): Added {
+  const files = new Map((record.attachments ?? []).map((file) => [file.id, file]));
   const attachments: Array<AttachmentEntry> = [];
   const not_attached: Array<number> = [];
   for (const [index, id] of uploads.entries()) {

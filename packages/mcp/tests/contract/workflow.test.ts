@@ -910,6 +910,161 @@ describeServers("workflow tools", (server) => {
     expect(context.attachments_total).toBe(4);
   });
 
+  interface Reported {
+    attachments: Array<{ id: number }>;
+    not_attached?: Array<number>;
+  }
+
+  // Redmine answers 204 and drops a file whose new filename is over 255 characters or only a path.
+  const droppable = async () => {
+    const [long, a, path, blank] = [
+      await upload("k.txt", "kkk"),
+      await upload("a.log", "aaa"),
+      await upload("g.txt", "g"),
+      await upload("l.txt", "llllll"),
+    ];
+    return {
+      refs: { long, a, path, blank },
+      uploads: [
+        { ...long, filename: "😀".repeat(256) },
+        { ...a, filename: "we:ird.log", description: "First run" },
+        { ...path, filename: "logs/" },
+        { ...blank, filename: " ".repeat(300) },
+      ],
+    };
+  };
+
+  it("returns the files news_create and news_update attached, from a read after the write", async () => {
+    const title = `MCP news ${marker}`;
+    const first = await droppable();
+    const created = await value<Reported>("news_create", {
+      project_id: server.projectIdentifier,
+      title,
+      description: "Created by the MCP workflow contract test.",
+      uploads: first.uploads,
+    });
+    const { items } = await sdk.news.listByProject({ project_id: server.projectIdentifier }).page();
+    const news_id = items.find((news) => news.title === title)!.id;
+    cleanup.push(() => sdk.news.delete({ news_id }));
+    const second = await droppable();
+    const updated = await value<Reported>("news_update", { news_id, uploads: second.uploads });
+    // Redmine refuses the whole update for a token already attached, as it does on an issue.
+    const refused = await client.callTool({
+      name: "news_update",
+      arguments: { news_id, uploads: [await upload("h.txt", "h"), first.refs.a] },
+    });
+
+    expect([created, updated]).toEqual(
+      [first.refs, second.refs].map(({ a, blank }) => ({
+        ok: true,
+        attachments: [file(a, "we_ird.log", 3, "First run"), file(blank, "l.txt", 6)],
+        not_attached: [0, 2],
+        warning: expect.any(String),
+      })),
+    );
+    expect(refused.isError).toBe(true);
+    expect(lastJson(refused)).toMatchObject({ status: 422 });
+    const read = await value<{ attachments: Array<{ id: number }> }>("news_get", {
+      news_id,
+      include: ["attachments"],
+    });
+    expect(read.attachments.map(({ id }) => id)).toEqual(
+      [...created.attachments, ...updated.attachments].map(({ id }) => id),
+    );
+  });
+
+  it("returns the files wiki_update attached to a new page from its 201, and to a page it updated from a read", async () => {
+    const wiki_page_title = `MCP_files_${marker}`;
+    cleanup.push(() => sdk.wiki.delete({ project_id: server.projectIdentifier, wiki_page_title }));
+    const first = await droppable();
+    const created = await value<Reported & { title: string }>("wiki_update", {
+      project_id: server.projectIdentifier,
+      wiki_page_title,
+      text: "Created by the MCP workflow contract test.",
+      uploads: first.uploads,
+    });
+    const second = await droppable();
+    const updated = await value<Reported>("wiki_update", {
+      project_id: server.projectIdentifier,
+      wiki_page_title,
+      text: "Updated.",
+      uploads: second.uploads,
+    });
+    // On a wiki page, Redmine skips a token already attached elsewhere and answers success.
+    const onIssue = await upload("i.txt", "ii");
+    await sdk.issues.update({ issue_id, uploads: [onIssue] });
+    const elsewhere = await value<Reported>("wiki_update", {
+      project_id: server.projectIdentifier,
+      wiki_page_title,
+      text: "Updated again.",
+      uploads: [onIssue, await upload("m.txt", "mm")],
+    });
+
+    for (const [result, { a, blank }] of [
+      [created, first.refs],
+      [updated, second.refs],
+    ] as const) {
+      expect(result).toMatchObject({
+        attachments: [file(a, "we_ird.log", 3, "First run"), file(blank, "l.txt", 6)],
+        not_attached: [0, 2],
+      });
+    }
+    expect(created.title).toBe(wiki_page_title);
+    expect(updated).not.toHaveProperty("title");
+    expect(elsewhere.not_attached).toEqual([0]);
+    expect(elsewhere.attachments).toEqual([expect.objectContaining({ filename: "m.txt" })]);
+  });
+
+  it("returns the file files_create attached, and passes the 404 of a file Redmine drops through", async () => {
+    const [plain, renamed, long] = [
+      await upload("p.txt", "pp"),
+      await upload("r.txt", "rrr"),
+      await upload("k.txt", "kkk"),
+    ];
+    const version = await sdk.versions.create({
+      project_id: server.projectIdentifier,
+      name: `MCP files ${marker}`,
+    });
+    // Redmine keeps a version that has files, so the files go first.
+    cleanup.push(() => sdk.versions.delete({ version_id: version.id }));
+    const attached = await value<Reported>("files_create", {
+      project_id: server.projectIdentifier,
+      token: plain.token,
+    });
+    const inVersion = await value<Reported>("files_create", {
+      project_id: server.projectIdentifier,
+      token: renamed.token,
+      filename: "re:named.txt",
+      description: "Build",
+      version_id: version.id,
+    });
+    const dropped = await client.callTool({
+      name: "files_create",
+      arguments: {
+        project_id: server.projectIdentifier,
+        token: long.token,
+        filename: "x".repeat(256),
+      },
+    });
+
+    expect(attached).toEqual({ ok: true, attachments: [file(plain, "p.txt", 2)] });
+    expect(inVersion).toEqual({
+      ok: true,
+      attachments: [file(renamed, "re_named.txt", 3, "Build")],
+      warning: expect.any(String),
+    });
+    expect(dropped.isError).toBe(true);
+    expect(lastJson(dropped)).toMatchObject({ status: 404 });
+    const listed = await sdk.files.list({ project_id: server.projectIdentifier }).all();
+    expect(listed.filter(({ id }) => [plain, renamed, long].map(idOf).includes(id))).toEqual([
+      expect.objectContaining({ id: idOf(plain) }),
+      expect.objectContaining({
+        id: idOf(renamed),
+        version: expect.objectContaining({ id: version.id }),
+      }),
+    ]);
+  });
+
   it("labels a subtask added and removed as Subtask on the parent, in issue_context and the resource", async () => {
     const parent = await value<Created>("issues_create", {
       project_id: server.projectIdentifier,
