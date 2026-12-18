@@ -566,7 +566,7 @@ export function interpret(
 const WIKI_PAGE_PATH = /^projects\/([^/]+)\/wiki\/([^/]+)(?:\/\d+)?$/;
 const TITLEIZE_REMOVES = /[ \t\n\v\f\r,./?;|:]/;
 
-function withinBase(url: URL, base: BaseUrl): boolean {
+export function withinBase(url: URL, base: BaseUrl): boolean {
   return url.origin === base.origin && url.pathname.startsWith(base.pathname);
 }
 

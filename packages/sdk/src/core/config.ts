@@ -56,6 +56,12 @@ export function authenticator(auth: Auth | undefined): Authenticator {
   return bearerAuthenticator(bearer);
 }
 
+export function credentialsIn(headers: Readonly<Record<string, string>>): Array<string> {
+  const key = headers["X-Redmine-API-Key"];
+  const token = headers.Authorization?.match(/^Bearer (.+)$/)?.[1];
+  return [key, token].flatMap((credential) => (credential ? [credential] : []));
+}
+
 function fixedHeaders(headers: Record<string, string>): Authenticator {
   return {
     headers: async () => ({ ...headers }),
@@ -160,7 +166,11 @@ export interface RedmineConfig<
    * comments that Redmine reverses for a user who reads comments newest first. Default true.
    */
   normalize?: boolean;
-  /** One observation point for logging and audit. Events never carry credentials. */
+  /**
+   * One observation point for logging and audit. Events carry no headers. A URL shows "REDACTED" in place of the
+   * API key and the bearer token. For an address outside `baseUrl`, it also shows "REDACTED" in place of the
+   * userinfo, the query and the fragment. The path of that address stays, and so do an error's `body` and `cause`.
+   */
   onEvent?: (event: SdkEvent) => void;
 }
 
