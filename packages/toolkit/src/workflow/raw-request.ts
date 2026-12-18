@@ -7,7 +7,8 @@ import { cutText, TextRange, wholeText } from "../text-range.ts";
 import { isApiPath } from "../tools.ts";
 import type { Annotations, ToolSpec } from "../tools.ts";
 import { hasUserText, UNTRUSTED } from "../user-text.ts";
-import { defineTool, ToolError } from "./define.ts";
+import { defineTool } from "./define.ts";
+import { ToolError } from "./errors.ts";
 import { invalidInput } from "./invalid-input.ts";
 
 const BY_ACCESS: Readonly<Record<Access, { sends: string; annotations: Annotations }>> = {

@@ -4,11 +4,12 @@ import { HIDDEN, hideKeys } from "../api-keys.ts";
 import { BY_METHOD } from "../catalog-tools.ts";
 import { wholeText } from "../text-range.ts";
 import { journalOf, journalUri, parseTextUri, wikiUri } from "../text-resources.ts";
-import type { Client, ToolContext, ToolSpec } from "../tools.ts";
-import { bestEffort, defineTool, ToolError } from "./define.ts";
+import type { ToolSpec } from "../tools.ts";
+import { findOwnJournal, newestOf } from "./added-journal.ts";
+import { defineTool } from "./define.ts";
+import { bestEffort, ToolError } from "./errors.ts";
 import { lineDiff } from "./diff.ts";
 import { invalidInput } from "./invalid-input.ts";
-import { noteNumber } from "./journals.ts";
 import type { Journal } from "./journals.ts";
 import { applyEdits, lf } from "./text-edits.ts";
 
@@ -216,24 +217,34 @@ export const textEditTool: ToolSpec = defineTool({
           issue_id: target.issueId,
           include: ["journals"],
         });
-        const newest = Math.max(0, ...(issue.journals ?? []).map((journal) => journal.id));
+        const newest = newestOf(issue.journals ?? []);
         const edit = await prepare(issue.description ?? "");
         await rm.issues.update({
           issue_id: target.issueId,
           description: edit.edited,
           ...(note === undefined ? {} : { notes: note }),
         });
-        const found = await ownJournal(rm, context, target.issueId, newest, edit.after);
-        if (found === undefined) {
+        const { added } = await findOwnJournal(
+          rm,
+          context.lookups,
+          target.issueId,
+          newest,
+          (journal) => {
+            const change = descriptionChange(journal);
+            return change !== undefined && stored(change.new_value ?? "") === stored(edit.after);
+          },
+        );
+        const change = added && descriptionChange(added.journal);
+        if (added === undefined || change === undefined) {
           return { structured: await result(uri, edit.after, edit.diff) };
         }
-        const { journal, note: number, stored, replaced } = found;
+        const replaced = change.old_value ?? "";
         const overwrote = (await wholeText(replaced, uri)).hash !== hash;
         return {
           structured: {
-            ...(await result(uri, stored, edit.diff)),
-            journal: { id: journal.id, note: number },
-            ...(edit.cut ? { journal_uri: journalUri(target.issueId, journal.id) } : {}),
+            ...(await result(uri, change.new_value ?? "", edit.diff)),
+            journal: { id: added.journal.id, note: added.note },
+            ...(edit.cut ? { journal_uri: journalUri(target.issueId, added.journal.id) } : {}),
             ...(overwrote
               ? { overwrote: { diff: lineDiff(edit.shown, replaced, true).diff } }
               : {}),
@@ -255,41 +266,10 @@ function textChanged(uri: string, sent: string, now: string | undefined): ToolEr
   );
 }
 
-/**
- * The journal of the key's user, newer than `newest`, that set the description to `after`, with the
- * description as Redmine stored it and the one it replaced. Undefined when reading it back fails or more than
- * one journal matches.
- */
-async function ownJournal(
-  rm: Client,
-  { lookups }: ToolContext,
-  issueId: number,
-  newest: number,
-  after: string,
-): Promise<{ journal: Journal; note: number; stored: string; replaced: string } | undefined> {
-  const [issue, me] = await Promise.all([
-    bestEffort(() => rm.issues.get({ issue_id: issueId, include: ["journals"] }), undefined),
-    bestEffort(() => lookups.currentUser(), undefined),
-  ]);
-  if (issue === undefined || me === undefined) {
-    return undefined;
-  }
-  const journals = issue.journals ?? [];
-  const matching = journals.flatMap((journal) => {
-    const detail = journal.details.find(
-      (change) => change.property === "attr" && change.name === "description",
-    );
-    return journal.id > newest &&
-      journal.user?.id === me.id &&
-      detail !== undefined &&
-      stored(detail.new_value ?? "") === stored(after)
-      ? [{ journal, stored: detail.new_value ?? "", replaced: detail.old_value ?? "" }]
-      : [];
-  });
-  const [only, ...more] = matching;
-  return only === undefined || more.length > 0
-    ? undefined
-    : { ...only, note: noteNumber(journals, only.journal) };
+function descriptionChange(journal: Journal): Journal["details"][number] | undefined {
+  return journal.details.find(
+    (detail) => detail.property === "attr" && detail.name === "description",
+  );
 }
 
 /** As Redmine compares a stored description: every line break as LF. */

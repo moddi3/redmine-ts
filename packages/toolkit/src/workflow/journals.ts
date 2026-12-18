@@ -1,9 +1,6 @@
 import type { Issue } from "@redmine-ts/sdk";
-import { z } from "zod";
-import { isJsonObject } from "../json.ts";
-import type { JsonObject } from "../json.ts";
 import type { Client } from "../tools.ts";
-import { bestEffort } from "./define.ts";
+import { bestEffort } from "./errors.ts";
 import { lineDiff } from "./diff.ts";
 import { projectMembers } from "./lookups.ts";
 import type { Lookups } from "./lookups.ts";
@@ -139,45 +136,7 @@ function change(
     : changed;
 }
 
-const RawDetail = z.object({
-  property: z.string(),
-  name: z.string(),
-  old_value: z.string().nullable(),
-  new_value: z.string().nullable(),
-});
-
-export function withDiffs(
-  issue: JsonObject,
-  journalUri: (issueId: number, journalId: number) => string,
-): JsonObject {
-  const { journals } = issue;
-  if (!Array.isArray(journals)) {
-    return issue;
-  }
-  return {
-    ...issue,
-    journals: journals.map((journal: unknown) => {
-      if (!isJsonObject(journal) || !Array.isArray(journal.details)) {
-        return journal;
-      }
-      const uri = journalUri(Number(issue.id), Number(journal.id));
-      return {
-        ...journal,
-        details: journal.details.map((detail: unknown) => {
-          const parsed = RawDetail.safeParse(detail);
-          if (!parsed.success) {
-            return detail;
-          }
-          const diff = diffOf(parsed.data, uri);
-          const { property, name } = parsed.data;
-          return diff === undefined ? detail : { property, name, ...diff };
-        }),
-      };
-    }),
-  };
-}
-
-function diffOf(
+export function diffOf(
   detail: Detail,
   journalUri: string | undefined,
 ): { diff: string; journal_uri?: string } | undefined {

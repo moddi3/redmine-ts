@@ -43,7 +43,8 @@ import type {
 import { UNTRUSTED, USER_TEXT_FIELDS, withWarning } from "./user-text.ts";
 import { UnknownToolError } from "./unknown-tool.ts";
 import type { Validate } from "./validator/validate.ts";
-import { ToolError, WORKFLOW_GROUP } from "./workflow/define.ts";
+import { WORKFLOW_GROUP } from "./workflow/define.ts";
+import { ToolError } from "./workflow/errors.ts";
 import { invalidInput } from "./workflow/invalid-input.ts";
 import { pluginTools, workflowTools } from "./workflow/index.ts";
 import { issueMarkdown } from "./workflow/issue-context.ts";
