@@ -168,7 +168,9 @@ export function startWithin(text: string, bytes: number): number {
   );
 }
 
-type WithHash<R, F extends string> = R & { readonly [K in `${F}_hash`]: string };
+type WithHash<R, F extends string> = Omit<R, `${F}_range`> & {
+  readonly [K in `${F}_hash`]: string;
+};
 
 type WithRange<R, F extends string> = Omit<R, `${F}_hash`> & {
   readonly [K in `${F}_range`]: TextRange;
@@ -198,7 +200,8 @@ export function withTextField(
     const { [`${field}_hash`]: _, ...rest } = record;
     return { ...rest, [field]: shown.text, [`${field}_range`]: shown.range };
   }
-  return { ...record, [field]: shown.text, [`${field}_hash`]: shown.hash };
+  const { [`${field}_range`]: _, ...rest } = record;
+  return { ...rest, [field]: shown.text, [`${field}_hash`]: shown.hash };
 }
 
 export async function cutField(
