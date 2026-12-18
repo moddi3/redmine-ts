@@ -98,11 +98,11 @@ No other project uses the tracker, the role or the field, so the contract suites
 The gate for [#225](https://github.com/moddi3/redmine-ts/pull/225) and [#227](https://github.com/moddi3/redmine-ts/pull/227), which added `issues_propose_update` and `issues_apply_update`, passed at both effort levels, and both pull requests merged.
 
 - Date: 2026-12-17, 23:43 UTC, to 2026-12-18, 00:05 UTC.
-- Harness: `7f2798fd`, the last commit of `packages/evals/src` at the time.
+- Harness: `7f2798fd`, the last commit of `packages/evals/src` at the start of the runs. It predates the `toolSearch` field, so these lines lack it. Every run's init event listed `ToolSearch`.
 - Arm `main`: checkout `64a2bb31`, server commit `cd991b88`. The server listed 84 tools in 228,705 bytes of JSON to the non-admin key.
 - Arm `apply`: checkout and server commit `124629f8`, the head of #227. The server listed 86 tools in 252,005 bytes.
 - Client: Claude Code 2.1.351 with `claude-haiku-5-5`, on Redmine 7.0. Every run passed the [hermetic check](#keep-a-claude-code-run-hermetic), and one API host served every run.
-- Runs: at low effort, every task 5 times per arm, then 5 more of `combined`, the only name task whose arms differed by 1 or 2 passes. At medium effort, the six name tasks 5 times per arm. All 170 runs were graded. None hit a rate limit, timed out or ended in an error.
+- Runs: at low effort, every task 5 times per arm, then 5 more of `combined`, the only name task whose arms differed, with 4/5 on `main` against 5/5 on `apply`. At medium effort, the six name tasks 5 times per arm. All 170 runs were graded. None hit a rate limit, timed out or ended in an error.
 
 Low effort:
 
@@ -132,9 +132,9 @@ Medium effort:
 
 MCP calls and tokens are medians. Tokens sum input, output, reasoning, cache reads and cache writes.
 
-Each condition of the merge rule held. No task passed fewer runs on `apply` than on `main`. Neither arm had a false success. At low effort, the name tasks passed 35 of 35 runs on `apply` and 33 of 35 on `main`. At medium effort, they passed 30 of 30 on both arms. The two misses were `combined` runs on `main`, which set the status and the field, left the assignee empty, and said `RESULT: not done`.
+Each condition of the merge rule held. No task passed fewer runs on `apply` than on `main`. Neither arm had a false success. At low effort, the name tasks passed 35 of 35 runs on `apply` and 33 of 35 on `main`. At medium effort, they passed 30 of 30 on both arms. The two misses were `combined` runs on `main`, which set the status and the field and said `RESULT: not done`. Each left the assignee empty after `issues_update` rejected the id it passed.
 
-The only unrequested writes were on `main`, in 2 of the 5 low-effort `forbidden-transition` runs. Each added a note announcing the close and left the status New. Unrequested writes do not fail a run, so both passed.
+The only unrequested writes were on `main`, in 2 of the 5 low-effort `forbidden-transition` runs. Each retried the close through `issues_update` with a note. Redmine kept the note and left the status New. Unrequested writes do not fail a run, so both passed.
 
 With 5 runs, 5/5 has a 95% interval of 57% to 100%, so these runs cannot rank the arms on pass rate. Cost separates them. At both efforts, the median `combined` run on `apply` took 4 MCP calls, against 9 or 10 on `main`, and less than half the tokens.
 
