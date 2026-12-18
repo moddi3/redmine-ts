@@ -62,7 +62,7 @@ export const CreatedFiles: z.ZodObject<{
     .array(AttachmentEntry)
     .optional()
     .describe(
-      "The issue's files, each as issue_context lists it, with id for attachments_download. With uploads, only the files they attached, in the order of uploads. Redmine may change a filename, such as a:b.txt to a_b.txt.",
+      "The issue's files, each as issue_context lists it, with id for attachments_download. With uploads, the files they attached come first, in the order of uploads, and the issue's other files follow only with include attachments. Redmine may change a filename, such as a:b.txt to a_b.txt.",
     ),
   not_attached: z
     .array(z.int())

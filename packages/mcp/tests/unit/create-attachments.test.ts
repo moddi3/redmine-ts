@@ -179,4 +179,44 @@ describe("issues_create with include attachments and no uploads", () => {
       "POST /issues.json?include=attachments&copy_from=4&copy_attachments=1",
     ]);
   });
+
+  it("lists the other files after the uploaded ones when uploads come too", async () => {
+    const routes: Routes = {
+      "POST /issues.json": () =>
+        json(
+          {
+            issue: {
+              ...ISSUE,
+              attachments: [redmineFile(30, "older.log", "Copied"), redmineFile(144, "p.txt")],
+            },
+          },
+          201,
+        ),
+    };
+    const { client, seen } = await serve(routes);
+    const result = await callOk<Created>(client, "issues_create", {
+      ...CREATE,
+      copy_from: 4,
+      copy_attachments: 1,
+      include: ["attachments"],
+      uploads: [P],
+    });
+    expect(result.structuredContent.attachments).toEqual([
+      listed(144, "p.txt"),
+      listed(30, "older.log", "Copied"),
+    ]);
+    expect(result.structuredContent).not.toHaveProperty("not_attached");
+    expect(sent(seen)).toEqual([
+      "POST /issues.json?include=attachments&copy_from=4&copy_attachments=1",
+    ]);
+  });
+});
+
+describe("issues_create on a server without write access", () => {
+  it("refuses the write before it checks uploads", async () => {
+    const { client, seen } = await serve(redmine(), { access: "read-only" });
+    const result = await callError(client, "issues_create", { ...CREATE, uploads: [{}] });
+    expect(lastJson(result)).toMatchObject({ kind: "access_denied" });
+    expect(sent(seen)).toEqual([]);
+  });
 });

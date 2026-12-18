@@ -18,6 +18,7 @@ import type {
   Tier,
   ToolSpec,
 } from "./tools.ts";
+import { allows } from "./tools.ts";
 import { allowWarning } from "./user-text.ts";
 import { isJsonObject } from "./json.ts";
 import {
@@ -368,9 +369,9 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           outputSchema: withProperties(output.schema, {
             ...jsonSchema(CreatedFiles, "output").properties,
           }),
-          run: async (rm, input) => {
+          run: async (rm, input, { access }) => {
             const { uploads = [], include = [] } = CreateIssueInput.parse(input);
-            const ids = uploadIds(uploads);
+            const ids = allows(access, "write") ? uploadIds(uploads) : [];
             const ask = ids.length > 0 && !include.includes("attachments");
             const issue = await record(
               rm,
@@ -379,7 +380,18 @@ function toolFor(entry: CatalogEntry): ToolSpec {
             // Not parsed: a mismatch would fail a create Redmine already saved, and a retry would duplicate it.
             const files = issue as Pick<Issue, "attachments">;
             if (ids.length > 0) {
-              return { structured: { ...issue, ...filesAttached(files, ids) } };
+              const added = filesAttached(files, ids);
+              const uploaded = new Set(ids);
+              const others = ask
+                ? []
+                : (files.attachments ?? []).filter((file) => !uploaded.has(file.id));
+              return {
+                structured: {
+                  ...issue,
+                  ...added,
+                  attachments: [...(added.attachments ?? []), ...others.map(attachmentEntry)],
+                },
+              };
             }
             if (files.attachments === undefined) {
               return { structured: issue };
