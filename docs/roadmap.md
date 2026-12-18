@@ -19,6 +19,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Next                              | [Spec gaps the generator covers](#spec-gaps-the-generator-covers)                                   | SDK, MCP     |                                                            |
 | Next, partly done                 | [Curated triage toolset](#curated-triage-toolset)                                                   | Toolkit      |                                                            |
 | Next                              | [`gen` CLI for an instance config](#gen-cli-for-an-instance-config)                                 | SDK          |                                                            |
+| Next, partly done                 | [Refuse a write over unseen journals](#refuse-a-write-over-unseen-journals)                         | SDK, Toolkit | #271                                                       |
 | Next                              | [Follow-ups found while building](#follow-ups-found-while-building)                                 | MCP, SDK     |                                                            |
 | Limitation                        | [Revocation in a real client](#revocation-in-a-real-client)                                         | MCP          |                                                            |
 | Limitation                        | [Bodies that keep growing](#bodies-that-keep-growing)                                               | MCP          |                                                            |
@@ -135,6 +136,14 @@ Done in `@redmine-ts/toolkit`: `issue_context`, name-to-id lookups in `reference
 ### `gen` CLI for an instance config
 
 The planned command reads an instance with an admin key and writes a config with literal types. The config maps custom field names to `cf_<id>`, with their formats and possible values. It also lists the instance's statuses, trackers, and priorities. With that config, filters can read `cf.severity` instead of `cf_12`. Only admins can see custom field definitions, so the CLI also accepts a hand-written config of the same shape.
+
+### Refuse a write over unseen journals
+
+An agent reads an issue, decides on a change, and writes it. Someone can comment, change the status, or reassign the issue in between, and Redmine writes the change anyway. Redmine checks `lock_version` on an issue update, but no REST response returns it. Source: #271.
+
+Done in `@redmine-ts/sdk`: `issues.update` and `issues.transition` take `expect: { last_journal_id }`. The call reads the issue's journals with the write's options first, and refuses with `conflict` and sends nothing when a visible journal has a higher id, or when `last_journal_id` names no visible journal of the issue. `journalsAfter` makes the same comparison on journals already read. Contract tests on Redmine 6.1, 7.0 and 7.0 under a subpath cover a stale proof, a current one, no proof, an emptied journal, another user's private note, a user who reads comments newest first through `as`, and the transition's one read. [Refuse an update over journals you have not read](sdk/writes.md#refuse-an-update-over-journals-you-have-not-read) describes it, and what the check cannot see.
+
+Open: an `expect` field on the toolkit's `issues_update` and `issues_transition`, and the same check in `text_edit` through `journalsAfter` on the read it already makes.
 
 ### Follow-ups found while building
 

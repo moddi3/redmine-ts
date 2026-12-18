@@ -497,7 +497,9 @@ function redmineFailure<D extends RedmineErrorData>(
         return `This wiki page moved to "${wiki_page_title}" in project "${project_id}". Nothing was sent there. Call ${call} with project_id "${project_id}" and wiki_page_title "${wiki_page_title}"${keep} if that is the page you mean.`;
       }
       case "conflict":
-        return `Someone changed this record since it was read (${data.status}). Read it again, merge, and retry.`;
+        return "status" in data
+          ? `Someone changed this record since it was read (${data.status}). Read it again, merge, and retry.`
+          : error.message;
       case "unauthorized":
         return "Redmine rejected the credentials (401). Check the API key or token in auth.";
       case "forbidden":

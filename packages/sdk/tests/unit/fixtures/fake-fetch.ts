@@ -39,7 +39,8 @@ export function fakeFetch(respond: Responder): Fake {
       method: request.method,
       headers: request.headers,
       bytes,
-      signal: request.signal,
+      // A Request's copy of the signal stops following the caller's once the Request is garbage collected.
+      signal: init?.signal ?? request.signal,
       redirect: request.redirect,
       text: () => new TextDecoder().decode(bytes),
       json: () => parseJson(new TextDecoder().decode(bytes)),

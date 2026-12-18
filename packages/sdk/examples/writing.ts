@@ -68,3 +68,18 @@ for (const attachment of issue.attachments) {
 }
 
 await rm.issues.update({ issue_id: created.id, assigned_to_id: null, due_date: null });
+
+const read = await rm.issues.get({ issue_id: created.id, include: ["journals"] });
+const seen = Math.max(0, ...read.journals.map((journal) => journal.id));
+const fixed = { issue_id: created.id, status_id: 3, notes: "Fixed in 2.4.1." };
+try {
+  await rm.issues.update({ ...fixed, expect: { last_journal_id: seen } });
+} catch (error) {
+  if (!RedmineError.is(error, "conflict") || !("reason" in error.data)) {
+    throw error;
+  }
+  for (const journal of error.data.journals) {
+    console.log(`#${journal.id} ${journal.user.name}: ${journal.notes ?? ""}`);
+  }
+  // Decide again with these journals. A new update passes error.data.newest_journal_id as last_journal_id.
+}

@@ -21,6 +21,8 @@ export type {
   UploadEntry,
   UploadRef,
 } from "./core/files.ts";
+export { journalsAfter } from "./core/journals.ts";
+export type { Journal, JournalProof, JournalRefusal, JournalsAfter } from "./core/journals.ts";
 export type { Included } from "./core/op.ts";
 export { parseRedmineVersion } from "./core/version.ts";
 export { VERSIONS } from "./generated/versions.ts";

@@ -12,6 +12,11 @@ export interface Overlay {
   verbs: Readonly<Record<string, string>>;
   scopedDuplicates: Readonly<Record<string, { sibling: string; key: string }>>;
   inlineUploads: string;
+  /**
+   * Issue updates that take a client-only JournalProof under `key`. The client reads the issue's journals before
+   * the write and strips the key, so it is typed in the input and left out of the catalog's inputSchema.
+   */
+  journalProof: { key: string; ops: ReadonlyArray<string> };
   aliases: Readonly<Record<string, string>>;
   shadowedSiblings: Readonly<Record<string, ReadonlyArray<string>>>;
   extras: ReadonlyArray<string>;
@@ -158,6 +163,7 @@ export const overlay: Overlay = {
   // without `watcher`, on 6.1 and 7.0.
   shadowedSiblings: { addWatcher: ["user_id"], addWatchers: ["user_id"] },
   inlineUploads: "uploads",
+  journalProof: { key: "expect", ops: ["updateIssue"] },
   extras: ["uploadAttachmentFile", "downloadAttachmentFile", "downloadThumbnail"],
   coveredByExtras: { downloadAttachmentById: "downloadAttachmentFile" },
   keyset: { getIssues: "issue_id" },
