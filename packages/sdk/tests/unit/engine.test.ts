@@ -510,10 +510,23 @@ describe("interpreting responses", () => {
     expect(await call(ops.createIssue, { subject: "s" })).toBeUndefined();
   });
 
-  test("an empty 200 on an item operation decodes to undefined", async () => {
+  test("an empty 200 on a GET of one record is protocol/missing_record", async () => {
+    const { call } = testEngine(() => new Response("", { status: 200 }));
+    const error = await failure(call(ops.getIssue, { issue_id: 1 }));
+
+    expect(error.data).toEqual({
+      kind: "protocol",
+      reason: "missing_record",
+      hint: 'expected an object under "issue"',
+      status: 200,
+      body: "",
+    });
+  });
+
+  test("an empty 200 on a write decodes to undefined", async () => {
     const { call } = testEngine(() => new Response("", { status: 200 }));
 
-    expect(await call(ops.getIssue, { issue_id: 1 })).toBeUndefined();
+    expect(await call(ops.updateIssue, { issue_id: 1 })).toBeUndefined();
   });
 });
 

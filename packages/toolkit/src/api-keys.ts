@@ -100,7 +100,12 @@ function redactorOf(credentials: ReadonlyArray<string>): Redact {
     return Object.fromEntries(
       Object.entries(value).map(([key, field]) => [
         key,
-        key === "api_key" ? HIDDEN : redact(field),
+        key === "api_key"
+          ? HIDDEN
+          : // An error's `body` holds a response that may have skipped `hidingKeys`, cut and so maybe not JSON.
+            key === "body" && typeof field === "string"
+            ? hideKeyFields(redact(field))
+            : redact(field),
       ]),
     );
   }
@@ -471,6 +476,10 @@ function hide(text: string, redact: Redact): string {
   try {
     return JSON.stringify(redact(JSON.parse(text)));
   } catch {
-    return redact(text).replaceAll(API_KEY_IN_TEXT, `$1"${HIDDEN}"`);
+    return hideKeyFields(redact(text));
   }
+}
+
+function hideKeyFields(text: string): string {
+  return text.replaceAll(API_KEY_IN_TEXT, `$1"${HIDDEN}"`);
 }
