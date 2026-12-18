@@ -1,5 +1,20 @@
 # @redmine-ts/toolkit
 
+## 0.17.0
+
+### Minor Changes
+
+- 81dd10c: `text_read` takes `from_end: true`. It returns the last part of a text that fits the result budget, from a line start. So one call shows the error at the end of a log or build output. `text_read` refuses a call with both `from_end` and `offset`.
+- f4bedf3: `issues_create` with `uploads` returns `attachments`, the files it attached, in the order of `uploads`. It returns `not_attached`, the indexes of the uploads Redmine dropped for their new `filename`. The tool adds `attachments` to `include` and reads both from Redmine's 201 response, so the create stays one request. With `include: ["attachments"]`, `attachments` lists every file of the new issue in the short form of `issue_context`, without `content_url`, `author` and `created_on`. With `uploads` too, the uploaded files come first and the other files follow. Without that `include`, `attachments` lists only the uploaded files.
+
+  `issues_create` and `issues_update` refuse two upload tokens with the same attachment id, such as `144.9f86` and `0144.9f86`, before they send anything. `issues_create` also refuses what `issues_update` refuses: an entry without a token, a token not in the form `<id>.<hex digest>`, and a description over 255 characters.
+
+- 0fd3dc5: The overview of a long description or note in `issue_context` and `readIssue` takes an eighth of `maxResultBytes`, in place of 4000 characters. The toolkit counts it in bytes of compact JSON, as it counts the result budget. The overview takes 4,000 bytes at the default budget and 125 bytes at the smallest. `next_offset` still counts UTF-16 code units.
+
+### Patch Changes
+
+- 6a45797: `createRedmineTools` now hides the credential in the `url` that the `observe` option gets. A caller can write the credential into a path or a query, such as through `raw_request`. Redmine still gets the URL as the caller wrote it. With `dangerouslyRevealApiKeys`, `observe` gets the URL unchanged. `createRedmineTools` also hides each token of 20 characters or more that a `BearerSource` in `auth.bearer` returns. It keeps hiding the 16 newest tokens, so an earlier token stays hidden after a refresh. Tools built for another source do not hide that token.
+
 ## 0.16.1
 
 ### Patch Changes

@@ -125,8 +125,8 @@ describeServers("API keys", (server) => {
 
   describe("the key's own text across a cut", () => {
     let issue_id: number | undefined;
-    const OVERVIEW = 4000;
-    const text = () => `${"z".repeat(OVERVIEW - 10)}${server.jsmithKey}${"z".repeat(OVERVIEW)}`;
+    const OVERVIEW = 32_000 / 8 - 2;
+    const text = () => `${"z".repeat(OVERVIEW - 10)}${server.jsmithKey}${"z".repeat(30_000)}`;
     const keyParts = (value: string) =>
       Array.from({ length: server.jsmithKey.length - 3 }, (_, n) =>
         server.jsmithKey.slice(n, n + 4),
@@ -149,10 +149,7 @@ describeServers("API keys", (server) => {
     });
 
     it("issue_context cuts the description and the note after the key is hidden", async () => {
-      const client = await connectTo(server, "full", {
-        apiKey: server.jsmithKey,
-        maxResultBytes: 7000,
-      });
+      const client = await connectTo(server, "full", { apiKey: server.jsmithKey });
       for (const journals of [0, 1]) {
         const result = await client.callTool({
           name: "issue_context",
@@ -184,9 +181,8 @@ describeServers("API keys", (server) => {
       for (const line of cut) {
         expect(keyParts(line)).toEqual([]);
       }
-      expect(markdown.match(/\[shown 4000 of \d+ characters; the rest: text_read /g)).toHaveLength(
-        2,
-      );
+      const shown = markdown.matchAll(/\[shown (\d+) of \d+ characters; the rest: text_read /g);
+      expect([...shown].map((match) => Number(match[1]))).toEqual([OVERVIEW, OVERVIEW]);
     });
   });
 });

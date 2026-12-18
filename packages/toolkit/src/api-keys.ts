@@ -6,6 +6,9 @@ const HIDDEN = "[hidden by @redmine-ts/toolkit]";
 
 const SHORTEST_CREDENTIAL_TO_HIDE = 20;
 
+/** A source that mints a token per request would grow the list without end, and `redact` reads every entry. */
+const TOKENS_KEPT = 16;
+
 export interface Redact {
   (text: string): string;
   (error: RedmineError): ReturnType<RedmineError["toJSON"]>;
@@ -24,13 +27,55 @@ export function revealKeys(value: unknown): unknown {
 }
 
 export function redactor(...auths: ReadonlyArray<Auth | undefined>): Redact {
-  const credentials = auths
-    .flatMap((auth) => {
-      const sent =
-        auth && ("apiKey" in auth ? auth.apiKey : "bearer" in auth ? auth.bearer : undefined);
-      return typeof sent === "string" && sent.length >= SHORTEST_CREDENTIAL_TO_HIDE ? [sent] : [];
-    })
-    .toSorted((a, b) => b.length - a.length);
+  return redactorOf(
+    auths
+      .flatMap((auth) => {
+        const sent =
+          auth && ("apiKey" in auth ? auth.apiKey : "bearer" in auth ? auth.bearer : undefined);
+        return typeof sent === "string" && sent.length >= SHORTEST_CREDENTIAL_TO_HIDE ? [sent] : [];
+      })
+      .toSorted((a, b) => b.length - a.length),
+  );
+}
+
+interface RedactingAuth {
+  readonly auth: Auth | undefined;
+  readonly redact: Redact;
+}
+
+/**
+ * Wraps a bearer source so that `redact` hides each token from the moment the source returns it.
+ * Tools built for another source never see these tokens, so only this `redact` hides them.
+ */
+export function redactingAuth(auth: Auth | undefined): RedactingAuth {
+  if (auth === undefined || !("bearer" in auth) || typeof auth.bearer === "string") {
+    return { auth, redact: redactor(auth) };
+  }
+  const source = auth.bearer;
+  const recent: Array<string> = [];
+  const credentials: Array<string> = [];
+  const learn = (token: string): string => {
+    if (token.length >= SHORTEST_CREDENTIAL_TO_HIDE && !recent.includes(token)) {
+      recent.push(token);
+      recent.splice(0, recent.length - TOKENS_KEPT);
+      credentials.splice(0, credentials.length, ...recent.toSorted((a, b) => b.length - a.length));
+    }
+    return token;
+  };
+  const refresh = source.refresh?.bind(source);
+  return {
+    auth: {
+      bearer: {
+        token: async () => learn(await source.token()),
+        refresh: refresh && (async () => learn(await refresh())),
+      },
+    },
+    redact: redactorOf(credentials),
+  };
+}
+
+/** Takes `credentials` longest first, and reads them on every call so that a token learned later is hidden too. */
+function redactorOf(credentials: ReadonlyArray<string>): Redact {
   function redact(text: string): string;
   function redact(error: RedmineError): ReturnType<RedmineError["toJSON"]>;
   function redact<D extends RedmineErrorData>(data: D): D;
@@ -352,7 +397,12 @@ const API_KEY_IN_TEXT = /("api_key"\s*:\s*)"(?:[^"\\]|\\.)*"?/g;
 export function hidingKeys(send: typeof fetch, redact: Redact): typeof fetch {
   return async (input, init) => {
     const response = await send(input, init);
-    if (response.ok && isSdkDownload(input, init)) {
+    // A Response cannot be built with status 0, which a browser gives an opaque redirect.
+    if (
+      response.type === "opaqueredirect" ||
+      response.status < 200 ||
+      (response.ok && isSdkDownload(input, init))
+    ) {
       return response;
     }
     const text = await response.text();

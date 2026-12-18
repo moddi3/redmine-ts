@@ -1,5 +1,22 @@
 # @redmine-ts/mcp
 
+## 0.17.0
+
+### Minor Changes
+
+- f4bedf3: `issues_create` now tells the agent which files it attached, with the ids that `attachments_download` takes. It also names the uploads Redmine dropped, so the agent need not read the new issue again. With `include: ["attachments"]`, its files come in the short form of `issue_context`, which has no `content_url`. `issues_create` and `issues_update` refuse an upload that names a file already in `uploads` before they write anything.
+- 0fd3dc5: `issue_context` and the `redmine://issues/{id}` resource cut a long description or note to an eighth of `REDMINE_MCP_MAX_RESULT_BYTES`. They cut it at 4000 characters before. At the default budget, a note of plain letters shows 3998 characters. A Russian note shows about half as many. At a small budget, `issue_context` now keeps older journals beside a long note. The overview ends at a line break when one falls in its second half.
+- 81dd10c: `text_read` takes `from_end: true`. It returns the last part of a text that fits the result budget, from a line start. So one call shows the error at the end of a log or build output. `text_read` refuses a call with both `from_end` and `offset`.
+
+### Patch Changes
+
+- 6a45797: A server from `createRedmineMcpServer` now hides the tokens that a `BearerSource` in `auth.bearer` returns in tool results. Before, it hid only a credential given as a string. The server also shows `[hidden by @redmine-ts/toolkit]` in place of the credential in the `url` that `observe` gets. `docs/mcp/security.md` now lists what the server hides and what it does not.
+- Updated dependencies [81dd10c]
+- Updated dependencies [f4bedf3]
+- Updated dependencies [6a45797]
+- Updated dependencies [0fd3dc5]
+  - @redmine-ts/toolkit@0.17.0
+
 ## 0.16.1
 
 ### Patch Changes
