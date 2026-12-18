@@ -50,13 +50,13 @@ const json = (body: unknown, status = 200): Response =>
 function redmine(download: (file: StoredFile) => Response): typeof fetch {
   return async (input) => {
     const { pathname } = new URL(input instanceof Request ? input.url : String(input));
-    const [, kind, found] = /^\/attachments\/(?:(download)\/)?(\d+)/.exec(pathname) ?? [];
+    const [, kind, found] = /^\/attachments\/(?:(download|thumbnail)\/)?(\d+)/.exec(pathname) ?? [];
     const id = Number(found);
     const stored = FILES.get(id);
     if (stored === undefined) {
       return json({ errors: ["Not found"] }, 404);
     }
-    if (kind === "download") {
+    if (kind !== undefined) {
       return download(stored);
     }
     const { filename, content_type, bytes } = stored;
@@ -108,6 +108,18 @@ describe("a downloaded file", () => {
 
   test("comes byte for byte as the image of attachments_download", async () => {
     const result = await tools(redmine(stored)).call("attachments_download", { attachment_id: 5 });
+    expect(result.content).toContainEqual({
+      type: "image",
+      data: Buffer.from(IMAGE).toString("base64"),
+      mimeType: "image/png",
+    });
+  });
+
+  test("comes byte for byte as the thumbnail of attachments_download", async () => {
+    const result = await tools(redmine(stored)).call("attachments_download", {
+      attachment_id: 5,
+      thumbnail: true,
+    });
     expect(result.content).toContainEqual({
       type: "image",
       data: Buffer.from(IMAGE).toString("base64"),
