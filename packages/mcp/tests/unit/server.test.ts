@@ -335,6 +335,17 @@ describe("tools/list", () => {
     expect(takes("updated_on")).toContain("between");
   });
 
+  it.each(["no-delete", "read-only"] as const)(
+    "writes descriptions under 1000 characters in %s mode",
+    async (access) => {
+      const { client } = await server({ access });
+      const { tools } = await client.listTools();
+      for (const tool of tools) {
+        expect(tool.description!.length, tool.name).toBeLessThan(1000);
+      }
+    },
+  );
+
   it("writes descriptions under 1000 characters that name the result shape", async () => {
     const { client } = await server();
     const { tools } = await client.listTools();

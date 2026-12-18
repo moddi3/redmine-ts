@@ -45,15 +45,15 @@ export function rawRequestTool(access: Access): ToolSpec {
     title: "Send a raw Redmine request",
     description: [
       "Sends one request to any Redmine REST path with this server's credentials.",
-      "Prefer the typed tools; use this for plugin endpoints, such as agile_boards.json, and for fields or parameters the typed tools miss.",
+      "Prefer the typed tools; use this for plugin endpoints, such as agile_boards.json, and fields or parameters the typed tools miss.",
       "path is relative to REDMINE_URL with no leading slash, such as issues/7.json; query holds URL parameters; body is any JSON value, sent as is, and not allowed on GET.",
       sends,
       "Returns {response}: the parsed JSON, or null when Redmine sends no body.",
-      "A response over the result budget comes as {status, response_text, response_range, message} instead: Redmine's HTTP status, such as 201 for a create, and the part of its compact JSON that fits.",
-      "Narrow the request first, with limit and offset, fields or include where the endpoint has them; for the rest of a GET, send it again with response_offset and response_hash from response_range until remaining is 0.",
+      "Over the result budget it returns {status, response_text, response_range, message}: Redmine's HTTP status, such as 201, and the part of its compact JSON that fits.",
+      "Narrow the request first with limit and offset, fields or include; for the rest of a GET, resend it with response_offset and response_hash until remaining is 0.",
       ...(access === "read-only"
         ? []
-        : ["A write is never sent twice, so the rest of its response is lost."]),
+        : ["A write is never resent; the rest of its response is lost."]),
     ].join(" "),
     input: z.strictObject({
       method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
@@ -163,7 +163,7 @@ export function rawRequestTool(access: Access): ToolSpec {
 }
 
 function cutMessage(method: string, range: TextRange<null>, budgetBytes: number): string {
-  const over = `The response is ${range.total_length} characters of JSON, over the result budget of ${budgetBytes} bytes, so response_text holds part of it.`;
+  const over = `The response is ${range.total_length} characters of JSON, and response_text holds the part from offset ${range.offset} that fits the result budget of ${budgetBytes} bytes.`;
   if (method !== "GET") {
     return `${over} A ${method} is never sent twice, so the rest cannot be read again; read the record with a GET.`;
   }

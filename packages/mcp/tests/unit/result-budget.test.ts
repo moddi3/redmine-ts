@@ -403,6 +403,7 @@ describe("raw_request under the result budget", () => {
         })
       ).structuredContent;
       expect(part.response_range.offset).toBe(next);
+      expect(part.message).toContain(`the part from offset ${next} that fits`);
       expect(bytes(part)).toBeLessThanOrEqual(1000);
       parts.push(part);
       ({ next_offset: next, hash } = part.response_range);
