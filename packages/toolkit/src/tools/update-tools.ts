@@ -309,7 +309,7 @@ export const applyUpdateTool: ToolSpec = defineTool({
     more_members: MoreMembers,
   }),
   ...BY_METHOD.PUT,
-  op: "updateIssue",
+  write: { method: "PUT", op: "updateIssue" },
   run: async (rm, { subject, notes, ...byName }, { lookups }) => {
     const result = await applyIssueUpdate(rm, lookups, { ...byName, subject, notes });
     switch (result.outcome) {

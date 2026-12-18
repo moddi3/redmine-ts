@@ -13,6 +13,11 @@ export type Tier = "read" | "write" | "delete";
 
 export type Method = CatalogEntry["method"];
 
+export interface Write {
+  readonly method: Exclude<Method, "GET">;
+  readonly op?: string;
+}
+
 export type Schema = JsonSchema & { readonly default?: unknown };
 
 export interface Annotations {
@@ -118,8 +123,7 @@ export interface ToolSpec {
   readonly listedInputSchema?: Schema;
   readonly outputSchema: Schema;
   readonly annotations: Annotations;
-  readonly method: Method;
-  readonly op?: string;
+  readonly write?: Write;
   readonly since: RedmineVersion;
   readonly until: RedmineVersion | null;
   readonly adminOnly?: AdminOnly;
@@ -145,14 +149,18 @@ export function tierOf(method: Method): Tier {
   return TIERS[method];
 }
 
-const STRICTEST: Readonly<Record<Tier, Access>> = {
+export function toolTier(tool: ToolSpec): Tier {
+  return tool.write === undefined ? "read" : tierOf(tool.write.method);
+}
+
+const STRICTEST_ACCESS_ALLOWING: Readonly<Record<Tier, Access>> = {
   read: "read-only",
   write: "no-delete",
   delete: "full",
 };
 
 export function allows(access: Access, tier: Tier): boolean {
-  return isAtLeastAsStrict(STRICTEST[tier], access);
+  return isAtLeastAsStrict(STRICTEST_ACCESS_ALLOWING[tier], access);
 }
 
 /** Redmine answers 401 to a valid key on a path that does not end in a lower-case .json or .xml. */
@@ -165,7 +173,7 @@ export function isListed(
   access: Access,
   version: RedmineVersion | undefined,
 ): boolean {
-  if (!allows(access, tierOf(tool.method))) {
+  if (!allows(access, toolTier(tool))) {
     return false;
   }
   if (version === undefined) {

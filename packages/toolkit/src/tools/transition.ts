@@ -51,7 +51,7 @@ export const transitionTool: ToolSpec = defineTool({
     journal: AddedJournal.optional(),
   }),
   ...BY_METHOD.PUT,
-  op: transitionIssue.id,
+  write: { method: "PUT", op: transitionIssue.id },
   run: async (rm, { issue_id, status, notes }, { lookups }) => {
     const target =
       typeof status === "number"

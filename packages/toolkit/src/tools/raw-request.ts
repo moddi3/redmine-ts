@@ -96,7 +96,6 @@ export function rawRequestTool(access: Access): ToolSpec {
       response_range: ResponseRange.optional(),
       message: z.string().optional(),
     }),
-    method: "GET",
     annotations,
     budgeted: true,
     run: async (

@@ -15,8 +15,8 @@ import type {
   Client,
   ResourceLink,
   Schema,
-  Method,
   ToolSpec,
+  Write,
 } from "./tools.ts";
 import { allowWarning } from "./user-text.ts";
 import { isJsonObject } from "./json.ts";
@@ -72,13 +72,13 @@ const SHORT_ITEMS = new Map([["getIssues", SHORT_ISSUE]]);
 export const DEFAULT_LIMIT = 25;
 export const MAX_LIMIT = 100;
 
-interface ByMethod<M extends Method> {
-  readonly method: M;
+interface ByMethod<M extends Write["method"]> {
+  readonly write: { readonly method: M };
   readonly annotations: Annotations;
 }
 
 interface MethodDefaults {
-  readonly GET: ByMethod<"GET">;
+  readonly GET: { readonly annotations: Annotations };
   readonly POST: ByMethod<"POST">;
   readonly PUT: ByMethod<"PUT">;
   readonly PATCH: ByMethod<"PATCH">;
@@ -87,7 +87,6 @@ interface MethodDefaults {
 
 export const BY_METHOD: MethodDefaults = {
   GET: {
-    method: "GET",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -96,7 +95,7 @@ export const BY_METHOD: MethodDefaults = {
     },
   },
   POST: {
-    method: "POST",
+    write: { method: "POST" },
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -107,7 +106,7 @@ export const BY_METHOD: MethodDefaults = {
   // MCP counts an update of existing data as destructive. Redmine adds a journal each time an update
   // carries notes, so an update is not idempotent.
   PUT: {
-    method: "PUT",
+    write: { method: "PUT" },
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -116,7 +115,7 @@ export const BY_METHOD: MethodDefaults = {
     },
   },
   PATCH: {
-    method: "PATCH",
+    write: { method: "PATCH" },
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -125,7 +124,7 @@ export const BY_METHOD: MethodDefaults = {
     },
   },
   DELETE: {
-    method: "DELETE",
+    write: { method: "DELETE" },
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -380,8 +379,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
     title: entry.title,
     description: describeTool(entry, adminOnly),
     annotations: { ...annotations, idempotentHint: entry.safety !== "write" },
-    method: entry.method,
-    op: entry.id,
+    ...(entry.method === "GET" ? {} : { write: { method: entry.method, op: entry.id } }),
     since: entry.since,
     until: entry.until,
     ...(adminOnly === undefined ? {} : { adminOnly }),

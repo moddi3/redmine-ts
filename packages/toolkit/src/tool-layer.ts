@@ -24,7 +24,7 @@ import type { Plugin } from "./plugins.ts";
 import { checkTextFormatting, WRITING_TEXT } from "./text-formatting.ts";
 import { readText } from "./text-resources.ts";
 import type { TextFormatting } from "./text-formatting.ts";
-import { allows, isListed, tierOf } from "./tools.ts";
+import { allows, isListed, tierOf, toolTier } from "./tools.ts";
 import { selectedTools, TOOL_NAMES, withRangeReader } from "./tool-groups.ts";
 import { withoutUndefinedKeys } from "./undefined-keys.ts";
 import type {
@@ -264,7 +264,7 @@ export function createRedmineTools(
   };
   const listed = specs.filter((tool) => (selected?.has(tool.name) ?? true) && shown(tool));
   return {
-    tools: listed.map((tool) => ({ ...definition(tool, chars), tier: tierOf(tool.method) })),
+    tools: listed.map((tool) => ({ ...definition(tool, chars), tier: toolTier(tool) })),
     instructions: instructions(access, config.version, maxResultBytes, listed, textFormatting),
     call: async (name, args = {}, options) => {
       const signal = options?.signal;
@@ -340,10 +340,11 @@ async function run(
 ): Promise<CallToolResult> {
   let result: ToolResult;
   try {
-    if (access !== "full" && !allows(access, tierOf(tool.method))) {
+    const { write } = tool;
+    if (write !== undefined && access !== "full" && !allows(access, tierOf(write.method))) {
       throw new RedmineError(
-        { kind: "access_denied", access, method: tool.method },
-        { op: tool.op },
+        { kind: "access_denied", access, method: write.method },
+        { op: write.op },
       );
     }
     result = await tool.run(rm, args, context);
