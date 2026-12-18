@@ -180,8 +180,8 @@ describe("the plugins option", () => {
     expect(noneListed(tools, "full", undefined)).toBe(
       "no tool that is listed without the checklists plugin setting (REDMINE_MCP_PLUGINS, --plugins, or the plugins option), which checklists_update needs",
     );
-    expect(noneListed(tools, "full", undefined, undefined, ["checklists"])).toBeUndefined();
-    expect(noneListed(tools, "read-only", undefined, undefined, ["checklists"])).toBe(
+    expect(noneListed(tools, "full", undefined, { plugins: ["checklists"] })).toBeUndefined();
+    expect(noneListed(tools, "read-only", undefined, { plugins: ["checklists"] })).toBe(
       'no tool that the "read-only" access mode lists',
     );
   });

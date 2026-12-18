@@ -22,6 +22,7 @@ Three separate controls decide what a tool call can do. Each one covers a differ
 - `full` mode lets the agent delete issues, projects, and users. Redmine has no undo. Use `no-delete` unless the agent needs to delete.
 - `raw_request` reaches every REST path, plugins included, with the same key. The access mode applies to it like to every tool, and the SDK refuses a path outside `REDMINE_URL`. So `REDMINE_MCP_TOOLS` shortens the tool list but limits nothing while it lists `raw_request`.
 - Without `REDMINE_MCP_FILES_DIR`, no tool reads or writes local files. With it, tools read and write only inside that directory. `REDMINE_MCP_READ_DIRS` and `REDMINE_MCP_READ_ROOTS=true` also let `attachments_upload` read, and send to Redmine, any file in the directories they name or in the client's MCP roots, which can be a whole project with its `.env` files. Turn them on only for directories whose files may leave the machine. Nothing writes there. Let only trusted users write in the files directory and in these directories. The tools read a hard link there to a file outside like any file in the directory. On systems other than Linux and macOS, someone can also swap a directory there for a symlink while the server reads a file. The swap can lead the server to a file outside the directory. A read checks the file against the directory it was found in when the call started, so roots that the client changes during the call do not apply to it.
+- Over HTTP with an https public URL, or an http one on localhost, `attachments_upload_link` hands the agent one-time URLs that upload as the user. See [Upload links](#upload-links).
 - The server hides API keys in what it returns, unless you pass `--dangerously-reveal-api-keys`. See [API keys](#api-keys).
 - The server sends the API key only in the `X-Redmine-API-Key` header. Over [OAuth](authentication.md), it sends Redmine only Redmine's own token or the key sealed in the client's token, never the client's token. [Which credentials the server hides](#which-credentials-the-server-hides) says which credentials stay out of the log.
 
@@ -43,6 +44,25 @@ Redmine itself sends none of these. Each needs a plugin, a proxy, or a file that
 - `api_key` inside a JSON string value, such as an error message that quotes a record, and `api_key` anywhere in an XML body. The server finds `api_key` only as a field name in JSON it parses. It still replaces its own credential in both.
 - The server's own credential as a property name in a JSON body that Redmine answers with success, such as `{"<key>": "value"}`. The server replaces it in values only. An error result and the log replace it there too, because the SDK keeps an error body as text.
 - The content of a downloaded file. `attachments_save` writes the file as Redmine stores it. `attachments_download` replaces the server's own credential in the text it returns, but not an `api_key` field in that text, and returns an image as base64 that nothing checks.
+
+## Upload links
+
+[`attachments_upload_link`](workflow-tools.md#send-a-file-over-http-with-an-upload-link) hands the agent a URL that uploads one file to Redmine as the user who asked for it. Anyone who holds the URL can make that one upload, so the server limits what a link can do:
+
+- A link works once. The server takes its record out of the store before it reads the body, and the store's `take` is atomic, so of two requests at once only one gets the record. Any `POST` uses the link up, a refused one included. Another method gets 405 and leaves the link working.
+- A link expires after 5 minutes by default, and after at most an hour. The record carries its expiry, so an expired link fails even in a store that keeps it.
+- A link can only upload. It creates one unattached upload in Redmine and returns its token. It cannot read, change, attach, or delete anything, and the token it returns is useful only to the same user.
+- A link takes at most 5 MiB by default. The server counts the bytes while they stream and stops sending at the limit.
+- The upload runs as the user who asked, never as a shared account. A request that carries an `X-Redmine-API-Key` or a bearer token other than the one that asked gets 403. A request with no credential runs as the user who asked, because the link is the credential.
+- One Redmine credential can have at most 100 links waiting in a process, so it cannot fill the store that every user shares. The server counts on the credential that the upload sends to Redmine, not on the token the client sent, so an API key counts the same over the header and over [API key sign-in](authentication.md#api-key-sign-in), however often the client refreshes. Over Redmine's own OAuth, that credential is Redmine's access token, which each refresh replaces, so each refresh starts a new count. A call that asks for more links than fit gets none. A link that is used or expires frees its place. With a store shared across processes or Durable Object isolates, the count is per process, so a link used in another process frees its place only when it expires.
+- A link keeps working until it expires, even when the OAuth grant or API key that made it is revoked first, because its record holds a copy of the credential.
+- The token is 256 random bits, so it cannot be guessed. Over the API key, the server asks Redmine whether it accepts the key before it hands out a link, so a wrong key fills no store.
+
+The URL never holds the Redmine API key or an OAuth token. The store never holds a usable credential either. It keeps each record under the SHA-256 of the link's token, sealed with AES-GCM under a key made from the token itself. Someone who reads the store learns neither the links nor the credentials. Only the request that brings the token can open its record.
+
+The server leaves the token out of its log. It writes no request URL, and a failed upload logs the error with the credential replaced, never the link. A proxy in front of the server may log request paths, and then a token sits in its access log. By then the link is usually used, and it expires minutes later. Keep such logs private, or leave the path out of them.
+
+The server lists the tool only with an https public URL, or an http one on localhost, because a link in clear text would expose a short-lived upload right on the network. The agent sees the link in the conversation, like every tool result, so a transcript holds it until it expires. Redmine keeps an upload that nothing attaches until an admin prunes it, so a link misused within its lifetime adds at most one stray file of up to the limit.
 
 ## Which credentials the server hides
 

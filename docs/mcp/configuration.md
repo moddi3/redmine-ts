@@ -53,3 +53,12 @@ When a flag and `REDMINE_MCP_ACCESS` both set the access mode, the strictest one
 | `REDMINE_OAUTH_CLIENT_ID`          | The Redmine application's UID.                                                                                                                                                                                                                                                                                                                                                        |
 | `REDMINE_OAUTH_CLIENT_SECRET`      | The Redmine application's secret.                                                                                                                                                                                                                                                                                                                                                     |
 | `REDMINE_PUBLIC_URL`               | Optional. Redmine's URL as browsers reach it, when `REDMINE_URL` is an internal address such as `http://localhost:3000`. Sign-in sends browsers there. Token requests and the REST API keep using `REDMINE_URL`. The default is `REDMINE_URL`.                                                                                                                                        |
+
+## Upload link settings
+
+Over `--http` with an https `REDMINE_MCP_PUBLIC_URL`, or an http one on localhost, the server lists [`attachments_upload_link`](workflow-tools.md#send-a-file-over-http-with-an-upload-link). Two optional settings change its links. Either one without such a public URL stops the server at startup.
+
+| Environment variable                | Meaning                                                                                        |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `REDMINE_MCP_UPLOAD_LINK_MAX_BYTES` | The most bytes one link accepts. The default is 5,242,880, Redmine's default attachment limit. |
+| `REDMINE_MCP_UPLOAD_LINK_SECONDS`   | How long a link works, from 1 to 3600 seconds. The default is 300.                             |

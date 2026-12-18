@@ -1,10 +1,10 @@
 import type { Access, RedmineVersion } from "@redmine-ts/sdk";
 import { catalogTools } from "./catalog-tools.ts";
-import type { Plugin } from "./plugins.ts";
 import { isListed } from "./tools.ts";
 import { saveTool } from "./workflow/attachments.ts";
 import { WORKFLOW_GROUP } from "./workflow/define.ts";
 import { pluginTools, WORKFLOW_TOOL_NAMES, workflowTools } from "./workflow/index.ts";
+import type { WorkflowSettings } from "./workflow/index.ts";
 
 export const TOOL_GROUPS: ReadonlyMap<string, ReadonlyArray<string>> = new Map(
   [
@@ -57,11 +57,11 @@ export function noneListed(
   tools: ReadonlySet<string>,
   access: Access,
   version: RedmineVersion | undefined,
-  dir?: string,
-  plugins: ReadonlyArray<Plugin> = [],
+  settings: WorkflowSettings = {},
 ): string | undefined {
+  const { plugins = [] } = settings;
   const selectable = [
-    ...workflowTools(access, dir),
+    ...workflowTools(access, settings),
     ...catalogTools,
     ...pluginTools(access),
   ].filter((tool) => tools.has(tool.name) && isListed(tool, access, version));
@@ -72,7 +72,11 @@ export function noneListed(
   if (needsPlugin?.plugin !== undefined) {
     return `no tool that is listed without the ${needsPlugin.plugin} plugin setting (REDMINE_MCP_PLUGINS, --plugins, or the plugins option), which ${needsPlugin.name} needs`;
   }
-  if (dir === undefined && tools.has(saveTool.name) && isListed(saveTool, access, version)) {
+  if (
+    settings.dir === undefined &&
+    tools.has(saveTool.name) &&
+    isListed(saveTool, access, version)
+  ) {
     return `no tool that is listed without a files directory, which ${saveTool.name} needs.`;
   }
   return `no tool that the "${access}" access mode lists${version ? ` for Redmine ${version}` : ""}`;

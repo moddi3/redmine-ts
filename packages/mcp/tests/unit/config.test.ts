@@ -356,6 +356,63 @@ describe("parseCli --http", () => {
   });
 });
 
+describe("parseCli --http with upload links", () => {
+  const https = {
+    REDMINE_URL: "https://tracker.example.com/redmine",
+    REDMINE_MCP_PUBLIC_URL: "https://mcp.example.com/mcp",
+  };
+
+  it("passes the link settings to the handler", () => {
+    expect(
+      parseCli(["--http"], {
+        ...https,
+        REDMINE_MCP_UPLOAD_LINK_MAX_BYTES: "1048576",
+        REDMINE_MCP_UPLOAD_LINK_SECONDS: "120",
+      }),
+    ).toMatchObject({
+      kind: "http",
+      options: { uploadLinks: { maxBytes: 1_048_576, ttlSeconds: 120 } },
+    });
+    const command = parseCli(["--http"], https);
+    expect(command.kind === "http" && command.options).not.toHaveProperty("uploadLinks");
+  });
+
+  it.each([
+    [{ REDMINE_MCP_UPLOAD_LINK_MAX_BYTES: "5MiB" }, "must be a whole number of bytes"],
+    [{ REDMINE_MCP_UPLOAD_LINK_MAX_BYTES: "0" }, "must be at least 1"],
+    [{ REDMINE_MCP_UPLOAD_LINK_MAX_BYTES: "99999999999999999999" }, "must be a whole number"],
+    [{ REDMINE_MCP_UPLOAD_LINK_SECONDS: "99999999999999999999" }, "must be a whole number"],
+    [{ REDMINE_MCP_UPLOAD_LINK_SECONDS: "0" }, "must be from 1 to 3600 seconds"],
+    [{ REDMINE_MCP_UPLOAD_LINK_SECONDS: "3601" }, "must be from 1 to 3600 seconds"],
+    [
+      {
+        REDMINE_MCP_UPLOAD_LINK_SECONDS: "60",
+        REDMINE_MCP_PUBLIC_URL: "http://mcp.example.com/mcp",
+      },
+      "REDMINE_MCP_UPLOAD_LINK_SECONDS needs REDMINE_MCP_PUBLIC_URL to be https, or http on localhost",
+    ],
+    [
+      { REDMINE_MCP_UPLOAD_LINK_MAX_BYTES: "10", REDMINE_MCP_PUBLIC_URL: undefined },
+      "REDMINE_MCP_UPLOAD_LINK_MAX_BYTES needs REDMINE_MCP_PUBLIC_URL",
+    ],
+  ])("refuses %j", (extra, message) => {
+    const command = parseCli(["--http"], { ...https, ...extra });
+    expect(command.kind).toBe("error");
+    expect(command.kind === "error" && command.message).toContain(message);
+  });
+
+  it("lets --tools select attachments_upload_link where links are served", () => {
+    expect(parseCli(["--http", "--tools", "attachments_upload_link"], https)).toMatchObject({
+      kind: "http",
+      options: { tools: ["attachments_upload_link"] },
+    });
+    const command = parseCli(["--http", "--tools", "attachments_upload_link"], {
+      REDMINE_URL: https.REDMINE_URL,
+    });
+    expect(command.kind).toBe("error");
+  });
+});
+
 describe("parseCli --http with OAuth", () => {
   const SECRET = "c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3JldA==";
   const oauth = {

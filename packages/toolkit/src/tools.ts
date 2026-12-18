@@ -40,10 +40,34 @@ export interface LocalFiles {
   ): Promise<{ path: string; bytes: number }>;
 }
 
+/** A file that an upload link sends to Redmine, as one entry of `uploads` names it once uploaded. */
+export interface UploadLinkFile {
+  filename: string;
+  content_type?: string;
+  description?: string;
+}
+
+/**
+ * Hands out one-time URLs that stream a file to Redmine's uploads.json with the credentials of the
+ * caller who asked for them. The MCP server's HTTP handler builds one for each request.
+ */
+export interface UploadLinks {
+  /** The most bytes one link accepts. */
+  readonly maxBytes: number;
+  /**
+   * One link for each file, in order, or none when it rejects. `expiresAt` is in seconds since the
+   * epoch.
+   */
+  create(
+    files: ReadonlyArray<UploadLinkFile>,
+  ): Promise<ReadonlyArray<{ filename: string; url: string; expiresAt: number }>>;
+}
+
 export interface ToolContext {
   readonly access: Access;
   readonly lookups: Lookups;
   readonly files: LocalFiles | undefined;
+  readonly uploadLinks: UploadLinks | undefined;
   readonly budget: ResultBudget;
 }
 

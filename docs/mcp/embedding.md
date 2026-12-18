@@ -128,20 +128,58 @@ export function grantStore(keys: DurableObjectNamespace<GrantKey>): GrantStore {
 }
 ```
 
-Bind the `GrantKey` Durable Object as `GRANTS`, and pass `grantStore` to the handler:
+## Share the upload link store on Workers
+
+With an https `publicUrl`, the handler lists `attachments_upload_link`, and the upload often reaches another isolate than the tool call that made the link. [Upload links](http-server.md#upload-links) explains what the store holds. This adapter keeps one Durable Object per link, so taking a link is atomic. Save it as `upload-link-store.ts`:
+
+```ts
+import { DurableObject } from "cloudflare:workers";
+import type { UploadLinkStore } from "@redmine-ts/mcp";
+
+/** One object per link: its storage calls do not interleave, so get-then-delete is atomic. */
+export class UploadLink extends DurableObject {
+  async put(record: string, ttlSeconds: number): Promise<void> {
+    const until = Date.now() + ttlSeconds * 1000;
+    await this.ctx.storage.put({ record, until });
+    await this.ctx.storage.setAlarm(until);
+  }
+  async take(): Promise<string | undefined> {
+    const record = await this.ctx.storage.get<string>("record");
+    const until = await this.ctx.storage.get<number>("until");
+    await this.ctx.storage.deleteAll();
+    return until !== undefined && until > Date.now() ? record : undefined;
+  }
+  override async alarm(): Promise<void> {
+    await this.ctx.storage.deleteAll();
+  }
+}
+
+export function uploadLinkStore(links: DurableObjectNamespace<UploadLink>): UploadLinkStore {
+  return {
+    put: (key, record, ttlSeconds) => links.get(links.idFromName(key)).put(record, ttlSeconds),
+    take: (key) => links.get(links.idFromName(key)).take(),
+  };
+}
+```
+
+Bind the `GrantKey` Durable Object as `GRANTS` and the `UploadLink` one as `UPLOAD_LINKS`, then pass both stores to the handler:
 
 ```ts
 import { createRedmineMcpHandler } from "@redmine-ts/mcp";
 import { grantStore } from "./grant-store.ts";
 import type { GrantKey } from "./grant-store.ts";
+import { uploadLinkStore } from "./upload-link-store.ts";
+import type { UploadLink } from "./upload-link-store.ts";
 
 export { GrantKey } from "./grant-store.ts";
+export { UploadLink } from "./upload-link-store.ts";
 
 interface Env {
   AUTH_SECRET: string;
   CLIENT_ID: string;
   CLIENT_SECRET: string;
   GRANTS: DurableObjectNamespace<GrantKey>;
+  UPLOAD_LINKS: DurableObjectNamespace<UploadLink>;
 }
 
 let handler: ((request: Request) => Promise<Response>) | undefined;
@@ -158,6 +196,7 @@ export default {
         fetchClientMetadata: (input, init) => fetch(input, init),
         store: grantStore(env.GRANTS),
       },
+      uploadLinks: { store: uploadLinkStore(env.UPLOAD_LINKS) },
     });
     return handler(request);
   },

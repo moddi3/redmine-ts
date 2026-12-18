@@ -66,10 +66,21 @@ const SHOWING_IMAGES_IN_EITHER = `To show an image in notes, write ![](shot.png)
 
 const MAX_UPLOAD_FILES = 20;
 
+const UPLOAD_LINK_TOOL = "attachments_upload_link";
+
+const FileMeta = {
+  content_type: z
+    .string()
+    .optional()
+    .describe("Such as text/plain. Redmine may infer it from the filename instead."),
+  description: z.string().optional().describe("Kept on the attachment once it is attached."),
+};
+
 export function uploadTool(
   dir: string | undefined,
   textFormatting: TextFormatting | undefined,
   readsMore: boolean,
+  links: boolean,
 ): ToolSpec {
   const sources =
     dir === undefined
@@ -80,6 +91,9 @@ export function uploadTool(
     title: "Upload files",
     description: [
       `Uploads up to ${MAX_UPLOAD_FILES} files to Redmine, the first step of attaching them. Each entry of files gives ${sources}, at most ${humanSize(MAX_UPLOAD_BYTES)}.`,
+      ...(links
+        ? [`For a file on your machine, ${UPLOAD_LINK_TOOL} sends it without base64.`]
+        : []),
       "Returns {uploads}, one reference {token, filename, content_type, description} per file, in order.",
       `Next: pass uploads as the uploads array of ${ATTACH_TOOLS}, such as issues_update {issue_id: 7, notes: "Logs", uploads}.`,
       "If a file fails after others were sent, the error holds their uploads and the failed index.",
@@ -99,14 +113,7 @@ export function uploadTool(
                   ? "The name the attachment gets, such as build.log."
                   : "The name the attachment gets, such as build.log. Defaults to the last segment of path.",
               ),
-            content_type: z
-              .string()
-              .optional()
-              .describe("Such as text/plain. Redmine may infer it from the filename instead."),
-            description: z
-              .string()
-              .optional()
-              .describe("Kept on the attachment once it is attached."),
+            ...FileMeta,
             content_text: z.string().optional().describe("The file as UTF-8 text."),
             content_base64: z.string().optional().describe("The file's bytes, base64-encoded."),
             ...(dir === undefined
@@ -150,6 +157,59 @@ export function uploadTool(
       return { structured: { uploads } };
     },
   });
+}
+
+export function uploadLinkTool(maxBytes: number): ToolSpec {
+  return defineTool({
+    name: UPLOAD_LINK_TOOL,
+    title: "Get upload links",
+    description: [
+      `Returns one-time links that send up to ${MAX_UPLOAD_FILES} files from your machine to Redmine, so their bytes never pass through the conversation.`,
+      "Send each file in one request: curl -sS --data-binary @<local path> '<url>'.",
+      `It answers {token, filename, content_type, description}, the same reference attachments_upload returns: pass it in the uploads array of ${ATTACH_TOOLS}.`,
+      `A link works once, takes at most ${humanSize(maxBytes)}, and expires at expires_at. A refused upload answers {error} and needs a new link.`,
+      "The upload runs as you. Redmine keeps an unattached upload until an admin prunes it, so upload only what you attach.",
+    ].join(" "),
+    input: z.strictObject({
+      files: z
+        .array(
+          z.strictObject({
+            filename: z.string().min(1).describe("The name the attachment gets, such as shot.png."),
+            ...FileMeta,
+          }),
+        )
+        .min(1)
+        .max(MAX_UPLOAD_FILES),
+    }),
+    output: z.object({
+      links: z.array(z.object({ filename: z.string(), url: z.string() })),
+      expires_at: z.string().describe("When the links stop working, in UTC."),
+      max_bytes: z.int().describe("The most bytes one link accepts."),
+    }),
+    ...BY_METHOD.POST,
+    run: async (_rm, { files }, { uploadLinks }) => {
+      if (uploadLinks === undefined) {
+        throw invalidInput("this server hands out no upload links");
+      }
+      const created = await uploadLinks.create(files).catch(unmade);
+      const expiresAt = Math.min(...created.map((link) => link.expiresAt));
+      return {
+        structured: {
+          links: created.map(({ filename, url }) => ({ filename, url })),
+          expires_at: new Date(expiresAt * 1000).toISOString(),
+          max_bytes: uploadLinks.maxBytes,
+        },
+      };
+    },
+  });
+}
+
+function unmade(error: unknown): never {
+  if (RedmineError.is(error)) {
+    throw error;
+  }
+  const reason = error instanceof Error ? error.message : String(error);
+  throw new ToolError(`No upload link was made: ${reason}`, { kind: "upload_link_failed" });
 }
 
 interface Entry {
