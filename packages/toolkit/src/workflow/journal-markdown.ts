@@ -6,7 +6,6 @@ export function journalHeading(journal: JournalEntry): string {
   return `#note-${journal.note}, ${journal.created_on}, ${journal.user ?? "unknown user"} (journal ${journal.id}${journal.private_notes ? ", private notes" : ""})`;
 }
 
-/** A journal's changes, then its notes quoted. */
 export function journalBody(journal: JournalEntry): Array<string> {
   const lines = journal.changes.flatMap((change) =>
     "diff" in change

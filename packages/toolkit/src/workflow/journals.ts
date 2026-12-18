@@ -85,7 +85,6 @@ export interface JournalEntry {
   readonly changes: Array<Change>;
 }
 
-/** How one journal reads, with ids in its changes resolved to names. */
 export function journalEntry(
   issue: Issue,
   journal: Journal,

@@ -288,7 +288,6 @@ export const issueContextTool: ToolSpec = defineTool({
   },
 });
 
-/** The whole notes of each journal in `full`, by journal id. */
 type WholeNotes = ReadonlyMap<number, WholeText>;
 
 /**
@@ -462,7 +461,7 @@ async function journalPage(
   const entries = new Map(
     candidates.map((journal) => {
       const rest = whole.has(journal.id) ? NEVER_CLIP : journalRest(issue.id, journal.id);
-      const entry: IssueContext["journals"][number] = journalEntry(issue, journal, names, rest);
+      const entry = journalEntry(issue, journal, names, rest);
       return [journal, { entry, notes: clip(entry.notes, TEXT_CAP, rest, budget) }];
     }),
   );

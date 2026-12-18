@@ -72,7 +72,6 @@ describeServers("long text in ranges", (server) => {
     return { result, structured };
   }
 
-  /** Pages `uri` to its end through text_read, passing the hash of the first range back each time. */
   async function readToEnd(uri: string): Promise<{ text: string; parts: number; hash: string }> {
     const parts: Array<Read> = [];
     let offset: number | null = 0;

@@ -16,7 +16,6 @@ export interface TextTemplate {
   readonly mimeType: string;
 }
 
-/** A template with the pattern its URIs match and how to read the text one names. */
 interface TextSource extends TextTemplate {
   readonly pattern: RegExp;
   read(rm: Client, lookups: Lookups, segments: ReadonlyArray<string | undefined>): Promise<string>;
@@ -132,7 +131,6 @@ export function notesUri(issueId: number, journalId: number): string {
   return `redmine://issues/${issueId}/journals/${journalId}/notes`;
 }
 
-/** The source that serves `uri`, with its segments decoded, or undefined for another URI or a malformed one. */
 function sourceOf(
   uri: string,
 ): { source: TextSource; segments: Array<string | undefined> } | undefined {
@@ -162,7 +160,6 @@ export function textLink(uri: string): ResourceLink {
   return { type: "resource_link", uri, name, title, mimeType };
 }
 
-/** The whole text a URI of `TEXT_TEMPLATES` names, or undefined for another URI or a malformed one. */
 export async function readText(
   rm: Client,
   lookups: Lookups,

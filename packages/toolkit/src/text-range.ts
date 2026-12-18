@@ -30,7 +30,6 @@ export const TextRange: z.ZodObject<{
 
 export type TextRange = z.output<typeof TextRange>;
 
-/** A text with the resource that holds it, as a range names them. */
 export interface WholeText {
   readonly text: string;
   readonly uri: string;
