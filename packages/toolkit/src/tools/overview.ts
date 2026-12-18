@@ -1,48 +1,31 @@
 import { jsonBytes } from "../result-budget.ts";
 import type { ResultBudget } from "../result-budget.ts";
-import { startWithin, wholeText } from "../text-range.ts";
-import type { TextRange } from "../text-range.ts";
+import { rangeOf, startWithin, withTextField } from "../text-range.ts";
+import type { TextPart, TextRange, WholeText } from "../text-range.ts";
 
 /** The most bytes an overview's text takes as JSON. */
 export function overviewSize({ bytes }: ResultBudget): number {
   return Math.floor(bytes / 8);
 }
 
-export interface Overview {
-  readonly text: string;
-  readonly range: TextRange;
-}
-
 /**
- * The start of `text` that takes `overviewSize` bytes as JSON, as range 0 of `uri`, or undefined when the text is
- * smaller or when `field` and `<field>_range` would take as many bytes as `field` whole with `<field>_hash`.
+ * The start of `whole` that takes `overviewSize` bytes as JSON, or undefined when the text is smaller or when `field`
+ * and `<field>_range` would take as many bytes as `field` whole with `<field>_hash`.
  */
-export async function overview(
-  text: string,
-  uri: string,
+export function overview(
+  whole: WholeText,
   field: string,
   budget: ResultBudget,
-): Promise<Overview | undefined> {
+): TextPart | undefined {
   const size = overviewSize(budget);
-  if (jsonBytes(text) <= size) {
+  if (jsonBytes(whole.text) <= size) {
     return undefined;
   }
-  const end = startWithin(text, size);
-  const { hash } = await wholeText(text, uri);
-  const cut = {
-    text: text.slice(0, end),
-    range: {
-      offset: 0,
-      next_offset: end,
-      total_length: text.length,
-      remaining: text.length - end,
-      uri,
-      hash,
-    },
-  };
-  const shown = { [field]: cut.text, [`${field}_range`]: cut.range };
-  const whole = { [field]: text, [`${field}_hash`]: hash };
-  return budget.size(shown) < budget.size(whole) ? cut : undefined;
+  const end = startWithin(whole.text, size);
+  const cut = { text: whole.text.slice(0, end), range: rangeOf(whole, 0, end) };
+  return budget.size(withTextField({}, field, cut)) < budget.size(withTextField({}, field, whole))
+    ? cut
+    : undefined;
 }
 
 export function textReadLine(

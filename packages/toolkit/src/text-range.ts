@@ -43,6 +43,11 @@ export interface WholeText<Uri extends string | null = string> {
   readonly hash: string;
 }
 
+export interface TextPart {
+  readonly text: string;
+  readonly range: TextRange;
+}
+
 const HASH_CHARS = 12;
 
 export async function wholeText<Uri extends string | null>(
@@ -123,7 +128,7 @@ export function cutTail<T, Uri extends string | null = string>(
   return part(partStart(text, text.length - room));
 }
 
-function rangeOf<Uri extends string | null>(
+export function rangeOf<Uri extends string | null>(
   { text, uri, hash }: WholeText<Uri>,
   offset: number,
   end: number,
@@ -163,10 +168,42 @@ export function startWithin(text: string, bytes: number): number {
   );
 }
 
-/**
- * `record` with the first range of `field` and `<field>_range` in place of any `<field>_hash`, or with `<field>_hash`
- * beside the whole text when it fits. An empty text gets neither.
- */
+type WithHash<R, F extends string> = Omit<R, `${F}_range`> & {
+  readonly [K in `${F}_hash`]: string;
+};
+
+type WithRange<R, F extends string> = Omit<R, `${F}_hash`> & {
+  readonly [K in `${F}_range`]: TextRange;
+};
+
+export function withTextField<R extends object, F extends string>(
+  record: R,
+  field: F,
+  shown: WholeText,
+): WithHash<R, F>;
+export function withTextField<R extends object, F extends string>(
+  record: R,
+  field: F,
+  shown: TextPart,
+): WithRange<R, F>;
+export function withTextField<R extends object, F extends string>(
+  record: R,
+  field: F,
+  shown: WholeText | TextPart,
+): WithHash<R, F> | WithRange<R, F>;
+export function withTextField(
+  record: JsonObject,
+  field: string,
+  shown: WholeText | TextPart,
+): JsonObject {
+  if ("range" in shown) {
+    const { [`${field}_hash`]: _, ...rest } = record;
+    return { ...rest, [field]: shown.text, [`${field}_range`]: shown.range };
+  }
+  const { [`${field}_range`]: _, ...rest } = record;
+  return { ...rest, [field]: shown.text, [`${field}_hash`]: shown.hash };
+}
+
 export async function cutField(
   record: JsonObject,
   field: string,
@@ -177,27 +214,23 @@ export async function cutField(
   if (typeof text !== "string" || text === "") {
     return record;
   }
-  const { [`${field}_hash`]: _, ...rest } = record;
-  return cutText(await wholeText(text, uri), 0, budget, "offset", true, (part, range, cut) =>
-    cut
-      ? { ...rest, [field]: part, [`${field}_range`]: range }
-      : { ...record, [`${field}_hash`]: range.hash },
+  const whole = await wholeText(text, uri);
+  return cutText(whole, 0, budget, "offset", true, (part, range, cut) =>
+    withTextField(record, field, cut ? { text: part, range } : whole),
   );
 }
 
 export const TEXT_HASH =
   "Present when the text came whole: names this version of it, as hash in a <field>_range does.";
 
+export const TEXT_RANGE =
+  "Present when the text was cut to fit the result budget: for the next part, call text_read with uri, next_offset as offset, and hash.";
+
 export function hashOutput(): Schema {
   return { type: "string", description: TEXT_HASH };
 }
 
 export function rangeOutput(): Schema {
-  const { $schema: _, ...schema } = jsonSchema(
-    TextRange.describe(
-      "Present when the text was cut to fit the result budget: for the next part, call text_read with uri, next_offset as offset, and hash.",
-    ),
-    "output",
-  );
+  const { $schema: _, ...schema } = jsonSchema(TextRange.describe(TEXT_RANGE), "output");
   return schema;
 }

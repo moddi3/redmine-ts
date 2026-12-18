@@ -4,7 +4,8 @@ import { BY_METHOD } from "../catalog-tools.ts";
 import { roundHours } from "../hours.ts";
 import { fittingCount, jsonBytes } from "../result-budget.ts";
 import type { ResultBudget } from "../result-budget.ts";
-import { TEXT_HASH, TextRange, wholeText } from "../text-range.ts";
+import { TEXT_HASH, TextRange, wholeText, withTextField } from "../text-range.ts";
+import type { TextPart, WholeText } from "../text-range.ts";
 import { descriptionUri, journalUri, notesUri, textLink } from "../text-resources.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { UNTRUSTED } from "../user-text.ts";
@@ -24,7 +25,6 @@ import {
 import type { JournalEntry } from "../workflows/journals.ts";
 import type { Lookups } from "../workflows/lookups.ts";
 import { overview, overviewLine } from "./overview.ts";
-import type { Overview } from "./overview.ts";
 
 export const DEFAULT_JOURNALS = 20;
 const MAX_JOURNALS = 100;
@@ -344,15 +344,13 @@ async function firstPage(
   fit: boolean,
   checklists: boolean,
 ): Promise<FirstPage> {
-  const [page, children, checklist, cut, whole] = await Promise.all([
+  const [page, children, checklist, whole] = await Promise.all([
     journalPage(rm, lookups, issue, input, budget),
     childrenOf(rm, issue),
     checklists ? checklistOf(rm, issue.id) : {},
-    issue.description
-      ? overview(issue.description, descriptionUri(issue.id), "description", budget)
-      : undefined,
     issue.description ? wholeText(issue.description, descriptionUri(issue.id)) : undefined,
   ]);
+  const cut = whole === undefined ? undefined : overview(whole, "description", budget);
   const fields = Object.fromEntries(
     Object.entries(issue).filter(([key]) => !(INCLUDES as ReadonlyArray<string>).includes(key)),
   );
@@ -365,14 +363,9 @@ async function firstPage(
         (count) => ({ attachments: files.slice(0, count) }),
       )
     : files.length;
+  const record = { ...roundHours(fields), id: issue.id, subject: issue.subject, description };
   const head = {
-    issue: {
-      ...roundHours(fields),
-      id: issue.id,
-      subject: issue.subject,
-      description,
-      ...(whole === undefined ? {} : { description_hash: whole.hash }),
-    },
+    issue: whole === undefined ? record : withTextField(record, "description", whole),
     allowed_statuses: (issue.allowed_statuses ?? []).map(({ id, name, is_closed }) => ({
       id,
       name,
@@ -389,16 +382,7 @@ async function firstPage(
       : { watchers: issue.watchers.map(({ id, name }) => ({ id, name })) }),
   };
   const short =
-    cut === undefined
-      ? head
-      : {
-          ...head,
-          issue: {
-            ...withoutKey(head.issue, "description_hash"),
-            description: cut.text,
-            description_range: cut.range,
-          },
-        };
+    cut === undefined ? head : { ...head, issue: withTextField(record, "description", cut) };
   const complete = { ...head, attachments: files, attachments_omitted: 0 };
   return fitJournalPage({ complete, described: head, short }, page, fit ? budget : undefined);
 }
@@ -427,11 +411,12 @@ async function journalPage(
     newest.map(async (journal) => {
       const entry = journalEntry(issue, journal, labels, journalUri(issue.id, journal.id));
       const uri = notesUri(issue.id, journal.id);
-      const [cut, whole] = await Promise.all([
-        overview(entry.notes, uri, "notes", budget),
-        entry.notes === "" ? undefined : wholeText(entry.notes, uri),
-      ]);
-      return { entry: whole === undefined ? entry : { ...entry, notes_hash: whole.hash }, cut };
+      const whole = entry.notes === "" ? undefined : await wholeText(entry.notes, uri);
+      return {
+        entry,
+        whole,
+        cut: whole === undefined ? undefined : overview(whole, "notes", budget),
+      };
     }),
   );
   const pageOf = (count: number) => entries.slice(entries.length - count);
@@ -446,9 +431,7 @@ async function journalPage(
       const omitted = range.length - page.length;
       const first = page[0]?.entry.id;
       return {
-        journals: page.map((journal) =>
-          wholeNotes.has(journal.entry.id) ? journal.entry : shown(journal),
-        ),
+        journals: page.map((journal) => shown(journal, wholeNotes.has(journal.entry.id))),
         journals_total: all.length,
         journals_omitted: omitted,
         journals_before: first !== undefined && omitted > 0 ? first : null,
@@ -457,21 +440,12 @@ async function journalPage(
   };
 }
 
-function shown({
-  entry,
-  cut,
-}: {
-  entry: JournalEntry & { readonly notes_hash?: string };
-  cut: Overview | undefined;
-}) {
-  return cut === undefined
-    ? entry
-    : { ...withoutKey(entry, "notes_hash"), notes: cut.text, notes_range: cut.range };
-}
-
-function withoutKey<T extends object, K extends keyof T>(record: T, key: K): Omit<T, K> {
-  const { [key]: _, ...rest } = record;
-  return rest;
+function shown(
+  { entry, whole, cut }: { entry: JournalEntry; whole?: WholeText; cut?: TextPart },
+  asWhole: boolean,
+) {
+  const text = asWhole ? whole : (cut ?? whole);
+  return text === undefined ? entry : withTextField(entry, "notes", text);
 }
 
 interface Heads<H> {
