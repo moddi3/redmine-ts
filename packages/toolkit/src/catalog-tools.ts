@@ -7,7 +7,7 @@ import { roundHours } from "./hours.ts";
 import { portable } from "./portable.ts";
 import { fitJournals, fitPage } from "./result-budget.ts";
 import type { ResultBudget } from "./result-budget.ts";
-import { cutField, cutText, rangeOutput, wholeText } from "./text-range.ts";
+import { cutField, cutText, hashOutput, rangeOutput, wholeText } from "./text-range.ts";
 import { descriptionUri, journalUri, notesUri, textLink, wikiUri } from "./text-resources.ts";
 import type {
   AdminOnly,
@@ -361,14 +361,20 @@ function toolFor(entry: CatalogEntry): ToolSpec {
         return {
           ...common,
           inputSchema: entry.inputSchema,
-          outputSchema: withProperties(output.schema, { text_range: rangeOutput() }),
+          outputSchema: withProperties(output.schema, {
+            text_range: rangeOutput(),
+            text_hash: hashOutput(),
+          }),
           budgeted: true,
           returnsRanges: true,
           run: async (rm, input, { budget }) => {
             const page = await record(rm, input);
             const uri = wikiUri(String(input.project_id), String(page.title), Number(page.version));
             const cut = await cutField(page, "text", uri, budget);
-            return { structured: cut, extra: cut === page ? [] : [textLink(uri)] };
+            return {
+              structured: cut,
+              extra: cut !== page && "text_range" in cut ? [textLink(uri)] : [],
+            };
           },
         };
       }
@@ -431,6 +437,7 @@ function issueOutput(schema: JsonSchema): JsonSchema {
   const detail = details?.items;
   return withProperties(schema, {
     description_range: rangeOutput(),
+    description_hash: hashOutput(),
     ...JOURNAL_CURSOR,
     ...(journal === undefined
       ? {}
@@ -439,6 +446,7 @@ function issueOutput(schema: JsonSchema): JsonSchema {
             ...journals,
             items: withProperties(journal, {
               notes_range: rangeOutput(),
+              notes_hash: hashOutput(),
               ...(detail === undefined
                 ? {}
                 : { details: { ...details, items: { anyOf: [detail, DIFF_DETAIL] } } }),
@@ -455,23 +463,35 @@ function journalsOf(record: JsonObject): Array<JsonObject> {
 async function cutIssue(record: Item, budget: ResultBudget) {
   const id = Number(record.id);
   const uri = descriptionUri(id);
-  let issue = await cutField(record, "description", uri, budget);
-  const links: Array<ResourceLink> = issue === record ? [] : [textLink(uri)];
   const notes = await Promise.all(
-    journalsOf(record).map((journal) =>
-      wholeText(
-        typeof journal.notes === "string" ? journal.notes : "",
-        notesUri(id, Number(journal.id)),
-      ),
+    journalsOf(record).map(async (journal) =>
+      typeof journal.notes === "string" && journal.notes !== ""
+        ? wholeText(journal.notes, notesUri(id, Number(journal.id)))
+        : undefined,
     ),
   );
+  const hashed = notes.some((whole) => whole !== undefined)
+    ? {
+        ...record,
+        journals: journalsOf(record).map((journal, at) => {
+          const whole = notes[at];
+          return whole === undefined ? journal : { ...journal, notes_hash: whole.hash };
+        }),
+      }
+    : record;
+  let issue = await cutField(hashed, "description", uri, budget);
+  const links: Array<ResourceLink> =
+    issue !== hashed && "description_range" in issue ? [textLink(uri)] : [];
   for (const [at, whole] of [...notes.entries()].toReversed()) {
     if (budget.size(issue) <= budget.bytes) {
       break;
     }
+    if (whole === undefined) {
+      continue;
+    }
     const start = issue;
     const journals = journalsOf(start);
-    const journal = journals[at] ?? {};
+    const { notes_hash: _, ...journal } = journals[at] ?? {};
     issue = cutText(whole, 0, budget, "offset", false, (part, notes_range, cut) =>
       cut
         ? { ...start, journals: journals.with(at, { ...journal, notes: part, notes_range }) }

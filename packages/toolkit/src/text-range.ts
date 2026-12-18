@@ -187,7 +187,10 @@ const isHigh = (text: string, at: number) => /[\uD800-\uDBFF]/.test(text.charAt(
 
 const isLow = (text: string, at: number) => /[\uDC00-\uDFFF]/.test(text.charAt(at));
 
-/** `record` with the first range of `field` and `<field>_range` beside it, or `record` itself when it fits. */
+/**
+ * `record` with the first range of `field` and `<field>_range` beside it, or with `<field>_hash` beside the whole
+ * text when it fits. An empty text gets neither.
+ */
 export async function cutField(
   record: JsonObject,
   field: string,
@@ -195,12 +198,21 @@ export async function cutField(
   budget: ResultBudget,
 ): Promise<JsonObject> {
   const text = record[field];
-  if (typeof text !== "string") {
+  if (typeof text !== "string" || text === "") {
     return record;
   }
   return cutText(await wholeText(text, uri), 0, budget, "offset", true, (part, range, cut) =>
-    cut ? { ...record, [field]: part, [`${field}_range`]: range } : record,
+    cut
+      ? { ...record, [field]: part, [`${field}_range`]: range }
+      : { ...record, [`${field}_hash`]: range.hash },
   );
+}
+
+export const TEXT_HASH =
+  "Present when the text came whole: names this version of it, as hash in a <field>_range does.";
+
+export function hashOutput(): Schema {
+  return { type: "string", description: TEXT_HASH };
 }
 
 export function rangeOutput(): Schema {

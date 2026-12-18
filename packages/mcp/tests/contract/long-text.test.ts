@@ -27,12 +27,14 @@ interface Range {
 interface WikiPage {
   text: string;
   text_range?: Range;
+  text_hash?: string;
 }
 
 interface Issue {
   description: string;
   description_range?: Range;
-  journals?: Array<{ id: number; notes: string; notes_range?: Range }>;
+  description_hash?: string;
+  journals?: Array<{ id: number; notes: string; notes_range?: Range; notes_hash?: string }>;
 }
 
 interface Read {
@@ -259,6 +261,63 @@ describeServers("long text in ranges", (server) => {
     expect(markdown?.text).toContain("> Reply 0:\n> Reply 1: ");
     expect(markdown?.text).not.toContain("text_read");
     expect((await readToEnd(journalUri)).text).toBe(markdown?.text);
+  });
+
+  it("names a whole description, note and wiki page with the hash text_read gives for the stored text", async () => {
+    const issue = await sdk.issues.create({
+      project_id: server.projectIdentifier,
+      subject: `Whole text ${marker}`,
+      description: "First line\nSecond line",
+    });
+    cleanup.push(async () => {
+      await sdk.issues.delete({ issue_id: issue.id });
+    });
+    await sdk.issues.update({ issue_id: issue.id, notes: "A note\non two lines" });
+    const [journal] = (await sdk.issues.get({ issue_id: issue.id, include: ["journals"] }))
+      .journals;
+    const descriptionUri = `redmine://issues/${issue.id}/description`;
+    const notesUri = `redmine://issues/${issue.id}/journals/${journal!.id}/notes`;
+    const hashAt = async (uri: string) =>
+      (await call<Read>("text_read", { uri })).structured.range.hash;
+    const [descriptionHash, notesHash] = [await hashAt(descriptionUri), await hashAt(notesUri)];
+    expect(descriptionHash).toBe(hashOf("First line\r\nSecond line"));
+
+    const { structured: record } = await call<Issue>("issues_get", {
+      issue_id: issue.id,
+      include: ["journals"],
+    });
+    expect(record).not.toHaveProperty("description_range");
+    expect(record.description_hash).toBe(descriptionHash);
+    expect(record.journals?.[0]?.notes_hash).toBe(notesHash);
+
+    const { structured: context } = await call<{
+      issue: Issue;
+      journals: NonNullable<Issue["journals"]>;
+    }>("issue_context", { issue_id: issue.id });
+    expect(context.issue.description_hash).toBe(descriptionHash);
+    expect(context.journals[0]?.notes_hash).toBe(notesHash);
+
+    const project = await sdk.projects.create({
+      name: `${marker}-whole`,
+      identifier: `${marker}-whole`,
+      enabled_module_names: ["wiki"],
+    });
+    cleanup.push(async () => {
+      await sdk.projects.delete({ project_id: project.id });
+    });
+    await sdk.wiki.update({
+      project_id: project.identifier,
+      wiki_page_title: "Short_page",
+      text: "Install\nRun it",
+    });
+    const { structured: page } = await call<WikiPage>("wiki_get", {
+      project_id: project.identifier,
+      wiki_page_title: "Short_page",
+    });
+    expect(page).not.toHaveProperty("text_range");
+    expect(page.text_hash).toBe(
+      await hashAt(`redmine://projects/${project.identifier}/wiki/Short_page?version=1`),
+    );
   });
 
   it("returns a 400 KB log from attachments_download as a first range that text_read pages to its end, and its end with from_end", async () => {

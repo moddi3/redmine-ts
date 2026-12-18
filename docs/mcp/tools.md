@@ -108,24 +108,24 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 
 | Tools setting                  | Plugins      | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
 | ------------------------------ | ------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |
-| (every tool)                   | (none)       | full      |   102 | 302,572 |        136,300 |       103,108 |       39,347 |
-| (every tool)                   | (none)       | no-delete |    83 | 285,411 |        133,336 |        97,345 |       35,391 |
-| (every tool)                   | (none)       | read-only |    47 | 179,218 |         98,281 |        46,550 |       23,415 |
-| `workflow`                     | (none)       | full      |    11 |  63,336 |         41,508 |         9,607 |        9,501 |
-| `workflow`                     | (none)       | no-delete |    11 |  63,438 |         41,508 |         9,607 |        9,603 |
-| `workflow`                     | (none)       | read-only |     7 |  45,875 |         31,477 |         6,364 |        6,272 |
-| `issues,time_entries`          | (none)       | full      |    15 |  64,712 |         30,542 |        24,103 |        6,634 |
-| `issues,time_entries`          | (none)       | no-delete |    10 |  59,440 |         29,762 |        21,878 |        5,532 |
-| `issues,time_entries`          | (none)       | read-only |     5 |  33,282 |         18,582 |        10,410 |        3,168 |
-| `workflow,issues,time_entries` | (none)       | full      |    25 | 125,064 |         70,814 |        33,084 |       15,239 |
-| `workflow,issues,time_entries` | (none)       | no-delete |    20 | 119,894 |         70,034 |        30,859 |       14,239 |
-| `workflow,issues,time_entries` | (none)       | read-only |    11 |  76,173 |         48,823 |        16,148 |        8,544 |
-| (every tool)                   | `checklists` | full      |   103 | 306,800 |        137,653 |       104,956 |       40,118 |
-| (every tool)                   | `checklists` | no-delete |    84 | 289,659 |        134,689 |        99,193 |       36,182 |
-| (every tool)                   | `checklists` | read-only |    47 | 179,894 |         98,906 |        46,550 |       23,466 |
-| `workflow,checklists`          | `checklists` | full      |    12 |  67,564 |         42,861 |        11,455 |       10,272 |
-| `workflow,checklists`          | `checklists` | no-delete |    12 |  67,686 |         42,861 |        11,455 |       10,394 |
-| `workflow,checklists`          | `checklists` | read-only |     7 |  46,551 |         32,102 |         6,364 |        6,323 |
+| (every tool)                   | (none)       | full      |   102 | 303,561 |        137,289 |       103,108 |       39,347 |
+| (every tool)                   | (none)       | no-delete |    83 | 286,400 |        134,325 |        97,345 |       35,391 |
+| (every tool)                   | (none)       | read-only |    47 | 180,207 |         99,270 |        46,550 |       23,415 |
+| `workflow`                     | (none)       | full      |    11 |  63,622 |         41,794 |         9,607 |        9,501 |
+| `workflow`                     | (none)       | no-delete |    11 |  63,724 |         41,794 |         9,607 |        9,603 |
+| `workflow`                     | (none)       | read-only |     7 |  46,161 |         31,763 |         6,364 |        6,272 |
+| `issues,time_entries`          | (none)       | full      |    15 |  64,998 |         30,828 |        24,103 |        6,634 |
+| `issues,time_entries`          | (none)       | no-delete |    10 |  59,726 |         30,048 |        21,878 |        5,532 |
+| `issues,time_entries`          | (none)       | read-only |     5 |  33,568 |         18,868 |        10,410 |        3,168 |
+| `workflow,issues,time_entries` | (none)       | full      |    25 | 125,636 |         71,386 |        33,084 |       15,239 |
+| `workflow,issues,time_entries` | (none)       | no-delete |    20 | 120,466 |         70,606 |        30,859 |       14,239 |
+| `workflow,issues,time_entries` | (none)       | read-only |    11 |  76,745 |         49,395 |        16,148 |        8,544 |
+| (every tool)                   | `checklists` | full      |   103 | 307,789 |        138,642 |       104,956 |       40,118 |
+| (every tool)                   | `checklists` | no-delete |    84 | 290,648 |        135,678 |        99,193 |       36,182 |
+| (every tool)                   | `checklists` | read-only |    47 | 180,883 |         99,895 |        46,550 |       23,466 |
+| `workflow,checklists`          | `checklists` | full      |    12 |  67,850 |         43,147 |        11,455 |       10,272 |
+| `workflow,checklists`          | `checklists` | no-delete |    12 |  67,972 |         43,147 |        11,455 |       10,394 |
+| `workflow,checklists`          | `checklists` | read-only |     7 |  46,837 |         32,388 |         6,364 |        6,323 |
 
 ### Choose tools by group
 
@@ -286,17 +286,19 @@ In those journals, a description change over 350 characters or on several lines,
 
 A list pages through its items, but one record can hold a text that alone passes the budget, such as a 200 KB wiki page. These tools return such a text in ranges:
 
-| Tool                                                  | Text                                            | Range field               | Continue with                        |
-| ----------------------------------------------------- | ----------------------------------------------- | ------------------------- | ------------------------------------ |
-| `wiki_get`, `wiki_get_version`, `wiki_get_start_page` | The page's `text`                               | `text_range`              | `text_read`                          |
-| `issues_get`                                          | The `description`                               | `description_range`       | `text_read`                          |
-| `issues_get` with `include: ["journals"]`             | The `notes` of a journal that stays on the page | `notes_range`             | `text_read`                          |
-| `issue_context`                                       | The issue's `description`                       | `issue.description_range` | `text_read`                          |
-| `issue_context`                                       | The `notes` of a journal on the page            | `notes_range`             | `text_read`                          |
-| `attachments_download`                                | The `text` of a text attachment up to 5 MiB     | `text_range`              | `text_read`                          |
-| `raw_request`                                         | The response's compact JSON, in `response_text` | `response_range`          | `raw_request` with `response_offset` |
+| Tool                                                  | Text                                            | Range field               | Hash field when whole    | Continue with                        |
+| ----------------------------------------------------- | ----------------------------------------------- | ------------------------- | ------------------------ | ------------------------------------ |
+| `wiki_get`, `wiki_get_version`, `wiki_get_start_page` | The page's `text`                               | `text_range`              | `text_hash`              | `text_read`                          |
+| `issues_get`                                          | The `description`                               | `description_range`       | `description_hash`       | `text_read`                          |
+| `issues_get` with `include: ["journals"]`             | The `notes` of a journal that stays on the page | `notes_range`             | `notes_hash`             | `text_read`                          |
+| `issue_context`                                       | The issue's `description`                       | `issue.description_range` | `issue.description_hash` | `text_read`                          |
+| `issue_context`                                       | The `notes` of a journal on the page            | `notes_range`             | `notes_hash`             | `text_read`                          |
+| `attachments_download`                                | The `text` of a text attachment up to 5 MiB     | `text_range`              | none                     | `text_read`                          |
+| `raw_request`                                         | The response's compact JSON, in `response_text` | `response_range`          | none                     | `raw_request` with `response_offset` |
 
-A text comes whole, with no range field and no link, while the whole result fits the budget or the range would hold all of it. Otherwise the text was cut. The field holds one range of the text, and the range field beside it holds `{offset, next_offset, total_length, remaining, uri, hash}`:
+A text comes whole, with no range field and no link, while the whole result fits the budget or the range would hold all of it. A whole text that is not empty carries the hash field of the table beside it. It holds the `hash` that the text's range would carry, so a description, a journal's notes and a wiki page name their version whether they come whole or cut. An empty text carries neither field.
+
+A text that does not come whole was cut. The field holds one range of the text, and the range field beside it holds `{offset, next_offset, total_length, remaining, uri, hash}`:
 
 - `offset` is where the range starts, and `total_length` is the length of the whole text. Both count UTF-16 code units, as JavaScript counts a string's length.
 - `next_offset` is where the next range starts, and `null` after the last one.

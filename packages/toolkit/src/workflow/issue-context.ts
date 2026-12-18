@@ -4,7 +4,7 @@ import { BY_METHOD } from "../catalog-tools.ts";
 import { roundHours } from "../hours.ts";
 import { fittingCount, jsonBytes } from "../result-budget.ts";
 import type { ResultBudget } from "../result-budget.ts";
-import { TextRange } from "../text-range.ts";
+import { TEXT_HASH, TextRange, wholeText } from "../text-range.ts";
 import { descriptionUri, journalUri, notesUri, textLink } from "../text-resources.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { UNTRUSTED } from "../user-text.ts";
@@ -65,6 +65,7 @@ const IssueSchema = z
     description_range: TextRange.optional().describe(
       "Present when a long description was cut to its start: text_read with uri, next_offset as offset, and hash returns the rest.",
     ),
+    description_hash: z.string().optional().describe(TEXT_HASH),
     start_date: day,
     due_date: day,
     done_ratio: z.number().optional(),
@@ -158,6 +159,7 @@ const IssueContextSchema = z.object({
         notes_range: TextRange.optional().describe(
           "Present when long notes were cut to their start: text_read with uri, next_offset as offset, and hash returns the rest.",
         ),
+        notes_hash: z.string().optional().describe(TEXT_HASH),
         private_notes: z.boolean(),
         changes: z.array(
           z.union([
@@ -335,13 +337,14 @@ async function firstPage(
   fit: boolean,
   checklists: boolean,
 ): Promise<FirstPage> {
-  const [page, children, checklist, cut] = await Promise.all([
+  const [page, children, checklist, cut, whole] = await Promise.all([
     journalPage(rm, lookups, issue, input, budget),
     childrenOf(rm, issue),
     checklists ? checklistOf(rm, issue.id) : {},
     issue.description
       ? overview(issue.description, descriptionUri(issue.id), "description", budget)
       : undefined,
+    issue.description ? wholeText(issue.description, descriptionUri(issue.id)) : undefined,
   ]);
   const fields = Object.fromEntries(
     Object.entries(issue).filter(([key]) => !(INCLUDES as ReadonlyArray<string>).includes(key)),
@@ -356,7 +359,13 @@ async function firstPage(
       )
     : files.length;
   const head = {
-    issue: { ...roundHours(fields), id: issue.id, subject: issue.subject, description },
+    issue: {
+      ...roundHours(fields),
+      id: issue.id,
+      subject: issue.subject,
+      description,
+      ...(whole === undefined ? {} : { description_hash: whole.hash }),
+    },
     allowed_statuses: (issue.allowed_statuses ?? []).map(({ id, name, is_closed }) => ({
       id,
       name,
@@ -377,7 +386,11 @@ async function firstPage(
       ? head
       : {
           ...head,
-          issue: { ...head.issue, description: cut.text, description_range: cut.range },
+          issue: {
+            ...withoutKey(head.issue, "description_hash"),
+            description: cut.text,
+            description_range: cut.range,
+          },
         };
   const complete = { ...head, attachments: files, attachments_omitted: 0 };
   return fitJournalPage({ complete, described: head, short }, page, fit ? budget : undefined);
@@ -406,10 +419,12 @@ async function journalPage(
   const entries = await Promise.all(
     newest.map(async (journal) => {
       const entry = journalEntry(issue, journal, labels, journalUri(issue.id, journal.id));
-      return {
-        entry,
-        cut: await overview(entry.notes, notesUri(issue.id, journal.id), "notes", budget),
-      };
+      const uri = notesUri(issue.id, journal.id);
+      const [cut, whole] = await Promise.all([
+        overview(entry.notes, uri, "notes", budget),
+        entry.notes === "" ? undefined : wholeText(entry.notes, uri),
+      ]);
+      return { entry: whole === undefined ? entry : { ...entry, notes_hash: whole.hash }, cut };
     }),
   );
   const pageOf = (count: number) => entries.slice(entries.length - count);
@@ -435,8 +450,17 @@ async function journalPage(
   };
 }
 
-function shown({ entry, cut }: { entry: JournalEntry; cut: Overview | undefined }) {
-  return cut === undefined ? entry : { ...entry, notes: cut.text, notes_range: cut.range };
+function shown({ entry, cut }: { entry: HashedEntry; cut: Overview | undefined }) {
+  return cut === undefined
+    ? entry
+    : { ...withoutKey(entry, "notes_hash"), notes: cut.text, notes_range: cut.range };
+}
+
+type HashedEntry = JournalEntry & { readonly notes_hash?: string };
+
+function withoutKey<T extends object, K extends keyof T>(record: T, key: K): Omit<T, K> {
+  const { [key]: _, ...rest } = record;
+  return rest;
 }
 
 interface Heads<H> {

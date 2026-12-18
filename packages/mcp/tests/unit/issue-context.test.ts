@@ -64,6 +64,15 @@ async function notesOverview(text: string, journal: number) {
   return { notes: part, notes_range: range };
 }
 
+/** `entry` with `shown` in place of its whole text, so without the hash a whole text carries. */
+function cutIn<T extends object, S extends Readonly<Record<string, unknown>>>(entry: T, shown: S) {
+  const fields = Object.keys(shown);
+  const cut = Object.entries(entry).filter(
+    ([key]) => !fields.some((field) => `${field}_hash` === key),
+  );
+  return { ...Object.fromEntries(cut), ...shown };
+}
+
 async function descriptionOverview(text: string) {
   const { part, range } = await overview(text, "redmine://issues/7/description");
   return { description: part, description_range: range };
@@ -1322,7 +1331,7 @@ describe("journals under the result budget", () => {
     const expected = {
       ...whole,
       journals: [
-        { ...whole.journals[0]!, ...(await notesOverview("a".repeat(5000), 1)) },
+        cutIn(whole.journals[0]!, await notesOverview("a".repeat(5000), 1)),
         whole.journals[1]!,
       ],
     };
@@ -1337,7 +1346,7 @@ describe("journals under the result budget", () => {
     const whole = await context((await serve(routes)).client, {});
     const expected = {
       ...whole,
-      journals: [{ ...whole.journals[0]!, ...(await notesOverview(older, 1)) }, whole.journals[1]!],
+      journals: [cutIn(whole.journals[0]!, await notesOverview(older, 1)), whole.journals[1]!],
     };
     const { client } = await serve(routes, {}, { maxResultBytes: bytes(expected) });
     expect(await context(client, {})).toEqual(expected);
@@ -1371,7 +1380,7 @@ describe("journals under the result budget", () => {
     expect(whole.journals.map(({ notes }) => notes)).toEqual([older, newer]);
     const expected = {
       ...whole,
-      journals: [{ ...whole.journals[0]!, ...(await notesOverview(older, 1)) }, whole.journals[1]!],
+      journals: [cutIn(whole.journals[0]!, await notesOverview(older, 1)), whole.journals[1]!],
     };
     const { client } = await serve(routes, {}, { maxResultBytes: bytes(expected) });
     expect(await context(client, args)).toEqual(expected);
@@ -1392,8 +1401,8 @@ describe("journals under the result budget", () => {
       const olderCut = await notesOverview(older, 1);
       const expected = {
         ...whole,
-        issue: { ...whole.issue, ...shown },
-        journals: [{ ...whole.journals[0]!, ...olderCut }, whole.journals[1]!],
+        issue: cutIn(whole.issue, shown),
+        journals: [cutIn(whole.journals[0]!, olderCut), whole.journals[1]!],
       };
       const fitting = await serve(routes, {}, { maxResultBytes: bytes(expected) });
       expect(await context(fitting.client, {})).toEqual(expected);
@@ -1415,7 +1424,7 @@ describe("journals under the result budget", () => {
     const newerCut = await notesOverview(newer, 2);
     const expected = {
       ...whole,
-      journals: [whole.journals[0]!, { ...whole.journals[1]!, ...newerCut }],
+      journals: [whole.journals[0]!, cutIn(whole.journals[1]!, newerCut)],
     };
     const olderCut = await notesOverview(older, 1);
     expect(newer.length - newerCut.notes.length).toBeLessThan(older.length - olderCut.notes.length);
@@ -1457,7 +1466,7 @@ describe("journals under the result budget", () => {
       });
       const whole = await context((await serve(routes)).client, {});
       const cut = await notesOverview(note, 1);
-      const expected = { ...whole, journals: [{ ...whole.journals[0]!, ...cut }] };
+      const expected = { ...whole, journals: [cutIn(whole.journals[0]!, cut)] };
       const { client } = await serve(routes, {}, { maxResultBytes: bytes(expected) });
       expect(await context(client, {})).toEqual(expected);
     },
@@ -1473,7 +1482,7 @@ describe("journals under the result budget", () => {
     >((await serve(routes)).client, { journals: 0 });
     const expected = {
       ...whole,
-      issue: { ...whole.issue, ...(await descriptionOverview(description)) },
+      issue: cutIn(whole.issue, await descriptionOverview(description)),
     };
     const { client } = await serve(routes, {}, { maxResultBytes: bytes(expected) });
     expect(await context(client, { journals: 0 })).toEqual(expected);

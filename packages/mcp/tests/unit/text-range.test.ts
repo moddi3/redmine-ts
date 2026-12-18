@@ -137,7 +137,15 @@ describe("a wiki page over the result budget", () => {
     const result = await callOk<Page>(client, "wiki_get", PAGE);
     expect(result.structuredContent.text).toBe("Short page");
     expect(result.structuredContent).not.toHaveProperty("text_range");
+    expect(result.structuredContent).toHaveProperty("text_hash", hashOf("Short page"));
     expect(result.content.map((block) => block.type)).toEqual(["text", "text"]);
+  });
+
+  it("carries the hash in the range alone when it cuts the text", async () => {
+    const { client } = await serve(wiki(text));
+    const page = (await callOk<Page>(client, "wiki_get", PAGE)).structuredContent;
+    expect(page.text_range?.hash).toBe(hashOf(text));
+    expect(page).not.toHaveProperty("text_hash");
   });
 
   it("cuts wiki_get_version the same way", async () => {
@@ -943,5 +951,106 @@ describe("a text attachment through attachments_download", () => {
         /attachment 42, short\.log, is 6\.0 MB, over the 5\.0 MB limit for reading an attachment as text/,
       );
     }
+  });
+});
+
+describe("the hash beside a whole text", () => {
+  const journal = (id: number, notes: string) => ({
+    id,
+    user: { id: 1, name: "Redmine Admin" },
+    notes,
+    created_on: "2026-10-03T10:00:00Z",
+    updated_on: "2026-10-03T10:00:00Z",
+    private_notes: false,
+    details: [],
+  });
+  const issue = (description: string, notes: ReadonlyArray<string>) => ({
+    id: 7,
+    project: { id: 1, name: "Web" },
+    tracker: { id: 1, name: "Bug" },
+    status: { id: 1, name: "New", is_closed: false },
+    priority: { id: 2, name: "Normal" },
+    author: { id: 1, name: "Redmine Admin" },
+    subject: "Hashes",
+    description,
+    start_date: null,
+    due_date: null,
+    done_ratio: 0,
+    is_private: false,
+    estimated_hours: null,
+    total_estimated_hours: null,
+    closed_on: null,
+    created_on: "2026-10-01T10:00:00Z",
+    updated_on: "2026-10-02T10:00:00Z",
+    journals: notes.map((text, at) => journal(at + 1, text)),
+  });
+  const routes = (description: string, notes: ReadonlyArray<string>): Routes => ({
+    "GET /issues/7.json": () => json({ issue: issue(description, notes) }),
+  });
+  interface Hashed {
+    description?: string;
+    description_hash?: string;
+    description_range?: Range;
+    journals?: Array<{ notes: string; notes_hash?: string; notes_range?: Range }>;
+  }
+
+  it("names a whole description and whole notes in issues_get as text_read's range does, and leaves empty notes without one", async () => {
+    const { client } = await serve(routes("Fix the login.", ["First note", ""]));
+    const record = (
+      await callOk<Hashed>(client, "issues_get", { issue_id: 7, include: ["journals"] })
+    ).structuredContent;
+    expect(record.description_hash).toBe(hashOf("Fix the login."));
+    expect(record.journals?.map((entry) => entry.notes_hash)).toEqual([
+      hashOf("First note"),
+      undefined,
+    ]);
+    const read = await callOk<Read>(client, "text_read", {
+      uri: "redmine://issues/7/journals/1/notes",
+    });
+    expect(read.structuredContent.range.hash).toBe(record.journals?.[0]?.notes_hash);
+  });
+
+  it("leaves an empty description without a hash", async () => {
+    const { client } = await serve(routes("", []));
+    const record = (await callOk<Hashed>(client, "issues_get", { issue_id: 7 })).structuredContent;
+    expect(record).not.toHaveProperty("description_hash");
+  });
+
+  it("drops the hash of notes that issues_get cuts, and keeps the one of a description it keeps whole", async () => {
+    const notes = "n".repeat(50_000);
+    const { client } = await serve(routes("Short", [notes]));
+    const record = (
+      await callOk<Hashed>(client, "issues_get", { issue_id: 7, include: ["journals"] })
+    ).structuredContent;
+    expect(record.description_hash).toBe(hashOf("Short"));
+    const [entry] = record.journals ?? [];
+    expect(entry?.notes_range?.hash).toBe(hashOf(notes));
+    expect(entry).not.toHaveProperty("notes_hash");
+  });
+
+  it("names a whole description and whole notes in issue_context, and a cut text by its range alone", async () => {
+    const long = "l".repeat(40_000);
+    const { client } = await serve(routes("Fix the login.", ["Short note", long]));
+    const context = (
+      await callOk<{ issue: Hashed; journals: NonNullable<Hashed["journals"]> }>(
+        client,
+        "issue_context",
+        { issue_id: 7 },
+      )
+    ).structuredContent;
+    expect(context.issue.description_hash).toBe(hashOf("Fix the login."));
+    const [short, cut] = context.journals;
+    expect(short?.notes_hash).toBe(hashOf("Short note"));
+    expect(cut?.notes_range?.hash).toBe(hashOf(long));
+    expect(cut).not.toHaveProperty("notes_hash");
+  });
+
+  it("names a cut description in issue_context by its range alone", async () => {
+    const description = "d".repeat(33_000);
+    const { client } = await serve(routes(description, []));
+    const { issue } = (await callOk<{ issue: Hashed }>(client, "issue_context", { issue_id: 7 }))
+      .structuredContent;
+    expect(issue.description_range?.hash).toBe(hashOf(description));
+    expect(issue).not.toHaveProperty("description_hash");
   });
 });
