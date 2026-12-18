@@ -7,13 +7,13 @@ const bootTimeoutMs = 10 * 60_000;
 
 export type Compose = (...args: Array<string>) => Promise<{ stdout: string }>;
 
-/** Runs `docker compose` against one compose file. */
-export function composeWith(file: string): Compose {
+export function composeWith(file: string, project: string): Compose {
   return async (...args) =>
-    run("docker", ["compose", "-f", file, ...args], { maxBuffer: 64 * 1024 * 1024 });
+    run("docker", ["compose", "-p", project, "-f", file, ...args], {
+      maxBuffer: 64 * 1024 * 1024,
+    });
 }
 
-/** Resolves once `url` answers 2xx, which on a fresh container means Rails has booted and migrated. */
 export async function waitForHttp(name: string, url: string) {
   const deadline = Date.now() + bootTimeoutMs;
   for (;;) {
@@ -32,7 +32,6 @@ export async function waitForHttp(name: string, url: string) {
   }
 }
 
-/** Runs `ruby` in `service` through `rails runner` and hands `parse` the JSON it prints after `marker`. */
 export async function runSeed<T>(
   compose: Compose,
   service: string,
@@ -87,7 +86,6 @@ function parseJson(text: string): Json {
   return parsed;
 }
 
-/** The value at `path` inside a JSON response, or undefined where the path leaves it. */
 export function at(value: Json | undefined, ...path: Array<string | number>): Json | undefined {
   let here = value;
   for (const key of path) {
@@ -108,7 +106,6 @@ export function expect(condition: unknown, message: string): asserts condition {
   }
 }
 
-/** Sends one REST request with `apiKey` and reads the JSON answer, if any. */
 export async function requestJson(
   baseUrl: string,
   apiKey: string,
@@ -129,10 +126,6 @@ export async function requestJson(
   return { status: response.status, json: text ? parseJson(text) : undefined };
 }
 
-/**
- * Prints PASS or FAIL for each named step of a smoke run and keeps going after a failure.
- * Sets a non-zero exit code once any step fails.
- */
 export function smokeStep(server: string) {
   return async (name: string, fn: () => Promise<string>) => {
     try {

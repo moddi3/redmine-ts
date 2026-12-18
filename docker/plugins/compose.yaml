@@ -1,5 +1,3 @@
-# Redmines with plugins, apart from the contract-test servers in docker/compose.yaml: its own project
-# name, ports and env file, so neither `up` nor `down` of one touches the other.
 # The images hold proprietary RedmineUP assets and must never be pushed. See ./Dockerfile.
 name: redmine-ts-plugins
 

@@ -61,7 +61,7 @@ You must pull the images first. From the repository root, `docker compose -f doc
 
 Checklists needs the `redmineup` gem, which the build pins to 1.1.19. Each image adds about 50 MB to its base image. On 2026-12-18, a first `up` that built both images from pulled base images took 53 seconds. A cold `up` with the images built takes about 15 seconds.
 
-**Never push or publish these images.** RedmineUP releases the Ruby code of Checklists under the GPL, but its stylesheets and JavaScript under the RedmineUP Proprietary Use License, which forbids redistributing them. The image name has no registry, and no workflow builds or pushes it. To free the disk, run `docker image rm redmine-ts-plugins-local:6.1 redmine-ts-plugins-local:7.0`. The next `up` builds them again.
+**Never push or publish these images.** RedmineUP releases the Ruby code of Checklists under the GPL, but its images, stylesheets, manuals and JavaScript under the RedmineUP Proprietary Use License, which forbids redistributing them. The image name has no registry, and no workflow builds or pushes it. To free the disk, run `docker image rm redmine-ts-plugins-local:6.1 redmine-ts-plugins-local:7.0`. The next `up` builds them again.
 
 The seed:
 
