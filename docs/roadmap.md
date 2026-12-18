@@ -14,7 +14,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | --------------------------------- | --------------------------------------------------------------------------------------------------- | ------------ | ---------------------------------------------------------- |
 | Next                              | [Read the method list of a metadata document](#read-the-method-list-of-a-metadata-document)         | MCP          |                                                            |
 | Next                              | [A stricter `aud`](#a-stricter-aud)                                                                 | MCP          |                                                            |
-| Next                              | [Big single results](#big-single-results)                                                           | MCP          | #190                                                       |
+| Next, partly done                 | [Big single results](#big-single-results)                                                           | MCP          | #168, #190                                                 |
 | Next, partly done                 | [Smaller tool schemas](#smaller-tool-schemas)                                                       | MCP          |                                                            |
 | Next                              | [Spec gaps the generator covers](#spec-gaps-the-generator-covers)                                   | SDK, MCP     |                                                            |
 | Next, partly done                 | [Curated triage toolset](#curated-triage-toolset)                                                   | Toolkit      |                                                            |
@@ -79,7 +79,11 @@ ChatGPT sends the token endpoint as `aud`, so the check keeps accepting it, as R
 
 ### Big single results
 
-The [result budget](#result-budget) trims list pages, `issues_get` journals, and `raw_request` responses. The other get tools still return the whole record. A long wiki page from `wiki_get` can pass the size a client accepts, and so can an issue whose description alone passes the budget.
+The [result budget](#result-budget) trims list pages, `issues_get` journals, and `raw_request` responses.
+
+Done: long text in one record comes in windows that fit the budget (#190). The wiki page tools window the page text, `issues_get` the description and the notes it keeps, and `issue_context` the notes of a journal in `full`. Each window comes with a resource link to the whole text. A contract test reads a wiki page of about 200 KB, a description of about 120,000 characters and a note of about 80,000 to their ends on Redmine 6.1 and 7.0, with every result within 32,000 bytes. [Read long text in windows](mcp/tools.md#read-long-text-in-windows) describes the windows and the resource templates.
+
+Open, from #168: `issues_get` still returns children, relations, changesets, attachments, watchers and journal details whole, so an issue with about 1,000 changesets can pass the budget. So can one journal whose details carry a long description twice. `issue_context` does not clip the changes of a journal in `full`. `projects_get`, `users_get`, `groups_get` and `news_get` return their includes whole, and stay that way until a real record needs a change. `attachments_download` keeps its own cap of 100 KiB of text.
 
 ### Smaller tool schemas
 
@@ -315,7 +319,7 @@ A key whose user is not an admin no longer gets those 14 tools in `tools/list`, 
 
 ### Result budget
 
-List pages and `issue_context` stop at a budget of 32,000 UTF-8 bytes, measured on one copy of the result's JSON. `REDMINE_MCP_MAX_RESULT_BYTES` changes the budget. [Result size](mcp/tools.md#result-size) lists the client limits under it. Russian text takes 1.6 to 1.75 bytes per character, so the server counts the budget in bytes. A page ends before the item that would pass the budget, and `next_offset` points at that item. `issue_context` pages older journals with `journals_before`.
+List pages, `issue_context`, `issues_get` and the wiki page tools stop at a budget of 32,000 UTF-8 bytes, measured on one copy of the result's JSON. `REDMINE_MCP_MAX_RESULT_BYTES` changes the budget. [Result size](mcp/tools.md#result-size) lists the client limits under it. Russian text takes 1.6 to 1.75 bytes per character, so the server counts the budget in bytes. A page ends before the item that would pass the budget, and `next_offset` points at that item. `issue_context` pages older journals with `journals_before`. A long text in one record comes in windows, as [Big single results](#big-single-results) records.
 
 ### After phase 4
 
