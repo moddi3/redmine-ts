@@ -566,6 +566,11 @@ export function interpret(
 const WIKI_PAGE_PATH = /^projects\/([^/]+)\/wiki\/([^/]+)(?:\/\d+)?$/;
 const TITLEIZE_REMOVES = /[ \t\n\v\f\r,./?;|:]/;
 
+/** Redmine answers 401 to a valid key on a path that does not end in a lower-case .json or .xml. */
+export function isApiPath(url: string): boolean {
+  return /\.(?:json|xml)$/.test(new URL(url, "http://redmine.invalid/").pathname);
+}
+
 export function withinBase(url: URL, base: BaseUrl): boolean {
   return url.origin === base.origin && url.pathname.startsWith(base.pathname);
 }

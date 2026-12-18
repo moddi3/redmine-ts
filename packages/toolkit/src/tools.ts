@@ -163,11 +163,6 @@ export function allows(access: Access, tier: Tier): boolean {
   return isAtLeastAsStrict(STRICTEST_ACCESS_ALLOWING[tier], access);
 }
 
-/** Redmine answers 401 to a valid key on a path that does not end in a lower-case .json or .xml. */
-export function isApiPath(url: string): boolean {
-  return /\.(?:json|xml)$/.test(new URL(url, "http://redmine.invalid/").pathname);
-}
-
 export interface Listing {
   readonly access: Access;
   readonly version: RedmineVersion | undefined;

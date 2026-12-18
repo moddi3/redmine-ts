@@ -14,7 +14,7 @@ export { checkTextFormatting, TEXT_FORMATTINGS } from "./text-formatting.ts";
 export { TEXT_TEMPLATES } from "./text-resources.ts";
 export type { TextTemplate } from "./text-resources.ts";
 export type { TextFormatting } from "./text-formatting.ts";
-export { allows, isApiPath } from "./tools.ts";
+export { allows } from "./tools.ts";
 export {
   noneListed,
   noneListedText,

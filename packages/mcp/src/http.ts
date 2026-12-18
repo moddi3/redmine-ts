@@ -12,7 +12,7 @@ import {
   verifyBearerToken,
 } from "@modelcontextprotocol/server";
 import type { AuthInfo } from "@modelcontextprotocol/server";
-import { createRedmine, RedmineError } from "@redmine-ts/sdk";
+import { createRedmine, isApiPath, RedmineError } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig } from "@redmine-ts/sdk";
 import { createBodyBudget, RETRY_AFTER_SECONDS } from "./body-budget.ts";
 import type { BodyRefusal } from "./body-budget.ts";
@@ -31,7 +31,6 @@ import {
   checkTextFormatting,
   DEFAULT_RESULT_BYTES,
   forLog,
-  isApiPath,
   MAX_UPLOAD_BYTES,
   noneListed,
   redactor,

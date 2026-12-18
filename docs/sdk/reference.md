@@ -89,6 +89,8 @@ const { boards } = (await rm.request({
 console.log(`${boards.length} boards`);
 ```
 
+Redmine accepts API credentials only on its REST formats. On any other path, such as `my/page`, it answers 401 even to a valid key, so `rm.request` then throws `unauthorized`. `isApiPath(url)` says whether `url`, absolute or relative to `baseUrl`, ends in a lower-case `.json` or `.xml`. Call it to tell that 401 from a refused key.
+
 ## Catalog for tool layers
 
 `@redmine-ts/sdk/catalog` describes every client method as data, for tool layers such as MCP servers and agent toolkits that turn methods into tools. It is a separate entrypoint, so an app that only calls the client never loads its schemas.

@@ -11,6 +11,7 @@ export type {
   SdkEvent,
 } from "./core/config.ts";
 export { RedmineError } from "./core/errors.ts";
+export { isApiPath } from "./core/wire.ts";
 export type { ErrorKind, RedmineErrorData } from "./core/errors.ts";
 export type { Cond, ListInput, Listing, Page } from "./core/listing.ts";
 export { checkUploads } from "./core/files.ts";
