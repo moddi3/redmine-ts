@@ -159,7 +159,10 @@ export function createRedmineTools(
   });
   const lookups = createLookups(rm);
   const budget = resultBudget(maxResultBytes);
-  const specs = [...workflowTools(access, files?.dir, textFormatting), ...catalogTools];
+  const specs = [
+    ...workflowTools(access, files?.dir, textFormatting, files?.readDirs !== undefined),
+    ...catalogTools,
+  ];
   const byName = new Map(specs.map((tool) => [tool.name, tool]));
   const chars = inlineChars(maxResultBytes);
   const answer = async (

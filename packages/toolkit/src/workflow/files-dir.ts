@@ -5,15 +5,27 @@ import { isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import type { LocalFiles } from "../tools.ts";
 import { invalidInput } from "./invalid-input.ts";
 
+export interface LocalFilesOptions {
+  /**
+   * Directories that `open` also reads, by absolute path, and never writes. Called on each such
+   * `open`, so the list may change. A directory that does not exist is skipped.
+   */
+  readonly readDirs?: () => ReadonlyArray<string> | Promise<ReadonlyArray<string>>;
+}
+
 /** Throws when `dir` does not exist. */
-export function localFiles(dir: string): LocalFiles {
+export function localFiles(dir: string, { readDirs }: LocalFilesOptions = {}): LocalFiles {
   const root = realpathSync.native(dir);
+  const others = async (): Promise<ReadonlyArray<string>> =>
+    readDirs === undefined ? [] : existing(await readDirs());
   return {
     dir: root,
+    ...(readDirs === undefined ? {} : { readDirs: others }),
     async open(path) {
-      const target = await fileInside(root, path);
+      const roots = isAbsolute(path) ? [root, ...(await others())] : [root];
+      const { inside, target } = await fileInside(roots, path);
       const { size } = await stat(target);
-      return { size, bytes: () => readChecked(root, path, target, size) };
+      return { size, bytes: () => readChecked(inside, path, target, size) };
     },
     async save(filename, fallback, body) {
       const { path, file } = await createUnique(root, filename, fallback);
@@ -34,21 +46,43 @@ export function localFiles(dir: string): LocalFiles {
   };
 }
 
-async function fileInside(root: string, path: string): Promise<string> {
+async function existing(dirs: ReadonlyArray<string>): Promise<ReadonlyArray<string>> {
+  const found = await Promise.all(dirs.map((dir) => realpath(dir).catch(() => undefined)));
+  return [...new Set(found.filter((dir) => dir !== undefined))];
+}
+
+/** A relative path resolves only against the first root, the files directory. */
+async function fileInside(
+  roots: ReadonlyArray<string>,
+  path: string,
+): Promise<{ inside: string; target: string }> {
+  const [first = "", ...rest] = roots;
+  const where =
+    rest.length === 0
+      ? `the files directory "${first}"`
+      : `the files directory "${first}" or the read directories ${rest.map((dir) => `"${dir}"`).join(", ")}`;
   let target: string;
   try {
-    target = await realpath(resolve(root, path));
+    target = await realpath(resolve(first, path));
   } catch {
-    throw invalidInput(`path "${path}" does not exist in the files directory "${root}"`);
+    throw invalidInput(`path "${path}" does not exist in ${where}`);
   }
-  const inside = relative(root, target);
-  if (inside === "" || inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
-    throw invalidInput(`path "${path}" resolves outside the files directory "${root}"`);
+  const inside = roots.find((root) => {
+    const within = relative(root, target);
+    return !(
+      within === "" ||
+      within === ".." ||
+      within.startsWith(`..${sep}`) ||
+      isAbsolute(within)
+    );
+  });
+  if (inside === undefined) {
+    throw invalidInput(`path "${path}" resolves outside ${where}`);
   }
   if (!(await stat(target)).isFile()) {
     throw invalidInput(`path "${path}" is not a regular file`);
   }
-  return target;
+  return { inside, target };
 }
 
 /**
@@ -73,8 +107,8 @@ async function readChecked(
   });
   try {
     const opened = await file.stat();
-    const again = await fileInside(root, path).catch(() => undefined);
-    const now = again === target ? await lstat(target).catch(() => undefined) : undefined;
+    const again = await fileInside([root], path).catch(() => undefined);
+    const now = again?.target === target ? await lstat(target).catch(() => undefined) : undefined;
     const where = await readlink(`/proc/self/fd/${file.fd}`).catch(() => target);
     if (
       !opened.isFile() ||

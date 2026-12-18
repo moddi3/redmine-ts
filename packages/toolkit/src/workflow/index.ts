@@ -14,6 +14,7 @@ function build(
   dir: string | undefined,
   saves: boolean,
   textFormatting?: TextFormatting,
+  readsMore = false,
 ): ReadonlyArray<ToolSpec> {
   return [
     issueContextTool,
@@ -22,7 +23,7 @@ function build(
     transitionTool(access),
     proposeUpdateTool,
     applyUpdateTool,
-    uploadTool(dir, textFormatting),
+    uploadTool(dir, textFormatting, readsMore),
     downloadTool(dir !== undefined),
     ...(saves ? [saveTool] : []),
     rawRequestTool(access),
@@ -40,11 +41,12 @@ export function workflowTools(
   access: Access,
   dir: string | undefined,
   textFormatting?: TextFormatting,
+  readsMore = false,
 ): ReadonlyArray<ToolSpec> {
-  const key = `${access} ${dir} ${textFormatting}`;
+  const key = `${access} ${dir} ${textFormatting} ${readsMore}`;
   let tools = toolsSharingSchemas.get(key);
   if (tools === undefined) {
-    tools = build(access, dir, dir !== undefined, textFormatting);
+    tools = build(access, dir, dir !== undefined, textFormatting, readsMore);
     for (const oldest of toolsSharingSchemas.keys()) {
       if (toolsSharingSchemas.size < KINDS_SHARING_SCHEMAS) {
         break;

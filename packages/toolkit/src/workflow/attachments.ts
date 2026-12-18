@@ -69,6 +69,7 @@ const MAX_UPLOAD_FILES = 20;
 export function uploadTool(
   dir: string | undefined,
   textFormatting: TextFormatting | undefined,
+  readsMore: boolean,
 ): ToolSpec {
   const sources =
     dir === undefined
@@ -116,7 +117,9 @@ export function uploadTool(
                     .min(1)
                     .optional()
                     .describe(
-                      `A file in the server's files directory "${dir}", relative to it or absolute.`,
+                      readsMore
+                        ? `A file in the server's files directory "${dir}", relative to it or absolute, or the absolute path of a file in a directory the server may read from. A refused path lists those directories.`
+                        : `A file in the server's files directory "${dir}", relative to it or absolute.`,
                     ),
                 }),
           }),

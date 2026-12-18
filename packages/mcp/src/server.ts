@@ -2,7 +2,13 @@
 // answering calls for the rest.
 
 import { ProtocolError, ProtocolErrorCode, Server } from "@modelcontextprotocol/server";
-import type { CacheHint, Tool } from "@modelcontextprotocol/server";
+import type {
+  CacheHint,
+  CallToolRequestParams,
+  InputRequiredResult,
+  ServerContext,
+  Tool,
+} from "@modelcontextprotocol/server";
 import type { RedmineConfig } from "@redmine-ts/sdk";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { createRedmineTools, UnknownToolError } from "@redmine-ts/toolkit";
@@ -13,6 +19,18 @@ import { withUserAgent } from "./user-agent.ts";
 
 export type RedmineMcpOptions = RedmineToolsOptions;
 
+/** The local directories of the client's MCP roots, which attachments_upload may read. `roots.ts` builds it. */
+export interface ClientRoots {
+  dirs(): Promise<ReadonlyArray<string>>;
+  /** A 2025-era client is asked once it initializes, and again when it says its roots changed. */
+  watch(server: Server): void;
+  /**
+   * The 2026-07-28 revision has no request from server to client, so a call that may need the roots
+   * gets an input-required result that asks for them, and the client calls again with them.
+   */
+  ask(params: CallToolRequestParams, ctx: ServerContext): InputRequiredResult | undefined;
+}
+
 const LIST_CACHE_HINT: CacheHint = { ttlMs: 5 * 60_000, cacheScope: "private" };
 
 /**
@@ -22,6 +40,15 @@ const LIST_CACHE_HINT: CacheHint = { ttlMs: 5 * 60_000, cacheScope: "private" };
 export function createRedmineMcpServer(
   config: RedmineConfig,
   options: RedmineMcpOptions = {},
+): Server {
+  return redmineMcpServer(config, options);
+}
+
+/** `roots` is for stdio only: the files that a stdio client's roots name are on the server's machine. */
+export function redmineMcpServer(
+  config: RedmineConfig,
+  options: RedmineMcpOptions,
+  roots?: ClientRoots,
 ): Server {
   const redmine = createRedmineTools({ ...config, fetch: withUserAgent(config.fetch) }, options);
   const listed = redmine.tools.map(({ tier, ...tool }) => ({
@@ -38,7 +65,13 @@ export function createRedmineMcpServer(
     },
   );
   server.setRequestHandler("tools/list", () => ({ tools: listed }));
-  server.setRequestHandler("tools/call", async (request, { mcpReq: { signal } }) => {
+  roots?.watch(server);
+  server.setRequestHandler("tools/call", async (request, ctx) => {
+    const asked = roots?.ask(request.params, ctx);
+    if (asked !== undefined) {
+      return asked;
+    }
+    const { signal } = ctx.mcpReq;
     const { name, arguments: args } = request.params;
     try {
       return await redmine.call(name, args, { signal });

@@ -22,6 +22,11 @@ export interface LocalFiles {
   /** Absolute, with its symlinks resolved. */
   readonly dir: string;
   /**
+   * Present when `open` also reads absolute paths in other directories, which it never writes.
+   * Returns those directories, with their symlinks resolved.
+   */
+  readonly readDirs?: () => Promise<ReadonlyArray<string>>;
+  /**
    * Refuses with kind invalid_input a path that is not a regular file inside the directory.
    * `bytes()` refuses the same way a file that changed after `open`.
    */
