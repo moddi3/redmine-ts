@@ -42,6 +42,8 @@ export interface RunRecord {
   retryAfterMs?: number;
   /** The host that served the model, for Claude Code. */
   apiHost?: string;
+  /** Claude Code's `ENABLE_TOOL_SEARCH` in the child, or `default`, which depends on the host. */
+  toolSearch?: string;
   /** The tools the client offered the model, from Claude Code's init event. */
   clientTools?: Array<string>;
   at: string;
@@ -65,6 +67,7 @@ export type Setup = Pick<
   | "effort"
   | "redmine"
   | "codemode"
+  | "apiHost"
 >;
 
 /** Runs share a row, and count toward each other's `--runs`, only when all of these match. */
@@ -79,6 +82,7 @@ export function groupKey(r: Setup & Pick<RunRecord, "task">): string {
     r.effort,
     r.redmine,
     r.codemode,
+    r.apiHost ?? "n/a",
     r.task,
   ]);
 }

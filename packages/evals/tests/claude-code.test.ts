@@ -1,16 +1,21 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import {
   apiHost,
   claudeCodeArgs,
   claudeCodeEnv,
   claudeCodeMcpConfig,
+  claudeCodeSandbox,
   describeInit,
   hermeticProblems,
   parseClaudeCodeOutput,
+  runClaudeCode,
 } from "../src/claude-code.ts";
-import { fieldsOf, isRateLimited } from "../src/events.ts";
+import { Refused } from "../src/child.ts";
+import { fieldsOf } from "../src/events.ts";
+import type { Fields } from "../src/events.ts";
 import { classify } from "../src/judge.ts";
 import { parseMcpLog } from "../src/calls.ts";
 
@@ -45,32 +50,71 @@ describe("parseClaudeCodeOutput", () => {
     expect(parsed.tools).toHaveLength(85);
   });
 
-  it("calls a run that ends on a 429 or an overload rate-limited", () => {
-    const head = trace.split("\n").slice(0, 2).join("\n");
-    const overloaded = [
-      head,
-      JSON.stringify({
-        type: "system",
-        subtype: "api_retry",
-        attempt: 1,
-        error_status: 529,
-        error: "overloaded",
-      }),
-      JSON.stringify({
-        type: "result",
-        subtype: "success",
-        is_error: true,
-        result: "API Error: Repeated 529 Overloaded errors",
-      }),
-    ].join("\n");
-    const parsed = parseClaudeCodeOutput(overloaded);
-    expect(parsed.finished).toBe(false);
-    expect(isRateLimited(parsed)).toBe(true);
-    const listed = parseMcpLog(
-      JSON.stringify({ kind: "list", tools: ["a"], readOnly: [], bytes: 1 }),
+  const head = trace.split("\n").slice(0, 2).join("\n");
+  const listed = parseMcpLog(
+    JSON.stringify({ kind: "list", tools: ["a"], readOnly: [], bytes: 1 }),
+  );
+  const outcome = (...events: Array<object>) =>
+    classify(
+      parseClaudeCodeOutput([head, ...events.map((e) => JSON.stringify(e))].join("\n")),
+      listed,
+      { timedOut: false, checked: true },
     );
-    expect(classify(parsed, listed, false)).toBe("rate_limited");
-    expect(classify(parseClaudeCodeOutput(trace), listed, false)).toBe("graded");
+  const failed = { type: "result", subtype: "success", is_error: true, api_error_status: null };
+
+  it("grades a finished run", () => {
+    expect(classify(parseClaudeCodeOutput(trace), listed, { timedOut: false, checked: true })).toBe(
+      "graded",
+    );
+  });
+
+  it("calls a run that ends on a 429 or an overload rate-limited, from the status fields", () => {
+    const retry = { type: "system", subtype: "api_retry", attempt: 1, error: "unknown" };
+    const parsed = parseClaudeCodeOutput(
+      [
+        head,
+        JSON.stringify({ ...retry, error_status: 529 }),
+        JSON.stringify({ ...failed, result: "API Error" }),
+      ].join("\n"),
+    );
+    expect(parsed.finished).toBe(false);
+    expect(parsed.rateLimited).toBe(true);
+    expect(outcome({ ...retry, error_status: 429 }, { ...failed, result: "API Error" })).toBe(
+      "rate_limited",
+    );
+    expect(outcome({ ...failed, api_error_status: 529, result: "API Error" })).toBe("rate_limited");
+  });
+
+  it("calls a run that hit the subscription's usage limit rate-limited", () => {
+    expect(outcome({ ...failed, result: "You've hit your limit · resets 3am" })).toBe(
+      "rate_limited",
+    );
+  });
+
+  it("grades a failed run whose numbers happen to read 429 or 529", () => {
+    const maxTurns = {
+      ...failed,
+      subtype: "error_max_turns",
+      is_error: true,
+      ttft_ms: 429,
+      duration_ms: 529,
+    };
+    const parsed = parseClaudeCodeOutput([head, JSON.stringify(maxTurns)].join("\n"));
+    expect(parsed.finished).toBe(false);
+    expect(parsed.rateLimited).toBe(false);
+    expect(outcome(maxTurns)).toBe("graded");
+  });
+
+  it("calls a run without an init event an error, since nothing checked it", () => {
+    const noInit = trace
+      .split("\n")
+      .filter((line) => !line.includes('"subtype": "init"'))
+      .join("\n");
+    const parsed = parseClaudeCodeOutput(noInit);
+    expect(parsed.init).toBeUndefined();
+    expect(classify(parsed, listed, { timedOut: false, checked: parsed.init !== undefined })).toBe(
+      "error",
+    );
   });
 });
 
@@ -93,20 +137,26 @@ describe("hermeticProblems", () => {
       { name: "redmine", status: "connected" },
       { name: "github", status: "connected" },
     ]);
-    init.set("plugins", [{ name: "pstack", path: "/Users/x/.claude/plugins/pstack" }]);
-    init.set("skills", ["deslop"]);
+    init.set("plugins", [
+      { name: "example-plugin", path: "/Users/x/.claude/plugins/example-plugin" },
+    ]);
+    init.set("skills", ["example-skill"]);
     init.set("slash_commands", ["review"]);
     init.set("memory_paths", { auto: "/Users/x/.claude/projects/p/memory/" });
+    init.set("additional_directories", ["/Users/x/notes"]);
     init.set("permissionMode", "bypassPermissions");
+    init.set("output_style", "Explanatory");
     expect(hermeticProblems(init, expected)).toEqual([
       "model is claude-sonnet-5-5, wanted claude-haiku-5-5",
       'MCP servers are ["redmine (connected)","github (connected)"], wanted only redmine, connected',
       "tools outside our server: Bash, mcp__github__search",
-      "plugins: pstack",
+      "plugins: example-plugin",
       "slash_commands: review",
-      "skills: deslop",
+      "skills: example-skill",
+      "additional_directories: /Users/x/notes",
       'memory: {"auto":"/Users/x/.claude/projects/p/memory/"}',
       "permission mode is bypassPermissions, wanted dontAsk",
+      "output style is Explanatory",
     ]);
   });
 
@@ -193,5 +243,52 @@ describe("claudeCodeArgs", () => {
       "cli.mjs",
     ]);
     expect(redmine.get("env")).toEqual({ REDMINE_URL: "http://r", REDMINE_API_KEY: "k" });
+  });
+});
+
+describe("runClaudeCode", () => {
+  const spec = { command: ["node", "cli.mjs"], url: "http://r", apiKey: "k" };
+  const options = { model: "claude-haiku-5-5", effort: "low", prompt: "Hi", timeoutMs: 3000 };
+  const parent = { ANTHROPIC_AUTH_TOKEN: "token-value" };
+
+  // A stand-in for `claude` that prints an init event, then waits.
+  async function fakeClaude(dir: string, init: Fields) {
+    const events = join(dir, "events.jsonl");
+    await writeFile(events, `${JSON.stringify(Object.fromEntries(init))}\n`);
+    const bin = join(dir, "claude");
+    await writeFile(bin, `#!/bin/sh\ncat '${events}'\nexec sleep 30\n`, { mode: 0o755 });
+    return bin;
+  }
+
+  it("kills a run as soon as its init event shows more than our server", async () => {
+    const box = await claudeCodeSandbox(spec);
+    try {
+      const init = new Map(initOf(trace));
+      init.set("cwd", box.project);
+      init.set("tools", [...parseClaudeCodeOutput(trace).tools, "Bash"]);
+      const bin = await fakeClaude(box.tmp, init);
+      const run = runClaudeCode(bin, box, options, parent);
+      await expect(run).rejects.toBeInstanceOf(Refused);
+      await expect(run).rejects.toThrow(
+        "Claude Code loaded more than our server: tools outside our server: Bash",
+      );
+    } finally {
+      await box.remove();
+    }
+  });
+
+  it("lets a run with a clean init event go on", async () => {
+    const box = await claudeCodeSandbox(spec);
+    try {
+      const init = new Map(initOf(trace));
+      init.set("cwd", box.project);
+      const bin = await fakeClaude(box.tmp, init);
+      const out = await runClaudeCode(bin, box, options, parent);
+      expect(out.timedOut).toBe(true);
+      expect(parseClaudeCodeOutput(out.stdout).init?.get("cwd")).toBe(box.project);
+      expect(out.toolSearch).toBe("default");
+    } finally {
+      await box.remove();
+    }
   });
 });

@@ -124,8 +124,10 @@ describe("classify", () => {
   );
 
   it("calls a timeout spent waiting out a provider limit rate-limited", () => {
-    expect(classify(parseAgentOutput(limit), listed, true)).toBe("rate_limited");
-    expect(classify(parseAgentOutput(""), listed, true)).toBe("error");
+    expect(classify(parseAgentOutput(limit), listed, { timedOut: true, checked: true })).toBe(
+      "rate_limited",
+    );
+    expect(classify(parseAgentOutput(""), listed, { timedOut: true, checked: true })).toBe("error");
   });
 });
 
@@ -291,7 +293,7 @@ describe("summarize", () => {
     expect(table).toContain("| off | status | 1/1 |");
   });
 
-  it("keeps runs of another harness, client, model, effort or Redmine in their own rows", () => {
+  it("keeps runs of another harness, client, model, effort, API host or Redmine in their own rows", () => {
     const base = record({});
     const keys = [
       base,
@@ -301,8 +303,9 @@ describe("summarize", () => {
       record({ client: "claude-code" }),
       record({ model: "claude-haiku-5-5" }),
       record({ effort: "medium" }),
+      record({ apiHost: "proxy.example.com" }),
     ].map(groupKey);
-    expect(new Set(keys).size).toBe(7);
+    expect(new Set(keys).size).toBe(8);
     const old = JSON.stringify({ ...base, harnessSha: undefined });
     expect(parseRecords(old)[0]?.harnessSha).toBe("unknown");
   });

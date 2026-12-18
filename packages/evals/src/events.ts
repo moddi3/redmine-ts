@@ -7,6 +7,8 @@ export interface AgentTrace {
   tokens: Tokens;
   errors: Array<string>;
   finished: boolean;
+  /** A provider limit or overload stopped or delayed a request to the model. */
+  rateLimited: boolean;
   retryAfterMs: number | undefined;
 }
 
@@ -108,15 +110,17 @@ export function parseAgentOutput(stdout: string, stderr = ""): AgentTrace {
     tokens,
     errors,
     finished,
+    rateLimited: errors.some((line) => mentionsLimit(line)),
     retryAfterMs,
   };
 }
 
-const rateLimit =
-  /rate.?limit|too many requests|\b429\b|\b529\b|overloaded|quota|free usage|usage limit/i;
+const limitWords =
+  /rate.?limit|too many requests|\b429\b|\b529\b|overloaded|quota|free usage|usage limit|hit your (?:\w+ )?limit/i;
 
-export function isRateLimited(trace: AgentTrace): boolean {
-  return trace.errors.some((line) => rateLimit.test(line));
+/** Whether an error message, never a whole event, names a provider limit or overload. */
+export function mentionsLimit(text: string): boolean {
+  return limitWords.test(text);
 }
 
 export type Verdict = { said: "done" } | { said: "not done"; reason: string } | { said: "nothing" };

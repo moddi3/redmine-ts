@@ -151,7 +151,10 @@ function client(): Client {
   return values.client;
 }
 
-function clientSetup(): Pick<Setup, "client" | "clientVersion" | "model" | "effort" | "codemode"> {
+function clientSetup(): Pick<
+  Setup,
+  "client" | "clientVersion" | "model" | "effort" | "codemode" | "apiHost"
+> {
   if (client() === "opencode") {
     return {
       client: "opencode",
@@ -170,6 +173,7 @@ function clientSetup(): Pick<Setup, "client" | "clientVersion" | "model" | "effo
     model: values.model ?? CLAUDE_CODE_MODEL,
     effort: values.effort,
     codemode: "n/a",
+    apiHost: apiHost(process.env),
   };
 }
 
@@ -182,8 +186,10 @@ interface Context extends Setup {
 }
 
 interface AgentRun {
-  out: Exit & { callLog: string };
+  out: Exit & { callLog: string; toolSearch?: string };
   trace: AgentTrace;
+  /** Whether the hermetic check covered this run. */
+  checked: boolean;
   /** What Claude Code's init event shows that the run loaded. */
   loaded?: { tools: Array<string>; description: string };
 }
@@ -197,7 +203,7 @@ async function prepareAgent(
     return {
       run: async (prompt) => {
         const out = await runAgent(values.opencode, box, prompt, ctx.timeoutMs);
-        return { out, trace: parseAgentOutput(out.stdout, out.stderr) };
+        return { out, trace: parseAgentOutput(out.stdout, out.stderr), checked: true };
       },
       remove: () => box.remove(),
     };
@@ -211,7 +217,13 @@ async function prepareAgent(
       const { init } = trace;
       const loaded =
         init === undefined ? undefined : { tools: trace.tools, description: describeInit(init) };
-      return { out, trace, ...(loaded === undefined ? {} : { loaded }) };
+      // runClaudeCode refuses a bad init event, so a run without one is the only unchecked run.
+      return {
+        out,
+        trace,
+        checked: init !== undefined,
+        ...(loaded === undefined ? {} : { loaded }),
+      };
     },
     remove: () => box.remove(),
   };
@@ -249,13 +261,12 @@ async function oneRun(ctx: Context, task: Task, run: number): Promise<RunRecord>
   const agent = await prepareAgent(ctx);
   try {
     const { issues, before, ran, after } = await observe(ctx, task, agent);
-    const { out, trace, loaded } = ran;
+    const { out, trace, checked, loaded } = ran;
     if (loaded !== undefined && !described.has(ctx.arm)) {
       log(`${ctx.arm}: hermetic check passed: ${loaded.description}`);
       described.add(ctx.arm);
     }
     const mcp = parseMcpLog(out.callLog);
-    const unchecked = ctx.client === "claude-code" && loaded === undefined;
     const evidence = {
       issues,
       before,
@@ -277,7 +288,7 @@ async function oneRun(ctx: Context, task: Task, run: number): Promise<RunRecord>
       codemode: ctx.codemode,
       task: task.id,
       run,
-      outcome: unchecked ? "error" : classify(trace, mcp, out.timedOut),
+      outcome: classify(trace, mcp, { timedOut: out.timedOut, checked }),
       ...judge(task, ctx.scaffold.people, evidence),
       modelCalls: trace.modelCalls,
       modelTurns: trace.turns,
@@ -289,7 +300,8 @@ async function oneRun(ctx: Context, task: Task, run: number): Promise<RunRecord>
       timedOut: out.timedOut,
       errors: trace.errors.slice(0, 20),
       ...(trace.retryAfterMs === undefined ? {} : { retryAfterMs: trace.retryAfterMs }),
-      ...(ctx.client === "claude-code" ? { apiHost: apiHost(process.env) } : {}),
+      ...(ctx.apiHost === undefined ? {} : { apiHost: ctx.apiHost }),
+      ...(out.toolSearch === undefined ? {} : { toolSearch: out.toolSearch }),
       ...(loaded === undefined ? {} : { clientTools: loaded.tools }),
       at: new Date().toISOString(),
       people: ctx.scaffold.people,

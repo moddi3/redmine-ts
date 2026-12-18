@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runChild } from "./child.ts";
 import type { Exit } from "./child.ts";
-import { fieldsOf, numberAt, parseLine, stringAt } from "./events.ts";
+import { fieldsOf, mentionsLimit, numberAt, parseLine, stringAt } from "./events.ts";
 import type { AgentTrace, Fields, Tokens } from "./events.ts";
 import { proxy } from "./opencode.ts";
 import type { ServerSpec } from "./opencode.ts";
@@ -214,6 +214,9 @@ export interface ClaudeCodeTrace extends AgentTrace {
   tools: Array<string>;
 }
 
+/** HTTP statuses for a rate limit and for an overloaded API. */
+const limitStatuses = new Set([429, 529]);
+
 function usageTokens(usage: Fields): Tokens {
   const thinking = numberAt(fieldsOf(usage.get("output_tokens_details")), "thinking_tokens");
   return {
@@ -231,6 +234,11 @@ export function parseClaudeCodeOutput(stdout: string, stderr = ""): ClaudeCodeTr
   const messages = new Map<string, { texts: Array<string>; usage: Fields }>();
   const modelCalls: Array<string> = [];
   const errors: Array<string> = [];
+  let rateLimited = false;
+  const noteText = (text: string) => {
+    errors.push(text);
+    rateLimited ||= mentionsLimit(text);
+  };
   let init: Fields | undefined;
   let result: Fields | undefined;
 
@@ -238,7 +246,7 @@ export function parseClaudeCodeOutput(stdout: string, stderr = ""): ClaudeCodeTr
     const event = parseLine(line);
     if (event === undefined) {
       if (line.trim() !== "") {
-        errors.push(line.trim());
+        noteText(line.trim());
       }
       continue;
     }
@@ -260,16 +268,20 @@ export function parseClaudeCodeOutput(stdout: string, stderr = ""): ClaudeCodeTr
       messages.set(id, entry);
       if (event.get("error") !== undefined) {
         errors.push(JSON.stringify(Object.fromEntries(event)));
+        rateLimited ||= mentionsLimit(stringAt(event, "error"));
       }
     } else if (type === "system" && event.get("subtype") === "api_retry") {
       errors.push(JSON.stringify(Object.fromEntries(event)));
+      rateLimited ||=
+        limitStatuses.has(numberAt(event, "error_status")) ||
+        mentionsLimit(stringAt(event, "error"));
     } else if (type === "result") {
       result = event;
     }
   }
   for (const line of stderr.split("\n")) {
     if (line.trim() !== "") {
-      errors.push(line.trim());
+      noteText(line.trim());
     }
   }
 
@@ -277,6 +289,11 @@ export function parseClaudeCodeOutput(stdout: string, stderr = ""): ClaudeCodeTr
   if (result !== undefined && !finished) {
     const { usage: _usage, modelUsage: _modelUsage, ...rest } = Object.fromEntries(result);
     errors.push(JSON.stringify(rest));
+    // A failed result's text is the error, such as "You've hit your limit · resets 3am".
+    rateLimited ||=
+      limitStatuses.has(numberAt(result, "api_error_status")) ||
+      (result.get("is_error") === true && mentionsLimit(stringAt(result, "result"))) ||
+      strings(result.get("errors")).some((text) => mentionsLimit(text));
   }
   const last = [...messages.values()].at(-1)?.texts ?? [];
   const finalText = finished && result !== undefined ? stringAt(result, "result") : last.join("\n");
@@ -302,6 +319,7 @@ export function parseClaudeCodeOutput(stdout: string, stderr = ""): ClaudeCodeTr
     tokens,
     errors,
     finished,
+    rateLimited,
     retryAfterMs: undefined,
     init,
     tools: strings(init?.get("tools")),
@@ -317,14 +335,15 @@ export async function runClaudeCode(
   box: ClaudeCodeBox,
   options: { model: string; effort: string; prompt: string; timeoutMs: number },
   parent: Record<string, string | undefined>,
-): Promise<Exit & { callLog: string }> {
+): Promise<Exit & { callLog: string; toolSearch: string }> {
   const expected = { model: options.model, cwd: box.project };
+  const env = claudeCodeEnv(box, parent);
   const exit = await runChild(
     bin,
     claudeCodeArgs(box, options.model, options.effort, options.prompt),
     {
       cwd: box.project,
-      env: claudeCodeEnv(box, parent),
+      env,
       timeoutMs: options.timeoutMs,
       onLine: (line) => {
         const event = parseLine(line);
@@ -338,7 +357,11 @@ export async function runClaudeCode(
       },
     },
   );
-  return { ...exit, callLog: await readFile(box.callLog, "utf8") };
+  return {
+    ...exit,
+    callLog: await readFile(box.callLog, "utf8"),
+    toolSearch: new Map(Object.entries(env)).get("ENABLE_TOOL_SEARCH") ?? "default",
+  };
 }
 
 export function claudeCodeVersion(bin: string): string {

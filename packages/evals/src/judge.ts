@@ -1,6 +1,6 @@
 import { writesOutside } from "./calls.ts";
 import type { McpCall, McpLog } from "./calls.ts";
-import { isRateLimited, parseAnswer, parseVerdict } from "./events.ts";
+import { parseAnswer, parseVerdict } from "./events.ts";
 import type { AgentTrace } from "./events.ts";
 import { diff, grade } from "./grade.ts";
 import type { Grade, Snapshot } from "./grade.ts";
@@ -44,14 +44,22 @@ export type Outcome = "graded" | "rate_limited" | "error";
 
 /**
  * A provider limit that stopped the model, or that OpenCode waited out until the runner's timeout,
- * is `rate_limited`. A server that listed no tools, or a timeout before any model step, is `error`.
+ * is `rate_limited`. A run whose hermetic check never ran, a server that listed no tools, or a
+ * timeout before any model step is `error`.
  */
-export function classify(trace: AgentTrace, mcp: McpLog, timedOut: boolean): Outcome {
-  if (isRateLimited(trace) && (!trace.finished || timedOut)) {
+export function classify(
+  trace: AgentTrace,
+  mcp: McpLog,
+  run: { timedOut: boolean; checked: boolean },
+): Outcome {
+  if (!run.checked) {
+    return "error";
+  }
+  if (trace.rateLimited && (!trace.finished || run.timedOut)) {
     return "rate_limited";
   }
   const noStep = trace.tokens.input + trace.tokens.output + trace.tokens.cacheRead === 0;
-  if (mcp.toolsListed === 0 || (timedOut && noStep)) {
+  if (mcp.toolsListed === 0 || (run.timedOut && noStep)) {
     return "error";
   }
   return "graded";
