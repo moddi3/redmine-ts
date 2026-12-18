@@ -19,7 +19,6 @@ const ISSUE = {
   allowed_statuses: [{ id: 3, name: "Resolved" }],
 };
 
-/** What a call answers, which requests reached Redmine, and what `observe` saw. */
 async function refusal(access: Access, name: string, args: JsonObject) {
   const sent: Array<string> = [];
   const observed: Array<Observation> = [];
