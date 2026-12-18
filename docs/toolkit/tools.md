@@ -186,7 +186,7 @@ The result holds `issue`, `diff`, `picks`, `refusals`, `custom_fields_from`, and
 
 ## Update an issue by name
 
-`applyIssueUpdate(rm, lookups, update)` runs what the [`issues_apply_update`](../mcp/workflow-tools.md#apply-an-issue-update-by-name) tool runs. It resolves the names as `resolveIssueUpdate` does, and takes `subject` and `notes` beside them. When every name resolves and something changes, it sends one update, then reads the issue back to check what Redmine applied and to find the journal that holds the notes.
+`applyIssueUpdate(rm, lookups, update)` runs what the [`issues_apply_update`](../mcp/workflow-tools.md#apply-an-issue-update-by-name) tool runs. It resolves the names as `resolveIssueUpdate` does, and takes `subject` and `notes` beside them. When every name resolves and something changes, it sends one update, then reads the issue back to check what Redmine applied and to find the journal that holds the notes. With `seen_journal_id`, it refuses the update over journals you have not read, as [below](#refuse-the-update-over-journals-you-have-not-read).
 
 ```ts
 import { createRedmine } from "@redmine-ts/sdk";
@@ -229,6 +229,42 @@ The result has an `outcome`, and each outcome carries `issue`, `picks`, `custom_
 | `written`   | One update | `changes`, `diff`, `not_applied`, `journal`, and `unverified` |
 
 After a write, `issue` is the issue as read back, unless `unverified` is `"issue"`. `changes` holds what `rm.issues.update` was sent. `diff` lists the changes Redmine applied, and `not_applied` lists the ones it answered success to and left out, each with the value it `wanted` and the `actual` value the issue holds. A `notes` entry in `not_applied` means no new journal of the key's user holds the notes. `journal` is `{ id, note }`, the journal of the notes and its N in `#note-N`, when one journal alone holds them. `unverified` is `"issue"` when reading the issue back failed, so `diff` lists what was sent, and `"notes"` when reading the journals or the current user failed, so the notes are unchecked. Redmine answered success in both cases, so do not send the update again. A read before the write that fails throws with its own `op`, and nothing was sent. An error with `op` `updateIssue` comes from the update itself.
+
+### Refuse the update over journals you have not read
+
+`seen_journal_id` in the update is the id of the newest journal you read, or `0` when the issue had none. With it, `applyIssueUpdate` sends the update as `rm.issues.update` with `expect: { last_journal_id }`, as [Refuse an update over journals you have not read](../sdk/writes.md#refuse-an-update-over-journals-you-have-not-read) describes. When the issue has a journal with a higher id, the call rejects with the SDK's `conflict` with `reason` `"journals_since"`. When it has none with that id, `reason` is `"journal_unknown"`. Either way nothing is sent:
+
+```ts
+const read = await rm.issues.get({ issue_id: 4812, include: ["journals"] });
+const seen = Math.max(0, ...read.journals.map((journal) => journal.id));
+try {
+  const result = await applyIssueUpdate(rm, lookups(), {
+    issue_id: 4812,
+    status: "Resolved",
+    notes: "Fixed in 2.4.1.",
+    seen_journal_id: seen,
+  });
+  if (result.outcome === "written" && result.journals_after_write?.unseen.length) {
+    console.warn(
+      "Added since the check:",
+      result.journals_after_write.unseen.map(({ id }) => id),
+    );
+  }
+} catch (error) {
+  if (!RedmineError.is(error, "conflict") || !("reason" in error.data)) {
+    throw error;
+  }
+  console.log(
+    error.data.reason === "journal_unknown"
+      ? `Nothing was sent. #4812 has no journal ${seen} that this key can see.`
+      : `Nothing was sent. #4812 has ${error.data.journals.length} new journals.`,
+  );
+}
+```
+
+- A refused or unchanged update sends no check, because it sends nothing.
+- A `written` result also holds `journals_after_write`, `{ newest_journal_id, unseen }`. `newest_journal_id` is the highest journal id after the write. `unseen` lists the journals above the id you sent that are not this update's, in ascending order. A journal can land between the check and the write, so read those before you pass the new id. `journals_after_write` is absent when the issue could not be read back.
+- With notes, the call skips the read before the write that finds the journal of the notes. The check found no journal above `seen_journal_id`, so a journal of the key's user above it with the notes is this update's.
 
 ## What stays behind MCP
 

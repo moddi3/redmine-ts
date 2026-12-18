@@ -1,5 +1,5 @@
 import { checkUploads } from "@redmine-ts/sdk";
-import type { Attachment, Issue } from "@redmine-ts/sdk";
+import type { Attachment, Issue, JournalProof } from "@redmine-ts/sdk";
 import type { Client } from "../tools.ts";
 import { bestEffort } from "./errors.ts";
 import { noteNumber } from "./journals.ts";
@@ -37,6 +37,18 @@ export interface ReadBack {
   readonly notesFound?: number;
   /** With uploads, which were attached. "unread" when reading the issue back failed. */
   readonly files?: UploadsAttached | "unread";
+  readonly journals?: JournalsAfterWrite;
+}
+
+/** The journals of an issue after a write checked against the newest journal the caller read. */
+export interface JournalsAfterWrite {
+  /** The highest journal id after the write. */
+  readonly newest_journal_id: number;
+  /**
+   * The journals above the id the caller read other than the write's own, ascending by id, such as one added
+   * since the check. Empty when there are none.
+   */
+  readonly unseen: Array<Journal>;
 }
 
 interface Upload {
@@ -44,11 +56,6 @@ interface Upload {
   description?: string;
 }
 
-/**
- * Sends `write`, then reads the issue back to find the journal of the notes and the attached uploads. With
- * `readIssue`, it reads the issue even when the write sends neither. A failed read leaves its part out of the
- * result and never fails the write, which Redmine has saved by then.
- */
 export async function writeAndReadBack(
   rm: Client,
   lookups: Lookups,
@@ -57,30 +64,28 @@ export async function writeAndReadBack(
     notes?: string | undefined;
     uploads?: ReadonlyArray<Upload> | undefined;
     readIssue?: true;
+    seen?: number | undefined;
   },
-  write: () => Promise<void>,
+  write: (expect: JournalProof | undefined) => Promise<void>,
 ): Promise<ReadBack> {
   // Redmine adds no journal for notes that are blank.
   const notes = sent.notes?.trim() ? sent.notes : undefined;
   const uploads = checkUploads(sent.uploads ?? []);
-  if (notes === undefined && uploads.length === 0 && !sent.readIssue) {
-    await write();
+  const { seen } = sent;
+  if (notes === undefined && uploads.length === 0 && !sent.readIssue && seen === undefined) {
+    await write(undefined);
     return {};
   }
   const before =
-    notes === undefined
-      ? undefined
-      : await bestEffort(
-          async () => (await rm.issues.get({ issue_id, include: ["journals"] })).journals ?? [],
-          undefined,
-        );
-  await write();
+    seen === undefined
+      ? await readNewestThenWrite(rm, issue_id, notes !== undefined, write)
+      : await writeExpectingNewest(write, seen);
   if (before === undefined && uploads.length === 0 && !sent.readIssue) {
     return {};
   }
   const include = uploads.length > 0 ? (["attachments"] as const) : [];
   const { issue, matching, added } =
-    before === undefined || notes === undefined
+    before === undefined
       ? {
           issue: await withoutFailingTheWrite(rm.issues.get({ issue_id, include })),
           matching: undefined,
@@ -90,18 +95,85 @@ export async function writeAndReadBack(
           rm,
           lookups,
           issue_id,
-          newestOf(before),
-          (journal) => journal.notes === notes,
+          before,
+          (journal) => notes === undefined || journal.notes === notes,
           include,
         );
   return {
     ...(issue !== undefined && { issue }),
-    ...(matching !== undefined && { notesFound: matching.length }),
-    ...(added !== undefined && { journal: { id: added.journal.id, note: added.note } }),
+    ...(notes !== undefined && matching !== undefined && { notesFound: matching.length }),
+    ...(notes !== undefined &&
+      added !== undefined && { journal: { id: added.journal.id, note: added.note } }),
     ...(uploads.length > 0 && {
       files: issue === undefined ? ("unread" as const) : filesAttached(issue, uploads),
     }),
+    ...(seen !== undefined &&
+      issue !== undefined && { journals: journalsAfterWrite(issue, seen, added?.journal) }),
   };
+}
+
+async function readNewestThenWrite(
+  rm: Client,
+  issue_id: number,
+  forNotes: boolean,
+  write: (expect: undefined) => Promise<void>,
+): Promise<number | undefined> {
+  const newest = forNotes
+    ? await bestEffort(
+        async () =>
+          newestOf((await rm.issues.get({ issue_id, include: ["journals"] })).journals ?? []),
+        undefined,
+      )
+    : undefined;
+  await write(undefined);
+  return newest;
+}
+
+async function writeExpectingNewest(
+  write: (expect: JournalProof) => Promise<void>,
+  newest: number,
+): Promise<number> {
+  await write({ last_journal_id: newest });
+  return newest;
+}
+
+export function journalsAfterWrite(
+  issue: Issue,
+  seen: number,
+  own: Journal | undefined,
+): JournalsAfterWrite {
+  const journals = issue.journals ?? [];
+  const split = own === undefined ? undefined : splitFrom(journals, seen, own);
+  return {
+    newest_journal_id: newestOf(journals),
+    unseen: journals
+      .filter((journal) => journal.id > seen && journal.id !== own?.id && journal.id !== split?.id)
+      .toSorted((a, b) => a.id - b.id),
+  };
+}
+
+/**
+ * Redmine saves the field changes of a write with private notes as a journal of their own, just before the
+ * notes, and gives the notes its `created_on`.
+ */
+function splitFrom(
+  journals: ReadonlyArray<Journal>,
+  seen: number,
+  notes: Journal,
+): Journal | undefined {
+  if (!notes.private_notes) {
+    return undefined;
+  }
+  return journals
+    .toSorted((a, b) => a.id - b.id)
+    .findLast(
+      (journal) =>
+        journal.id > seen &&
+        journal.id < notes.id &&
+        journal.user?.id === notes.user?.id &&
+        !journal.notes &&
+        journal.created_on === notes.created_on,
+    );
 }
 
 export function withoutFailingTheWrite<T>(read: Promise<T>): Promise<T | undefined> {

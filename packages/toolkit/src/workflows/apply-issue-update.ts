@@ -11,12 +11,18 @@ import type {
 } from "./issue-update.ts";
 import type { Lookups } from "./lookups.ts";
 import { writeAndReadBack } from "./read-back.ts";
-import type { AddedJournal } from "./read-back.ts";
+import type { AddedJournal, JournalsAfterWrite } from "./read-back.ts";
 
 export interface IssueUpdateToApply extends IssueUpdateByName {
   readonly subject?: string;
   /** Added as a journal entry with the change. Blank notes add no journal, so they are not sent. */
   readonly notes?: string;
+  /**
+   * The id of the newest journal of the issue that the caller read, or 0 for none. With it, the update is sent
+   * as `rm.issues.update` with `expect: { last_journal_id }`, so a visible journal above it, or an id that names
+   * no visible journal, rejects with the SDK's `conflict` with `reason`, and nothing is sent.
+   */
+  readonly seen_journal_id?: number;
 }
 
 export interface SubjectChange {
@@ -79,6 +85,8 @@ export interface WrittenIssueUpdate extends Named {
    * unchecked.
    */
   readonly unverified?: "issue" | "notes";
+  /** With `seen_journal_id`, the journals after the write. Absent without it, and when the issue could not be read back. */
+  readonly journals_after_write?: JournalsAfterWrite;
 }
 
 export type AppliedIssueUpdate = RefusedIssueUpdate | UnchangedIssueUpdate | WrittenIssueUpdate;
@@ -86,14 +94,15 @@ export type AppliedIssueUpdate = RefusedIssueUpdate | UnchangedIssueUpdate | Wri
 /**
  * Resolves an issue update given by names as `resolveIssueUpdate` does, and sends nothing when it refuses a
  * name or nothing changes. Otherwise it sends one update, then reads the issue back to tell which changes
- * Redmine applied and which journal holds the notes.
+ * Redmine applied and which journal holds the notes. With `seen_journal_id`, it rejects with the SDK's
+ * `conflict` with `reason`, and sends nothing, when the issue has journals the caller has not seen.
  */
 export async function applyIssueUpdate(
   rm: Client,
   lookups: Lookups,
   update: IssueUpdateToApply,
 ): Promise<AppliedIssueUpdate> {
-  const { subject, notes: given, ...byName } = update;
+  const { subject, notes: given, seen_journal_id: seen, ...byName } = update;
   const notes = given?.trim() ? given : undefined;
   const resolved = await resolveIssueUpdate(rm, lookups, byName);
   const { changes: _changes, diff: _diff, refusals, ...named } = resolved;
@@ -109,9 +118,20 @@ export async function applyIssueUpdate(
     issue: after,
     journal,
     notesFound,
-  } = await writeAndReadBack(rm, lookups, issue_id, { notes, readIssue: true }, async () => {
-    await rm.issues.update({ issue_id, ...changes });
-  });
+    journals,
+  } = await writeAndReadBack(
+    rm,
+    lookups,
+    issue_id,
+    { notes, readIssue: true, seen },
+    async (expect) => {
+      await rm.issues.update({
+        issue_id,
+        ...changes,
+        ...(expect !== undefined && { expect }),
+      });
+    },
+  );
   if (after === undefined) {
     return { outcome: "written", ...named, changes, diff, not_applied: [], unverified: "issue" };
   }
@@ -135,6 +155,7 @@ export async function applyIssueUpdate(
     not_applied,
     ...(journal && { journal }),
     ...(notes !== undefined && notesFound === undefined && { unverified: "notes" as const }),
+    ...(journals !== undefined && { journals_after_write: journals }),
   };
 }
 

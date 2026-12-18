@@ -19,7 +19,6 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Next                              | [Spec gaps the generator covers](#spec-gaps-the-generator-covers)                                   | SDK, MCP     |                                                            |
 | Next, partly done                 | [Curated triage toolset](#curated-triage-toolset)                                                   | Toolkit      |                                                            |
 | Next                              | [`gen` CLI for an instance config](#gen-cli-for-an-instance-config)                                 | SDK          |                                                            |
-| Next, partly done                 | [Refuse a write over unseen journals](#refuse-a-write-over-unseen-journals)                         | SDK, Toolkit | #271                                                       |
 | Next                              | [Follow-ups found while building](#follow-ups-found-while-building)                                 | MCP, SDK     |                                                            |
 | Limitation                        | [Revocation in a real client](#revocation-in-a-real-client)                                         | MCP          |                                                            |
 | Limitation                        | [Bodies that keep growing](#bodies-that-keep-growing)                                               | MCP          |                                                            |
@@ -75,6 +74,7 @@ The MCP items share the background in [MCP server package](#mcp-server-package).
 | Done                              | [Typed RedmineUP Checklists](#typed-redmineup-checklists)                                           | Toolkit, MCP |                                                            |
 | Done                              | [Report the files a write attached](#report-the-files-a-write-attached)                             | Toolkit, MCP | #167                                                       |
 | Done                              | [Key hiding in `observe` and bearer sources](#key-hiding-in-observe-and-bearer-sources)             | Toolkit, MCP | #204                                                       |
+| Done                              | [Refuse a write over unseen journals](#refuse-a-write-over-unseen-journals)                         | SDK, Toolkit | #271                                                       |
 
 ## Next
 
@@ -136,14 +136,6 @@ Done in `@redmine-ts/toolkit`: `issue_context`, name-to-id lookups in `reference
 ### `gen` CLI for an instance config
 
 The planned command reads an instance with an admin key and writes a config with literal types. The config maps custom field names to `cf_<id>`, with their formats and possible values. It also lists the instance's statuses, trackers, and priorities. With that config, filters can read `cf.severity` instead of `cf_12`. Only admins can see custom field definitions, so the CLI also accepts a hand-written config of the same shape.
-
-### Refuse a write over unseen journals
-
-An agent reads an issue, decides on a change, and writes it. Someone can comment, change the status, or reassign the issue in between, and Redmine writes the change anyway. Redmine checks `lock_version` on an issue update, but no REST response returns it. Source: #271.
-
-Done in `@redmine-ts/sdk`: `issues.update` and `issues.transition` take `expect: { last_journal_id }`. The call reads the issue's journals with the write's options first, and refuses with `conflict` and sends nothing when a visible journal has a higher id, or when `last_journal_id` names no visible journal of the issue. `journalsAfter` makes the same comparison on journals already read. Contract tests on Redmine 6.1, 7.0 and 7.0 under a subpath cover a stale proof, a current one, no proof, an emptied journal, another user's private note, a user who reads comments newest first through `as`, and the transition's one read. [Refuse an update over journals you have not read](sdk/writes.md#refuse-an-update-over-journals-you-have-not-read) describes it, and what the check cannot see.
-
-Open: an `expect` field on the toolkit's `issues_update` and `issues_transition`, and the same check in `text_edit` through `journalsAfter` on the read it already makes.
 
 ### Follow-ups found while building
 
@@ -434,6 +426,16 @@ A failed read after a saved write gives `attachments_unread`, not an error. Meas
 ### Key hiding in `observe` and bearer sources
 
 The tools hide the credential in two more places. They hide it in the `url` that `observe` gets, where a caller wrote it into a path or a query. They also hide each token that a `BearerSource` returns, from the moment the source returns it. Tools built for another source do not hide that token. The download tools read through the client that `text_edit` uses. That client passes a successful response unchanged, so a file keeps its bytes whatever `Accept` header the SDK sends. `text_edit` answers `invalid_input` when hiding one credential forms another in the text. [API keys](mcp/security.md#api-keys) states what the server hides and what it does not.
+
+### Refuse a write over unseen journals
+
+An agent reads an issue, decides on a change, and writes it. Someone can comment, change the status, or reassign the issue in between, and Redmine writes the change anyway. Redmine checks `lock_version` on an issue update, but no REST response returns it. Source: #271.
+
+Done in `@redmine-ts/sdk`: `issues.update` and `issues.transition` take `expect: { last_journal_id }`. The call reads the issue's journals with the write's options first, and refuses with `conflict` and sends nothing when a visible journal has a higher id, or when `last_journal_id` names no visible journal of the issue. `journalsAfter` makes the same comparison on journals already read. Contract tests on Redmine 6.1, 7.0 and 7.0 under a subpath cover a stale proof, a current one, no proof, an emptied journal, another user's private note, a user who reads comments newest first through `as`, and the transition's one read. [Refuse an update over journals you have not read](sdk/writes.md#refuse-an-update-over-journals-you-have-not-read) describes it, and what the check cannot see.
+
+Done in `@redmine-ts/toolkit`: `issues_update`, `issues_apply_update`, `issues_transition`, and `text_edit` on a description take `seen_journal_id`, the id of the newest journal the agent read. The first three pass it to the SDK as `expect`. `text_edit` compares it with `journalsAfter` on the read it already makes, so it adds no request. A refusal is an error result of kind `unseen_journals` that lists the new journals as `issue_context` does, within the result budget, with the key's own journals marked. After a write, the result gives the newest journal id as `seen_journal_id`, and lists in `unseen_after_write` the journals added since the check that are not the write's own. The journal that Redmine splits off private notes for their field changes counts as the write's own. `applyIssueUpdate` takes `seen_journal_id` too, rejects with the SDK's `conflict`, and returns the same report as `journals_after_write`. Contract tests on Redmine 6.1, 7.0 and 7.0 under a subpath cover a refused `issues_update`, `issues_apply_update` and `issues_transition` after another user's comment, a write with a current id, and a write of private notes with a status change. [Refuse a write over journals you have not read](mcp/workflow-tools.md#refuse-a-write-over-journals-you-have-not-read) describes the tools.
+
+Open: whether `seen_journal_id` becomes required, which waits on an eval. One schema in `packages/toolkit/src/tools/seen-journal.ts` serves all four tools, so that change is one line.
 
 ## MCP server package
 

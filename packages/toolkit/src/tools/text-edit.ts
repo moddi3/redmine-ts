@@ -6,11 +6,12 @@ import { wholeText } from "../text-range.ts";
 import { journalOf, journalUri, parseTextUri, wikiUri } from "../text-resources.ts";
 import type { ToolSpec } from "../tools.ts";
 import { defineTool } from "./define.ts";
+import { AfterWrite, afterWriteResult, checkSeenJournal, SEEN_JOURNAL_ID } from "./seen-journal.ts";
 import { bestEffort, ToolError } from "../workflows/errors.ts";
 import { lineDiff } from "../workflows/diff.ts";
 import { invalidInput } from "../workflows/invalid-input.ts";
 import type { Journal } from "../workflows/journals.ts";
-import { findOwnJournal, newestOf } from "../workflows/read-back.ts";
+import { findOwnJournal, journalsAfterWrite, newestOf } from "../workflows/read-back.ts";
 import { applyEdits, lf } from "../workflows/text-edits.ts";
 
 type Target =
@@ -60,7 +61,8 @@ export const textEditTool: ToolSpec = defineTool({
     "Changes part of a description, a journal's notes or a wiki page by old and new text, without sending the whole text.",
     "A text changed since the read that gave hash is refused with text_changed.",
     "All edits apply or none: edit_not_found shows the closest lines, edit_ambiguous and edit_count_mismatch the line of each match.",
-    "Returns {uri, hash, total_length, diff}, with journal for a description, version for a wiki page, and overwrote when another save landed between its read and write.",
+    "For a description, pass seen_journal_id.",
+    "Returns {uri, hash, total_length, diff}, with journal, seen_journal_id and unseen_after_write for a description, version for a wiki page, and overwrote when another save landed between its read and write.",
   ].join(" "),
   input: z.strictObject({
     uri: z
@@ -98,6 +100,9 @@ export const textEditTool: ToolSpec = defineTool({
       .describe(
         "A description edit's journal notes, or a wiki version's comment. Refused for a journal's notes.",
       ),
+    seen_journal_id: SEEN_JOURNAL_ID.describe(
+      `For a description only. ${SEEN_JOURNAL_ID.description ?? ""}`,
+    ),
   }),
   output: z.object({
     uri: z.string().describe("The edited text; for a wiki page, its new version."),
@@ -127,13 +132,19 @@ export const textEditTool: ToolSpec = defineTool({
       ),
     version: z.int().optional().describe("For a wiki page: the new version."),
     overwrote: Overwrote.optional(),
+    ...AfterWrite.shape,
   }),
   ...BY_METHOD.PUT,
-  run: async (rm, { uri, hash, edits, comment }, context) => {
+  run: async (rm, { uri, hash, edits, comment, seen_journal_id: seen }, context) => {
     const target = targetOf(uri);
     if (target.kind === "notes" && comment !== undefined) {
       throw invalidInput(
         "comment is for a description or a wiki page. An edit of a journal's notes keeps no comment",
+      );
+    }
+    if (target.kind !== "description" && seen !== undefined) {
+      throw invalidInput(
+        "seen_journal_id is for an issue description. A journal's notes or a wiki page has no journals to check",
       );
     }
     for (const [index, edit] of edits.entries()) {
@@ -217,6 +228,9 @@ export const textEditTool: ToolSpec = defineTool({
           issue_id: target.issueId,
           include: ["journals"],
         });
+        if (seen !== undefined) {
+          await checkSeenJournal(rm, context, issue, seen);
+        }
         const newest = newestOf(issue.journals ?? []);
         const edit = await prepare(issue.description ?? "");
         await rm.issues.update({
@@ -224,7 +238,7 @@ export const textEditTool: ToolSpec = defineTool({
           description: edit.edited,
           ...(note === undefined ? {} : { notes: note }),
         });
-        const { added } = await findOwnJournal(
+        const { issue: after, added } = await findOwnJournal(
           rm,
           context.lookups,
           target.issueId,
@@ -234,9 +248,14 @@ export const textEditTool: ToolSpec = defineTool({
             return change !== undefined && stored(change.new_value ?? "") === stored(edit.after);
           },
         );
+        const gap = afterWriteResult(
+          seen === undefined || after === undefined
+            ? undefined
+            : journalsAfterWrite(after, seen, added?.journal),
+        );
         const change = added && descriptionChange(added.journal);
         if (added === undefined || change === undefined) {
-          return { structured: await result(uri, edit.after, edit.diff) };
+          return { structured: { ...(await result(uri, edit.after, edit.diff)), ...gap } };
         }
         const replaced = change.old_value ?? "";
         const overwrote = (await wholeText(replaced, uri)).hash !== hash;
@@ -248,6 +267,7 @@ export const textEditTool: ToolSpec = defineTool({
             ...(overwrote
               ? { overwrote: { diff: lineDiff(edit.shown, replaced, true).diff } }
               : {}),
+            ...gap,
           },
         };
       }

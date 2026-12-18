@@ -1,5 +1,5 @@
 import { RedmineError } from "@redmine-ts/sdk";
-import type { IssueStatusSummary, RedmineErrorData } from "@redmine-ts/sdk";
+import type { IssueStatusSummary, JournalProof, RedmineErrorData } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import type { CatalogEntry } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
@@ -7,6 +7,13 @@ import { BY_METHOD } from "../catalog-tools.ts";
 import type { Client, ToolSpec } from "../tools.ts";
 import { AddedJournal, RETURNS_JOURNAL } from "./added-journal.ts";
 import { defineTool } from "./define.ts";
+import {
+  AfterWrite,
+  afterWriteResult,
+  PASS_SEEN_JOURNAL,
+  refusingUnseen,
+  SEEN_JOURNAL_ID,
+} from "./seen-journal.ts";
 import { bestEffort, ToolError } from "../workflows/errors.ts";
 import type { Lookups } from "../workflows/lookups.ts";
 import { writeAndReadBack } from "../workflows/read-back.ts";
@@ -32,7 +39,8 @@ export const transitionTool: ToolSpec = defineTool({
     "A status the workflow does not allow, or a name that matches none, is refused with the allowed statuses by id and name, and nothing changes.",
     "Sends no update when the issue already has the status and there are no notes.",
     "Prefer it to issues_update with status_id.",
-    "Returns {ok, status: {id, name}}.",
+    PASS_SEEN_JOURNAL,
+    "Returns {ok, status: {id, name}, seen_journal_id, unseen_after_write}.",
     RETURNS_JOURNAL,
     transitionIssue.docsUrl ? `Docs: ${transitionIssue.docsUrl}` : "",
   ]
@@ -44,25 +52,29 @@ export const transitionTool: ToolSpec = defineTool({
       .union([z.int().positive(), z.string().min(1)])
       .describe('A status id, such as 2, or a status name, such as "In Progress".'),
     notes: z.string().optional().describe("Added as a journal entry with the change."),
+    seen_journal_id: SEEN_JOURNAL_ID,
   }),
   output: z.object({
     ok: z.literal(true),
     status: z.object({ id: z.int(), name: z.string().nullable() }),
     journal: AddedJournal.optional(),
+    ...AfterWrite.shape,
   }),
   ...BY_METHOD.PUT,
   write: { method: "PUT", op: transitionIssue.id },
-  run: async (rm, { issue_id, status, notes }, { lookups }) => {
+  run: async (rm, { issue_id, status, notes, seen_journal_id: seen }, context) => {
+    const { lookups } = context;
     const target =
       typeof status === "number"
         ? { id: status, name: null }
         : await statusNamed(rm, issue_id, status);
-    const write = async () => {
+    const write = async (expect: JournalProof | undefined) => {
       try {
         await rm.issues.transition({
           issue_id,
           status_id: target.id,
           ...(notes === undefined ? {} : { notes }),
+          ...(expect === undefined ? {} : { expect }),
         });
       } catch (error) {
         if (RedmineError.is(error, "transition_not_allowed")) {
@@ -71,13 +83,16 @@ export const transitionTool: ToolSpec = defineTool({
         throw error;
       }
     };
-    const { journal } = await writeAndReadBack(rm, lookups, issue_id, { notes }, write);
+    const { journal, journals } = await refusingUnseen(rm, context, () =>
+      writeAndReadBack(rm, lookups, issue_id, { notes, seen }, write),
+    );
     const name = target.name ?? (await nameOf(lookups, target.id));
     return {
       structured: {
         ok: true as const,
         status: { id: target.id, name },
         ...(journal === undefined ? {} : { journal }),
+        ...afterWriteResult(journals),
       },
     };
   },

@@ -32,6 +32,13 @@ import {
 import { createdNewsFiles, pageFiles, uploadsResult } from "./tools/attached-files.ts";
 import { AttachmentEntry, attachmentEntry } from "./tools/attachment-entry.ts";
 import { jsonSchema } from "./tools/define.ts";
+import {
+  AfterWrite,
+  afterWriteResult,
+  PASS_SEEN_JOURNAL,
+  refusingUnseen,
+  SEEN_JOURNAL_ID,
+} from "./tools/seen-journal.ts";
 import { invalidInput } from "./workflows/invalid-input.ts";
 import { CHANGE_CAP } from "./workflows/diff.ts";
 import { diffOf, FROM_TO_CAP } from "./workflows/journals.ts";
@@ -534,21 +541,30 @@ function toolFor(entry: CatalogEntry): ToolSpec {
       if (entry.id === "updateIssue") {
         return {
           ...common,
-          inputSchema: entry.inputSchema,
+          inputSchema: withProperties(
+            entry.inputSchema,
+            jsonSchema(z.object({ seen_journal_id: SEEN_JOURNAL_ID }), "input").properties ?? {},
+          ),
           outputSchema: {
             $schema: DRAFT,
             ...OK,
             properties: {
               ...OK.properties,
               ...jsonSchema(Added, "output").properties,
+              ...jsonSchema(AfterWrite, "output").properties,
             },
           },
-          run: async (rm, input, { lookups }) => {
-            const { issue_id, ...sent } = UpdateIssueInput.parse(input);
-            const read = await writeAndReadBack(rm, lookups, issue_id, sent, async () => {
-              await call(rm, input);
-            });
-            return { structured: { ok: true, ...addedResult(read) } };
+          run: async (rm, input, context) => {
+            const { seen_journal_id: _, ...update } = input;
+            const { issue_id, seen_journal_id: seen, ...sent } = UpdateIssueInput.parse(input);
+            const read = await refusingUnseen(rm, context, () =>
+              writeAndReadBack(rm, context.lookups, issue_id, { ...sent, seen }, async (expect) => {
+                await call(rm, expect === undefined ? update : { ...update, expect });
+              }),
+            );
+            return {
+              structured: { ok: true, ...addedResult(read), ...afterWriteResult(read.journals) },
+            };
           },
         };
       }
@@ -740,6 +756,7 @@ const Uploads = z
 
 const UpdateIssueInput = z.looseObject({
   issue_id: z.number(),
+  seen_journal_id: z.number().optional(),
   notes: z.string().optional(),
   uploads: Uploads,
 });
@@ -997,7 +1014,10 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
     ...spec.map((text) => ({ text, priority: PRIORITY.spec })),
     { text: effect, priority: PRIORITY.effect },
     { text: returns, priority: PRIORITY.returns },
-    { text: entry.id === "updateIssue" ? RETURNS_JOURNAL : "", priority: PRIORITY.toolNote },
+    {
+      text: entry.id === "updateIssue" ? `${PASS_SEEN_JOURNAL} ${RETURNS_JOURNAL}` : "",
+      priority: PRIORITY.toolNote,
+    },
     {
       text: reattachTool
         ? returnsAttachments(reattachTool)

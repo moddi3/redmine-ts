@@ -3,6 +3,13 @@ import { BY_METHOD } from "../catalog-tools.ts";
 import type { ToolSpec } from "../tools.ts";
 import { AddedJournal, RETURNS_JOURNAL } from "./added-journal.ts";
 import { defineTool } from "./define.ts";
+import {
+  AfterWrite,
+  afterWriteResult,
+  PASS_SEEN_JOURNAL,
+  refusingUnseen,
+  SEEN_JOURNAL_ID,
+} from "./seen-journal.ts";
 import { applyIssueUpdate, withText } from "../workflows/apply-issue-update.ts";
 import type { NotApplied as NotAppliedValue } from "../workflows/apply-issue-update.ts";
 import { ToolError } from "../workflows/errors.ts";
@@ -274,13 +281,15 @@ export const applyUpdateTool: ToolSpec = defineTool({
     "Any refusal is an error that lists every refused name with its candidates or allowed values, and nothing is written.",
     "Otherwise it sends one update with the changes, subject and notes, and sends none when nothing changes.",
     "After the write it reads the issue back: diff keeps the changes Redmine applied, and not_applied lists the rest.",
-    "Returns {message, ok, issue, diff, not_applied, unverified, picks, journal, custom_fields_from, more_members}.",
+    PASS_SEEN_JOURNAL,
+    "Returns {message, ok, issue, diff, not_applied, unverified, picks, journal, custom_fields_from, more_members, seen_journal_id, unseen_after_write}.",
     RETURNS_JOURNAL,
   ].join(" "),
   input: z.strictObject({
     ...ByName,
     subject: ByName.subject.describe("The new subject."),
     notes: ByName.notes.describe("Added as a journal entry with the change."),
+    seen_journal_id: SEEN_JOURNAL_ID,
   }),
   output: z.object({
     message: z
@@ -307,11 +316,14 @@ export const applyUpdateTool: ToolSpec = defineTool({
     ),
     custom_fields_from: CustomFieldsFrom,
     more_members: MoreMembers,
+    ...AfterWrite.shape,
   }),
   ...BY_METHOD.PUT,
   write: { method: "PUT", op: "updateIssue" },
-  run: async (rm, { subject, notes, ...byName }, { lookups }) => {
-    const result = await applyIssueUpdate(rm, lookups, { ...byName, subject, notes });
+  run: async (rm, { subject, notes, seen_journal_id, ...byName }, context) => {
+    const result = await refusingUnseen(rm, context, () =>
+      applyIssueUpdate(rm, context.lookups, { ...byName, subject, notes, seen_journal_id }),
+    );
     switch (result.outcome) {
       case "refused": {
         const { issue, refusals } = result;
@@ -332,7 +344,16 @@ export const applyUpdateTool: ToolSpec = defineTool({
         return { structured: { ok: true as const, ...named, diff: [] } };
       }
       case "written": {
-        const { outcome: _, changes, diff, not_applied, journal, unverified, ...named } = result;
+        const {
+          outcome: _,
+          changes,
+          diff,
+          not_applied,
+          journal,
+          unverified,
+          journals_after_write,
+          ...named
+        } = result;
         const ok =
           diff.length > 0 ||
           (changes.notes !== undefined && !not_applied.some(({ field }) => field === "notes"));
@@ -356,6 +377,7 @@ export const applyUpdateTool: ToolSpec = defineTool({
             ...(not_applied.length > 0 && { not_applied }),
             ...(unverified !== undefined && { unverified: true as const }),
             ...(journal && { journal }),
+            ...afterWriteResult(journals_after_write),
           },
         };
       }
