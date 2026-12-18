@@ -51,11 +51,60 @@ describe("request events within baseUrl", () => {
     expect(JSON.stringify(events)).not.toContain(TOKEN);
   });
 
+  test("mask a key query parameter that auth did not send", async () => {
+    const { rm, events, urls } = observed({ bearer: { token: () => TOKEN } }, () =>
+      json({ issues: [] }),
+    );
+    await rm.request({ method: "GET", path: `issues.json?key=${KEY}&status_id=open` });
+
+    expect(urls()).toEqual([`${BASE_URL}/issues.json?key=REDACTED&status_id=open`]);
+    expect(JSON.stringify(events)).not.toContain(KEY);
+  });
+
+  test("mask a token as a query value decodes, whatever its encoding", async () => {
+    const token = "SYNTHETIC token~!'()*+/=0123456789";
+    const { rm, events, urls } = observed({ bearer: { token: () => token } }, () =>
+      json({ issues: [] }),
+    );
+    const mixedHex = encodeURIComponent(token).replaceAll("%2F", "%2f");
+    await rm.request({ method: "GET", path: "issues.json", query: { a: token } });
+    await rm.request({ method: "GET", path: `issues.json?b=${mixedHex}&c=open` });
+
+    expect(urls()).toEqual([
+      `${BASE_URL}/issues.json?a=REDACTED`,
+      `${BASE_URL}/issues.json?b=REDACTED&c=open`,
+    ]);
+    expect(JSON.stringify(events)).not.toContain("SYNTHETIC");
+  });
+
+  test("mask a credential in the path", async () => {
+    const { rm, urls } = observed({ apiKey: KEY }, () => json({ issues: [] }));
+    await rm.request({ method: "GET", path: `projects/${encodeURIComponent(KEY)}/issues.json` });
+
+    expect(urls()).toEqual([`${BASE_URL}/projects/REDACTED/issues.json`]);
+  });
+
   test("keep a URL that holds no credential as it is", async () => {
     const { rm, urls } = observed({ apiKey: KEY }, () => json({ issues: [] }));
     await rm.request({ method: "GET", path: "issues.json?status_id=open&subject=~a%20b" });
 
     expect(urls()).toEqual([`${BASE_URL}/issues.json?status_id=open&subject=~a%20b`]);
+  });
+});
+
+describe("a refused redirect under baseUrl", () => {
+  test("masks the user name, the password and the key of its location in the event", async () => {
+    const events: Array<SdkEvent> = [];
+    const location = `${BASE_URL.replace("://", "://jsmith:s3cret@")}/issues.json?key=${KEY}`;
+    const { call } = testEngine(() => to(location), {
+      auth: { basic: { login: "jsmith", password: "s3cret" } },
+      onEvent: (event) => events.push(event),
+    });
+    const error = await failure(call(ops.getIssue, { issue_id: 1 }));
+
+    expect(error.data).toMatchObject({ kind: "moved", location: new URL(location).href });
+    expect(JSON.stringify(events)).not.toContain("s3cret");
+    expect(JSON.stringify(events)).not.toContain(KEY);
   });
 });
 

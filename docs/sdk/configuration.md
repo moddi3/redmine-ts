@@ -218,13 +218,13 @@ Every method takes call options as its second argument: `signal`, `timeoutMs`, `
 
 `onEvent` receives events that carry no headers. The client writes `REDACTED` in place of each part of a URL that can hold a credential:
 
-| Event field                               | What it carries                                                                                                                                                       |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `url` of a `request` under `baseUrl`      | The URL as sent. `REDACTED` replaces the API key or the bearer token that the request sent, as written and percent-encoded.                                           |
-| `url` of a `request` outside `baseUrl`    | The origin and the path. `REDACTED` replaces the user name, the password, the query, and the fragment, because the client cannot tell which parameter is a signature. |
-| `error.data.location` of an `error` event | The `location` of a `moved` error, masked as a `url` is. The error that the call throws keeps the `location` that Redmine sent.                                       |
-| `response`                                | The op, the status, the time in milliseconds, and the attempt. It carries no URL.                                                                                     |
-| `retry`                                   | The op, the attempt, the delay, and the error kind. It carries no URL.                                                                                                |
+| Event field                               | What it carries                                                                                                                                                                                          |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url` of a `request` under `baseUrl`      | The URL as sent. `REDACTED` replaces the user name, the password, the value of a `key` parameter, and each query value or path that holds the API key or bearer token the request sent, in any encoding. |
+| `url` of a `request` outside `baseUrl`    | The origin and the path. `REDACTED` replaces the user name, the password, the query, and the fragment, because the client cannot tell which parameter is a signature.                                    |
+| `error.data.location` of an `error` event | The `location` of a `moved` error, masked as a `url` is. The error that the call throws keeps the `location` that Redmine sent.                                                                          |
+| `response`                                | The op, the status, the time in milliseconds, and the attempt. It carries no URL.                                                                                                                        |
+| `retry`                                   | The op, the attempt, the delay, and the error kind. It carries no URL.                                                                                                                                   |
 
 A download redirected to `https://storage.example.com/a.txt?sig=abc` gives a `request` event with `https://storage.example.com/a.txt?REDACTED`. A `rm.request` for `issues.json?key=<your key>` gives one with `issues.json?key=REDACTED`.
 
@@ -232,7 +232,7 @@ Some parts stay as they are:
 
 - The path of an address outside `baseUrl` stays. A storage service that signs the path shows its signature there.
 - The `body` of an `http` error, the message of a `network` error, and the `cause` of any error hold what the server or `fetch` returned.
-- The client sends a `basic` password only in the `Authorization` header, so it does not look for the password in URLs.
+- The client sends a `basic` password only in the `Authorization` header, so it looks for the password only where a URL holds a user name and a password.
 
 ## Bring your own fetch
 

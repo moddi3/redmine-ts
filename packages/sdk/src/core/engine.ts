@@ -124,7 +124,13 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
   }
 
   function fail(op: Op, error: RedmineError, sent: Readonly<Record<string, string>> = {}): never {
-    emit({ type: "error", op: op.id, error: eventError(error, config.base, credentialsIn(sent)) });
+    if (config.onEvent !== undefined) {
+      emit({
+        type: "error",
+        op: op.id,
+        error: eventError(error, config.base, credentialsIn(sent)),
+      });
+    }
     throw error;
   }
 
@@ -161,13 +167,15 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
       let url = plan.url;
       let bare = false;
       for (let hops = 0; ; hops++) {
-        emit({
-          type: "request",
-          op: op.id,
-          method: plan.method,
-          url: eventUrl(url, config.base, credentialsIn(sent)),
-          attempt: attemptNo,
-        });
+        if (config.onEvent !== undefined) {
+          emit({
+            type: "request",
+            op: op.id,
+            method: plan.method,
+            url: eventUrl(url, config.base, credentialsIn(sent)),
+            attempt: attemptNo,
+          });
+        }
         const started = Date.now();
         singleUseStreams.markSent(plan.body);
         const response = await (options.fetch ?? config.fetch)(url.href, request);
