@@ -9,10 +9,10 @@ The typed tools cover Redmine itself. Plugins add their own REST routes and fiel
 | [additional_tags](#read-and-set-issue-tags-with-additional_tags)          | 4.7.0           | Plugin source                             | Yes, on Redmine 7.0.4 with additionals 4.7.0 and PostgreSQL, 2026-12-18 |
 | [DMSF](#manage-documents-with-dmsf)                                       | 4.1.3           | Plugin source and its `extra/api` samples | Yes, on Redmine 6.1.7 with SQLite, 2026-12-18                           |
 | [RedmineUP Agile](#read-agile-data-and-sprints-with-redmineup-agile)      | 2.0.0           | RedmineUP's help pages                    | No                                                                      |
-| [RedmineUP Checklists](#manage-checklist-items-with-redmineup-checklists) | 4.1.1           | RedmineUP's help pages                    | No                                                                      |
+| [RedmineUP Checklists](#manage-checklist-items-with-redmineup-checklists) | Light 4.1.0     | Plugin source and RedmineUP's help pages  | The same requests over HTTP, on Redmine 6.1.7 and 7.0.4, 2026-12-18     |
 | [RedmineUP Helpdesk](#read-and-create-tickets-with-redmineup-helpdesk)    | 4.6.2           | RedmineUP's help pages                    | No                                                                      |
 
-RedmineUP sends its free editions only to an email address, and sells Helpdesk only as PRO. So nobody ran the RedmineUP recipes. They follow the vendor's help pages and say where those pages leave something out.
+RedmineUP sends its free editions only to an email address, and sells Helpdesk only as PRO. The Checklists recipe ran against the free Light edition. Nobody ran the Agile and Helpdesk recipes. They follow the vendor's help pages and say where those pages leave something out.
 
 ## What `raw_request` can send
 
@@ -181,39 +181,55 @@ The result is `{"response": {"dmsf_files": [{"id": 1, "name": "spec.txt"}], "tot
 
 ## Manage checklist items with RedmineUP Checklists
 
-[RedmineUP Checklists](https://www.redmineup.com/pages/help/checklists) adds checklist items to issues. These recipes follow RedmineUP's help pages. The plugin's help index names version 4.1.1, last updated 2026-10-28. Nobody ran them.
+[RedmineUP Checklists](https://www.redmineup.com/pages/help/checklists) adds checklist items to issues. These recipes ran against Checklists Light 4.1.0, the free edition, on Redmine 6.1.7 and 7.0.4.
 
 ### Turn it on
 
-Give roles View checklist and Edit checklist items, under Issue tracking in Roles and permissions. The help pages do not say which edition has the REST API.
+The permissions sit under Issue tracking in Roles and permissions.
+
+- View checklist (`view_checklists`) reads items.
+- Edit checklist items (`edit_checklists`) adds, changes, and deletes items, through the item routes and through `checklists_attributes` on the issue.
+- Done checklist items (`done_checklists`) ticks items on the issue page. It also allows `checklists_attributes` on the issue, so a role that may update the issue can add, rename, and delete items with it too, not only tick them.
 
 ### Endpoints
 
-| Task                       | Method | Path                          | Query and body                                                                                                 |
-| -------------------------- | ------ | ----------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| List an issue's items      | `GET`  | `issues/{id}/checklists.json` | Returns `checklists`, each with `id`, `issue_id`, `subject`, `is_done`, `position`, `created_at`, `updated_at` |
-| Add an item                | `POST` | `issues/{id}/checklists.json` | `{"checklist": {"subject": "New checklist item", "is_done": 0, "position": 1}}`                                |
-| Change an item             | `PUT`  | `checklists/{item}.json`      | `{"checklist": {"subject": "Item_changed"}}`. The `.json` ending is unconfirmed.                               |
-| Create an issue with items | `POST` | `issues.json`                 | `{"issue": {"project_id", "subject", "checklists_attributes": [{"subject": "First", "is_done": 0}]}}`          |
+| Task                       | Method   | Path                          | Query and body                                                                                                       |
+| -------------------------- | -------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| List an issue's items      | `GET`    | `issues/{id}/checklists.json` | Returns `checklists`, each with `id`, `issue_id`, `subject`, `is_done`, `position`, `is_section`, and the timestamps |
+| Read an item               | `GET`    | `checklists/{item}.json`      | Returns `checklist` with the same fields                                                                             |
+| Add an item                | `POST`   | `issues/{id}/checklists.json` | `{"checklist": {"subject": "Check the logs", "is_done": false}}`                                                     |
+| Change an item             | `PUT`    | `checklists/{item}.json`      | `{"checklist": {"is_done": true}}`. Answers 204.                                                                     |
+| Delete an item             | `DELETE` | `checklists/{item}.json`      | Answers 204.                                                                                                         |
+| Create an issue with items | `POST`   | `issues.json`                 | `{"issue": {"project_id", "subject", "checklists_attributes": [{"subject": "First", "is_done": false}]}}`            |
+| Change items on the issue  | `PUT`    | `issues/{id}.json`            | `{"issue": {"checklists_attributes": {"0": {"id": 7, "subject": "First", "is_done": true}}}}`                        |
 
 ### Sample call
 
 ```json
 {
-  "method": "POST",
-  "path": "issues/1/checklists.json",
-  "body": { "checklist": { "subject": "Check the logs", "is_done": 0 } }
+  "method": "PUT",
+  "path": "issues/1.json",
+  "body": {
+    "issue": {
+      "checklists_attributes": {
+        "0": { "id": 7, "subject": "Check the logs", "is_done": true },
+        "1": { "subject": "Tell the reporter", "is_done": false }
+      }
+    }
+  }
 }
 ```
 
 ### Pitfalls
 
-- The help page lists items with `issues/1/checklists.xml`. This recipe uses `.json`, as the `[format]` in the create call's heading allows. The JSON list is unconfirmed.
-- The help page heads the create call with `issues/{id}/checklists`, but its request examples post to `checklists.json` with `issue_id` in the body. Its own curl example creates an item at `issues/1/checklists.xml`, which supports the issue's path. This recipe uses the issue's path. Whether `checklists.json` also works is unconfirmed.
-- The help page changes an item with a `PUT` to `checklists/1`, with no ending. Redmine ignores the API key on such a path, so the recipe adds `.json`. Nobody confirmed that path.
-- The help page writes `checklists_attributes` items in Ruby syntax, such as `"subject"=>"First"`. Send JSON objects, as the table shows.
-- `issues_create` refuses `checklists_attributes`, so an issue with items needs `raw_request`.
-- The help pages document no single-item read and no delete.
+- The issue's JSON has no items, even with `include=checklists`. Read them with `issues/{id}/checklists.json`.
+- `POST checklists.json` with `issue_id` in the body answers 404, although the help page's examples post there. Add an item at the issue's path.
+- On `issues.json`, `checklists_attributes` takes an array. On `issues/{id}.json`, it must be an object keyed by index, such as `{"0": {...}}`. An array there answers 500.
+- In `checklists_attributes`, Redmine silently drops a change to an existing item, `is_done` included, unless the item carries its `subject` again. Items that the request leaves out stay as they were.
+- An item with `"is_section": true` is a section header. It groups the items below it. When the plugin sets the issue's done ratio from its items, it leaves sections out.
+- `"_destroy": true` on an item in `checklists_attributes` deletes it. The issue's history does not show the deletion, because Redmine's journal records no change for it.
+- In the [`no-delete` access mode](tools.md#access-modes), `raw_request` refuses `DELETE checklists/{item}.json` and any `_destroy` in `checklists_attributes`. The mode lets the agent add, change, and tick items, but not delete them.
+- `issues_create` and `issues_update` refuse `checklists_attributes`, so items on the issue need `raw_request`.
 
 ## Read and create tickets with RedmineUP Helpdesk
 
@@ -267,5 +283,5 @@ Give roles View checklist and Edit checklist items, under Issue tracking in Role
 - additional_tags 4.7.0: [`wiki_page_patch.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/lib/additional_tags/patches/wiki_page_patch.rb), [`config/routes.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/config/routes.rb), [`additional_tags_controller.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/app/controllers/additional_tags_controller.rb), [`additional_tags_issues_helper.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/app/helpers/additional_tags_issues_helper.rb), [`issue_patch.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/lib/additional_tags/patches/issue_patch.rb), [`init.rb`](https://github.com/alphanodes/additional_tags/blob/4.7.0/init.rb), and [`config/settings.yml`](https://github.com/alphanodes/additional_tags/blob/4.7.0/config/settings.yml).
 - DMSF 4.1.3: [`config/routes.rb`](https://github.com/danmunn/redmine_dmsf/blob/v4.1.3/config/routes.rb), [`app/controllers`](https://github.com/danmunn/redmine_dmsf/tree/v4.1.3/app/controllers), [`after_init.rb`](https://github.com/danmunn/redmine_dmsf/blob/v4.1.3/after_init.rb), [`dmsf_folder.rb`](https://github.com/danmunn/redmine_dmsf/blob/v4.1.3/app/models/dmsf_folder.rb), and [`extra/api`](https://github.com/danmunn/redmine_dmsf/tree/v4.1.3/extra/api).
 - RedmineUP Agile: the [help index](https://www.redmineup.com/pages/help/agile) for the version, date, and 2.0.0 changelog, [REST API Agile data](https://www.redmineup.com/pages/help/agile/rest-api-agile-data), [REST API Agile Sprint](https://www.redmineup.com/pages/help/agile/rest-api-agile-sprint), and [REST API issues timeline](https://www.redmineup.com/pages/help/agile/rest-api-issues-timeline).
-- RedmineUP Checklists: the [help index](https://www.redmineup.com/pages/help/checklists) for the version and date, [REST API Checklists](https://www.redmineup.com/pages/help/checklists/rest-api-checklists) and [How to allow non-admin users view and manage checklists](https://www.redmineup.com/pages/help/checklists/how-to-allow-non-admin-users-view-and-manage-checklists).
+- RedmineUP Checklists Light 4.1.0, from a public mirror of the release: [`init.rb`](https://github.com/jirutka/redmine_checklists/blob/v4.1.0/init.rb), [`config/routes.rb`](https://github.com/jirutka/redmine_checklists/blob/v4.1.0/config/routes.rb), [`checklists_controller.rb`](https://github.com/jirutka/redmine_checklists/blob/v4.1.0/app/controllers/checklists_controller.rb), [`issue_patch.rb`](https://github.com/jirutka/redmine_checklists/blob/v4.1.0/lib/redmine_checklists/patches/issue_patch.rb), and [`issues_controller_patch.rb`](https://github.com/jirutka/redmine_checklists/blob/v4.1.0/lib/redmine_checklists/patches/issues_controller_patch.rb). RedmineUP's [REST API Checklists](https://www.redmineup.com/pages/help/checklists/rest-api-checklists) and [How to allow non-admin users view and manage checklists](https://www.redmineup.com/pages/help/checklists/how-to-allow-non-admin-users-view-and-manage-checklists).
 - RedmineUP Helpdesk: the [help index](https://www.redmineup.com/pages/help/helpdesk) for the version and date, [REST API Get Ticket Data](https://www.redmineup.com/pages/help/helpdesk/rest-api-get-ticket-data), [REST API Create ticket](https://www.redmineup.com/pages/help/helpdesk/rest-api-create-ticket), [REST API Send reply](https://www.redmineup.com/pages/help/helpdesk/rest-api-send-reply), and [Access management](https://www.redmineup.com/pages/help/helpdesk/access-management).
