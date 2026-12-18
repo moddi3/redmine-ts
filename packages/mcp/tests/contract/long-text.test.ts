@@ -11,24 +11,30 @@ const BUDGET = 32_000;
 
 const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
 
-interface Window {
+interface Range {
   offset: number;
   next_offset: number | null;
   total_length: number;
+  remaining: number;
+  uri: string;
+  hash: string;
 }
 
 interface WikiPage {
   text: string;
-  text_window?: Window;
+  text_range?: Range;
 }
 
 interface Issue {
   description: string;
-  description_window?: Window;
+  description_range?: Range;
+  journals?: Array<{ id: number; notes: string; notes_range?: Range }>;
 }
 
-interface Context {
-  journals: Array<{ notes: string; notes_window?: Window }>;
+interface Read {
+  uri: string;
+  text: string;
+  range: Range;
 }
 
 function longText(size: number, label: string): string {
@@ -39,13 +45,13 @@ function longText(size: number, label: string): string {
   return lines.join("\n");
 }
 
-describeServers("long text in windows", (server) => {
+describeServers("long text in ranges", (server) => {
   let client: Client;
   let tools: Array<Tool>;
   const ajv = createAjv();
   const sdk = createRedmine({ baseUrl: server.baseUrl, auth: { apiKey: server.adminKey } });
   const cleanup: Array<() => Promise<void>> = [];
-  const marker = `windows-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const marker = `ranges-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
   beforeAll(async () => {
     client = await connectTo(server);
@@ -66,22 +72,43 @@ describeServers("long text in windows", (server) => {
     return { result, structured };
   }
 
-  async function readToEnd(
-    read: (offset: number) => Promise<{ text: string; window: Window | undefined }>,
-  ): Promise<{ text: string; windows: number }> {
-    const parts: Array<string> = [];
+  /** Pages `uri` to its end through text_read, passing the hash of the first range back each time. */
+  async function readToEnd(uri: string): Promise<{ text: string; parts: number; hash: string }> {
+    const parts: Array<Read> = [];
     let offset: number | null = 0;
     while (offset !== null) {
-      const { text, window } = await read(offset);
-      expect(window?.offset).toBe(offset);
-      parts.push(text);
-      offset = window?.next_offset ?? null;
+      const hash = parts[0]?.range.hash;
+      const { structured }: { structured: Read } = await call<Read>("text_read", {
+        uri,
+        offset,
+        ...(hash === undefined ? {} : { hash }),
+      });
+      expect(structured.range).toMatchObject({
+        offset,
+        uri,
+        remaining:
+          structured.range.total_length -
+          (structured.range.next_offset ?? structured.range.total_length),
+      });
+      parts.push(structured);
+      offset = structured.range.next_offset;
       expect(parts.length).toBeLessThan(100);
     }
-    return { text: parts.join(""), windows: parts.length };
+    expect(parts.at(-1)?.range.remaining).toBe(0);
+    expect(new Set(parts.map((part) => part.range.hash)).size).toBe(1);
+    return {
+      text: parts.map((part) => part.text).join(""),
+      parts: parts.length,
+      hash: parts[0]!.range.hash,
+    };
   }
 
-  it("reads a 200 KB wiki page to its end through wiki_get, and the link reads it whole", async () => {
+  async function wholeResource(uri: string) {
+    const { contents } = await client.readResource({ uri });
+    return textContents(contents)[0];
+  }
+
+  it("reads a 200 KB wiki page to its end through text_read, and the link reads it whole", async () => {
     const project = await sdk.projects.create({
       name: marker,
       identifier: marker,
@@ -98,32 +125,24 @@ describeServers("long text in windows", (server) => {
       await sdk.wiki.delete({ project_id: marker, wiki_page_title: title });
     });
 
-    let link: unknown;
-    const read = await readToEnd(async (offset) => {
-      const { result, structured } = await call<WikiPage>("wiki_get", {
-        project_id: marker,
-        wiki_page_title: title,
-        text_offset: offset,
-      });
-      link ??= result.content.at(-1);
-      return { text: structured.text, window: structured.text_window };
+    const uri = `redmine://projects/${marker}/wiki/${title}?version=1`;
+    const { result, structured } = await call<WikiPage>("wiki_get", {
+      project_id: marker,
+      wiki_page_title: title,
     });
+    expect(structured.text_range).toMatchObject({ offset: 0, uri });
+    expect(result.content.at(-1)).toMatchObject({ type: "resource_link", uri });
+    const read = await readToEnd(structured.text_range!.uri);
     expect(read.text).toBe(text);
-    expect(read.windows).toBeGreaterThan(5);
-    expect(link).toMatchObject({
-      type: "resource_link",
-      uri: `redmine://projects/${marker}/wiki/${title}?version=1`,
-    });
-    const { contents } = await client.readResource({
-      uri: `redmine://projects/${marker}/wiki/${title}?version=1`,
-    });
-    expect(textContents(contents)[0]?.text).toBe(text);
+    expect(read.parts).toBeGreaterThan(5);
+    expect(read.hash).toBe(structured.text_range!.hash);
+    expect((await wholeResource(uri))?.text).toBe(text);
 
     await sdk.wiki.delete({ project_id: marker, wiki_page_title: title });
     await expect(sdk.wiki.get({ project_id: marker, wiki_page_title: title })).rejects.toThrow();
   });
 
-  it("reads a long description and a long note to their ends", async () => {
+  it("reads a long description, a long note, the journal and a text attachment to their ends", async () => {
     const issue = await sdk.issues.create({
       project_id: server.projectIdentifier,
       subject: `Long text ${marker}`,
@@ -132,61 +151,74 @@ describeServers("long text in windows", (server) => {
     cleanup.push(async () => {
       await sdk.issues.delete({ issue_id: issue.id });
     });
-    await sdk.issues.update({ issue_id: issue.id, notes: longText(80_000, "Reply") });
-    // Redmine stores line breaks as \r\n, and the windows show the stored text.
-    const stored = await sdk.issues.get({ issue_id: issue.id, include: ["journals"] });
+    const log = longText(60_000, "[build]");
+    await sdk.issues.update({
+      issue_id: issue.id,
+      subject: `Long text ${marker}, with a log`,
+      notes: longText(80_000, "Reply"),
+      uploads: [
+        { file: new TextEncoder().encode(log), filename: "build.log", content_type: "text/plain" },
+      ],
+    });
+    // Redmine stores line breaks in text fields as \r\n, and the ranges show the stored text.
+    const stored = await sdk.issues.get({
+      issue_id: issue.id,
+      include: ["journals", "attachments"],
+    });
     const description = stored.description ?? "";
     const [journal] = stored.journals ?? [];
     const notes = journal?.notes ?? "";
+    const [file] = stored.attachments ?? [];
     expect(description).toContain("\r\n");
     expect(notes.length).toBeGreaterThan(80_000);
+    expect(file?.filename).toBe("build.log");
 
+    const descriptionUri = `redmine://issues/${issue.id}/description`;
+    const notesUri = `redmine://issues/${issue.id}/journals/${journal!.id}/notes`;
     const withJournals = await call<Issue>("issues_get", {
       issue_id: issue.id,
       include: ["journals"],
     });
-    expect(withJournals.structured.description_window).toMatchObject({ offset: 0 });
+    expect(withJournals.structured.description_range).toMatchObject({
+      offset: 0,
+      uri: descriptionUri,
+    });
+    expect(withJournals.structured.journals?.[0]?.notes_range).toMatchObject({
+      offset: 0,
+      uri: notesUri,
+    });
     expect(
       withJournals.result.content
         .slice(-2)
         .map((block) => (block.type === "resource_link" ? block.uri : block.type)),
-    ).toEqual([
-      `redmine://issues/${issue.id}/description`,
-      `redmine://issues/${issue.id}/journals/${journal!.id}/notes`,
-    ]);
+    ).toEqual([descriptionUri, notesUri]);
 
     const first = await call<unknown>("issue_context", { issue_id: issue.id });
     expect(JSON.stringify(first.structured)).toContain(
       `Call issues_get with issue_id ${issue.id} for all of it.`,
     );
 
-    const readDescription = await readToEnd(async (offset) => {
-      const { structured } = await call<Issue>("issues_get", {
-        issue_id: issue.id,
-        description_offset: offset,
-      });
-      return { text: structured.description, window: structured.description_window };
-    });
-    expect(readDescription.text).toBe(description);
-
-    const readNotes = await readToEnd(async (offset) => {
-      const { structured } = await call<Context>("issue_context", {
-        issue_id: issue.id,
-        journals: 0,
-        full: [journal!.id],
-        notes_offset: offset,
-      });
-      const [entry] = structured.journals;
-      return { text: entry!.notes, window: entry!.notes_window };
-    });
-    expect(readNotes.text).toBe(notes);
-
     for (const [uri, whole] of [
-      [`redmine://issues/${issue.id}/description`, description],
-      [`redmine://issues/${issue.id}/journals/${journal!.id}/notes`, notes],
+      [descriptionUri, description],
+      [notesUri, notes],
+      [`redmine://attachments/${file!.id}`, log],
     ] as const) {
-      const { contents } = await client.readResource({ uri });
-      expect(textContents(contents)[0]?.text).toBe(whole);
+      const read = await readToEnd(uri);
+      expect(read.text).toBe(whole);
+      expect(read.parts).toBeGreaterThan(1);
+      expect((await wholeResource(uri))?.text).toBe(whole);
     }
+
+    const journalUri = `redmine://issues/${issue.id}/journals/${journal!.id}`;
+    const markdown = await wholeResource(journalUri);
+    expect(markdown?.mimeType).toBe("text/markdown");
+    expect(markdown?.text).toContain(`#note-1`);
+    expect(markdown?.text).toContain(
+      `- Subject: Long text ${marker} → Long text ${marker}, with a log`,
+    );
+    expect(markdown?.text).toContain("- File: none → build.log");
+    expect(markdown?.text).toContain("> Reply 0:\n> Reply 1: ");
+    expect(markdown?.text).not.toContain("[clipped");
+    expect((await readToEnd(journalUri)).text).toBe(markdown?.text);
   });
 });

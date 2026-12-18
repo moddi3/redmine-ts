@@ -1,0 +1,171 @@
+import { z } from "zod";
+import { jsonBytes } from "./result-budget.ts";
+import type { ResultBudget } from "./result-budget.ts";
+import { jsonSchema, ToolError } from "./workflow/define.ts";
+import type { JsonObject } from "./json.ts";
+import type { Schema } from "./tools.ts";
+
+/** Offsets count UTF-16 code units, as JavaScript's `length` does, and never split a surrogate pair. */
+export const TextRange: z.ZodObject<{
+  offset: z.ZodInt;
+  next_offset: z.ZodNullable<z.ZodInt>;
+  total_length: z.ZodInt;
+  remaining: z.ZodInt;
+  uri: z.ZodString;
+  hash: z.ZodString;
+}> = z.object({
+  offset: z.int().describe("Where this part starts in the whole text."),
+  next_offset: z.int().nullable().describe("Where the next part starts; null at the end."),
+  total_length: z.int().describe("The length of the whole text."),
+  remaining: z
+    .int()
+    .describe("Characters after this part: total_length - next_offset, 0 at the end."),
+  uri: z
+    .string()
+    .describe("The resource that holds the whole text, for text_read or a resource read."),
+  hash: z
+    .string()
+    .describe("Names this version of the whole text; pass it to text_read to notice a change."),
+});
+
+export type TextRange = z.output<typeof TextRange>;
+
+/** A text with the resource that holds it, as a range names them. */
+export interface WholeText {
+  readonly text: string;
+  readonly uri: string;
+  readonly hash: string;
+}
+
+const HASH_CHARS = 12;
+
+export async function wholeText(text: string, uri: string): Promise<WholeText> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0"));
+  return { text, uri, hash: hex.join("").slice(0, HASH_CHARS) };
+}
+
+/** The part being paged takes this share of the budget even when the rest of the result fills it, so paging moves on. */
+const ROOM_FLOOR = 1 / 4;
+
+/**
+ * `build(text, range, false)` when the result fits whole or the part would hold all of it. Otherwise the part from
+ * `offset` that fits, with `cut` true. Only a `paged` part takes the floor; another one can come back empty, with
+ * `next_offset` at its own offset.
+ */
+export function cutText<T>(
+  { text, uri, hash }: WholeText,
+  offset: number,
+  budget: ResultBudget,
+  input: string,
+  paged: boolean,
+  build: (part: string, range: TextRange, cut: boolean) => T,
+): T {
+  if (offset > text.length) {
+    throw refused(
+      input,
+      `${offset} is past the end of the text, which has ${text.length} characters`,
+    );
+  }
+  if (isLow(text, offset) && isHigh(text, offset - 1)) {
+    throw refused(input, `${offset} falls inside a character`);
+  }
+  const fits = (value: T) => budget.size(value) <= budget.bytes;
+  const part = (end: number) =>
+    build(
+      text.slice(offset, end),
+      {
+        offset,
+        next_offset: end < text.length ? end : null,
+        total_length: text.length,
+        remaining: text.length - end,
+        uri,
+        hash,
+      },
+      offset > 0 || end < text.length,
+    );
+  const rest = text.length - offset;
+  const all = part(text.length);
+  if (fits(all)) {
+    return all;
+  }
+  let room = longest(rest, (count) => fits(part(offset + count)));
+  if (paged) {
+    const floor = Math.floor(budget.bytes * ROOM_FLOOR);
+    room = Math.max(
+      room,
+      longest(rest, (count) => jsonBytes(text.slice(offset, offset + count)) <= floor),
+    );
+  } else if (room === 1 && isHigh(text, offset)) {
+    room = 0;
+  }
+  return part(partEnd(text, offset, offset + room));
+}
+
+function refused(input: string, detail: string): ToolError {
+  const message = `${input} ${detail}. Pass next_offset from an earlier result.`;
+  return new ToolError(message, { kind: "invalid_input", detail: message });
+}
+
+function longest(count: number, fits: (count: number) => boolean): number {
+  let low = 0;
+  let high = count + 1;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (fits(middle)) {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+  return low;
+}
+
+function partEnd(text: string, offset: number, end: number): number {
+  const whole = isHigh(text, end - 1) && end > offset + 1 ? end - 1 : end;
+  if (whole === offset) {
+    return offset;
+  }
+  const line = text.lastIndexOf("\n", whole - 1) + 1;
+  return line > offset + (whole - offset) / 2 ? line : whole;
+}
+
+const isHigh = (text: string, at: number) => /[\uD800-\uDBFF]/.test(text.charAt(at));
+
+const isLow = (text: string, at: number) => /[\uDC00-\uDFFF]/.test(text.charAt(at));
+
+/** `record` with `field` cut from `offset` and `<field>_range` beside it, or `record` itself when it fits. */
+export async function cutField(
+  record: JsonObject,
+  field: string,
+  uri: string,
+  offset: number,
+  budget: ResultBudget,
+  input: string,
+): Promise<JsonObject> {
+  const text = record[field];
+  if (typeof text !== "string") {
+    return record;
+  }
+  return cutText(await wholeText(text, uri), offset, budget, input, true, (part, range, cut) =>
+    cut ? { ...record, [field]: part, [`${field}_range`]: range } : record,
+  );
+}
+
+export function offsetInput(field: string): Schema {
+  return {
+    type: "integer",
+    minimum: 0,
+    description: `${field}_range.next_offset of the last result, for the next part. text_read with ${field}_range.uri reads the same text.`,
+  };
+}
+
+export function rangeOutput(input: string): Schema {
+  const { $schema: _, ...schema } = jsonSchema(
+    TextRange.describe(
+      `Present when the text was cut to fit the result budget: pass next_offset as ${input}, or pass uri and next_offset to text_read.`,
+    ),
+    "output",
+  );
+  return schema;
+}

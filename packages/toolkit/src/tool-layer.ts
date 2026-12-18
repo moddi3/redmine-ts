@@ -118,10 +118,10 @@ export interface RedmineTools {
   /** The Markdown of the `redmine://issues/{id}` resource. Rejects with a `RedmineError` with keys hidden and no `cause`. */
   readIssue(id: number): Promise<string>;
   /**
-   * The whole text behind a URI of `TEXT_TEMPLATES`, as the tools' resource links name it, or undefined for
-   * another URI. Rejects as `readIssue` does.
+   * The whole text behind a URI of `TEXT_TEMPLATES`, as `<field>_range.uri` names it, with the template's MIME
+   * type, or undefined for another URI. Rejects as `readIssue` does.
    */
-  readText(uri: string): Promise<string | undefined>;
+  readText(uri: string): Promise<{ readonly text: string; readonly mimeType: string } | undefined>;
 }
 
 const validators = new WeakMap<Schema, Validate>();
@@ -232,7 +232,7 @@ export function createRedmineTools(
       return result;
     },
     readIssue: (id) => hidingKeysOnError(redact, () => issueMarkdown(rm, lookups(), id)),
-    readText: (uri) => hidingKeysOnError(redact, () => readText(rm, uri)),
+    readText: (uri) => hidingKeysOnError(redact, () => readText(rm, lookups(), uri)),
   };
 }
 
@@ -523,7 +523,8 @@ function instructions(
       "journals_after on issue_context returns only the journals newer than one you read, and notes_only: true only those with notes.",
       "reference_data cuts its lists there, giving the smallest back first, with a count of what it left out, and lists only open versions unless all_versions.",
       "raw_request returns the start of a larger response, marked truncated.",
-      "Wiki text, a description or one journal's notes over the budget come in windows; pass <field>_window.next_offset back as text_offset, description_offset or notes_offset.",
+      "Wiki text, a description or one journal's notes over the budget come in ranges; pass <field>_range.next_offset back as text_offset, description_offset or notes_offset.",
+      "text_read returns the rest of any <field>_range.uri from next_offset, and reads journals and text attachments by URI.",
     ],
     [
       "Errors come back as tool results with isError and the error as JSON.",

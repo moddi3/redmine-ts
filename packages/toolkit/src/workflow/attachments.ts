@@ -7,22 +7,12 @@ import type { TextFormatting } from "../text-formatting.ts";
 import type { Annotations, LocalFiles, ToolSpec } from "../tools.ts";
 import { defineTool, ToolError } from "./define.ts";
 import { invalidInput } from "./invalid-input.ts";
+import { imageType, kindOf, mediaType } from "./attachment-kind.ts";
 
 /** Redmine's default attachment size limit. */
 export const MAX_UPLOAD_BYTES: number = 5 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 1024 * 1024;
 const MAX_TEXT_BYTES = 100 * 1024;
-
-const IMAGE_TYPES: ReadonlyMap<string, string> = new Map([
-  ["png", "image/png"],
-  ["jpg", "image/jpeg"],
-  ["jpeg", "image/jpeg"],
-  ["gif", "image/gif"],
-  ["webp", "image/webp"],
-]);
-const TEXT_TYPES =
-  /^(text\/|application\/(json|xml|x-yaml|yaml|csv|x-ndjson)$|application\/.+\+(json|xml)$)/;
-const TEXT_EXTENSIONS = new Set(["txt", "log", "md", "json", "xml", "csv", "tsv", "yaml", "yml"]);
 
 const takingUploads = catalog
   .filter((entry) => entry.inlineUploads !== null)
@@ -411,35 +401,6 @@ function metadataOf(attachment: Attachment): z.output<typeof Metadata> {
     author: attachment.author?.name ?? null,
     created_on: attachment.created_on,
   };
-}
-
-function kindOf(attachment: Attachment): "image" | "text" | "other" {
-  if (imageType(attachment) !== undefined) {
-    return "image";
-  }
-  const type = mediaType(attachment.content_type);
-  if (type !== undefined && TEXT_TYPES.test(type)) {
-    return "text";
-  }
-  return TEXT_EXTENSIONS.has(extension(attachment.filename)) ? "text" : "other";
-}
-
-function imageType(attachment: Attachment): string | undefined {
-  const type = mediaType(attachment.content_type);
-  if (type !== undefined) {
-    return [...IMAGE_TYPES.values()].find((known) => known === type);
-  }
-  return IMAGE_TYPES.get(extension(attachment.filename));
-}
-
-function mediaType(contentType: string | null): string | undefined {
-  const type = contentType?.split(";")[0]?.trim().toLowerCase();
-  return type === "" || type === "application/octet-stream" ? undefined : type;
-}
-
-function extension(filename: string): string {
-  const dot = filename.lastIndexOf(".");
-  return dot < 0 ? "" : filename.slice(dot + 1).toLowerCase();
 }
 
 /** btoa takes one character per byte; chunks keep the spread under the argument limit. */

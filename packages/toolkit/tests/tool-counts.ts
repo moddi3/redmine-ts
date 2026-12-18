@@ -1,8 +1,8 @@
 import type { Access, LatestVersion, RedmineVersion } from "@redmine-ts/sdk";
 
 const LISTED: Record<RedmineVersion, Record<Access, number>> = {
-  "6.1": { full: 99, "no-delete": 81, "read-only": 46 },
-  "7.0": { full: 100, "no-delete": 81, "read-only": 46 },
+  "6.1": { full: 100, "no-delete": 82, "read-only": 47 },
+  "7.0": { full: 101, "no-delete": 82, "read-only": 47 },
 };
 
 const ADMIN_ONLY: Record<RedmineVersion, Record<Access, number>> = {

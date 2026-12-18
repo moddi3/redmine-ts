@@ -7,6 +7,7 @@ import { issueContextTool } from "./issue-context.ts";
 import { peopleFindTool } from "./people.ts";
 import { rawRequestTool } from "./raw-request.ts";
 import { referenceDataTool } from "./reference-data.ts";
+import { textReadTool } from "./text-read.ts";
 import { transitionTool } from "./transition.ts";
 
 function build(
@@ -18,6 +19,7 @@ function build(
 ): ReadonlyArray<ToolSpec> {
   return [
     issueContextTool,
+    textReadTool,
     referenceDataTool,
     peopleFindTool,
     transitionTool(access),

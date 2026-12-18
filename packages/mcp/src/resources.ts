@@ -32,26 +32,29 @@ export async function readResource(
   if (id !== undefined) {
     return readIssue(redmine, uri, id);
   }
-  let text: string | undefined;
+  let read: Awaited<ReturnType<RedmineTools["readText"]>>;
   try {
-    text = await redmine.readText(uri);
+    read = await redmine.readText(uri);
   } catch (error) {
     if (RedmineError.is(error, "not_found") || RedmineError.is(error, "forbidden")) {
       throw new ResourceNotFoundError(uri, `${uri} does not exist or this API key cannot see it`);
+    }
+    if (RedmineError.is(error, "invalid_input")) {
+      throw new ProtocolError(ProtocolErrorCode.InvalidParams, error.message, error.toJSON());
     }
     if (RedmineError.is(error)) {
       throw internalError(error);
     }
     throw error;
   }
-  if (text === undefined) {
+  if (read === undefined) {
     const templates = RESOURCE_TEMPLATES.map((template) => template.uriTemplate).join(", ");
     throw new ResourceNotFoundError(
       uri,
       `Unknown resource ${uri}: this server serves ${templates}, such as redmine://issues/123`,
     );
   }
-  return { contents: [{ uri, mimeType: "text/plain", text }] };
+  return { contents: [{ uri, ...read }] };
 }
 
 async function readIssue(

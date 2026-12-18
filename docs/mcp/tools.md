@@ -1,14 +1,15 @@
 # MCP tools
 
-The server lists nine hand-written workflow tools for the common jobs, or ten with a files directory, and one generated tool for each SDK method. A deployment can [list fewer by group](#choose-tools-by-group). This page covers which tools a server lists, how to filter and page a list, and what a tool returns. [Workflow tools in detail](workflow-tools.md) covers how `issue_context`, `reference_data`, `people_find`, `issues_propose_update`, `issues_apply_update`, and the file tools work.
+The server lists ten hand-written workflow tools for the common jobs, or eleven with a files directory, and one generated tool for each SDK method. A deployment can [list fewer by group](#choose-tools-by-group). This page covers which tools a server lists, how to filter and page a list, and what a tool returns. [Workflow tools in detail](workflow-tools.md) covers how `issue_context`, `reference_data`, `people_find`, `issues_propose_update`, `issues_apply_update`, and the file tools work.
 
 ## Workflow tools
 
-Nine hand-written tools cover what an agent does most, in fewer calls than the generated tools need. `tools/list` returns them first. They share the generated tools' validation, error results, and warning on user-written text.
+Ten hand-written tools cover what an agent does most, in fewer calls than the generated tools need. `tools/list` returns them first. They share the generated tools' validation, error results, and warning on user-written text.
 
 | Tool                                                                       | Kind  | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | -------------------------------------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`issue_context`](workflow-tools.md#read-an-issue-with-issue_context)      | read  | One issue with everything an agent needs to work on it: the full description, the statuses it can move to, relations read from this issue (`{relation: "blocked by", issue_id: 12}`), subtasks with their status, the newest attachments, watchers, and the newest journals as readable changes. On the first page, it returns every attachment while the whole result fits the [result budget](#result-size). Over the budget, it cuts the attachments to the newest in a quarter of it, and returns as many journals as fit in the rest, with a cursor to the older ones. With `notes_only: true`, it returns only the journals with notes.                                                                     |
+| [`text_read`](#page-a-text-with-text_read)                                 | read  | Reads a long text in ranges that fit the [result budget](#result-size): a wiki page, a description, a journal's notes, one journal as Markdown, or a text attachment. It takes the `uri` of a `<field>_range` that another tool returned, or a URI of the [resource templates](#resource-templates), and pages from `offset`. With `hash`, it refuses with kind `text_changed` when the text changed since.                                                                                                                                                                                                                                                                                                       |
 | [`reference_data`](workflow-tools.md#map-names-to-ids-with-reference_data) | read  | Statuses, trackers, priorities, time entry activities, the current user, and custom field definitions for an admin key. With `project_id`, it adds the project's trackers, categories, open versions, members with roles, issue custom fields, and modules. Members come whole while they fit the [result budget](#result-size) beside the rest, and as a count otherwise.                                                                                                                                                                                                                                                                                                                                        |
 | [`people_find`](workflow-tools.md#find-people)                             | read  | Finds people by name among a project's members, or on an issue and in its project. Returns each person's id, name, and login for an `@login` mention. Works with any key, unlike `users_list`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `issues_propose_update`                                                    | read  | Takes an issue update by names: status, tracker, priority, assignee, target version, category, and custom fields. Returns the diff, the person picked for each user field, the refusals, and the ids that `issues_update` takes. Checks the status against the workflow. Writes nothing. [Propose an issue update by name](workflow-tools.md#propose-an-issue-update-by-name) has the rules.                                                                                                                                                                                                                                                                                                                      |
@@ -49,9 +50,9 @@ The access mode decides which tools the server lists and which requests the SDK 
 
 | Mode        | Lists                                                   | Sends                          |
 | ----------- | ------------------------------------------------------- | ------------------------------ |
-| `full`      | All 100 tools.                                          | Every method.                  |
-| `no-delete` | 81 tools. The `DELETE` tools are gone.                  | `GET`, `POST`, `PUT`, `PATCH`. |
-| `read-only` | 46 tools, the reads and `raw_request` limited to `GET`. | `GET` only.                    |
+| `full`      | All 101 tools.                                          | Every method.                  |
+| `no-delete` | 82 tools. The `DELETE` tools are gone.                  | `GET`, `POST`, `PUT`, `PATCH`. |
+| `read-only` | 47 tools, the reads and `raw_request` limited to `GET`. | `GET` only.                    |
 
 With `REDMINE_MCP_FILES_DIR` set, each mode lists one more tool, [`attachments_save`](workflow-tools.md#attach-and-save-files).
 
@@ -70,7 +71,7 @@ The mode limits what the server does, not what the API key can do. [What limits 
 
 ### Version handling
 
-Redmine does not report its version over the API, so you declare it with `REDMINE_VERSION`. With a declared version, the server hides tools the version lacks. On `6.1`, the server hides `groups_remove_users`, which Redmine added in 7.0, so a 6.1 server lists 99 tools in `full` mode. A call to a hidden tool returns an error that names the version the tool needs.
+Redmine does not report its version over the API, so you declare it with `REDMINE_VERSION`. With a declared version, the server hides tools the version lacks. On `6.1`, the server hides `groups_remove_users`, which Redmine added in 7.0, so a 6.1 server lists 100 tools in `full` mode. A call to a hidden tool returns an error that names the version the tool needs.
 
 Without `REDMINE_VERSION`, the server lists every tool. A tool newer than your Redmine then fails with a 404, and the error says that your Redmine may be older than the operation.
 
@@ -98,18 +99,18 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 
 | Tools setting                  | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
 | ------------------------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |
-| (every tool)                   | full      |   100 | 291,426 |        128,043 |       102,700 |       37,332 |
-| (every tool)                   | no-delete |    81 | 274,265 |        125,079 |        96,937 |       33,376 |
-| (every tool)                   | read-only |    46 | 170,211 |         90,530 |        46,743 |       22,191 |
-| `workflow`                     | full      |     9 |  55,541 |         36,984 |         8,681 |        7,622 |
-| `workflow`                     | no-delete |     9 |  55,643 |         36,984 |         8,681 |        7,724 |
-| `workflow`                     | read-only |     6 |  40,219 |         27,459 |         6,039 |        5,184 |
-| `issues,time_entries`          | full      |    14 |  59,857 |         27,430 |        23,617 |        5,602 |
-| `issues,time_entries`          | no-delete |     9 |  54,585 |         26,650 |        21,392 |        4,500 |
-| `issues,time_entries`          | read-only |     4 |  28,427 |         15,470 |         9,924 |        2,136 |
-| `workflow,issues,time_entries` | full      |    23 | 115,397 |         64,414 |        32,298 |       13,224 |
-| `workflow,issues,time_entries` | no-delete |    18 | 110,227 |         63,634 |        30,073 |       12,224 |
-| `workflow,issues,time_entries` | read-only |    10 |  68,645 |         42,929 |        15,963 |        7,320 |
+| (every tool)                   | full      |   101 | 298,105 |        132,935 |       103,463 |       38,131 |
+| (every tool)                   | no-delete |    82 | 280,944 |        129,971 |        97,700 |       34,175 |
+| (every tool)                   | read-only |    47 | 176,890 |         95,422 |        47,506 |       22,990 |
+| `workflow`                     | full      |    10 |  58,936 |         38,791 |         9,245 |        8,421 |
+| `workflow`                     | no-delete |    10 |  59,038 |         38,791 |         9,245 |        8,523 |
+| `workflow`                     | read-only |     7 |  43,614 |         29,266 |         6,603 |        5,983 |
+| `issues,time_entries`          | full      |    14 |  61,146 |         28,664 |        23,672 |        5,602 |
+| `issues,time_entries`          | no-delete |     9 |  55,874 |         27,884 |        21,447 |        4,500 |
+| `issues,time_entries`          | read-only |     4 |  29,716 |         16,704 |         9,979 |        2,136 |
+| `workflow,issues,time_entries` | full      |    24 | 120,081 |         67,455 |        32,917 |       14,023 |
+| `workflow,issues,time_entries` | no-delete |    19 | 114,911 |         66,675 |        30,692 |       13,023 |
+| `workflow,issues,time_entries` | read-only |    11 |  73,329 |         45,970 |        16,582 |        8,119 |
 
 ### Choose tools by group
 
@@ -126,33 +127,33 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 
 The `workflow` group holds the hand-written tools, `issues_transition` and the attachment file tools included. Each other group is an SDK namespace in snake case, with the generated tools of that namespace:
 
-| Group              | Tools                                                                                                                                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `workflow`         | `issue_context`, `reference_data`, `people_find`, `issues_transition`, `issues_propose_update`, `issues_apply_update`, `attachments_upload`, `attachments_download`, `attachments_save`, `raw_request` |
-| `issues`           | `issues_list`, `issues_create`, `issues_delete_many`, `issues_get`, `issues_update`, `issues_delete`, `issues_add_watcher`, `issues_remove_watcher`                                                    |
-| `projects`         | `projects_list`, `projects_create`, `projects_get`, `projects_update`, `projects_delete`, `projects_archive`, `projects_unarchive`, `projects_close`, `projects_reopen`                                |
-| `memberships`      | `memberships_list`, `memberships_create`, `memberships_get`, `memberships_update`, `memberships_delete`                                                                                                |
-| `users`            | `users_list`, `users_create`, `users_get`, `users_update`, `users_delete`, `users_current`                                                                                                             |
-| `time_entries`     | `time_entries_list`, `time_entries_create`, `time_entries_get`, `time_entries_update`, `time_entries_delete`, `time_entries_delete_many`                                                               |
-| `news`             | `news_list`, `news_get`, `news_update`, `news_delete`, `news_list_by_project`, `news_create`                                                                                                           |
-| `relations`        | `relations_list`, `relations_create`, `relations_get`, `relations_delete`                                                                                                                              |
-| `versions`         | `versions_list`, `versions_create`, `versions_get`, `versions_update`, `versions_delete`                                                                                                               |
-| `wiki`             | `wiki_list`, `wiki_get`, `wiki_update`, `wiki_delete`, `wiki_get_version`, `wiki_get_start_page`                                                                                                       |
-| `queries`          | `queries_list`                                                                                                                                                                                         |
-| `attachments`      | `attachments_get`, `attachments_update`, `attachments_delete`                                                                                                                                          |
-| `issue_statuses`   | `issue_statuses_list`                                                                                                                                                                                  |
-| `trackers`         | `trackers_list`                                                                                                                                                                                        |
-| `issue_categories` | `issue_categories_list`, `issue_categories_create`, `issue_categories_get`, `issue_categories_update`, `issue_categories_delete`                                                                       |
-| `enumerations`     | `enumerations_list_issue_priorities`, `enumerations_list_time_entry_activities`, `enumerations_list_document_categories`                                                                               |
-| `roles`            | `roles_list`, `roles_get`                                                                                                                                                                              |
-| `groups`           | `groups_list`, `groups_create`, `groups_get`, `groups_update`, `groups_delete`, `groups_add_user`, `groups_remove_users`, `groups_remove_user`                                                         |
-| `custom_fields`    | `custom_fields_list`                                                                                                                                                                                   |
-| `search`           | `search_list`, `search_list_by_project`                                                                                                                                                                |
-| `files`            | `files_list`, `files_create`                                                                                                                                                                           |
-| `my_account`       | `my_account_get`, `my_account_update`                                                                                                                                                                  |
-| `journals`         | `journals_update`                                                                                                                                                                                      |
-| `repositories`     | `repositories_add_related_issue`, `repositories_remove_related_issue`                                                                                                                                  |
-| `watchers`         | `watchers_add`, `watchers_remove`                                                                                                                                                                      |
+| Group              | Tools                                                                                                                                                                                                               |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workflow`         | `issue_context`, `text_read`, `reference_data`, `people_find`, `issues_transition`, `issues_propose_update`, `issues_apply_update`, `attachments_upload`, `attachments_download`, `attachments_save`, `raw_request` |
+| `issues`           | `issues_list`, `issues_create`, `issues_delete_many`, `issues_get`, `issues_update`, `issues_delete`, `issues_add_watcher`, `issues_remove_watcher`                                                                 |
+| `projects`         | `projects_list`, `projects_create`, `projects_get`, `projects_update`, `projects_delete`, `projects_archive`, `projects_unarchive`, `projects_close`, `projects_reopen`                                             |
+| `memberships`      | `memberships_list`, `memberships_create`, `memberships_get`, `memberships_update`, `memberships_delete`                                                                                                             |
+| `users`            | `users_list`, `users_create`, `users_get`, `users_update`, `users_delete`, `users_current`                                                                                                                          |
+| `time_entries`     | `time_entries_list`, `time_entries_create`, `time_entries_get`, `time_entries_update`, `time_entries_delete`, `time_entries_delete_many`                                                                            |
+| `news`             | `news_list`, `news_get`, `news_update`, `news_delete`, `news_list_by_project`, `news_create`                                                                                                                        |
+| `relations`        | `relations_list`, `relations_create`, `relations_get`, `relations_delete`                                                                                                                                           |
+| `versions`         | `versions_list`, `versions_create`, `versions_get`, `versions_update`, `versions_delete`                                                                                                                            |
+| `wiki`             | `wiki_list`, `wiki_get`, `wiki_update`, `wiki_delete`, `wiki_get_version`, `wiki_get_start_page`                                                                                                                    |
+| `queries`          | `queries_list`                                                                                                                                                                                                      |
+| `attachments`      | `attachments_get`, `attachments_update`, `attachments_delete`                                                                                                                                                       |
+| `issue_statuses`   | `issue_statuses_list`                                                                                                                                                                                               |
+| `trackers`         | `trackers_list`                                                                                                                                                                                                     |
+| `issue_categories` | `issue_categories_list`, `issue_categories_create`, `issue_categories_get`, `issue_categories_update`, `issue_categories_delete`                                                                                    |
+| `enumerations`     | `enumerations_list_issue_priorities`, `enumerations_list_time_entry_activities`, `enumerations_list_document_categories`                                                                                            |
+| `roles`            | `roles_list`, `roles_get`                                                                                                                                                                                           |
+| `groups`           | `groups_list`, `groups_create`, `groups_get`, `groups_update`, `groups_delete`, `groups_add_user`, `groups_remove_users`, `groups_remove_user`                                                                      |
+| `custom_fields`    | `custom_fields_list`                                                                                                                                                                                                |
+| `search`           | `search_list`, `search_list_by_project`                                                                                                                                                                             |
+| `files`            | `files_list`, `files_create`                                                                                                                                                                                        |
+| `my_account`       | `my_account_get`, `my_account_update`                                                                                                                                                                               |
+| `journals`         | `journals_update`                                                                                                                                                                                                   |
+| `repositories`     | `repositories_add_related_issue`, `repositories_remove_related_issue`                                                                                                                                               |
+| `watchers`         | `watchers_add`, `watchers_remove`                                                                                                                                                                                   |
 
 ### How long a client may keep the list
 
@@ -226,7 +227,7 @@ The tool refuses `uploads` before it sends anything when an entry cannot attach 
 
 Redmine can send hours as long floats, such as `2.1600000262260437`, or `0.3333333333333333` for the time spent on an issue with a 20-minute entry. Every tool but `raw_request` rounds `estimated_hours`, `total_estimated_hours`, `spent_hours`, `total_spent_hours`, and a time entry's `hours` to two decimals, so the first value reads `2.16`. The issue resource rounds them too. `raw_request` and the SDK return the hours as Redmine sends them.
 
-Every result carries the object twice, as `structuredContent` and as compact JSON in a text block. The tool's `outputSchema` describes it, and the server checks each result against that schema before it answers. `attachments_download` adds the image as an image block after the JSON. A result with a [text window](#read-long-text-in-windows) adds a resource link to each whole text after the JSON.
+Every result carries the object twice, as `structuredContent` and as compact JSON in a text block. The tool's `outputSchema` describes it, and the server checks each result against that schema before it answers. `attachments_download` adds the image as an image block after the JSON. A result with a [text that was cut](#read-long-text-in-ranges) adds a resource link to each whole text after the JSON.
 
 ### Result size
 
@@ -249,7 +250,7 @@ Some clients take less than the default budget:
 - The Grok Build TUI keeps the first 20,000 bytes of a result and saves the whole result to a file.
 - [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.4.7) cuts a result over 10 KB and saves the whole result to a file.
 
-To fit under the limits in the table, list tools, `issue_context`, `reference_data`, `issues_get`, the wiki page tools, and `raw_request` stop filling a result at a budget. The budget is 32,000 bytes of compact JSON by default, which leaves room for the warning block under each limit the table gives. A list page then ends early, as [Page through a list](#page-through-a-list) describes. On the first page, `issue_context` lists every attachment while the whole result fits. Over the budget, it first cuts the list to the newest attachments in a quarter of the budget, as [Find the attachments](workflow-tools.md#find-the-attachments) describes. It pages through the journals, as [Read an issue with `issue_context`](workflow-tools.md#read-an-issue-with-issue_context) describes. It cuts long notes and descriptions in the order that [Get text that was cut](workflow-tools.md#get-text-that-was-cut) describes. `reference_data` comes whole while it fits. Over the budget, it cuts every list and gives each back what fits, the smallest first, as [Map names to ids with `reference_data`](workflow-tools.md#map-names-to-ids-with-reference_data) describes.
+To fit under the limits in the table, list tools, `issue_context`, `reference_data`, `issues_get`, the wiki page tools, `text_read`, and `raw_request` stop filling a result at a budget. The budget is 32,000 bytes of compact JSON by default, which leaves room for the warning block under each limit the table gives. A list page then ends early, as [Page through a list](#page-through-a-list) describes. On the first page, `issue_context` lists every attachment while the whole result fits. Over the budget, it first cuts the list to the newest attachments in a quarter of the budget, as [Find the attachments](workflow-tools.md#find-the-attachments) describes. It pages through the journals, as [Read an issue with `issue_context`](workflow-tools.md#read-an-issue-with-issue_context) describes. It cuts long notes and descriptions in the order that [Get text that was cut](workflow-tools.md#get-text-that-was-cut) describes. `reference_data` comes whole while it fits. Over the budget, it cuts every list and gives each back what fits, the smallest first, as [Map names to ids with `reference_data`](workflow-tools.md#map-names-to-ids-with-reference_data) describes.
 
 The budget counts UTF-8 bytes, so it holds for a limit in characters too. A text never has more characters than UTF-8 bytes. A Cyrillic letter takes 2 bytes. Pages with long Russian text measured 1.6 to 1.75 bytes per character. The budget counts one copy of the JSON, because most clients read one copy. Claude Code, Codex, and VS Code read only `structuredContent`. The Grok Build desktop app, OpenCode, Antigravity CLI, Pi, and the Grok Build TUI read only the text blocks. Cline reads both. The server measures the result as it sends it, with API keys hidden and with the `warning` field on user-written text. The warning's own text block adds about 140 characters on top.
 
@@ -257,38 +258,61 @@ The budget counts UTF-8 bytes, so it holds for a limit in characters too. A text
 
 `issues_get` with `include: ["journals"]` leaves out the oldest journals that do not fit. It adds `journals_omitted`, which counts them, and `journals_before`, as an `issue_context` page does. Pass that `journals_before` to `issue_context` to get the journals left out. Both fields come with every record that has journals. They are `0` and `null` when no journal is left out.
 
-`issues_get` and the wiki page tools return a long text in windows, as [Read long text in windows](#read-long-text-in-windows) describes.
+`issues_get` and the wiki page tools return a long text in ranges, as [Read long text in ranges](#read-long-text-in-ranges) describes. `text_read` pages the rest.
 
 `raw_request` returns a response over the budget as `{status, truncated: true, bytes, response_text, message}`. `status` is Redmine's HTTP status, such as 201 for a create or 202 for a request Redmine accepted but has not finished. `response_text` holds as much of the start of the response's compact JSON as fits, and ends on a whole character. `bytes` counts the whole JSON. `message` suggests `limit` and `offset`, or fewer `include` values, to narrow the request. When the full response holds user-written text, the result starts with the [`warning` field](security.md#safety-checklist), as a `{response}` result would. The budget counts the warning.
 
-### Read long text in windows
+### Read long text in ranges
 
-A list pages through its items, but one record can hold a text that alone passes the budget, such as a 200 KB wiki page. These tools return such a text in windows:
+A list pages through its items, but one record can hold a text that alone passes the budget, such as a 200 KB wiki page. These tools return such a text in ranges:
 
-| Tool                                                  | Text                                            | Input to pass `next_offset` to                                        | Window field         |
-| ----------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------- | -------------------- |
-| `wiki_get`, `wiki_get_version`, `wiki_get_start_page` | The page's `text`                               | `text_offset`                                                         | `text_window`        |
-| `issues_get`                                          | The `description`                               | `description_offset`                                                  | `description_window` |
-| `issues_get` with `include: ["journals"]`             | The `notes` of a journal that stays on the page | `notes_offset` to `issue_context`, with `journals` 0 and `full: [id]` | `notes_window`       |
-| `issue_context`                                       | The `notes` of a journal in `full`              | `notes_offset`, with `full: [id]`                                     | `notes_window`       |
+| Tool                                                  | Text                                            | Range field         | Input that also takes `next_offset`                                   |
+| ----------------------------------------------------- | ----------------------------------------------- | ------------------- | --------------------------------------------------------------------- |
+| `wiki_get`, `wiki_get_version`, `wiki_get_start_page` | The page's `text`                               | `text_range`        | `text_offset`                                                         |
+| `issues_get`                                          | The `description`                               | `description_range` | `description_offset`                                                  |
+| `issues_get` with `include: ["journals"]`             | The `notes` of a journal that stays on the page | `notes_range`       | `notes_offset` to `issue_context`, with `journals` 0 and `full: [id]` |
+| `issue_context`                                       | The `notes` of a journal in `full`              | `notes_range`       | `notes_offset`, with `full: [id]`                                     |
 
-A text comes whole, with no window field and no link, while the whole result fits the budget or the window would hold all of it. Otherwise the text holds the window, and the window field holds `{offset, next_offset, total_length}`. `offset` is where the window starts and `total_length` is the length of the whole text, both in UTF-16 code units, as JavaScript counts a string's length. `next_offset` is where the next window starts, and `null` after the last one. Pass `next_offset` back as the input in the table to get the next window. The windows of one text join into the whole text. A window is only a view, so it never changes what Redmine stores.
+A text comes whole, with no range field and no link, while the whole result fits the budget or the range would hold all of it. Otherwise the text was cut. The field holds one range of the text, and the range field beside it holds `{offset, next_offset, total_length, remaining, uri, hash}`:
 
-`issues_get` windows the description first, then the notes of the journals it keeps, from the newest, until the record fits. `issue_context` windows the notes of the journals in `full`, from the newest, until the result fits. The [clip marker](workflow-tools.md#get-text-that-was-cut) on a long note names such a call. `issue_context` still cuts a long description with a marker that names `issues_get`. `notes_offset` needs exactly one journal id in `full`. A tool refuses an offset past the end of the text, or one between the two halves of a character such as an emoji, with kind `invalid_input`.
+- `offset` is where the range starts, and `total_length` is the length of the whole text. Both count UTF-16 code units, as JavaScript counts a string's length.
+- `next_offset` is where the next range starts, and `null` after the last one.
+- `remaining` is `total_length - next_offset`, and `0` after the last range. A range field with `remaining` above 0 says that the text was cut.
+- `uri` names the resource that holds the whole text. A wiki page's `uri` names the version the tool read, such as `redmine://projects/web/wiki/Install?version=4`.
+- `hash` is the first 12 hex characters of the SHA-256 of the whole text's UTF-8. Every range of one text has the same `hash`.
 
-The window ends at a line break when one falls in its second half, so a Markdown or Textile line comes whole. Otherwise it ends at the last whole character that fits, so a line longer than the budget comes in pieces. The cut never falls inside a character. Only the text being paged takes a floor: the description in `issues_get`, the page text in the wiki page tools, and the notes of the one journal in `full` in `issue_context`. When the rest of the result leaves it less than a quarter of the budget, as next to a long note, it takes a quarter of the budget anyway, so each call moves on. Every other window takes only the room that fits. It can come back empty, with `next_offset` equal to its `offset`, when the rest fills the budget. Its link still names the whole text, and a call with that journal alone in `full` pages it.
+To read the rest, pass `uri`, `next_offset` as `offset`, and `hash` to [`text_read`](#page-a-text-with-text_read). The input in the table takes `next_offset` too. The ranges of one text join into the whole text. A range is only a view, so it never changes what Redmine stores.
 
-The window is cut by bytes first and by lines second, because the budget counts bytes. GitLab cuts files and wiki pages into windows of 500 lines, capped at 32 KB, in [`line_window.rb`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/app/services/mcp/tools/concerns/line_window.rb). A count of lines does not fit a byte budget, so GitLab needs a second cursor for a line that passes the cap. Thirteen pages of the redmine.org wiki, read on 2026-12-18, had no line over 657 bytes, and a median line of 8 to 53 bytes. So a window that ends at a line break in its second half loses at most half a window, and in practice less than one line. One offset that counts characters serves both cases.
+`issues_get` cuts the description first, then the notes of the journals it keeps, from the newest, until the record fits. `issue_context` cuts the notes of the journals in `full`, from the newest, until the result fits. The [clip marker](workflow-tools.md#get-text-that-was-cut) on a long note names such a call. `issue_context` still cuts a long description with a marker that names `issues_get`. `notes_offset` needs exactly one journal id in `full`. A tool refuses an offset past the end of the text, or one between the two halves of a character such as an emoji, with kind `invalid_input`.
 
-A window comes with a resource link to the whole text, after the JSON, as the [MCP specification](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/server/tools.mdx) describes. The window stays in the result, because some clients show a resource link only as text. A client that reads resources gets the whole text from the link in one read. The server lists these resource templates:
+A range ends at a line break when one falls in its second half, so a Markdown or Textile line comes whole. Otherwise it ends at the last whole character that fits, so a line longer than the budget comes in pieces. The cut never falls inside a character. Only the text being paged takes a floor: the description in `issues_get`, the page text in the wiki page tools, the notes of the one journal in `full` in `issue_context`, and the text in `text_read`. When the rest of the result leaves it less than a quarter of the budget, as next to a long note, it takes a quarter of the budget anyway, so each call moves on. Every other range takes only the room that fits. It can come back empty, with `next_offset` equal to its `offset`, when the rest fills the budget. Its `uri` and link still name the whole text, and `text_read` pages it.
 
-| URI template                                              | Text                                                                           |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `redmine://projects/{project_id}/wiki/{title}{?version}`  | A wiki page's text, at `version` when given. A link names the version it read. |
-| `redmine://issues/{issue_id}/description`                 | An issue's description                                                         |
-| `redmine://issues/{issue_id}/journals/{journal_id}/notes` | One journal's notes                                                            |
+The text is cut by bytes first and by lines second, because the budget counts bytes. GitLab cuts files and wiki pages into parts of 500 lines, capped at 32 KB, in [`line_window.rb`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/app/services/mcp/tools/concerns/line_window.rb). A count of lines does not fit a byte budget, so GitLab needs a second cursor for a line that passes the cap. Thirteen pages of the redmine.org wiki, read on 2026-12-18, had no line over 657 bytes, and a median line of 8 to 53 bytes. So a range that ends at a line break in its second half loses at most half the room, and in practice less than one line. One offset that counts characters serves both cases.
 
-A read returns the text as `text/plain`, whole, because resources have no budget. A missing record, or one the key cannot see, returns an MCP error. The [`redmine://issues/{id}` resource](workflow-tools.md#read-an-issue-as-a-resource) stays as it was.
+#### Page a text with `text_read`
+
+`text_read` takes `{uri, offset, hash}` and returns `{uri, text, range}`, with `range` as above. `uri` is a range's `uri` or any URI of the templates below, `offset` is `0` by default, and `hash` is optional. It is a read tool in the `workflow` group, so every access mode lists it. It holds to the result budget and cuts the text as the tools in the table do. A text that fits comes whole, with `next_offset` `null` and `remaining` `0`. Call it again with `offset` set to `range.next_offset` and the same `hash` until `remaining` is `0`.
+
+- When `hash` is given and the text no longer has it, such as after an edit to the wiki page, `text_read` refuses with kind `text_changed`. Its message says to start again from offset 0 without `hash`, and its JSON carries the new `hash`.
+- An offset past the end of the text, or one inside a character, is refused with kind `invalid_input`.
+- A URI that no template matches is refused with kind `invalid_input`, and nothing is sent.
+- An attachment that is not text is refused with kind `invalid_input`, and the message names `attachments_download`.
+
+Some clients save a result over their limit to a file, as [Result size](#result-size) lists. For them, a resource read of `uri` returns the whole text at once, and the client keeps it in that file. Other clients get the text a range at a time from `text_read`.
+
+#### Resource templates
+
+A cut text comes with a resource link to the whole text, after the JSON, as the [MCP specification](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/server/tools.mdx) describes. The range stays in the result, because some clients show a resource link only as text. A client that reads resources gets the whole text from the link in one read. The server lists these resource templates, and `text_read` reads each of them:
+
+| URI template                                              | Text                                                                                   | MIME type       |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------- |
+| `redmine://projects/{project_id}/wiki/{title}{?version}`  | A wiki page's text, at `version` when given. A `text_range` names the version it read. | `text/plain`    |
+| `redmine://issues/{issue_id}/description`                 | An issue's description                                                                 | `text/plain`    |
+| `redmine://issues/{issue_id}/journals/{journal_id}/notes` | One journal's notes                                                                    | `text/plain`    |
+| `redmine://issues/{issue_id}/journals/{journal_id}`       | One journal as Markdown, with its notes and every change                               | `text/markdown` |
+| `redmine://attachments/{id}`                              | The content of a text attachment, such as a log                                        | `text/plain`    |
+
+A read returns the text whole, because resources have no budget. The journal starts with the warning about user-written text and a heading with the issue, `#note-N`, the date, the author and the journal id. Each change follows as `issue_context` shows it, with ids resolved to names, and then the notes, quoted. Nothing in it is cut, so a change to a long description shows every changed line in full, as for a journal in `full`. An attachment counts as text when its content type or extension says so, as for `attachments_download`, and comes decoded as UTF-8 with no size cap. A missing record, or one the key cannot see, returns an MCP error. An attachment that is not text returns an `InvalidParams` error that names `attachments_download`. The [`redmine://issues/{id}` resource](workflow-tools.md#read-an-issue-as-a-resource) stays as it was.
 
 ## Cancel a call
 

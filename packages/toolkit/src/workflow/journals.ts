@@ -75,14 +75,34 @@ export function noteNumber(journals: ReadonlyArray<Journal>, journal: Journal): 
   return journals.indexOf(journal) + 1;
 }
 
-export function changesOf(
+export interface JournalEntry {
+  readonly id: number;
+  readonly note: number;
+  readonly user: string | null;
+  readonly created_on: string;
+  readonly notes: string;
+  readonly private_notes: boolean;
+  readonly changes: Array<Change>;
+}
+
+/** How one journal reads, with ids in its changes resolved to names. */
+export function journalEntry(
+  issue: Issue,
   journal: Journal,
   names: Names,
-  customFields: ReadonlyMap<string, string>,
-  files: ReadonlySet<string>,
   rest: Rest,
-): Array<Change> {
-  return journal.details.map((detail) => change(detail, names, customFields, files, rest));
+): JournalEntry {
+  const customFields = new Map((issue.custom_fields ?? []).map((cf) => [String(cf.id), cf.name]));
+  const files = new Set((issue.attachments ?? []).map((file) => String(file.id)));
+  return {
+    id: journal.id,
+    note: noteNumber(issue.journals ?? [], journal),
+    user: journal.user?.name ?? null,
+    created_on: journal.created_on,
+    notes: journal.notes ?? "",
+    private_notes: journal.private_notes ?? false,
+    changes: journal.details.map((detail) => change(detail, names, customFields, files, rest)),
+  };
 }
 
 function change(

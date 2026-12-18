@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Client } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vite-plus/test";
 import { textContents, texts } from "../connect.ts";
@@ -7,17 +8,23 @@ import type { Routes } from "./harness.ts";
 
 const bytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
 
-interface Window {
+interface Range {
   offset: number;
   next_offset: number | null;
   total_length: number;
+  remaining: number;
+  uri: string;
+  hash: string;
 }
+
+const hashOf = (text: string): string =>
+  createHash("sha256").update(text, "utf8").digest("hex").slice(0, 12);
 
 interface Page {
   title: string;
   text: string;
   version: number;
-  text_window?: Window;
+  text_range?: Range;
 }
 
 function wiki(text: string): Routes {
@@ -41,18 +48,18 @@ const PAGE = { project_id: "web", wiki_page_title: "Big" };
 type Called<T> = Awaited<ReturnType<typeof callOk<T>>>;
 
 async function readToEnd(client: Client, name: string, args: ToolArgs, budget: number) {
-  const windows: Array<Page> = [];
+  const parts: Array<Page> = [];
   let offset: number | null = 0;
   while (offset !== null) {
     const result = await callOk<Page>(client, name, { ...args, text_offset: offset });
     const page: Page = result.structuredContent;
     expect(bytes(page)).toBeLessThanOrEqual(budget);
-    expect(page.text_window?.offset).toBe(offset);
-    windows.push(page);
-    offset = page.text_window?.next_offset ?? null;
-    expect(windows.length).toBeLessThan(1000);
+    expect(page.text_range?.offset).toBe(offset);
+    parts.push(page);
+    offset = page.text_range?.next_offset ?? null;
+    expect(parts.length).toBeLessThan(1000);
   }
-  return windows;
+  return parts;
 }
 
 describe("a wiki page over the result budget", () => {
@@ -61,19 +68,25 @@ describe("a wiki page over the result budget", () => {
     (_, n) => `Line ${n} ${"Пример текста ".repeat(n % 7)}`,
   ).join("\n");
 
-  it("comes in windows that each fit, end on a line break, and join into the whole text", async () => {
+  it("comes in ranges that each fit, end on a line break, and join into the whole text", async () => {
     const { client } = await serve(wiki(text));
-    const windows = await readToEnd(client, "wiki_get", PAGE, 32_000);
-    expect(windows.length).toBeGreaterThan(2);
-    expect(windows.map((page) => page.text).join("")).toBe(text);
-    for (const page of windows.slice(0, -1)) {
+    const parts = await readToEnd(client, "wiki_get", PAGE, 32_000);
+    expect(parts.length).toBeGreaterThan(2);
+    expect(parts.map((page) => page.text).join("")).toBe(text);
+    for (const page of parts.slice(0, -1)) {
       expect(page.text.endsWith("\n")).toBe(true);
       expect(bytes(page)).toBeGreaterThan(31_000);
-      expect(page.text_window?.total_length).toBe(text.length);
+      expect(page.text_range).toMatchObject({
+        total_length: text.length,
+        remaining: text.length - page.text_range!.next_offset!,
+        uri: "redmine://projects/web/wiki/Big?version=3",
+        hash: hashOf(text),
+      });
     }
+    expect(parts.at(-1)?.text_range).toMatchObject({ next_offset: null, remaining: 0 });
   });
 
-  it("links the whole text beside the window, and the link reads it", async () => {
+  it("links the whole text beside the range, and the link reads it", async () => {
     const { client, seen } = await serve(wiki(text));
     const result = await callOk<Page>(client, "wiki_get", PAGE);
     expect(result.content.at(-1)).toEqual({
@@ -94,28 +107,28 @@ describe("a wiki page over the result budget", () => {
     expect(sent(seen)).toEqual(["GET /projects/web/wiki/Big/3.json"]);
   });
 
-  it("comes whole, with no window and no link, while it fits", async () => {
+  it("comes whole, with no range and no link, while it fits", async () => {
     const { client } = await serve(wiki("Short page"));
     const result = await callOk<Page>(client, "wiki_get", PAGE);
     expect(result.structuredContent.text).toBe("Short page");
-    expect(result.structuredContent).not.toHaveProperty("text_window");
+    expect(result.structuredContent).not.toHaveProperty("text_range");
     expect(result.content.map((block) => block.type)).toEqual(["text", "text"]);
   });
 
-  it("windows wiki_get_version the same way", async () => {
+  it("cuts wiki_get_version the same way", async () => {
     const { client } = await serve(wiki(text));
-    const windows = await readToEnd(client, "wiki_get_version", { ...PAGE, version_id: 3 }, 32_000);
-    expect(windows.map((page) => page.text).join("")).toBe(text);
+    const parts = await readToEnd(client, "wiki_get_version", { ...PAGE, version_id: 3 }, 32_000);
+    expect(parts.map((page) => page.text).join("")).toBe(text);
   });
 });
 
-describe("window edges", () => {
+describe("range edges", () => {
   async function whole(text: string) {
     const { client } = await serve(wiki(text), {}, { maxResultBytes: 499_000 });
     return (await callOk<Page>(client, "wiki_get", PAGE)).structuredContent;
   }
 
-  it("returns a text whole when the result fits the budget exactly, and in windows one byte under", async () => {
+  it("returns a text whole when the result fits the budget exactly, and in ranges one byte under", async () => {
     const text = "a".repeat(5000);
     const budget = bytes(await whole(text));
     const exact = await serve(wiki(text), {}, { maxResultBytes: budget });
@@ -124,30 +137,33 @@ describe("window edges", () => {
     );
     const under = await serve(wiki(text), {}, { maxResultBytes: budget - 1 });
     const page = (await callOk<Page>(under.client, "wiki_get", PAGE)).structuredContent;
-    expect(page.text_window).toEqual({
+    expect(page.text_range).toEqual({
       offset: 0,
       next_offset: page.text.length,
       total_length: 5000,
+      remaining: 5000 - page.text.length,
+      uri: "redmine://projects/web/wiki/Big?version=3",
+      hash: hashOf(text),
     });
     expect(bytes(page)).toBeLessThanOrEqual(budget - 1);
-    expect(page.text.length).toBeGreaterThan(4900);
+    expect(page.text.length).toBeGreaterThan(4800);
   });
 
   it("never splits a surrogate pair, and counts multibyte characters in bytes", async () => {
     const text = "😀ж".repeat(6000);
     const { client } = await serve(wiki(text), {}, { maxResultBytes: 2000 });
-    const windows = await readToEnd(client, "wiki_get", PAGE, 2000);
-    expect(windows.map((page) => page.text).join("")).toBe(text);
-    for (const page of windows) {
+    const parts = await readToEnd(client, "wiki_get", PAGE, 2000);
+    expect(parts.map((page) => page.text).join("")).toBe(text);
+    for (const page of parts) {
       expect(page.text).toMatch(/^(?:😀|ж)+$/u);
     }
   });
 
-  it("cuts a single line longer than the window between characters", async () => {
+  it("cuts a single line longer than the budget between characters", async () => {
     const text = "x".repeat(10_000);
     const { client } = await serve(wiki(text), {}, { maxResultBytes: 2000 });
-    const windows = await readToEnd(client, "wiki_get", PAGE, 2000);
-    expect(windows.map((page) => page.text).join("")).toBe(text);
+    const parts = await readToEnd(client, "wiki_get", PAGE, 2000);
+    expect(parts.map((page) => page.text).join("")).toBe(text);
   });
 
   it("refuses an offset inside a surrogate pair and an offset past the end, without cutting", async () => {
@@ -165,13 +181,13 @@ describe("window edges", () => {
     expect(texts(negative)[0]).toMatch(/^Invalid input for wiki_get: /);
   });
 
-  it("returns an empty last window at an offset at the end", async () => {
+  it("returns an empty last range at an offset at the end", async () => {
     const { client } = await serve(wiki("😀😀"));
     const page = (await callOk<Page>(client, "wiki_get", { ...PAGE, text_offset: 4 }))
       .structuredContent;
     expect(page).toMatchObject({
       text: "",
-      text_window: { offset: 4, next_offset: null, total_length: 4 },
+      text_range: { offset: 4, next_offset: null, total_length: 4, remaining: 0 },
     });
   });
 });
@@ -233,8 +249,8 @@ describe("a long description and a long note", () => {
 
   interface Issue {
     description: string;
-    description_window?: Window;
-    journals?: Array<{ id: number; notes: string; notes_window?: Window }>;
+    description_range?: Range;
+    journals?: Array<{ id: number; notes: string; notes_range?: Range }>;
   }
 
   it("reads a description to its end through issues_get with description_offset", async () => {
@@ -253,14 +269,14 @@ describe("a long description and a long note", () => {
         uri: "redmine://issues/7/description",
       });
       parts.push(record.description);
-      offset = record.description_window!.next_offset;
+      offset = record.description_range!.next_offset;
     }
     expect(parts.join("")).toBe(description);
     const { contents } = await client.readResource({ uri: "redmine://issues/7/description" });
     expect(textContents(contents)[0]?.text).toBe(description);
   });
 
-  it("windows the description, then the newest note, so issues_get with journals fits", async () => {
+  it("cuts the description, then the newest note, so issues_get with journals fits", async () => {
     const { client } = await serve(routes);
     const result = await callOk<Issue>(client, "issues_get", {
       issue_id: 7,
@@ -268,11 +284,20 @@ describe("a long description and a long note", () => {
     });
     const record = result.structuredContent;
     expect(bytes(record)).toBeLessThanOrEqual(32_000);
-    expect(record.description_window).toMatchObject({
+    expect(record.description_range).toMatchObject({
       offset: 0,
       total_length: description.length,
+      remaining: description.length - record.description.length,
+      uri: "redmine://issues/7/description",
+      hash: hashOf(description),
     });
-    expect(record.journals?.[0]?.notes_window).toMatchObject({ offset: 0, total_length: 90_000 });
+    expect(record.journals?.[0]?.notes_range).toMatchObject({
+      offset: 0,
+      total_length: 90_000,
+      remaining: 90_000 - record.journals![0]!.notes.length,
+      uri: "redmine://issues/7/journals/81/notes",
+      hash: hashOf(notes),
+    });
     expect(
       result.content.slice(-2).map((block) => block.type === "resource_link" && block.uri),
     ).toEqual(["redmine://issues/7/description", "redmine://issues/7/journals/81/notes"]);
@@ -292,7 +317,11 @@ describe("a long description and a long note", () => {
       expect(bytes(result.structuredContent)).toBeLessThanOrEqual(32_000);
       const [entry]: Context["journals"] = result.structuredContent.journals;
       parts.push(entry!.notes);
-      offset = entry!.notes_window!.next_offset;
+      expect(entry!.notes_range).toMatchObject({
+        uri: "redmine://issues/7/journals/81/notes",
+        hash: hashOf(notes),
+      });
+      offset = entry!.notes_range!.next_offset;
     }
     expect(parts.join("")).toBe(notes);
     const { contents } = await client.readResource({ uri: "redmine://issues/7/journals/81/notes" });
@@ -307,7 +336,7 @@ describe("a long description and a long note", () => {
     );
   });
 
-  it("fills the budget with the newest note's window when the description is short", async () => {
+  it("fills the budget with the newest note's range when the description is short", async () => {
     const { client } = await serve(routesOf(issueWith({ description: "Short" })));
     const result = await callOk<Issue>(client, "issues_get", {
       issue_id: 7,
@@ -331,13 +360,13 @@ describe("a long description and a long note", () => {
       expect(bytes(result.structuredContent)).toBeLessThanOrEqual(32_000);
       const entry = result.structuredContent.journals.find((journal) => journal.id === 81);
       parts.push(entry!.notes);
-      offset = entry!.notes_window!.next_offset;
+      offset = entry!.notes_range!.next_offset;
       expect(parts.length).toBeLessThan(1000);
     }
     expect(parts.join("")).toBe(notes);
   });
 
-  it("pages a description to its end beside a long newest note, each window moving on", async () => {
+  it("pages a description to its end beside a long newest note, each range moving on", async () => {
     const { client } = await serve(routes);
     const parts: Array<string> = [];
     let offset: number | null = 0;
@@ -349,8 +378,8 @@ describe("a long description and a long note", () => {
       });
       const record: Issue = result.structuredContent;
       expect(bytes(record)).toBeLessThanOrEqual(32_000);
-      expect(record.journals?.[0]?.notes_window).toMatchObject({ total_length: 90_000 });
-      const next: number | null = record.description_window!.next_offset;
+      expect(record.journals?.[0]?.notes_range).toMatchObject({ total_length: 90_000 });
+      const next: number | null = record.description_range!.next_offset;
       expect(next === null || next > offset).toBe(true);
       parts.push(record.description);
       offset = next;
@@ -359,7 +388,7 @@ describe("a long description and a long note", () => {
     expect(parts.join("")).toBe(description);
   });
 
-  it("returns a short description and a null one whole, with no window and no link", async () => {
+  it("returns a short description and a null one whole, with no range and no link", async () => {
     for (const short of ["Short", null]) {
       const { client } = await serve(routesOf(issueWith({ description: short })));
       const result = await callOk<Issue>(client, "issues_get", {
@@ -368,13 +397,13 @@ describe("a long description and a long note", () => {
       });
       const record = result.structuredContent;
       expect(record.description).toBe(short);
-      expect(record).not.toHaveProperty("description_window");
-      expect(record.journals?.[0]?.notes_window).toMatchObject({ offset: 0, total_length: 90_000 });
+      expect(record).not.toHaveProperty("description_range");
+      expect(record.journals?.[0]?.notes_range).toMatchObject({ offset: 0, total_length: 90_000 });
       expect(links(result)).toEqual(["redmine://issues/7/journals/81/notes"]);
     }
   });
 
-  it("returns empty notes of a journal in full with no window and no link", async () => {
+  it("returns empty notes of a journal in full with no range and no link", async () => {
     const { client } = await serve(
       routesOf(issueWith({ journals: [note(81, notes), note(82, "")] })),
     );
@@ -385,8 +414,8 @@ describe("a long description and a long note", () => {
     });
     const [long, empty] = result.structuredContent.journals;
     expect(empty).toMatchObject({ id: 82, notes: "" });
-    expect(empty).not.toHaveProperty("notes_window");
-    expect(long?.notes_window).toMatchObject({ offset: 0, total_length: 90_000 });
+    expect(empty).not.toHaveProperty("notes_range");
+    expect(long?.notes_range).toMatchObject({ offset: 0, total_length: 90_000 });
     expect(links(result)).toEqual(["redmine://issues/7/journals/81/notes"]);
   });
 
@@ -403,10 +432,10 @@ describe("a long description and a long note", () => {
     });
     const page = result.structuredContent;
     expect(bytes(page)).toBeLessThanOrEqual(32_000);
-    const windowed = page.journals.filter((entry) => entry.notes_window !== undefined);
-    expect(windowed.map((entry) => entry.id)).toEqual(expect.arrayContaining([85]));
+    const cut = page.journals.filter((entry) => entry.notes_range !== undefined);
+    expect(cut.map((entry) => entry.id)).toEqual(expect.arrayContaining([85]));
     expect(links(result)).toEqual(
-      windowed.map((entry) => `redmine://issues/7/journals/${entry.id}/notes`).toReversed(),
+      cut.map((entry) => `redmine://issues/7/journals/${entry.id}/notes`).toReversed(),
     );
     for (const entry of page.journals) {
       expect(long(entry.id).startsWith(entry.notes)).toBe(true);
@@ -423,7 +452,7 @@ describe("a long description and a long note", () => {
         });
         const [entry] = read.structuredContent.journals;
         parts.push(entry!.notes);
-        offset = entry!.notes_window?.next_offset ?? null;
+        offset = entry!.notes_range?.next_offset ?? null;
         expect(parts.length).toBeLessThan(1000);
       }
       expect(parts.join("")).toBe(long(id));
@@ -443,5 +472,240 @@ describe("a long description and a long note", () => {
     await expect(
       client.readResource({ uri: "redmine://issues/7/journals/99/notes" }),
     ).rejects.toThrow(/redmine:\/\/issues\/7\/journals\/99\/notes does not exist/);
+  });
+});
+
+describe("text_read", () => {
+  const text = Array.from({ length: 3000 }, (_, n) => `Line ${n} ${"Пример ".repeat(n % 5)}`).join(
+    "\n",
+  );
+  const WIKI = "redmine://projects/web/wiki/Big?version=3";
+
+  interface Read {
+    uri: string;
+    text: string;
+    range: Range;
+  }
+
+  async function readAll(client: Client, uri: string, budget = 32_000) {
+    const parts: Array<Read> = [];
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const hash = parts[0]?.range.hash;
+      const read: Read = (
+        await callOk<Read>(client, "text_read", { uri, offset, ...(hash && { hash }) })
+      ).structuredContent;
+      expect(bytes(read)).toBeLessThanOrEqual(budget);
+      expect(read.range.offset).toBe(offset);
+      parts.push(read);
+      offset = read.range.next_offset;
+      expect(parts.length).toBeLessThan(1000);
+    }
+    return parts;
+  }
+
+  it("pages a wiki page to its end from the uri of a range, remaining falling to 0", async () => {
+    const { client } = await serve(wiki(text));
+    const page = (await callOk<Page>(client, "wiki_get", PAGE)).structuredContent;
+    const parts = await readAll(client, page.text_range!.uri);
+    expect(parts.length).toBeGreaterThan(2);
+    expect(parts.map((part) => part.text).join("")).toBe(text);
+    for (const part of parts) {
+      expect(part.uri).toBe(WIKI);
+      expect(part.range).toMatchObject({
+        total_length: text.length,
+        remaining: text.length - (part.range.next_offset ?? text.length),
+        uri: WIKI,
+        hash: page.text_range!.hash,
+      });
+    }
+    expect(parts.at(-1)!.range).toMatchObject({ next_offset: null, remaining: 0 });
+    expect(page.text_range!.hash).toBe(hashOf(text));
+  });
+
+  it("returns a short text whole, with a range at its end", async () => {
+    const { client } = await serve(wiki("Short page"));
+    const read = (await callOk<Read>(client, "text_read", { uri: WIKI })).structuredContent;
+    expect(read).toMatchObject({
+      uri: WIKI,
+      text: "Short page",
+      range: {
+        offset: 0,
+        next_offset: null,
+        total_length: 10,
+        remaining: 0,
+        uri: WIKI,
+        hash: hashOf("Short page"),
+      },
+    });
+  });
+
+  it("refuses with text_changed when the text no longer has the hash", async () => {
+    let current = text;
+    const routes: Routes = {
+      "GET /projects/web/wiki/Big.json": () =>
+        json({ wiki_page: { title: "Big", text: current, version: 4 } }),
+    };
+    const { client } = await serve(routes);
+    const uri = "redmine://projects/web/wiki/Big";
+    const first = (await callOk<Read>(client, "text_read", { uri })).structuredContent;
+    current = `${text}\nOne more line`;
+    const changed = await callError(client, "text_read", {
+      uri,
+      offset: first.range.next_offset,
+      hash: first.range.hash,
+    });
+    expect(texts(changed)[0]).toBe(
+      `The text at ${uri} changed since the read with hash ${first.range.hash}. Read it again from offset 0 without hash.`,
+    );
+    expect(JSON.parse(texts(changed)[1] ?? "")).toMatchObject({
+      kind: "text_changed",
+      uri,
+      hash: hashOf(current),
+    });
+  });
+
+  it("refuses an offset past the end as invalid input", async () => {
+    const { client } = await serve(wiki("abcd"));
+    const past = await callError(client, "text_read", { uri: WIKI, offset: 5 });
+    expect(texts(past)[0]).toBe(
+      "offset 5 is past the end of the text, which has 4 characters. Pass next_offset from an earlier result.",
+    );
+    expect(JSON.parse(texts(past)[1] ?? "")).toMatchObject({ kind: "invalid_input" });
+  });
+
+  it("refuses a URI that names no text, without a request", async () => {
+    const { client, seen } = await serve(wiki(text));
+    const result = await callError(client, "text_read", { uri: "redmine://issues/7" });
+    expect(texts(result)[0]).toMatch(
+      /^Invalid input for text_read: uri redmine:\/\/issues\/7 names no text this server reads\. It reads redmine:\/\/projects\/\{project_id\}\/wiki\/\{title\}\{\?version\}, /,
+    );
+    expect(seen).toEqual([]);
+  });
+
+  const description = "d".repeat(70_000);
+  const notes = Array.from({ length: 4000 }, (_, n) => `Note line ${n}`).join("\n");
+  const issue = {
+    id: 7,
+    project: { id: 1, name: "Web" },
+    tracker: { id: 1, name: "Bug" },
+    status: { id: 2, name: "In Progress", is_closed: false },
+    subject: "Long text",
+    description,
+    custom_fields: [{ id: 4, name: "Steps", value: "a" }],
+    attachments: [
+      {
+        id: 30,
+        filename: "build.log",
+        filesize: 0,
+        content_type: "application/octet-stream",
+        description: null,
+        content_url: "http://redmine.test/attachments/download/30/build.log",
+        author: { id: 1, name: "Redmine Admin" },
+        created_on: "2026-10-01T10:00:00Z",
+      },
+    ],
+    journals: [
+      {
+        id: 41,
+        user: { id: 1, name: "Redmine Admin" },
+        notes,
+        created_on: "2026-10-03T10:00:00Z",
+        private_notes: false,
+        details: [
+          { property: "attr", name: "status_id", old_value: "1", new_value: "2" },
+          {
+            property: "attr",
+            name: "description",
+            old_value: `${"x".repeat(500)}\nold line`,
+            new_value: `${"x".repeat(500)}\nnew line`,
+          },
+          { property: "attachment", name: "30", old_value: null, new_value: "build.log" },
+        ],
+      },
+    ],
+  };
+  const log = Array.from({ length: 4000 }, (_, n) => `[${n}] build step ok`).join("\n");
+  const ISSUE_ROUTES: Routes = {
+    "GET /issues/7.json": ({ url }) =>
+      json({
+        issue: url.searchParams.get("include")?.includes("journals")
+          ? issue
+          : { ...issue, journals: undefined, attachments: undefined },
+      }),
+    "GET /issue_statuses.json": () =>
+      json({
+        issue_statuses: [
+          { id: 1, name: "New", is_closed: false },
+          { id: 2, name: "In Progress", is_closed: false },
+        ],
+      }),
+    "GET /attachments/30.json": () => json({ attachment: issue.attachments[0] }),
+    "GET /attachments/download/30/build.log": () => new Response(log),
+    "GET /attachments/31.json": () =>
+      json({
+        attachment: {
+          ...issue.attachments[0],
+          id: 31,
+          filename: "shot.png",
+          content_type: "image/png",
+          content_url: "http://redmine.test/attachments/download/31/shot.png",
+        },
+      }),
+  };
+
+  it.each([
+    ["a description", "redmine://issues/7/description", description],
+    ["a journal's notes", "redmine://issues/7/journals/41/notes", notes],
+    ["a text attachment", "redmine://attachments/30", log],
+  ])("pages %s to its end", async (_, uri, whole) => {
+    const { client } = await serve(ISSUE_ROUTES);
+    const parts = await readAll(client, uri);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.map((part) => part.text).join("")).toBe(whole);
+    expect(parts.at(-1)!.range).toMatchObject({ remaining: 0, hash: hashOf(whole) });
+    const { contents } = await client.readResource({ uri });
+    expect(textContents(contents)).toEqual([{ uri, mimeType: "text/plain", text: whole }]);
+  });
+
+  it("reads one journal as Markdown, with its notes and every change in full", async () => {
+    const { client } = await serve(ISSUE_ROUTES);
+    const uri = "redmine://issues/7/journals/41";
+    const { contents } = await client.readResource({ uri });
+    const [markdown] = textContents(contents);
+    expect(markdown?.mimeType).toBe("text/markdown");
+    const lines = markdown!.text.split("\n");
+    expect(lines.slice(0, 6)).toEqual([
+      expect.stringMatching(/^> This result contains text written by Redmine users/),
+      "",
+      "# Bug #7, #note-1, 2026-10-03T10:00:00Z, Redmine Admin (journal 41)",
+      "",
+      "- Status: New → In Progress",
+      "- Description:",
+    ]);
+    expect(markdown!.text).toContain("  - old line\n  + new line");
+    expect(markdown!.text).toContain("- File: none → build.log");
+    expect(markdown!.text).toContain("> Note line 0\n> Note line 1\n");
+    expect(markdown!.text).toContain("> Note line 3999\n");
+    expect(markdown!.text).not.toContain("[clipped");
+    const parts = await readAll(client, uri);
+    expect(parts.map((part) => part.text).join("")).toBe(markdown!.text);
+  });
+
+  it("refuses an attachment that is not text and points to attachments_download", async () => {
+    const { client } = await serve(ISSUE_ROUTES);
+    const result = await callError(client, "text_read", { uri: "redmine://attachments/31" });
+    expect(texts(result)[0]).toBe(
+      "Invalid input for text_read: attachment 31, shot.png (image/png), is not text. attachments_download with attachment_id 31 returns an image or the file's metadata. Nothing was sent.",
+    );
+    await expect(client.readResource({ uri: "redmine://attachments/31" })).rejects.toThrow(
+      /attachment 31, shot\.png \(image\/png\), is not text\. attachments_download/,
+    );
+  });
+
+  it("answers a journal the issue does not have as not found", async () => {
+    const { client } = await serve(ISSUE_ROUTES);
+    const result = await callError(client, "text_read", { uri: "redmine://issues/7/journals/99" });
+    expect(texts(result)[0]).toMatch(/issue 7 has no journal 99 that this key can read/);
   });
 });
