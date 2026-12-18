@@ -561,8 +561,7 @@ function instructions(
       "journals_after on issue_context returns only the journals newer than one you read, and notes_only: true only those with notes.",
       "reference_data cuts its lists there, giving the smallest back first, with a count of what it left out, and lists only open versions unless all_versions.",
       "raw_request returns the start of a larger response, marked truncated.",
-      "Wiki text, a description or one journal's notes over the budget come in ranges.",
-      "Any <field>_range continues with text_read: pass its uri, next_offset as offset, and hash.",
+      "Wiki text, a description or one journal's notes over the budget come in ranges, and any <field>_range continues with text_read: pass its uri, next_offset as offset, and hash.",
       "text_read also reads journals and text attachments by URI.",
     ],
     [
