@@ -137,7 +137,7 @@ The result holds:
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `issue`              | `{id, subject, project}`.                                                                                                                                                                                                                                                           |
 | `diff`               | One `{field, from, to}` for each field that changes. Each value is `{id, name}`, and a person also has `login`. A custom field adds `custom_field: {id, name}`. A new subject shows as `{field: "subject", from, to}` with the two texts. A field that keeps its value is left out. |
-| `picks`              | The person picked for each user field, with `id`, `name`, `login`, and `by`: `me`, `login`, `name`, or `partial`.                                                                                                                                                                   |
+| `picks`              | The person picked for each user field, with `given` (the value in the update), `id`, `name`, `login`, and `by`: `me`, `id`, `login`, `name`, or `partial`.                                                                                                                          |
 | `refusals`           | The names that could not be resolved. Empty when every name was.                                                                                                                                                                                                                    |
 | `changes`            | The fields that change, as `issues_update` takes them, such as `{status_id: 2, assigned_to_id: 10}`. Send them only when `refusals` is empty.                                                                                                                                       |
 | `custom_fields_from` | `definitions` or `issue`, when the update names a custom field. The next section explains both.                                                                                                                                                                                     |
@@ -259,6 +259,10 @@ To show an image in the notes, refer to a file attached to the issue by its file
 
 On 2026-12-04, Redmine 6.1.6 and 7.0.3 set to CommonMark showed `![](shot.png)`, `![](my%20shot%20%281%29.png)`, `![](shot%281%29.png)`, and `![](снимок.png)` in notes as the attached images. They showed `![](my shot (1).png)` and `!shot.png!` as raw text. No server here is set to Textile, so the Textile forms went through Redmine's own Textile formatter, run inside the same 6.1.6 and 7.0.3 servers on notes that were never saved. It showed `!shot.png!`, `!my%20shot.png!`, and `!my%20shot%20%281%29.png!` as the images. It showed `!my shot.png!`, `!shot (1).png!`, `!shot%20(1).png!`, and `!shot(1).png!` as raw text.
 
+`REDMINE_MCP_FILES_DIR` names the one local directory the server may use. With it set, `attachments_upload` accepts `path`, a file in that directory, given relative to the directory or as an absolute path. The server also lists `attachments_save`. It saves an attachment in that directory under a name that never replaces an existing file, such as `build (1).log`, and returns the absolute path. The description of `path` names the directory with its symlinks resolved, as do the paths that `attachments_save` returns. The errors for a path that does not exist in the directory, or that resolves outside it, name the directory the same way.
+
+A path must resolve inside the directory once the server follows its symlinks. Before it reads or sends anything, the server refuses `../secret`, an absolute path outside the directory, and a symlink that points outside. `attachments_save` only reads from Redmine, so `read-only` mode lists it too. It writes the local file, though, so its `readOnlyHint` is `false`.
+
 ### Name the text format
 
 `REDMINE_MCP_TEXT_FORMATTING`, or `textFormatting` when you [embed the server](embedding.md), declares Redmine's Text formatting setting, which an admin sets under Administration, Settings, General. It takes Redmine's own names for the three choices that Redmine 6.1 and 7.0 offer:
@@ -270,10 +274,6 @@ On 2026-12-04, Redmine 6.1.6 and 7.0.3 set to CommonMark showed `![](shot.png)`,
 | `none`        | none                                  | The instructions say to write plain text. `attachments_upload` says that no syntax shows an image in notes. |
 
 With a value set, the server drops the advice to copy the syntax of the issue's text. Without it, the instructions name no format, and `attachments_upload` offers both syntaxes as above. Redmine applies the setting to the whole server, so one value covers every project.
-
-`REDMINE_MCP_FILES_DIR` names the one local directory the server may use. With it set, `attachments_upload` accepts `path`, a file in that directory, given relative to the directory or as an absolute path. The server also lists `attachments_save`. It saves an attachment in that directory under a name that never replaces an existing file, such as `build (1).log`, and returns the absolute path. The description of `path` names the directory with its symlinks resolved, as do the paths that `attachments_save` returns. The errors for a path that does not exist in the directory, or that resolves outside it, name the directory the same way.
-
-A path must resolve inside the directory once the server follows its symlinks. Before it reads or sends anything, the server refuses `../secret`, an absolute path outside the directory, and a symlink that points outside. `attachments_save` only reads from Redmine, so `read-only` mode lists it too. It writes the local file, though, so its `readOnlyHint` is `false`.
 
 ## Read an issue as a resource
 

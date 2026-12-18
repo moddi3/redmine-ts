@@ -17,7 +17,7 @@ Pick the task you have. Each page links to more detail.
 - [Run a shared server for claude.ai and ChatGPT](mcp/http-and-oauth.md)
 - [Run the server in Docker or Compose, and trust a private certificate authority](mcp/docker.md)
 - [Look up the tools, filters, pages, results, and errors](mcp/tools.md)
-- [Page through journals, find people, and attach files](mcp/workflow-tools.md)
+- [Update an issue by names, page through journals, find people, and attach files](mcp/workflow-tools.md)
 - [Set flags and environment variables](mcp/configuration.md)
 - [Understand OAuth scopes, revocation, and the grant store](mcp/authentication.md)
 - [Look up HTTP answers, limits, and CORS](mcp/http-server.md)
@@ -28,12 +28,13 @@ Pick the task you have. Each page links to more detail.
 ## Register the Redmine tools in your own agent with the toolkit
 
 - [Use the tools without MCP, in an agent loop or an AI framework](toolkit/tools.md)
+- [Resolve an issue update by name in your own code, with the `/workflows` entry](toolkit/tools.md#resolve-an-issue-update-by-name)
 
 ## Check what is supported
 
 - [Compatibility](compatibility.md) lists the supported Redmine versions, runtimes, and MCP clients, and how each one is checked.
 - [Roadmap](roadmap.md) lists what is done, what is limited today, and what is planned.
-- [Agent evals](evals.md) measure how often a model finishes Redmine tasks through the MCP server, and hold main's baseline.
+- [Agent evals](evals.md) measure how often a model finishes Redmine tasks through the MCP server. The page gives the method and the gate result for the update-by-name tools.
 
 ## Understand the design
 
