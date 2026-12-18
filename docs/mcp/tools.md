@@ -33,16 +33,16 @@ Eleven hand-written tools, twelve with a files directory or upload links, cover 
 
 Each tool takes its name from the SDK method it calls, as `<resource>_<verb>` in snake case. `rm.issues.list` becomes `issues_list`, `rm.timeEntries.create` becomes `time_entries_create`, and `rm.issues.addWatcher` becomes `issues_add_watcher`. `tools/list` returns them in the SDK's catalog order, so the order is the same on every start.
 
-Every tool has a `title` and all four hints, set from its HTTP method:
+Every tool has a `title` and all four hints. Its HTTP method sets `readOnlyHint` and `destructiveHint`. The SDK catalog's `safety` sets `idempotentHint`: `read` and `idempotent` give `true`, and `write` gives `false`. Today every `GET` is `read`, every `DELETE` is `idempotent`, and every `POST`, `PUT` and `PATCH` is `write`:
 
 | Method           | `readOnlyHint` | `destructiveHint` | `idempotentHint` | `openWorldHint` |
 | ---------------- | -------------- | ----------------- | ---------------- | --------------- |
 | `GET`            | `true`         | `false`           | `true`           | `false`         |
 | `POST`           | `false`        | `false`           | `false`          | `false`         |
-| `PUT` or `PATCH` | `false`        | `true`            | `true`           | `false`         |
+| `PUT` or `PATCH` | `false`        | `true`            | `false`          | `false`         |
 | `DELETE`         | `false`        | `true`            | `true`           | `false`         |
 
-An update counts as destructive because it overwrites data that exists. `openWorldHint` is `false` because the tools reach only your Redmine instance.
+An update counts as destructive because it overwrites data that exists. The SDK marks every update as `write`, so no update is idempotent. On an issue, Redmine adds a journal each time an update carries notes. A client that sends `issues_update` with `notes` again after a timeout posts the comment twice. For the same reason, the SDK does not retry a `write` operation after a timeout, a network error, or a 502, 503 or 504. `openWorldHint` is `false` because the tools reach only your Redmine instance.
 
 Inputs take ids, not names. `reference_data` maps the common names to ids in one call. For an issue update, `issues_propose_update` takes the names and returns the ids, and `issues_apply_update` writes them. A tool's description also names where to find each id it takes. For `user_id`, the description names `people_find`, which finds only a project's members and an issue's people. Where `people_find` cannot find the user, the description names `users_list`. That is the case on the tools that need an admin key, and on `memberships_create`, which adds someone who is not a member yet.
 
@@ -109,23 +109,23 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 
 | Tools setting                  | Plugins      | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
 | ------------------------------ | ------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |
-| (every tool)                   | (none)       | full      |   103 | 313,759 |        143,936 |       104,414 |       41,367 |
-| (every tool)                   | (none)       | no-delete |    84 | 296,598 |        140,972 |        98,651 |       37,411 |
+| (every tool)                   | (none)       | full      |   103 | 313,779 |        143,936 |       104,414 |       41,367 |
+| (every tool)                   | (none)       | no-delete |    84 | 296,618 |        140,972 |        98,651 |       37,411 |
 | (every tool)                   | (none)       | read-only |    47 | 180,207 |         99,270 |        46,550 |       23,415 |
-| `workflow`                     | (none)       | full      |    12 |  67,255 |         43,410 |        10,913 |        9,987 |
-| `workflow`                     | (none)       | no-delete |    12 |  67,357 |         43,410 |        10,913 |       10,089 |
+| `workflow`                     | (none)       | full      |    12 |  67,258 |         43,410 |        10,913 |        9,987 |
+| `workflow`                     | (none)       | no-delete |    12 |  67,360 |         43,410 |        10,913 |       10,089 |
 | `workflow`                     | (none)       | read-only |     7 |  46,161 |         31,763 |         6,364 |        6,272 |
-| `issues,time_entries`          | (none)       | full      |    15 |  65,849 |         31,366 |        24,103 |        6,947 |
-| `issues,time_entries`          | (none)       | no-delete |    10 |  60,577 |         30,586 |        21,878 |        5,845 |
+| `issues,time_entries`          | (none)       | full      |    15 |  65,851 |         31,366 |        24,103 |        6,947 |
+| `issues,time_entries`          | (none)       | no-delete |    10 |  60,579 |         30,586 |        21,878 |        5,845 |
 | `issues,time_entries`          | (none)       | read-only |     5 |  33,568 |         18,868 |        10,410 |        3,168 |
-| `workflow,issues,time_entries` | (none)       | full      |    26 | 130,120 |         73,540 |        34,390 |       16,038 |
-| `workflow,issues,time_entries` | (none)       | no-delete |    21 | 124,950 |         72,760 |        32,165 |       15,038 |
+| `workflow,issues,time_entries` | (none)       | full      |    26 | 130,125 |         73,540 |        34,390 |       16,038 |
+| `workflow,issues,time_entries` | (none)       | no-delete |    21 | 124,955 |         72,760 |        32,165 |       15,038 |
 | `workflow,issues,time_entries` | (none)       | read-only |    11 |  76,745 |         49,395 |        16,148 |        8,544 |
-| (every tool)                   | `checklists` | full      |   104 | 317,987 |        145,289 |       106,262 |       42,138 |
-| (every tool)                   | `checklists` | no-delete |    85 | 300,846 |        142,325 |       100,499 |       38,202 |
+| (every tool)                   | `checklists` | full      |   104 | 318,007 |        145,289 |       106,262 |       42,138 |
+| (every tool)                   | `checklists` | no-delete |    85 | 300,866 |        142,325 |       100,499 |       38,202 |
 | (every tool)                   | `checklists` | read-only |    47 | 180,883 |         99,895 |        46,550 |       23,466 |
-| `workflow,checklists`          | `checklists` | full      |    13 |  71,483 |         44,763 |        12,761 |       10,758 |
-| `workflow,checklists`          | `checklists` | no-delete |    13 |  71,605 |         44,763 |        12,761 |       10,880 |
+| `workflow,checklists`          | `checklists` | full      |    13 |  71,486 |         44,763 |        12,761 |       10,758 |
+| `workflow,checklists`          | `checklists` | no-delete |    13 |  71,608 |         44,763 |        12,761 |       10,880 |
 | `workflow,checklists`          | `checklists` | read-only |     7 |  46,837 |         32,388 |         6,364 |        6,323 |
 
 ### Choose tools by group

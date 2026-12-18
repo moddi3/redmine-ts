@@ -83,7 +83,7 @@ Each journal's `note` is its N in the issue page's `#note-N`, and the issue reso
 - `edits` is a list of `{old, new, count}`. `old` is not empty. `count` is 1 by default.
 - `comment` becomes the notes of the journal that records a description edit, in the same write. For a wiki page, it becomes the comment of the new version. A journal's notes have no place for it, so `comment` on them is refused with kind `invalid_input`.
 
-`text_edit` is a write tool in the `workflow` group. `read-only` does not list it. Its hints are those of a `PUT`.
+`text_edit` is a write tool in the `workflow` group. `read-only` does not list it. Its hints are those of a `PUT`, so its `idempotentHint` is `false`.
 
 ### How the edits match
 
