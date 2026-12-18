@@ -1,5 +1,5 @@
 import { checkUploads } from "@redmine-ts/sdk";
-import type { Attachment, Issue } from "@redmine-ts/sdk";
+import type { Attachment, Issue, JournalProof } from "@redmine-ts/sdk";
 import type { Client } from "../tools.ts";
 import { bestEffort } from "./errors.ts";
 import { noteNumber } from "./journals.ts";
@@ -60,26 +60,20 @@ export async function writeAndReadBack(
     readIssue?: true;
     seen?: number | undefined;
   },
-  write: () => Promise<void>,
+  write: (expect: JournalProof | undefined) => Promise<void>,
 ): Promise<ReadBack> {
   // Redmine adds no journal for notes that are blank.
   const notes = sent.notes?.trim() ? sent.notes : undefined;
   const uploads = checkUploads(sent.uploads ?? []);
   const { seen } = sent;
   if (notes === undefined && uploads.length === 0 && !sent.readIssue && seen === undefined) {
-    await write();
+    await write(undefined);
     return {};
   }
   const before =
-    seen ??
-    (notes === undefined
-      ? undefined
-      : await bestEffort(
-          async () =>
-            newestOf((await rm.issues.get({ issue_id, include: ["journals"] })).journals ?? []),
-          undefined,
-        ));
-  await write();
+    seen === undefined
+      ? await readNewestThenWrite(rm, issue_id, notes !== undefined, write)
+      : await writeExpectingNewest(write, seen);
   if (before === undefined && uploads.length === 0 && !sent.readIssue) {
     return {};
   }
@@ -110,6 +104,31 @@ export async function writeAndReadBack(
     ...(seen !== undefined &&
       issue !== undefined && { journals: journalsAfterWrite(issue, seen, added?.journal) }),
   };
+}
+
+async function readNewestThenWrite(
+  rm: Client,
+  issue_id: number,
+  forNotes: boolean,
+  write: (expect: undefined) => Promise<void>,
+): Promise<number | undefined> {
+  const newest = forNotes
+    ? await bestEffort(
+        async () =>
+          newestOf((await rm.issues.get({ issue_id, include: ["journals"] })).journals ?? []),
+        undefined,
+      )
+    : undefined;
+  await write(undefined);
+  return newest;
+}
+
+async function writeExpectingNewest(
+  write: (expect: JournalProof) => Promise<void>,
+  newest: number,
+): Promise<number> {
+  await write({ last_journal_id: newest });
+  return newest;
 }
 
 export function journalsAfterWrite(

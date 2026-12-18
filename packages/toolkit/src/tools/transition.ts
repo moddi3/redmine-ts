@@ -1,5 +1,5 @@
 import { RedmineError } from "@redmine-ts/sdk";
-import type { IssueStatusSummary, RedmineErrorData } from "@redmine-ts/sdk";
+import type { IssueStatusSummary, JournalProof, RedmineErrorData } from "@redmine-ts/sdk";
 import { catalog } from "@redmine-ts/sdk/catalog";
 import type { CatalogEntry } from "@redmine-ts/sdk/catalog";
 import { z } from "zod";
@@ -68,13 +68,13 @@ export const transitionTool: ToolSpec = defineTool({
       typeof status === "number"
         ? { id: status, name: null }
         : await statusNamed(rm, issue_id, status);
-    const write = async () => {
+    const write = async (expect: JournalProof | undefined) => {
       try {
         await rm.issues.transition({
           issue_id,
           status_id: target.id,
           ...(notes === undefined ? {} : { notes }),
-          ...(seen === undefined ? {} : { expect: { last_journal_id: seen } }),
+          ...(expect === undefined ? {} : { expect }),
         });
       } catch (error) {
         if (RedmineError.is(error, "transition_not_allowed")) {

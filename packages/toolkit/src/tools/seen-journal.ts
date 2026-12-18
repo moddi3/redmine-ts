@@ -89,6 +89,13 @@ export async function checkSeenJournal(
   }
 }
 
+function issueTheConflictLeavesOut(rm: Client, issue_id: number): Promise<Issue | undefined> {
+  return bestEffort(
+    () => rm.issues.get({ issue_id, include: ["journals", "attachments"] }),
+    undefined,
+  );
+}
+
 async function unseenJournals(
   rm: Client,
   { lookups, budget }: Pick<ToolContext, "lookups" | "budget">,
@@ -96,7 +103,7 @@ async function unseenJournals(
 ): Promise<ToolError> {
   const { reason, issue_id, last_journal_id: seen } = conflict;
   const [issue, me] = await Promise.all([
-    bestEffort(() => rm.issues.get({ issue_id, include: ["journals", "attachments"] }), undefined),
+    issueTheConflictLeavesOut(rm, issue_id),
     bestEffort(() => lookups.currentUser(), undefined),
   ]);
   const { journals: newer, newest_journal_id } =

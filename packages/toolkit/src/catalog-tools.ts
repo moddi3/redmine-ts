@@ -558,11 +558,8 @@ function toolFor(entry: CatalogEntry): ToolSpec {
             const { seen_journal_id: _, ...update } = input;
             const { issue_id, seen_journal_id: seen, ...sent } = UpdateIssueInput.parse(input);
             const read = await refusingUnseen(rm, context, () =>
-              writeAndReadBack(rm, context.lookups, issue_id, { ...sent, seen }, async () => {
-                await call(
-                  rm,
-                  seen === undefined ? update : { ...update, expect: { last_journal_id: seen } },
-                );
+              writeAndReadBack(rm, context.lookups, issue_id, { ...sent, seen }, async (expect) => {
+                await call(rm, expect === undefined ? update : { ...update, expect });
               }),
             );
             return {

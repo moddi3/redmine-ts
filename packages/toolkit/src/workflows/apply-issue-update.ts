@@ -124,13 +124,19 @@ export async function applyIssueUpdate(
     journal,
     notesFound,
     journals,
-  } = await writeAndReadBack(rm, lookups, issue_id, { notes, readIssue: true, seen }, async () => {
-    await rm.issues.update({
-      issue_id,
-      ...changes,
-      ...(seen !== undefined && { expect: { last_journal_id: seen } }),
-    });
-  });
+  } = await writeAndReadBack(
+    rm,
+    lookups,
+    issue_id,
+    { notes, readIssue: true, seen },
+    async (expect) => {
+      await rm.issues.update({
+        issue_id,
+        ...changes,
+        ...(expect !== undefined && { expect }),
+      });
+    },
+  );
   if (after === undefined) {
     return { outcome: "written", ...named, changes, diff, not_applied: [], unverified: "issue" };
   }
