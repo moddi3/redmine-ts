@@ -1,14 +1,19 @@
-import { execFile } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { promisify } from "node:util";
 import { asServerEnv, parseEnvFile } from "./env-file.ts";
 import type { ServerEnv } from "./env-file.ts";
-
-const run = promisify(execFile);
+import {
+  at,
+  composeWith,
+  expect,
+  requestJson,
+  runSeed,
+  smokeStep,
+  waitForHttp,
+} from "./redmine-docker.ts";
 
 const root = resolve(import.meta.dirname, "..");
-const composeFile = resolve(root, "docker/compose.yaml");
+const compose = composeWith(resolve(root, "docker/compose.yaml"), "redmine-ts");
 const envFile = resolve(root, ".redmine/env.json");
 
 const serverKeys = ["7.0", "6.1", "7.0-subpath"] as const;
@@ -31,7 +36,6 @@ const ownEditorPassword = "sdk-own-editor-pass-1";
 const oauthClientId = "redmine-mcp-contract";
 const oauthClientSecret = "redmine-mcp-contract-secret";
 const seedMarker = "REDMINE_ENV_JSON ";
-const bootTimeoutMs = 10 * 60_000;
 
 // Runs inside the container via `rails runner`. Every statement converges on the target state, so reruns change nothing.
 const seedRuby = `
@@ -117,49 +121,11 @@ puts '${seedMarker}' + JSON.generate(
 )
 `;
 
-async function compose(...args: Array<string>) {
-  return run("docker", ["compose", "-f", composeFile, ...args], { maxBuffer: 64 * 1024 * 1024 });
-}
-
-async function waitForHttp(key: ServerKey) {
-  const url = `${servers[key].baseUrl}/`;
-  const deadline = Date.now() + bootTimeoutMs;
-  for (;;) {
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
-      if (response.ok) {
-        return;
-      }
-    } catch {}
-    if (Date.now() > deadline) {
-      throw new Error(`${key}: no HTTP answer from ${url} within boot timeout`);
-    }
-    await new Promise((done) => {
-      setTimeout(done, 2000);
-    });
-  }
-}
-
 async function seed(key: ServerKey): Promise<ServerEnv> {
   const { service, baseUrl } = servers[key];
-  const { stdout } = await compose(
-    "exec",
-    "-T",
-    "-u",
-    "redmine",
-    service,
-    "bin/rails",
-    "runner",
-    "-e",
-    "production",
-    seedRuby,
+  return runSeed(compose, service, seedRuby, seedMarker, (seeded) =>
+    asServerEnv(Object.assign({ baseUrl }, seeded), key),
   );
-  const line = stdout.split("\n").find((l) => l.startsWith(seedMarker));
-  if (!line) {
-    throw new Error(`${key}: seed printed no result:\n${stdout}`);
-  }
-  const seeded: unknown = JSON.parse(line.slice(seedMarker.length));
-  return asServerEnv(Object.assign({ baseUrl }, seeded), key);
 }
 
 async function up() {
@@ -167,7 +133,7 @@ async function up() {
   const started = Date.now();
   const results = await Promise.all(
     serverKeys.map(async (key) => {
-      await waitForHttp(key);
+      await waitForHttp(key, `${servers[key].baseUrl}/`);
       const env = await seed(key);
       console.log(
         `${key}: ready and seeded (${Math.round((Date.now() - started) / 1000)}s after start)`,
@@ -192,58 +158,8 @@ async function down() {
   await compose("down", "--volumes", "--remove-orphans");
 }
 
-type Json = null | boolean | number | string | Array<Json> | JsonObject;
-
-interface JsonObject {
-  [key: string]: Json;
-}
-
-function isJsonObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isJson(value: unknown): value is Json {
-  if (Array.isArray(value)) {
-    return value.every(isJson);
-  }
-  if (isJsonObject(value)) {
-    return Object.values(value).every(isJson);
-  }
-  return value === null || ["boolean", "number", "string"].includes(typeof value);
-}
-
-function parseJson(text: string): Json {
-  const parsed: unknown = JSON.parse(text);
-  if (!isJson(parsed)) {
-    throw new Error(`not JSON: ${text}`);
-  }
-  return parsed;
-}
-
-/** The value at `path` inside a JSON response, or undefined where the path leaves it. */
-function at(value: Json | undefined, ...path: Array<string | number>): Json | undefined {
-  let here = value;
-  for (const key of path) {
-    if (typeof key === "number" && Array.isArray(here)) {
-      here = here[key];
-    } else if (typeof key === "string" && isJsonObject(here)) {
-      here = here[key];
-    } else {
-      return undefined;
-    }
-  }
-  return here;
-}
-
-function expect(condition: unknown, message: string): asserts condition {
-  if (!condition) {
-    throw new Error(message);
-  }
-}
-
 async function smoke() {
   const env = await readEnv();
-  let failed = false;
 
   for (const key of serverKeys) {
     const server = env.get(key);
@@ -252,30 +168,9 @@ async function smoke() {
     }
     const { baseUrl, adminKey, projectIdentifier, customFields } = server;
 
-    const call = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(`${baseUrl}${path}`, {
-        method,
-        headers: {
-          "X-Redmine-API-Key": adminKey,
-          Accept: "application/json",
-          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
-      const text = await response.text();
-      return { status: response.status, json: text ? parseJson(text) : undefined };
-    };
-
-    const check = async (name: string, fn: () => Promise<string>) => {
-      try {
-        console.log(`PASS ${key} ${name}: ${await fn()}`);
-      } catch (error) {
-        failed = true;
-        console.log(
-          `FAIL ${key} ${name}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
-    };
+    const call = async (method: string, path: string, body?: unknown) =>
+      requestJson(baseUrl, adminKey, method, path, body);
+    const check = smokeStep(key);
 
     let issueId = 0;
 
@@ -330,10 +225,6 @@ async function smoke() {
         return `id=${issueId}`;
       });
     }
-  }
-
-  if (failed) {
-    process.exitCode = 1;
   }
 }
 
