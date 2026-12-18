@@ -59,7 +59,7 @@ The overview of a text is its start. It takes an eighth of the result budget in 
 
 A cut text is the first range of the whole text, as [Read long text in ranges](tools.md#read-long-text-in-ranges) describes. `notes` holds the overview, and `notes_range` beside it has `offset` 0, `next_offset` where the overview ends, and the `uri` `redmine://issues/{issue_id}/journals/{journal_id}/notes`. A cut description comes the same way, as `description` and `description_range` with the `uri` `redmine://issues/{issue_id}/description`. To read the rest, pass `uri`, `next_offset` as `offset`, and `hash` to `text_read`. The text it returns starts where the cut text ends. The result also links each cut text as a resource. A whole description carries `description_hash` instead, and whole notes carry `notes_hash`. Each holds the `hash` its range would carry. An empty text carries no hash.
 
-A text stays whole when its range would take at least as many bytes as the part it replaces, counted as the [result budget](tools.md#result-size) counts them. A range takes about 150 bytes. So at the default budget, a Russian note of 4200 characters can be cut, and an English note of 4100 plain letters stays whole.
+A text stays whole when its range would take at least as many bytes as the part it replaces and the text's hash, counted as the [result budget](tools.md#result-size) counts them. A range takes about 150 bytes, and the hash field about 30. So at the default budget, a Russian note of 4200 characters can be cut, and an English note of 4100 plain letters stays whole.
 
 ### Link to a note
 

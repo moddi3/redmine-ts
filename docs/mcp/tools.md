@@ -298,7 +298,7 @@ A list pages through its items, but one record can hold a text that alone passes
 | `attachments_download`                                | The `text` of a text attachment up to 5 MiB     | `text_range`              | none                     | `text_read`                          |
 | `raw_request`                                         | The response's compact JSON, in `response_text` | `response_range`          | none                     | `raw_request` with `response_offset` |
 
-A text comes whole, with no range field and no link, while the whole result fits the budget or the range would hold all of it. A whole text that is not empty carries the hash field from the table beside it. That field holds the `hash` the text's range would carry. An empty text carries neither field.
+A text comes whole, with no range field and no link, while the whole result fits the budget or the range would hold all of it. A whole text that is not empty carries the hash field from the table beside it. That field holds the `hash` the text's range would carry, and the [result budget](#result-size) counts it. An empty text carries neither field.
 
 A text that does not come whole was cut. The field holds one range of the text, and the range field beside it holds `{offset, next_offset, total_length, remaining, uri, hash}`:
 
