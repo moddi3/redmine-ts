@@ -435,8 +435,7 @@ function install(name, target) {
   cpSync(new URL(`${name}/package.json`, PACKAGES), join(target, "package.json"));
 }
 
-function layout(copies) {
-  const root = mkdtempSync(join(tmpdir(), "redmine-ts-copies-"));
+function layout(root, copies) {
   const modules = join(root, "node_modules");
   for (const name of ["sdk", "toolkit", "mcp"]) {
     install(name, join(modules, "@redmine-ts", name));
@@ -461,12 +460,12 @@ function layout(copies) {
     }
   }
   writeFileSync(join(root, "probe.mjs"), PROBE);
-  return root;
 }
 
 function resourceAnswers(copies) {
-  const root = layout(copies);
+  const root = mkdtempSync(join(tmpdir(), "redmine-ts-copies-"));
   try {
+    layout(root, copies);
     return execFileSync(process.execPath, [join(root, "probe.mjs")], {
       cwd: root,
       encoding: "utf8",
