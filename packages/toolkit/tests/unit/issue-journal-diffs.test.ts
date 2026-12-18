@@ -117,3 +117,27 @@ test("a long diff ends with a marker that names the issue_context call for the w
     ),
   );
 });
+
+test("diffs journals before fitting them to the result budget", async () => {
+  const before = lines("Step").join("\n");
+  const journals = Array.from({ length: 8 }, (_, n) => ({
+    ...journal([
+      {
+        property: "attr",
+        name: "description",
+        old_value: before,
+        new_value: `${before}\nEdit ${n}`,
+      },
+    ]),
+    id: 81 + n,
+  }));
+  expect(JSON.stringify(journals).length).toBeGreaterThan(32_000);
+  const { call } = createRedmineTools({
+    baseUrl: "http://redmine.test",
+    auth: { apiKey: "test-key" },
+    fetch: async () => json({ issue: { ...ISSUE, journals } }),
+  });
+  const result = await call("issues_get", { issue_id: 7, include: ["journals"] });
+  expect(result.structuredContent).toMatchObject({ journals_omitted: 0 });
+  expect(result.structuredContent).toHaveProperty("journals.length", 8);
+});

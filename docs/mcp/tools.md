@@ -258,6 +258,8 @@ The budget counts UTF-8 bytes, so it holds for a limit in characters too. A text
 
 `issues_get` with `include: ["journals"]` leaves out the oldest journals that do not fit. It adds `journals_omitted`, which counts them, and `journals_before`, as an `issue_context` page does. Pass that `journals_before` to `issue_context` to get the journals left out. Both fields come with every record that has journals. They are `0` and `null` when no journal is left out.
 
+In those journals, a description change over 350 characters or on several lines, and a custom field change on several lines, comes as `{property, name, diff}` in place of `old_value` and `new_value`. The diff is the one `issue_context` shows. A long diff ends with a marker that names the `issue_context` call with `journals` 0 and `full: [id]`, which returns it whole. Other changes keep Redmine's `old_value` and `new_value`.
+
 `issues_get` and the wiki page tools return a long text in windows, as [Read long text in windows](#read-long-text-in-windows) describes.
 
 `raw_request` returns a response over the budget as `{status, truncated: true, bytes, response_text, message}`. `status` is Redmine's HTTP status, such as 201 for a create or 202 for a request Redmine accepted but has not finished. `response_text` holds as much of the start of the response's compact JSON as fits, and ends on a whole character. `bytes` counts the whole JSON. `message` suggests `limit` and `offset`, or fewer `include` values, to narrow the request. When the full response holds user-written text, the result starts with the [`warning` field](security.md#safety-checklist), as a `{response}` result would. The budget counts the warning.

@@ -97,10 +97,11 @@ function change(
   rest: Rest,
 ): Change {
   const field = fieldLabel(detail, customFields);
-  const { old_value: from, new_value: to } = detail;
-  if (showsAsDiff(detail)) {
-    return { field, diff: lineDiff(from ?? "", to ?? "", rest) };
+  const diff = diffOf(detail, rest);
+  if (diff !== undefined) {
+    return { field, diff };
   }
+  const { old_value: from, new_value: to } = detail;
   const render = renderer(detail, names);
   const show = (value: string | null): string | null =>
     value === null || value === "" ? value : render(value);
@@ -133,15 +134,22 @@ export function withDiffs(issue: JsonObject): JsonObject {
         ...journal,
         details: journal.details.map((detail: unknown) => {
           const parsed = RawDetail.safeParse(detail);
-          if (!parsed.success || !showsAsDiff(parsed.data)) {
+          if (!parsed.success) {
             return detail;
           }
-          const { property, name, old_value, new_value } = parsed.data;
-          return { property, name, diff: lineDiff(old_value ?? "", new_value ?? "", rest) };
+          const diff = diffOf(parsed.data, rest);
+          const { property, name } = parsed.data;
+          return diff === undefined ? detail : { property, name, diff };
         }),
       };
     }),
   };
+}
+
+function diffOf(detail: Detail, rest: Rest): string | undefined {
+  return showsAsDiff(detail)
+    ? lineDiff(detail.old_value ?? "", detail.new_value ?? "", rest)
+    : undefined;
 }
 
 function showsAsDiff({ property, name, old_value, new_value }: Detail): boolean {
