@@ -6,6 +6,9 @@ const HIDDEN = "[hidden by @redmine-ts/toolkit]";
 
 const SHORTEST_CREDENTIAL_TO_HIDE = 20;
 
+/** A source that mints a token per request would grow the list without end, and `redact` reads every entry. */
+const TOKENS_KEPT = 16;
+
 export interface Redact {
   (text: string): string;
   (error: RedmineError): ReturnType<RedmineError["toJSON"]>;
@@ -49,11 +52,13 @@ export function redactingAuth(auth: Auth | undefined): RedactingAuth {
     return { auth, redact: redactor(auth) };
   }
   const source = auth.bearer;
+  const recent: Array<string> = [];
   const credentials: Array<string> = [];
   const learn = (token: string): string => {
-    if (token.length >= SHORTEST_CREDENTIAL_TO_HIDE && !credentials.includes(token)) {
-      credentials.push(token);
-      credentials.sort((a, b) => b.length - a.length);
+    if (token.length >= SHORTEST_CREDENTIAL_TO_HIDE && !recent.includes(token)) {
+      recent.push(token);
+      recent.splice(0, recent.length - TOKENS_KEPT);
+      credentials.splice(0, credentials.length, ...recent.toSorted((a, b) => b.length - a.length));
     }
     return token;
   };

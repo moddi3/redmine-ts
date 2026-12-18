@@ -89,6 +89,21 @@ describe("a bearer token from a function", () => {
     });
   });
 
+  test("stays hidden while it is one of the source's 16 newest tokens", async () => {
+    const mint = (n: number) => `${n}`.padStart(40, "a");
+    let count = 0;
+    const minting = tools({ bearer: { token: () => mint(count++) } }, async () =>
+      json({ minted: Array.from({ length: count }, (_, n) => mint(n)) }),
+    );
+    for (let call = 1; call < 20; call++) {
+      await minting.call("raw_request", { method: "GET", path: "echo.json" });
+    }
+    const result = await minting.call("raw_request", { method: "GET", path: "echo.json" });
+    expect(result.structuredContent).toEqual({
+      response: { minted: [0, 1, 2, 3].map(mint).concat(Array(16).fill(HIDDEN)) },
+    });
+  });
+
   test("stays when it is shorter than 20 characters", async () => {
     const result = await tools({ bearer: { token: () => SHORT } }, echo).call("raw_request", {
       method: "GET",
