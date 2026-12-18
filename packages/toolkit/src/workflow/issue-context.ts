@@ -348,13 +348,13 @@ async function firstPage(
   );
   const { description } = issue;
   const files = (issue.attachments ?? []).toSorted(newestFirst).map(attachmentEntry);
-  const listed = !fit
-    ? files.length
-    : fittingCount(
+  const listed = fit
+    ? fittingCount(
         { bytes: Math.floor(budget.bytes * ATTACHMENTS_SHARE), size: jsonBytes },
         files.length,
         (count) => ({ attachments: files.slice(0, count) }),
-      );
+      )
+    : files.length;
   const head = {
     issue: { ...roundHours(fields), id: issue.id, subject: issue.subject, description },
     allowed_statuses: (issue.allowed_statuses ?? []).map(({ id, name, is_closed }) => ({
@@ -566,8 +566,7 @@ export async function issueMarkdown(
   const issue = await rm.issues.get({ issue_id, include: [...INCLUDES] });
   const input = { issue_id, journals: DEFAULT_JOURNALS };
   const files = (issue.attachments ?? []).toSorted(newestFirst);
-  const context = await firstPage(rm, lookups, issue, input, budget, false, checklists);
-  return markdown(context, files);
+  return markdown(await firstPage(rm, lookups, issue, input, budget, false, checklists), files);
 }
 
 function markdown(context: FirstPage, files: ReadonlyArray<Attachment>): string {
