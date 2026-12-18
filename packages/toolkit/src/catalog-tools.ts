@@ -346,7 +346,7 @@ interface OperationParts {
   readonly call: (rm: Client, input: JsonObject) => CatalogResult;
 }
 
-interface ItemParts extends OperationParts {
+interface ItemParts {
   /** The record the operation returns. */
   readonly output: JsonSchema;
   readonly record: (rm: Client, input: JsonObject) => Promise<Item>;
@@ -663,7 +663,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
         return {
           ...common,
           inputSchema: entry.inputSchema,
-          ...override.item({ inputSchema: entry.inputSchema, call, output: output.schema, record }),
+          ...override.item({ output: output.schema, record }),
         };
       }
       return {
