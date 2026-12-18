@@ -309,12 +309,7 @@ interface Ranged {
 }
 
 async function firstCut(): Promise<number> {
-  const { client } = await serve(
-    logRoutes(keyAt(0, LONG_LOG).replace(KEY, "z".repeat(KEY.length))),
-    {
-      auth,
-    },
-  );
+  const { client } = await serve(logRoutes("z".repeat(LONG_LOG)), { auth });
   const first = await callOk<Ranged>(client, "attachments_download", { attachment_id: 40 });
   return first.structuredContent.text_range!.next_offset!;
 }

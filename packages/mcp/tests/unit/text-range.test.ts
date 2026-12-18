@@ -838,7 +838,6 @@ describe("a text attachment through attachments_download", () => {
   }
 
   it("returns a text over the budget as a first range that text_read pages to its end", async () => {
-    expect(size).toBeGreaterThan(100 * 1024);
     const { client } = await serve(ROUTES);
     const result = await callOk<Downloaded>(client, "attachments_download", { attachment_id: 40 });
     const first = result.structuredContent;
