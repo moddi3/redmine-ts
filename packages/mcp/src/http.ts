@@ -434,7 +434,7 @@ function linksFor(issuer: UploadLinkIssuer, redmine: RequestAuth, presented: str
   }
   return {
     maxBytes: links.maxBytes,
-    async create(file) {
+    async create(files) {
       const verdict = await redmine.check();
       if (verdict.kind === "refused") {
         throw new RedmineError({ kind: "unauthorized", status: 401 });
@@ -442,7 +442,7 @@ function linksFor(issuer: UploadLinkIssuer, redmine: RequestAuth, presented: str
       if (verdict.kind === "unreachable") {
         throw new RedmineError({ kind: "network", message: KEY_REFUSALS.unreachable[1] });
       }
-      return links.create(file);
+      return links.create(files);
     },
   };
 }

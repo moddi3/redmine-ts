@@ -191,13 +191,11 @@ export function uploadLinkTool(maxBytes: number): ToolSpec {
       if (uploadLinks === undefined) {
         throw invalidInput("this server hands out no upload links");
       }
-      const created = await Promise.all(
-        files.map(async (file) => ({ file, ...(await uploadLinks.create(file)) })),
-      ).catch(unmade);
+      const created = await uploadLinks.create(files).catch(unmade);
       const expiresAt = Math.min(...created.map((link) => link.expiresAt));
       return {
         structured: {
-          links: created.map(({ file, url }) => ({ filename: file.filename, url })),
+          links: created.map(({ filename, url }) => ({ filename, url })),
           expires_at: new Date(expiresAt * 1000).toISOString(),
           max_bytes: uploadLinks.maxBytes,
         },

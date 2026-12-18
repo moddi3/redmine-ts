@@ -314,7 +314,7 @@ describe("attachments_upload_link", () => {
     });
     expect(refused.isError).toBe(true);
     expect(texts(refused).join("\n")).toContain(
-      "this credential has 100 upload links waiting, the most it can have",
+      "this credential has 100 upload links waiting and may have 100, so 1 more do not fit",
     );
     expect((await links(handle, undefined, await connect(handle, "bob-key"))).links).toHaveLength(
       1,
@@ -324,6 +324,83 @@ describe("attachments_upload_link", () => {
     expect((await links(handle, undefined, alice)).links).toHaveLength(1);
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 301_000 });
     expect((await links(handle, twenty, alice)).links).toHaveLength(20);
+  });
+
+  it("counts the links of every bearer token for one Redmine credential together", async () => {
+    const verifier: BearerVerifier = {
+      issuer: "https://auth.example.com",
+      verify: async (token) =>
+        token === "carol-token" || token === "carol-refreshed-token"
+          ? {
+              credential: { bearer: "redmine-token-of-carol" },
+              scopes: ["redmine:write"],
+              resource: PUBLIC_URL,
+              expiresAt: Math.floor(Date.now() / 1000) + 600,
+              clientId: "client",
+            }
+          : undefined,
+    };
+    const { handle } = setup({ verifier });
+    const first = await connect(handle, "Bearer carol-token", PUBLIC_URL, "Authorization");
+    const refreshed = await connect(
+      handle,
+      "Bearer carol-refreshed-token",
+      PUBLIC_URL,
+      "Authorization",
+    );
+    const twenty = Array.from({ length: 20 }, (_, at) => ({ filename: `${at}.log` }));
+    for (const client of [first, refreshed, first, refreshed, first]) {
+      expect((await links(handle, twenty, client)).links).toHaveLength(20);
+    }
+    const refused = await refreshed.callTool({
+      name: "attachments_upload_link",
+      arguments: { files: [{ filename: "one-more.log" }] },
+    });
+    expect(texts(refused).join("\n")).toContain("this credential has 100 upload links waiting");
+  });
+
+  it("makes no link of a call whose files do not all fit under the cap", async () => {
+    const { handle } = setup();
+    const alice = await connect(handle);
+    const files = (count: number) =>
+      Array.from({ length: count }, (_, at) => ({ filename: `${at}.log` }));
+    for (const count of [20, 20, 20, 20, 10]) {
+      await links(handle, files(count), alice);
+    }
+    const refused = await alice.callTool({
+      name: "attachments_upload_link",
+      arguments: { files: files(20) },
+    });
+    expect(texts(refused).join("\n")).toContain(
+      "this credential has 90 upload links waiting and may have 100, so 20 more do not fit",
+    );
+    expect((await links(handle, files(10), alice)).links).toHaveLength(10);
+  });
+
+  it("frees the places of a call whose links the store refuses", async () => {
+    const inner = memoryUploadLinkStore();
+    let down = true;
+    const store: UploadLinkStore = {
+      put: async (key, record, ttlSeconds) => {
+        if (down) {
+          throw new Error("storage is down");
+        }
+        await inner.put(key, record, ttlSeconds);
+      },
+      take: (key) => inner.take(key),
+    };
+    const { handle } = setup({ uploadLinks: { store } });
+    const alice = await connect(handle);
+    const twenty = Array.from({ length: 20 }, (_, at) => ({ filename: `${at}.log` }));
+    const refused = await alice.callTool({
+      name: "attachments_upload_link",
+      arguments: { files: twenty },
+    });
+    expect(refused.isError).toBe(true);
+    down = false;
+    for (let call = 0; call < 5; call++) {
+      expect((await links(handle, twenty, alice)).links).toHaveLength(20);
+    }
   });
 
   it("hands no link to an API key Redmine refuses", async () => {

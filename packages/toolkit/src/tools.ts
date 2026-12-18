@@ -53,8 +53,13 @@ export interface UploadLinkFile {
 export interface UploadLinks {
   /** The most bytes one link accepts. */
   readonly maxBytes: number;
-  /** `expiresAt` is in seconds since the epoch. */
-  create(file: UploadLinkFile): Promise<{ url: string; expiresAt: number }>;
+  /**
+   * One link for each file, in order, or none when it rejects. `expiresAt` is in seconds since the
+   * epoch.
+   */
+  create(
+    files: ReadonlyArray<UploadLinkFile>,
+  ): Promise<ReadonlyArray<{ filename: string; url: string; expiresAt: number }>>;
 }
 
 export interface ToolContext {

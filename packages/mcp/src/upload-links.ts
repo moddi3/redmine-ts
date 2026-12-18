@@ -49,7 +49,7 @@ export interface UploadLinkIssuer {
 export const DEFAULT_UPLOAD_LINK_SECONDS = 300;
 export const MAX_UPLOAD_LINK_SECONDS = 3600;
 const MAX_MEMORY_LINKS = 10_000;
-const MAX_LINKS_PER_CALLER = 100;
+const MAX_LINKS_PER_CREDENTIAL = 100;
 const TOKEN = /^[\w-]{43}$/;
 const IV_BYTES = 12;
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -79,42 +79,70 @@ export function createUploadLinks(
   }
   const { prefix, config, timeoutMs, onError } = context;
   const fetch = withUserAgent(config.fetch);
-  /** The links this issuer made that are not yet taken or expired, by store key. */
-  const waiting = new Map<string, { caller: string; expiresAt: number }>();
+  /**
+   * The links this issuer made that are not yet taken or expired, by store key, with a hash of the
+   * Redmine credential they upload with. Counting on it rather than on the presented token keeps an
+   * OAuth client from passing the cap by refreshing for new tokens.
+   */
+  const waiting = new Map<string, { owner: string; expiresAt: number }>();
 
-  function claim(key: string, caller: string, expiresAt: number) {
+  function claim(keys: ReadonlyArray<string>, owner: string, expiresAt: number) {
     const now = nowSeconds();
     let mine = 0;
     for (const [other, link] of waiting) {
       if (link.expiresAt <= now) {
         waiting.delete(other);
-      } else if (link.caller === caller) {
+      } else if (link.owner === owner) {
         mine++;
       }
     }
-    if (mine >= MAX_LINKS_PER_CALLER) {
+    if (mine + keys.length > MAX_LINKS_PER_CREDENTIAL) {
       throw new Error(
-        `this credential has ${MAX_LINKS_PER_CALLER} upload links waiting, the most it can have. Use them, or wait for them to expire.`,
+        `this credential has ${mine} upload links waiting and may have ${MAX_LINKS_PER_CREDENTIAL}, so ${keys.length} more do not fit. Use them, or wait for them to expire.`,
       );
     }
-    waiting.set(key, { caller, expiresAt });
+    for (const key of keys) {
+      waiting.set(key, { owner, expiresAt });
+    }
   }
 
-  async function create(credential: Credential, presented: string, file: UploadLinkFile) {
-    const token = randomToken();
-    const key = await sha256(token);
+  async function create(
+    credential: Credential,
+    presented: string,
+    files: ReadonlyArray<UploadLinkFile>,
+  ) {
+    const links = await Promise.all(
+      files.map(async (file) => {
+        const token = randomToken();
+        return { file, token, key: await sha256(token) };
+      }),
+    );
+    const owner = await sha256(JSON.stringify(credential));
     const caller = await sha256(presented);
     const expiresAt = nowSeconds() + ttlSeconds;
-    const record: LinkRecord = { credential, caller, file, expiresAt };
-    const sealed = await seal(token, record);
-    claim(key, caller, expiresAt);
+    claim(
+      links.map((link) => link.key),
+      owner,
+      expiresAt,
+    );
     try {
-      await store.put(key, sealed, ttlSeconds);
+      await Promise.all(
+        links.map(async ({ file, token, key }) => {
+          const record: LinkRecord = { credential, caller, file, expiresAt };
+          await store.put(key, await seal(token, record), ttlSeconds);
+        }),
+      );
     } catch (error) {
-      waiting.delete(key);
+      for (const { key } of links) {
+        waiting.delete(key);
+      }
       throw error;
     }
-    return { url: prefix + token, expiresAt };
+    return links.map(({ file, token }) => ({
+      filename: file.filename,
+      url: prefix + token,
+      expiresAt,
+    }));
   }
 
   async function upload(request: Request, record: LinkRecord): Promise<Response> {
@@ -151,7 +179,7 @@ export function createUploadLinks(
     maxBytes,
     forCaller: (credential, presented) => ({
       maxBytes,
-      create: (file) => create(credential, presented, file),
+      create: (files) => create(credential, presented, files),
     }),
     async serve(request, token) {
       if (request.method !== "POST") {
