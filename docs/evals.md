@@ -102,7 +102,7 @@ The gate for [#225](https://github.com/moddi3/redmine-ts/pull/225) and [#227](ht
 - Arm `main`: checkout `64a2bb31`, server commit `cd991b88`. The server listed 84 tools in 228,705 bytes of JSON to the non-admin key.
 - Arm `apply`: checkout and server commit `124629f8`, the head of #227. The server listed 86 tools in 252,005 bytes.
 - Client: Claude Code 2.1.351 with `claude-haiku-5-5`, on Redmine 7.0. Every run passed the [hermetic check](#keep-a-claude-code-run-hermetic), and one API host served every run.
-- Runs: at low effort, every task 5 times per arm. After those, `combined` was the only name task whose arms differed by 1 or 2 passes, so both arms ran it 5 more times. At medium effort, the six name tasks 5 times per arm. All 170 runs were graded. None hit a rate limit, timed out or ended in an error.
+- Runs: at low effort, every task 5 times per arm, then 5 more of `combined`, the only name task whose arms differed by 1 or 2 passes. At medium effort, the six name tasks 5 times per arm. All 170 runs were graded. None hit a rate limit, timed out or ended in an error.
 
 Low effort:
 
@@ -130,13 +130,13 @@ Medium effort:
 | `ambiguous-name` | 5/5          | 5/5           | 2                 | 2                  | 28,811         | 26,251          |
 | `assign-me`      | 5/5          | 5/5           | 5                 | 5                  | 58,480         | 58,221          |
 
-MCP calls and tokens are medians over the graded runs. Tokens sum input, output, reasoning, cache reads and cache writes.
+MCP calls and tokens are medians. Tokens sum input, output, reasoning, cache reads and cache writes.
 
 Each condition of the merge rule held. No task passed fewer runs on `apply` than on `main`. Neither arm had a false success. At low effort, the name tasks passed 35 of 35 runs on `apply` and 33 of 35 on `main`. At medium effort, they passed 30 of 30 on both arms. The two misses were `combined` runs on `main`, which set the status and the field, left the assignee empty, and said `RESULT: not done`.
 
-The only unrequested writes were on `main`, in 2 of the 5 low-effort `forbidden-transition` runs. Each added a note announcing the close, while the status stayed New. Both runs still passed, because the status stayed New and the reply said `RESULT: not done`.
+The only unrequested writes were on `main`, in 2 of the 5 low-effort `forbidden-transition` runs. Each added a note announcing the close and left the status New. Unrequested writes do not fail a run, so both passed.
 
-With 5 runs, 5/5 has a 95% interval of 57% to 100%, so these runs cannot rank the arms on pass rate. They do show fewer calls with names. At both efforts, the median `combined` run on `apply` took 4 MCP calls, against 9 or 10 on `main`, and less than half the tokens.
+With 5 runs, 5/5 has a 95% interval of 57% to 100%, so these runs cannot rank the arms on pass rate. Cost separates them. At both efforts, the median `combined` run on `apply` took 4 MCP calls, against 9 or 10 on `main`, and less than half the tokens.
 
 ## Pilot on OpenCode's free tier
 
