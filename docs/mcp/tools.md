@@ -1,16 +1,17 @@
 # MCP tools
 
-The server lists seven hand-written workflow tools for the common jobs, or eight with a files directory, and one generated tool for each SDK method. A deployment can [list fewer by group](#choose-tools-by-group). This page covers which tools a server lists, how to filter and page a list, and what a tool returns. [Workflow tools in detail](workflow-tools.md) covers how `issue_context`, `reference_data`, `people_find`, and the file tools work.
+The server lists eight hand-written workflow tools for the common jobs, or nine with a files directory, and one generated tool for each SDK method. A deployment can [list fewer by group](#choose-tools-by-group). This page covers which tools a server lists, how to filter and page a list, and what a tool returns. [Workflow tools in detail](workflow-tools.md) covers how `issue_context`, `reference_data`, `people_find`, `issues_propose_update`, and the file tools work.
 
 ## Workflow tools
 
-Seven hand-written tools cover what an agent does most, in fewer calls than the generated tools need. `tools/list` returns them first. They share the generated tools' validation, error results, and warning on user-written text.
+Eight hand-written tools cover what an agent does most, in fewer calls than the generated tools need. `tools/list` returns them first. They share the generated tools' validation, error results, and warning on user-written text.
 
 | Tool                                                                       | Kind  | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | -------------------------------------------------------------------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`issue_context`](workflow-tools.md#read-an-issue-with-issue_context)      | read  | One issue with everything an agent needs to work on it: the full description, the statuses it can move to, relations read from this issue (`{relation: "blocked by", issue_id: 12}`), subtasks with their status, the newest attachments, watchers, and the newest journals as readable changes. On the first page, it returns every attachment while the whole result fits the [result budget](#result-size). Over the budget, it cuts the attachments to the newest in a quarter of it, and returns as many journals as fit in the rest, with a cursor to the older ones. With `notes_only: true`, it returns only the journals with notes. |
 | [`reference_data`](workflow-tools.md#map-names-to-ids-with-reference_data) | read  | Statuses, trackers, priorities, time entry activities, the current user, and custom field definitions for an admin key. With `project_id`, it adds the project's trackers, categories, open versions, members with roles, issue custom fields, and modules. Members come whole while they fit the [result budget](#result-size) beside the rest, and as a count otherwise.                                                                                                                                                                                                                                                                    |
 | [`people_find`](workflow-tools.md#find-people)                             | read  | Finds people by name among a project's members, or on an issue and in its project. Returns each person's id, name, and login for an `@login` mention. Works with any key, unlike `users_list`.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `issues_propose_update`                                                    | read  | Takes an issue update by names: status, tracker, priority, assignee, target version, category, and custom fields. Returns the diff, the person picked for each user field, the refusals, and the ids that `issues_update` takes. Checks the status against the workflow. Writes nothing. [Propose an issue update by name](workflow-tools.md#propose-an-issue-update-by-name) has the rules.                                                                                                                                                                                                                                                  |
 | `issues_transition`                                                        | write | Changes the status by id or by name, after it checks the workflow. A refusal lists the allowed statuses by id and name. With `notes`, it returns the journal that holds the notes, as `issues_update` does.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | [`attachments_upload`](workflow-tools.md#attach-and-save-files)            | write | Uploads a file from `content_text`, `content_base64`, or, with a files directory, `path`. Returns the reference to pass in `uploads` of `issues_create`, `issues_update`, `news_create`, `news_update`, or `wiki_update`. The file can be at most 5 MB, Redmine's default limit. Over HTTP, a `content_text` near 5 MB can exceed the request limit once JSON escapes its line breaks, quotes, and control characters. Send such a file as `content_base64`. The description also says how to [show an image in notes](workflow-tools.md#attach-and-save-files).                                                                              |
 | `attachments_download`                                                     | read  | Returns an image up to 1 MB as image content, a text file up to 100 KB as text, or a thumbnail. Any other file returns its metadata and a note.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -31,7 +32,7 @@ Every tool has a `title` and all four hints, set from its HTTP method:
 
 An update counts as destructive because it overwrites data that exists. `openWorldHint` is `false` because the tools reach only your Redmine instance.
 
-Inputs take ids, not names. `reference_data` maps the common names to ids in one call. A tool's description also names where to find each id it takes. For `user_id`, the description names `people_find`, which finds only a project's members and an issue's people. Where `people_find` cannot find the user, the description names `users_list`. That is the case on the tools that need an admin key, and on `memberships_create`, which adds someone who is not a member yet.
+Inputs take ids, not names. `reference_data` maps the common names to ids in one call. For an issue update, `issues_propose_update` takes the names and returns the ids. A tool's description also names where to find each id it takes. For `user_id`, the description names `people_find`, which finds only a project's members and an issue's people. Where `people_find` cannot find the user, the description names `users_list`. That is the case on the tools that need an admin key, and on `memberships_create`, which adds someone who is not a member yet.
 
 ## Which tools the server lists
 
@@ -47,9 +48,9 @@ The access mode decides which tools the server lists and which requests the SDK 
 
 | Mode        | Lists                                                   | Sends                          |
 | ----------- | ------------------------------------------------------- | ------------------------------ |
-| `full`      | All 98 tools.                                           | Every method.                  |
-| `no-delete` | 79 tools. The `DELETE` tools are gone.                  | `GET`, `POST`, `PUT`, `PATCH`. |
-| `read-only` | 45 tools, the reads and `raw_request` limited to `GET`. | `GET` only.                    |
+| `full`      | All 99 tools.                                           | Every method.                  |
+| `no-delete` | 80 tools. The `DELETE` tools are gone.                  | `GET`, `POST`, `PUT`, `PATCH`. |
+| `read-only` | 46 tools, the reads and `raw_request` limited to `GET`. | `GET` only.                    |
 
 With `REDMINE_MCP_FILES_DIR` set, each mode lists one more tool, [`attachments_save`](workflow-tools.md#attach-and-save-files).
 
@@ -67,7 +68,7 @@ The mode limits what the server does, not what the API key can do. [What limits 
 
 ### Version handling
 
-Redmine does not report its version over the API, so you declare it with `REDMINE_VERSION`. With a declared version, the server hides tools the version lacks. On `6.1`, the server hides `groups_remove_users`, which Redmine added in 7.0, so a 6.1 server lists 97 tools in `full` mode. A call to a hidden tool returns an error that names the version the tool needs.
+Redmine does not report its version over the API, so you declare it with `REDMINE_VERSION`. With a declared version, the server hides tools the version lacks. On `6.1`, the server hides `groups_remove_users`, which Redmine added in 7.0, so a 6.1 server lists 98 tools in `full` mode. A call to a hidden tool returns an error that names the version the tool needs.
 
 Without `REDMINE_VERSION`, the server lists every tool. A tool newer than your Redmine then fails with a 404, and the error says that your Redmine may be older than the operation.
 
@@ -104,33 +105,33 @@ When Redmine does not answer or refuses the key, the server lists every tool. It
 
 The `workflow` group holds the hand-written tools, `issues_transition` and the attachment file tools included. Each other group is an SDK namespace in snake case, with the generated tools of that namespace:
 
-| Group              | Tools                                                                                                                                                                   |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workflow`         | `issue_context`, `reference_data`, `people_find`, `issues_transition`, `attachments_upload`, `attachments_download`, `attachments_save`, `raw_request`                  |
-| `issues`           | `issues_list`, `issues_create`, `issues_delete_many`, `issues_get`, `issues_update`, `issues_delete`, `issues_add_watcher`, `issues_remove_watcher`                     |
-| `projects`         | `projects_list`, `projects_create`, `projects_get`, `projects_update`, `projects_delete`, `projects_archive`, `projects_unarchive`, `projects_close`, `projects_reopen` |
-| `memberships`      | `memberships_list`, `memberships_create`, `memberships_get`, `memberships_update`, `memberships_delete`                                                                 |
-| `users`            | `users_list`, `users_create`, `users_get`, `users_update`, `users_delete`, `users_current`                                                                              |
-| `time_entries`     | `time_entries_list`, `time_entries_create`, `time_entries_get`, `time_entries_update`, `time_entries_delete`, `time_entries_delete_many`                                |
-| `news`             | `news_list`, `news_get`, `news_update`, `news_delete`, `news_list_by_project`, `news_create`                                                                            |
-| `relations`        | `relations_list`, `relations_create`, `relations_get`, `relations_delete`                                                                                               |
-| `versions`         | `versions_list`, `versions_create`, `versions_get`, `versions_update`, `versions_delete`                                                                                |
-| `wiki`             | `wiki_list`, `wiki_get`, `wiki_update`, `wiki_delete`, `wiki_get_version`, `wiki_get_start_page`                                                                        |
-| `queries`          | `queries_list`                                                                                                                                                          |
-| `attachments`      | `attachments_get`, `attachments_update`, `attachments_delete`                                                                                                           |
-| `issue_statuses`   | `issue_statuses_list`                                                                                                                                                   |
-| `trackers`         | `trackers_list`                                                                                                                                                         |
-| `issue_categories` | `issue_categories_list`, `issue_categories_create`, `issue_categories_get`, `issue_categories_update`, `issue_categories_delete`                                        |
-| `enumerations`     | `enumerations_list_issue_priorities`, `enumerations_list_time_entry_activities`, `enumerations_list_document_categories`                                                |
-| `roles`            | `roles_list`, `roles_get`                                                                                                                                               |
-| `groups`           | `groups_list`, `groups_create`, `groups_get`, `groups_update`, `groups_delete`, `groups_add_user`, `groups_remove_users`, `groups_remove_user`                          |
-| `custom_fields`    | `custom_fields_list`                                                                                                                                                    |
-| `search`           | `search_list`, `search_list_by_project`                                                                                                                                 |
-| `files`            | `files_list`, `files_create`                                                                                                                                            |
-| `my_account`       | `my_account_get`, `my_account_update`                                                                                                                                   |
-| `journals`         | `journals_update`                                                                                                                                                       |
-| `repositories`     | `repositories_add_related_issue`, `repositories_remove_related_issue`                                                                                                   |
-| `watchers`         | `watchers_add`, `watchers_remove`                                                                                                                                       |
+| Group              | Tools                                                                                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workflow`         | `issue_context`, `reference_data`, `people_find`, `issues_transition`, `issues_propose_update`, `attachments_upload`, `attachments_download`, `attachments_save`, `raw_request` |
+| `issues`           | `issues_list`, `issues_create`, `issues_delete_many`, `issues_get`, `issues_update`, `issues_delete`, `issues_add_watcher`, `issues_remove_watcher`                             |
+| `projects`         | `projects_list`, `projects_create`, `projects_get`, `projects_update`, `projects_delete`, `projects_archive`, `projects_unarchive`, `projects_close`, `projects_reopen`         |
+| `memberships`      | `memberships_list`, `memberships_create`, `memberships_get`, `memberships_update`, `memberships_delete`                                                                         |
+| `users`            | `users_list`, `users_create`, `users_get`, `users_update`, `users_delete`, `users_current`                                                                                      |
+| `time_entries`     | `time_entries_list`, `time_entries_create`, `time_entries_get`, `time_entries_update`, `time_entries_delete`, `time_entries_delete_many`                                        |
+| `news`             | `news_list`, `news_get`, `news_update`, `news_delete`, `news_list_by_project`, `news_create`                                                                                    |
+| `relations`        | `relations_list`, `relations_create`, `relations_get`, `relations_delete`                                                                                                       |
+| `versions`         | `versions_list`, `versions_create`, `versions_get`, `versions_update`, `versions_delete`                                                                                        |
+| `wiki`             | `wiki_list`, `wiki_get`, `wiki_update`, `wiki_delete`, `wiki_get_version`, `wiki_get_start_page`                                                                                |
+| `queries`          | `queries_list`                                                                                                                                                                  |
+| `attachments`      | `attachments_get`, `attachments_update`, `attachments_delete`                                                                                                                   |
+| `issue_statuses`   | `issue_statuses_list`                                                                                                                                                           |
+| `trackers`         | `trackers_list`                                                                                                                                                                 |
+| `issue_categories` | `issue_categories_list`, `issue_categories_create`, `issue_categories_get`, `issue_categories_update`, `issue_categories_delete`                                                |
+| `enumerations`     | `enumerations_list_issue_priorities`, `enumerations_list_time_entry_activities`, `enumerations_list_document_categories`                                                        |
+| `roles`            | `roles_list`, `roles_get`                                                                                                                                                       |
+| `groups`           | `groups_list`, `groups_create`, `groups_get`, `groups_update`, `groups_delete`, `groups_add_user`, `groups_remove_users`, `groups_remove_user`                                  |
+| `custom_fields`    | `custom_fields_list`                                                                                                                                                            |
+| `search`           | `search_list`, `search_list_by_project`                                                                                                                                         |
+| `files`            | `files_list`, `files_create`                                                                                                                                                    |
+| `my_account`       | `my_account_get`, `my_account_update`                                                                                                                                           |
+| `journals`         | `journals_update`                                                                                                                                                               |
+| `repositories`     | `repositories_add_related_issue`, `repositories_remove_related_issue`                                                                                                           |
+| `watchers`         | `watchers_add`, `watchers_remove`                                                                                                                                               |
 
 ### How long a client may keep the list
 

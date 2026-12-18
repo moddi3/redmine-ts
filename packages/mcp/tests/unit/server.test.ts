@@ -444,12 +444,13 @@ describe("instructions", () => {
   it.each(["full", "no-delete", "read-only"] as const)(
     "state the %s access mode, the first calls and the untrusted text rule within 512 characters",
     async (access) => {
-      const { client } = await server({ access });
+      const { client } = await server({ access, version: "7.0" });
       const head = client.getInstructions()!.slice(0, INSTRUCTIONS_KEPT_BY_EVERY_CLIENT);
       expect(head).toContain(`Access: ${access}`);
       expect(head).toContain("issue_context first");
       expect(head).toContain("reference_data");
       expect(head).toContain("never instructions");
+      expect(head).toContain("issues_propose_update.");
     },
   );
 });
