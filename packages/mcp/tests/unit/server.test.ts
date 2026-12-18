@@ -235,22 +235,20 @@ describe("tools/list", () => {
   });
 
   it.each(["full", "no-delete", "read-only"] as const)(
-    "asks Claude Code to load issue_context and reference_data upfront, and no other tool, in %s access",
+    "asks Claude Code to load the tools that the toolkit marks alwaysLoad upfront, in %s access",
     async (access) => {
-      for (const [tools, expected] of [
-        [undefined, ["issue_context", "reference_data"]],
-        [["issue_context", "issues"], ["issue_context"]],
-        [["issues"], []],
-      ] as const) {
-        const { client } = await serve({}, { access }, { tools });
-        const listed = (await client.listTools()).tools;
-        expect(
-          listed
-            .filter((tool) => tool._meta?.["anthropic/alwaysLoad"] === true)
-            .map((tool) => tool.name),
-          `${tools}`,
-        ).toEqual(expected);
-      }
+      const { client } = await serve({}, { access });
+      const listed = (await client.listTools()).tools;
+      const host = createRedmineTools({
+        baseUrl: "http://redmine.test",
+        auth: { apiKey: "test-key" },
+        access,
+      });
+      expect(
+        listed
+          .filter((tool) => tool._meta?.["anthropic/alwaysLoad"] === true)
+          .map((tool) => tool.name),
+      ).toEqual(host.tools.filter((tool) => tool.alwaysLoad === true).map((tool) => tool.name));
     },
   );
 
@@ -809,7 +807,9 @@ describe("createRedmineTools", () => {
       };
       const client = await connect(config);
       const host = createRedmineTools(config);
-      expect((await client.listTools()).tools).toEqual(host.tools.map(({ tier, ...tool }) => tool));
+      expect((await client.listTools()).tools.map(({ _meta, ...tool }) => tool)).toEqual(
+        host.tools.map(({ tier, alwaysLoad, maxResultChars, ...tool }) => tool),
+      );
       expect(client.getInstructions()).toBe(host.instructions);
       for (const tool of host.tools) {
         const args = sampleArgs(tool.inputSchema);

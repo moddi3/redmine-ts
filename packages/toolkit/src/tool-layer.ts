@@ -16,7 +16,7 @@ import {
 import {
   checkResultBytes,
   DEFAULT_RESULT_BYTES,
-  inlineChars,
+  resultChars,
   resultBudget,
 } from "./result-budget.ts";
 import { checkPlugins } from "./plugins.ts";
@@ -116,7 +116,13 @@ export interface RedmineTool {
   inputSchema: JsonSchema;
   outputSchema: JsonSchema;
   annotations: Partial<Annotations> & { title: string };
-  _meta?: { "anthropic/alwaysLoad"?: true; "anthropic/maxResultSizeChars"?: number };
+  /** On `issue_context` and `reference_data`: a client that loads tools on demand should load these upfront. */
+  alwaysLoad?: true;
+  /**
+   * On the tools that the result budget cuts: the most characters a result of the tool holds, which
+   * is the budget plus 1,000 for the warning about text written by Redmine users.
+   */
+  maxResultChars?: number;
   readonly tier: Tier;
 }
 
@@ -206,7 +212,7 @@ export function createRedmineTools(
     isListed(tool, access, config.version) &&
     (admin !== false || tool.adminOnly === undefined);
   const selected = withRangeReader(selectedTools(tools), specs.filter(shown));
-  const chars = inlineChars(maxResultBytes);
+  const chars = resultChars(maxResultBytes);
   const answer = async (
     tool: ToolSpec,
     given: JsonObject,
@@ -438,11 +444,7 @@ function explainFilters(schema: Schema, where: unknown): string | undefined {
   return undefined;
 }
 
-function definition(tool: ToolSpec, chars: number | undefined): Omit<RedmineTool, "tier"> {
-  const meta = {
-    ...(tool.alwaysLoad ? { "anthropic/alwaysLoad": true as const } : {}),
-    ...(tool.budgeted && chars !== undefined ? { "anthropic/maxResultSizeChars": chars } : {}),
-  };
+function definition(tool: ToolSpec, chars: number): Omit<RedmineTool, "tier"> {
   return {
     name: tool.name,
     title: tool.title,
@@ -450,7 +452,8 @@ function definition(tool: ToolSpec, chars: number | undefined): Omit<RedmineTool
     inputSchema: tool.listedInputSchema ?? tool.inputSchema,
     outputSchema: tool.outputSchema,
     annotations: { title: tool.title, ...tool.annotations },
-    ...(Object.keys(meta).length > 0 ? { _meta: meta } : {}),
+    ...(tool.alwaysLoad ? { alwaysLoad: true as const } : {}),
+    ...(tool.budgeted ? { maxResultChars: chars } : {}),
   };
 }
 
