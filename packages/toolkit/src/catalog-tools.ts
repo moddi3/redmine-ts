@@ -456,6 +456,10 @@ function issueOutput(schema: JsonSchema): JsonSchema {
   });
 }
 
+function journalsOf(record: JsonObject): Array<JsonObject> {
+  return Array.isArray(record.journals) ? record.journals.filter(isJsonObject) : [];
+}
+
 function windowIssue(record: Item, offset: number, budget: ResultBudget) {
   const links: Array<ResourceLink> = [];
   let issue = windowField(record, "description", offset, budget, "description_offset");
@@ -463,26 +467,21 @@ function windowIssue(record: Item, offset: number, budget: ResultBudget) {
   if (issue.description_window !== undefined) {
     links.push(descriptionLink(id));
   }
-  let journals = Array.isArray(issue.journals) ? issue.journals.filter(isJsonObject) : [];
-  for (let at = journals.length - 1; at >= 0 && budget.size(issue) > budget.bytes; at -= 1) {
-    const start = { issue, journals };
+  for (
+    let at = journalsOf(issue).length - 1;
+    at >= 0 && budget.size(issue) > budget.bytes;
+    at -= 1
+  ) {
+    const start = issue;
+    const journals = journalsOf(start);
     const journal = journals[at] ?? {};
     const notes = typeof journal.notes === "string" ? journal.notes : "";
-    ({ issue, journals } = windowText(
-      notes,
-      0,
-      budget,
-      "notes_offset",
-      false,
-      (window, notes_window) => {
-        if (notes_window === undefined) {
-          return start;
-        }
-        const kept = start.journals.with(at, { ...journal, notes: window, notes_window });
-        return { issue: { ...start.issue, journals: kept }, journals: kept };
-      },
-    ));
-    if (journals !== start.journals) {
+    issue = windowText(notes, 0, budget, "notes_offset", false, (window, notes_window) =>
+      notes_window === undefined
+        ? start
+        : { ...start, journals: journals.with(at, { ...journal, notes: window, notes_window }) },
+    );
+    if (issue !== start) {
       links.push(notesLink(id, Number(journal.id)));
     }
   }

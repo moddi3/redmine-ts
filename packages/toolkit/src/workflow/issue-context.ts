@@ -359,7 +359,7 @@ async function issueContext(
   }
   const page = await journalPage(rm, lookups, issue, input, budget);
   const head = { issue: { id: issue.id, updated_on: issue.updated_on } };
-  return fitJournalPage({ complete: head, described: head, clipped: head }, page, budget);
+  return fitJournalPage({ complete: head, described: head, clipped: head }, page, input, budget);
 }
 
 async function firstPage(
@@ -414,7 +414,7 @@ async function firstPage(
   const clipped =
     cut === description ? head : { ...head, issue: { ...head.issue, description: cut } };
   const complete = { ...head, attachments: files, attachments_omitted: 0 };
-  return fitJournalPage({ complete, described: head, clipped }, page, budget);
+  return fitJournalPage({ complete, described: head, clipped }, page, input, budget);
 }
 
 interface JournalPage {
@@ -497,9 +497,10 @@ interface Heads<H> {
   readonly clipped: H;
 }
 
-function fitJournalPage<H extends object>(
+function fitJournalPage<H extends Omit<IssueContext, keyof Journals>>(
   { complete, described, clipped }: Heads<H>,
   journals: JournalPage,
+  input: ContextInput,
   budget: ResultBudget | undefined,
 ): H & Journals {
   const build = (start: H, count: number, wholeNotes: ReadonlySet<number>) => ({
@@ -509,7 +510,7 @@ function fitJournalPage<H extends object>(
   if (budget === undefined) {
     return build(clipped, journals.available, new Set());
   }
-  const fits = (result: H & Journals) => budget.size(result) <= budget.bytes;
+  const fits = (result: unknown) => budget.size(result) <= budget.bytes;
   const all = build(complete, journals.available, new Set(journals.clippable(journals.available)));
   if (fits(all)) {
     return all;
@@ -532,7 +533,11 @@ function fitJournalPage<H extends object>(
     return withDescription;
   }
   const cut = page(clipped);
-  return fits(cut) ? cut : withDescription;
+  if (fits(cut)) {
+    return cut;
+  }
+  const windowed = (result: H & Journals) => fits(windowNotes(result, input, budget).structured);
+  return windowed(withDescription) || !windowed(cut) ? withDescription : cut;
 }
 
 function before(all: ReadonlyArray<Journal>, id: number | undefined): ReadonlyArray<Journal> {

@@ -307,6 +307,36 @@ describe("a long description and a long note", () => {
     );
   });
 
+  it("fills the budget with the newest note's window when the description is short", async () => {
+    const { client } = await serve(routesOf(issueWith({ description: "Short" })));
+    const result = await callOk<Issue>(client, "issues_get", {
+      issue_id: 7,
+      include: ["journals"],
+    });
+    const size = bytes(result.structuredContent);
+    expect(size).toBeLessThanOrEqual(32_000);
+    expect(size).toBeGreaterThan(31_000);
+  });
+
+  it("reads a note in full to its end beside a long description, with the default journals", async () => {
+    const { client } = await serve(routes);
+    const parts: Array<string> = [];
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const result: Called<Context> = await callOk<Context>(client, "issue_context", {
+        issue_id: 7,
+        full: [81],
+        notes_offset: offset,
+      });
+      expect(bytes(result.structuredContent)).toBeLessThanOrEqual(32_000);
+      const entry = result.structuredContent.journals.find((journal) => journal.id === 81);
+      parts.push(entry!.notes);
+      offset = entry!.notes_window!.next_offset;
+      expect(parts.length).toBeLessThan(1000);
+    }
+    expect(parts.join("")).toBe(notes);
+  });
+
   it("pages a description to its end beside a long newest note, each window moving on", async () => {
     const { client } = await serve(routes);
     const parts: Array<string> = [];
