@@ -219,7 +219,7 @@ describe("workflow tools in tools/list", () => {
 
     const readOnly = await hints("read-only", "raw_request");
     expect(readOnly).toMatchObject(read);
-    expect(readOnly.description).toContain("only GET is sent");
+    expect(readOnly.description).toContain("sends only GET");
     const noDelete = await hints("no-delete", "raw_request");
     expect(noDelete).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     expect(noDelete.description).toContain("refuses DELETE");

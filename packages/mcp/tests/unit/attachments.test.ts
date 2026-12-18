@@ -166,7 +166,7 @@ describe("attachments_upload", () => {
     [{ content_base64: "not base64!" }, "content_base64 is not valid base64"],
     [
       { content_text: "x".repeat(5 * 1024 * 1024 + 1) },
-      "the file is 5.1 MB, over this server's 5.0 MB upload limit",
+      "the file is 5.1 MB, over the 5.0 MB upload limit",
     ],
   ])("refuses %j before sending: %s", async (source, message) => {
     const { client, seen } = await serve(ROUTES);
@@ -463,7 +463,7 @@ describe("attachments_upload", () => {
       const result = await callError(client, "attachments_upload", {
         files: [{ filename: "x", path: "huge.bin" }],
       });
-      expect(texts(result)[0]).toContain("over this server's 5.0 MB upload limit");
+      expect(texts(result)[0]).toContain("over the 5.0 MB upload limit");
       expect(seen).toEqual([]);
     });
 

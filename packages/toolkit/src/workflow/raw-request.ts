@@ -12,13 +12,12 @@ import { invalidInput } from "./invalid-input.ts";
 
 const BY_ACCESS: Readonly<Record<Access, { sends: string; annotations: Annotations }>> = {
   "read-only": {
-    sends:
-      "This server is read-only: only GET is sent, and any other method is refused before sending.",
+    sends: "Read-only access sends only GET and refuses any other method before sending.",
     annotations: BY_METHOD.GET.annotations,
   },
   "no-delete": {
     sends:
-      "This server refuses DELETE before sending, and an update that makes Redmine delete records, such as blank journal notes; GET, POST, PUT and PATCH are sent otherwise.",
+      "No-delete access refuses DELETE before sending, and an update that makes Redmine delete records, such as blank journal notes; GET, POST, PUT and PATCH are sent otherwise.",
     annotations: { ...BY_METHOD.DELETE.annotations, idempotentHint: false },
   },
   full: {
@@ -44,9 +43,9 @@ export function rawRequestTool(access: Access): ToolSpec {
     name: "raw_request",
     title: "Send a raw Redmine request",
     description: [
-      "Sends one request to any Redmine REST path with this server's credentials.",
+      "Sends one request to any Redmine REST path with the configured credentials.",
       "Prefer the typed tools; use this for plugin endpoints, such as agile_boards.json, and fields or parameters the typed tools miss.",
-      "path is relative to REDMINE_URL with no leading slash, such as issues/7.json; query holds URL parameters; body is any JSON value, sent as is, and not allowed on GET.",
+      "path is relative to the base URL with no leading slash, such as issues/7.json; query holds URL parameters; body is any JSON value, sent as is, and not allowed on GET.",
       sends,
       "Returns {response}: the parsed JSON, or null when Redmine sends no body.",
       "Over the result budget it returns {status, response_text, response_range, message}: Redmine's HTTP status, such as 201, and the part of its compact JSON that fits.",
@@ -57,7 +56,7 @@ export function rawRequestTool(access: Access): ToolSpec {
     ].join(" "),
     input: z.strictObject({
       method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
-      path: z.string().min(1).describe("Relative to REDMINE_URL, such as issues/7.json."),
+      path: z.string().min(1).describe("Relative to the base URL, such as issues/7.json."),
       query: z
         .record(z.string(), z.union([Scalar, z.array(z.union([z.string(), z.number()]))]))
         .optional()
@@ -125,7 +124,7 @@ export function rawRequestTool(access: Access): ToolSpec {
           if (RedmineError.is(error, "unauthorized") && !isApiPath(path)) {
             throw new ToolError(
               `Redmine answered 401 for ${path}. Redmine accepts API credentials only on its REST formats and answers 401 elsewhere even to valid ones, so end the path in .json, such as issues/7.json.`,
-              error.toJSON(),
+              { ...error.toJSON(), outside_api: true },
             );
           }
           throw error;

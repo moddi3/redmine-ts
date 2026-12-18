@@ -493,7 +493,7 @@ describe("createRedmineMcpHandler", () => {
       'plugins names "agile"; the plugins are checklists',
     );
     expect(() => handler({ tools: ["checklists"] })).toThrow(
-      "tools selects no tool that is listed without the checklists plugin setting",
+      "tools selects no tool that is listed without the checklists plugin, which checklists_update needs. Add it to the plugins option.",
     );
   });
 

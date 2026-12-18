@@ -1,4 +1,4 @@
-import { SERVES_NO_FILES, withFilesHint } from "./files-hint.ts";
+import { noneListedProblem, SERVES_NO_FILES } from "./host-texts.ts";
 import {
   bearerAuthChallengeResponse,
   createMcpHandler,
@@ -276,14 +276,10 @@ export function createRedmineMcpHandler(
   }
   const selected = selectedTools(tools);
   const none =
-    selected &&
-    withFilesHint(
-      selected,
-      noneListed(selected, access, config.version, { uploadLinks: links, plugins }),
-      SERVES_NO_FILES,
-    );
+    selected && noneListed(selected, access, config.version, { uploadLinks: links, plugins });
   if (none !== undefined) {
-    throw new TypeError(`tools selects ${none}`);
+    const remedies = { plugin: "Add it to the plugins option.", filesDir: SERVES_NO_FILES };
+    throw new TypeError(`tools selects ${noneListedProblem(none, remedies)}`);
   }
   const authorizationServer: AuthorizationServer | undefined =
     oauth &&

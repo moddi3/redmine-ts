@@ -215,14 +215,14 @@ export function createRedmineTools(
     if (tool.plugin !== undefined && !plugins.includes(tool.plugin)) {
       return failure(
         redact,
-        `${tool.name} needs the ${tool.plugin} plugin setting (REDMINE_MCP_PLUGINS, --plugins, or the plugins option), which this server leaves out. Nothing was sent.`,
+        `${tool.name} needs the ${tool.plugin} plugin, which the plugins option leaves out. Nothing was sent.`,
         { kind: "plugin_off", tool: tool.name, plugin: tool.plugin },
       );
     }
     if (selected !== undefined && !selected.has(tool.name)) {
       return failure(
         redact,
-        `${tool.name} is in the ${tool.group} group, which this server's tools setting (REDMINE_MCP_TOOLS, --tools, or the tools option) leaves out. Nothing was sent. Add ${tool.group} or ${tool.name} to that setting to use it.`,
+        `${tool.name} is in the ${tool.group} group, which the tools option leaves out. Nothing was sent. Add ${tool.group} or ${tool.name} to that option to use it.`,
         { kind: "not_listed", tool: tool.name, group: tool.group },
       );
     }
@@ -481,14 +481,14 @@ function redmineFailure<D extends RedmineErrorData>(
           ? `${tool.name} sends ${data.method}, which the "${data.access}" access mode refuses. Nothing was sent.`
           : `The "${data.access}" access mode refused ${tool.name}, because ${data.deletes}. Nothing was changed.`;
       case "unsupported_version":
-        return `${tool.name} needs Redmine ${data.since}${data.until ? ` to ${data.until}` : " or newer"}, and this server is configured for ${data.declared}. Nothing was sent.`;
+        return `${tool.name} needs Redmine ${data.since}${data.until ? ` to ${data.until}` : " or newer"}, and version is set to ${data.declared}. Nothing was sent.`;
       case "moved": {
         if (data.page === undefined) {
           const target =
             data.location === undefined
               ? "a redirect"
               : `${data.status}, a redirect to ${data.location},`;
-          return `Redmine answered ${target} for ${tool.name}. Nothing was sent there.${data.hint === undefined ? "" : ` ${data.hint}`}${data.base_url === undefined ? "" : ` If that is the server's address, use ${data.base_url} as the Redmine URL.`}`;
+          return `Redmine answered ${target} for ${tool.name}. Nothing was sent there.${data.hint === undefined ? "" : ` ${data.hint}`}${data.base_url === undefined ? "" : ` If that is Redmine's address, use ${data.base_url} as baseUrl.`}`;
         }
         const { project_id, wiki_page_title } = data.page;
         const call = tool.name === "wiki_get_start_page" ? "wiki_get" : `${tool.name} again`;
@@ -498,7 +498,7 @@ function redmineFailure<D extends RedmineErrorData>(
       case "conflict":
         return `Someone changed this record since it was read (${data.status}). Read it again, merge, and retry.`;
       case "unauthorized":
-        return "Redmine rejected the credentials (401). Check REDMINE_API_KEY, or the X-Redmine-API-Key header over HTTP; over OAuth, the sign-in was revoked in Redmine, so sign in again.";
+        return "Redmine rejected the credentials (401). Check the API key or token in auth.";
       case "forbidden":
         return tool.adminOnly === undefined
           ? `Redmine answered 403 for ${tool.name}: the key's user lacks the permission, or the REST API is disabled.`

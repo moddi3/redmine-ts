@@ -32,7 +32,7 @@ function applyEdit(
   const placeholders = occurrences(text, HIDDEN);
   if (found.some((at) => placeholders.some((p) => at < p + HIDDEN.length && p < at + old.length))) {
     throw invalidInput(
-      `edits[${index}].old overlaps ${HIDDEN}, which stands for the server's credential. text_edit keeps the credential as it is, so match text around it`,
+      `edits[${index}].old overlaps ${HIDDEN}, which stands for the credential in auth. text_edit keeps the credential as it is, so match text around it`,
     );
   }
   const overlap = found.some((at, n) => n > 0 && at - (found[n - 1] ?? 0) < old.length);

@@ -156,7 +156,7 @@ const MAX_ERROR_DEPTH = 4;
 const MAX_FIELD_DEPTH = 4;
 const MAX_ENTRIES = 50;
 const MAX_VALUES = 1000;
-const UNCOPYABLE = "The server could not copy this error for the log";
+const UNCOPYABLE = "forLog could not copy this error for the log";
 
 type Logged = string | number | boolean | null | undefined | Error | LoggedObject | Array<Logged>;
 

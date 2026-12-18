@@ -138,7 +138,7 @@ export const textEditTool: ToolSpec = defineTool({
     for (const [index, edit] of edits.entries()) {
       if (edit.old.includes(HIDDEN) || edit.new.includes(HIDDEN)) {
         throw invalidInput(
-          `edits[${index}] holds ${HIDDEN}, which stands for the server's credential in what the tools return. text_edit keeps the credential where the text has it, so leave the placeholder out of old and new`,
+          `edits[${index}] holds ${HIDDEN}, which stands for the credential in auth in what the tools return. text_edit keeps the credential where the text has it, so leave the placeholder out of old and new`,
         );
       }
     }
@@ -166,7 +166,7 @@ export const textEditTool: ToolSpec = defineTool({
       const parts = after.split(HIDDEN);
       if (parts.length !== hidden.length + 1) {
         throw invalidInput(
-          `the edits would form ${HIDDEN}, which stands for the server's credential, so nothing was written`,
+          `the edits would form ${HIDDEN}, which stands for the credential in auth, so nothing was written`,
         );
       }
       const edited = parts.reduce((real, part, index) => `${real}${hidden[index - 1]}${part}`);

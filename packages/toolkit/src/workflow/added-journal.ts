@@ -20,7 +20,7 @@ export const AddedJournal: z.ZodObject<{ id: z.ZodInt; note: z.ZodInt }> = z
 export type AddedJournal = z.output<typeof AddedJournal>;
 
 const DROPPED =
-  "Redmine answered success and dropped such a file because of its new filename. The server's settings block its extension, the name is over 255 characters, or no name is left once the path is removed, such as logs/.";
+  "Redmine answered success and dropped such a file because of its new filename. Redmine's settings block its extension, the name is over 255 characters, or no name is left once the path is removed, such as logs/.";
 
 const UNREAD =
   "The update was saved, but reading the issue's attachments back failed, so it is not known which uploads were attached. issue_context lists the files the issue has.";

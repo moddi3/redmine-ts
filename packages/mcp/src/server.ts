@@ -14,10 +14,9 @@ import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { createRedmineTools, UnknownToolError } from "@redmine-ts/toolkit";
 import type { CallToolResult, RedmineToolsOptions } from "@redmine-ts/toolkit";
 import pkg from "../package.json" with { type: "json" };
+import { withSettings } from "./host-texts.ts";
 import { readResource, RESOURCE_TEMPLATES } from "./resources.ts";
 import { withUserAgent } from "./user-agent.ts";
-
-export type RedmineMcpOptions = RedmineToolsOptions;
 
 export interface ClientRoots {
   readonly dirs: () => Promise<ReadonlyArray<string>>;
@@ -42,7 +41,7 @@ const LIST_CACHE_HINT: CacheHint = { ttlMs: 5 * 60_000, cacheScope: "private" };
  */
 export function createRedmineMcpServer(
   config: RedmineConfig,
-  options: RedmineMcpOptions = {},
+  options: RedmineToolsOptions = {},
 ): Server {
   return redmineMcpServer(config, options);
 }
@@ -50,7 +49,7 @@ export function createRedmineMcpServer(
 /** `roots` is for stdio only: the files that a stdio client's roots name are on the server's machine. */
 export function redmineMcpServer(
   config: RedmineConfig,
-  options: RedmineMcpOptions,
+  options: RedmineToolsOptions,
   roots?: ClientRoots,
 ): Server {
   const redmine = createRedmineTools({ ...config, fetch: withUserAgent(config.fetch) }, options);
@@ -73,7 +72,7 @@ export function redmineMcpServer(
     const { name, arguments: args } = request.params;
     const run = async () => {
       try {
-        return await redmine.call(name, args, { signal: ctx.mcpReq.signal });
+        return withSettings(await redmine.call(name, args, { signal: ctx.mcpReq.signal }));
       } catch (error) {
         if (UnknownToolError.is(error)) {
           throw new ProtocolError(ProtocolErrorCode.InvalidParams, error.message);

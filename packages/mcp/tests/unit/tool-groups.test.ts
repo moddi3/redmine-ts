@@ -96,7 +96,7 @@ describe("the tools setting", () => {
     const refused = await client.callTool({ name: "issue_context", arguments: { issue_id: 1 } });
     expect(refused.isError).toBe(true);
     expect(texts(refused)[0]).toBe(
-      "issue_context is in the workflow group, which this server's tools setting (REDMINE_MCP_TOOLS, --tools, or the tools option) leaves out. Nothing was sent. Add workflow or issue_context to that setting to use it.",
+      "issue_context is in the workflow group, which the tools option leaves out. Nothing was sent. Add workflow or issue_context to that option to use it. redmine-mcp reads that option from REDMINE_MCP_TOOLS or --tools.",
     );
     expect(JSON.parse(texts(refused)[1]!)).toEqual({
       kind: "not_listed",
@@ -104,6 +104,21 @@ describe("the tools setting", () => {
       group: "workflow",
     });
     expect(seen).toEqual([]);
+  });
+
+  it("names its own settings in the refusals that the toolkit words by option", async () => {
+    const { client } = await serve({ "GET /issues/1.json": () => json({ errors: [] }, 401) });
+    const plugin = await client.callTool({
+      name: "checklists_update",
+      arguments: { issue_id: 1, add: [{ subject: "A" }] },
+    });
+    expect(texts(plugin)[0]).toBe(
+      "checklists_update needs the checklists plugin, which the plugins option leaves out. Nothing was sent. redmine-mcp reads that option from REDMINE_MCP_PLUGINS or --plugins.",
+    );
+    const unauthorized = await client.callTool({ name: "issues_get", arguments: { issue_id: 1 } });
+    expect(texts(unauthorized)[0]).toBe(
+      "Redmine rejected the credentials (401). Check the API key or token in auth. For this server, check REDMINE_API_KEY, or the X-Redmine-API-Key header over HTTP; over OAuth, the sign-in was revoked in Redmine, so sign in again.",
+    );
   });
 
   it("only removes tools: the access mode still hides and refuses writes in the groups it names", async () => {
@@ -280,6 +295,18 @@ describe("REDMINE_MCP_TOOLS and --tools", () => {
     expect(
       parseCli(["--read-only"], { ...env, REDMINE_MCP_TOOLS: "attachments_save,issues_delete" }),
     ).toMatchObject({ kind: "error", message: expect.stringContaining("REDMINE_MCP_FILES_DIR") });
+    expect(
+      parseCli([], { ...env, REDMINE_MCP_TOOLS: "attachments_save,checklists_update" }),
+    ).toEqual({
+      kind: "error",
+      message:
+        "REDMINE_MCP_TOOLS selects no tool that is listed without the checklists plugin, which checklists_update needs. Add it to REDMINE_MCP_PLUGINS or --plugins.",
+    });
+    expect(() =>
+      createRedmineMcpHandler({ baseUrl: "http://redmine.test", tools: ["checklists_update"] }),
+    ).toThrow(
+      "tools selects no tool that is listed without the checklists plugin, which checklists_update needs. Add it to the plugins option.",
+    );
     expect(
       parseCli([], {
         ...env,

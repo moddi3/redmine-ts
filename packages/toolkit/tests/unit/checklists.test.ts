@@ -178,9 +178,7 @@ describe("the plugins option", () => {
         (tool) => tool.name === "checklists_update",
       )?.description;
     expect(description("full")).toContain("Redmine has no undo for delete.");
-    expect(description("no-delete")).toContain(
-      "This server's no-delete access mode refuses delete.",
-    );
+    expect(description("no-delete")).toContain("The no-delete access mode refuses delete.");
   });
 
   test("filters the checklists group with tools, and never lists it without plugins", () => {
@@ -197,22 +195,28 @@ describe("the plugins option", () => {
     ]);
   });
 
-  test("names the plugin setting when a selection lists only plugin tools", () => {
+  test("names the plugin when a selection lists only plugin tools", () => {
     const tools = new Set(["checklists_update"]);
-    expect(noneListed(tools, "full", undefined)).toBe(
-      "no tool that is listed without the checklists plugin setting (REDMINE_MCP_PLUGINS, --plugins, or the plugins option), which checklists_update needs",
-    );
+    expect(noneListed(tools, "full", undefined)).toEqual({
+      kind: "plugin",
+      plugin: "checklists",
+      tool: "checklists_update",
+    });
     expect(noneListed(tools, "full", undefined, { plugins: ["checklists"] })).toBeUndefined();
-    expect(noneListed(tools, "read-only", undefined, { plugins: ["checklists"] })).toBe(
-      'no tool that the "read-only" access mode lists',
-    );
+    expect(noneListed(tools, "read-only", undefined, { plugins: ["checklists"] })).toEqual({
+      kind: "access",
+      access: "read-only",
+      version: undefined,
+    });
   });
 
   test("refuses checklists_update without plugins and sends nothing", async () => {
     const { message, data } = failure(
       await build(refuse, {}).call("checklists_update", { issue_id: 7, add: [{ subject: "A" }] }),
     );
-    expect(message).toContain("needs the checklists plugin setting");
+    expect(message).toBe(
+      "checklists_update needs the checklists plugin, which the plugins option leaves out. Nothing was sent.",
+    );
     expect(data).toEqual({ kind: "plugin_off", tool: "checklists_update", plugin: "checklists" });
   });
 });

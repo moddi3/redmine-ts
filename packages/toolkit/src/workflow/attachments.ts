@@ -75,7 +75,7 @@ export function uploadTool(
   const sources =
     dir === undefined
       ? "exactly one of content_text (UTF-8 text) or content_base64"
-      : "exactly one of content_text (UTF-8 text), content_base64 or path (a file in the server's files directory)";
+      : "exactly one of content_text (UTF-8 text), content_base64 or path (a file in the files directory)";
   return defineTool({
     name: "attachments_upload",
     title: "Upload files",
@@ -115,8 +115,8 @@ export function uploadTool(
                     .optional()
                     .describe(
                       readsMore
-                        ? `A file in the server's files directory "${dir}", relative to it or absolute, or the absolute path of a file in a directory the server may read from. A refused path lists those directories.`
-                        : `A file in the server's files directory "${dir}", relative to it or absolute.`,
+                        ? `A file in the files directory "${dir}", relative to it or absolute, or the absolute path of a file in a directory the tools may read from. A refused path lists those directories.`
+                        : `A file in the files directory "${dir}", relative to it or absolute.`,
                     ),
                 }),
           }),
@@ -179,7 +179,7 @@ export function uploadLinkTool(maxBytes: number): ToolSpec {
     ...BY_METHOD.POST,
     run: async (_rm, { files }, { uploadLinks }) => {
       if (uploadLinks === undefined) {
-        throw invalidInput("this server hands out no upload links");
+        throw invalidInput("the uploadLinks option is not set");
       }
       const created = await uploadLinks.create(files).catch(unmade);
       const expiresAt = Math.min(...created.map((link) => link.expiresAt));
@@ -320,7 +320,7 @@ async function content(
 
 function filesDir(files: LocalFiles | undefined): LocalFiles {
   if (files === undefined) {
-    throw invalidInput("the server has no files directory");
+    throw invalidInput("the files option sets no files directory");
   }
   return files;
 }
@@ -328,7 +328,7 @@ function filesDir(files: LocalFiles | undefined): LocalFiles {
 function tooLarge(size: number): void {
   if (size > MAX_UPLOAD_BYTES) {
     throw invalidInput(
-      `the file is ${humanSize(size)}, over this server's ${humanLimit(MAX_UPLOAD_BYTES)} upload limit`,
+      `the file is ${humanSize(size)}, over the ${humanLimit(MAX_UPLOAD_BYTES)} upload limit`,
     );
   }
 }
@@ -356,7 +356,7 @@ export function downloadTool(files: boolean): ToolSpec {
         .min(1)
         .max(800)
         .optional()
-        .describe("Thumbnail size in pixels, at most 800. Defaults to the server setting."),
+        .describe("Thumbnail size in pixels, at most 800. Defaults to Redmine's setting."),
     }),
     output: z.object({
       attachment: Metadata,
@@ -441,7 +441,7 @@ export const saveTool: ToolSpec = defineTool({
   name: "attachments_save",
   title: "Save an attachment to the files directory",
   description: [
-    "Saves an attachment into the server's files directory and returns the absolute path, for files attachments_download does not return inline, such as archives, PDFs or large logs.",
+    "Saves an attachment into the files directory and returns the absolute path, for files attachments_download does not return inline, such as archives, PDFs or large logs.",
     'A file that exists is never replaced: a taken name gets " (1)", " (2)" and so on.',
     "It only reads from Redmine, so read-only mode lists it too.",
     "Returns {path, bytes, attachment}.",
