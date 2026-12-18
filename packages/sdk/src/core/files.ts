@@ -162,12 +162,12 @@ export function createUploadingCall(engine: Engine, upload: Op): UploadingCall {
     if (key === undefined || !isRecord(input) || !Array.isArray(list)) {
       return engine.dispatch(op, input, options);
     }
-    if (!list.some(isInline)) {
-      engine.assertAllowed(op);
-      uploadIds(list, named(key), op.id);
+    const inline = list.some(isInline);
+    engine.assertAllowed(op, ...(inline ? [upload] : []));
+    uploadIds(list, named(key), op.id);
+    if (!inline) {
       return engine.dispatch(op, input, options);
     }
-    engine.assertAllowed(op, upload);
     const { entries, streams } = checkEntries(list, key, op.id, dryRunUpload);
     const placeholders = entries.map((e) => (e.file === undefined ? e : refOf("0.0", e)));
     const plan = planRequest(engine.config.base, op, { ...input, [key]: placeholders }, {});
@@ -199,7 +199,6 @@ function checkEntries(
   op: string,
   dryRunUpload: (entry: FileEntry) => void,
 ) {
-  uploadIds(list, named(key), op);
   const streams = new Map<ReadableStream, string>();
   const entries = list.map((entry, at): UploadEntry => {
     const where = `${key}[${at}]`;
