@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { isRateLimited, parseAgentOutput, parseAnswer, parseVerdict } from "../src/events.ts";
+import { parseAgentOutput, parseAnswer, parseVerdict } from "../src/events.ts";
 
 type Json = null | boolean | number | string | Array<Json> | { [key: string]: Json };
 
@@ -59,11 +59,9 @@ describe("parseAgentOutput", () => {
     );
     expect(limited.errors).toHaveLength(1);
     expect(limited.retryAfterMs).toBeUndefined();
-    expect(isRateLimited(limited)).toBe(true);
-    expect(isRateLimited(parseAgentOutput("", "Error: Rate limit exceeded, retry later"))).toBe(
-      true,
-    );
-    expect(isRateLimited(parseAgentOutput(stdout))).toBe(false);
+    expect(limited.rateLimited).toBe(true);
+    expect(parseAgentOutput("", "Error: Rate limit exceeded, retry later").rateLimited).toBe(true);
+    expect(parseAgentOutput(stdout).rateLimited).toBe(false);
   });
 
   it("reads the provider's wait from OpenCode's free-limit error", () => {
@@ -80,7 +78,7 @@ describe("parseAgentOutput", () => {
       },
     });
     const trace = parseAgentOutput(line);
-    expect(isRateLimited(trace)).toBe(true);
+    expect(trace.rateLimited).toBe(true);
     expect(trace.finished).toBe(false);
     expect(trace.retryAfterMs).toBe(4_379_000);
   });
@@ -91,7 +89,7 @@ describe("parseAgentOutput", () => {
       tool: "redmine_issues_get",
       state: { status: "error", error: "429 Too Many Requests from Redmine" },
     });
-    expect(isRateLimited(parseAgentOutput(tool))).toBe(false);
+    expect(parseAgentOutput(tool).rateLimited).toBe(false);
   });
 });
 

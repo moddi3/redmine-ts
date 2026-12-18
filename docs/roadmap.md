@@ -134,7 +134,7 @@ The CLI keeps its grant store in memory. So after a restart, the CLI no longer k
 
 ### One model measures agent success
 
-The MCP server lists a tool for every operation, and the tests check each tool against real Redmine servers. [Agent evals](evals.md) measure how often a model finishes 10 everyday tasks, with Code Mode on and off. They run one free model in OpenCode against Redmine 7.0, so they say little about other models, other clients, or 6.1. [Evals](#evals) lists what is still open.
+The MCP server lists a tool for every operation, and the tests check each tool against real Redmine servers. [Agent evals](evals.md) measure how often a model finishes 10 everyday tasks. The gate runs Claude Haiku 5.5 in Claude Code against Redmine 7.0, so it says little about other models, other clients, or 6.1. [Evals](#evals) lists what is still open.
 
 ### Revocation in a real client
 
@@ -169,10 +169,11 @@ The 2026-07-28 MCP specification deprecates Dynamic Client Registration and name
 
 ### Evals
 
-The runner exists. `packages/evals` is a private TypeScript package without a framework. It runs 10 tasks in a hermetic OpenCode with `opencode/muse-ember-1.1-free`, grades Redmine's final state, counts false successes and unrequested writes, and compares builds of the server as arms. [Agent evals](evals.md) describes the method and holds main's baseline. Still open:
+The runner exists. `packages/evals` is a private TypeScript package without a framework. It runs 10 tasks in a hermetic Claude Code with Claude Haiku 5.5, or in a hermetic OpenCode, grades Redmine's final state, counts false successes and unrequested writes, and compares builds of the server as arms. [Agent evals](evals.md) describes the method. Still open:
 
 - About 24 tasks instead of 10, with forbidden calls graded as well as state.
-- A second client, such as `claude -p` with its own tool search, and a model that is not free.
+- A baseline of main with Claude Haiku 5.5 at low and medium effort.
+- More models than Claude Haiku 5.5.
 - Runs against Redmine 6.1.
 - The experiment that compares filtering with the table in `where` against filtering with the schema for each filter (see [loose `where`](#loose-where)).
 

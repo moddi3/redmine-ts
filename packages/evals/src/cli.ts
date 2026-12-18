@@ -13,15 +13,26 @@ import { parseArgs } from "node:util";
 import { acquireContractLock, contractLockPath } from "../../../scripts/contract-lock.ts";
 import { parseEnvFile } from "../../../scripts/env-file.ts";
 import { parseMcpLog, writesOutside } from "./calls.ts";
+import {
+  apiHost,
+  CLAUDE_CODE_MODEL,
+  claudeCodeSandbox,
+  claudeCodeVersion,
+  describeInit,
+  parseClaudeCodeOutput,
+  runClaudeCode,
+} from "./claude-code.ts";
+import type { Exit } from "./child.ts";
 import { parseAgentOutput } from "./events.ts";
+import type { AgentTrace } from "./events.ts";
 import { classify, judge } from "./judge.ts";
 import { assertHermetic, MODEL, openCodeVersion, runAgent, sandbox } from "./opencode.ts";
-import type { Sandbox, ServerSpec } from "./opencode.ts";
+import type { ServerSpec } from "./opencode.ts";
 import { planRuns } from "./plan.ts";
 import { admin, clearRun, scaffold, seeder, snapshot } from "./redmine.ts";
 import type { Admin, Scaffold } from "./redmine.ts";
 import { formatRunsToRead, formatSummary, groupKey, parseRecords, summarize } from "./results.ts";
-import type { RunRecord } from "./results.ts";
+import type { Client, RunRecord, Setup } from "./results.ts";
 import { tasks } from "./tasks.ts";
 import type { Task } from "./tasks.ts";
 
@@ -34,6 +45,9 @@ const { positionals, values } = parseArgs({
   args: argv[0] === "--" ? argv.slice(1) : argv,
   allowPositionals: true,
   options: {
+    client: { type: "string", default: "claude-code" },
+    model: { type: "string" },
+    effort: { type: "string", default: "low" },
     arm: { type: "string", multiple: true },
     checkout: { type: "string", multiple: true },
     codemode: { type: "string", default: "on" },
@@ -47,6 +61,10 @@ const { positionals, values } = parseArgs({
     opencode: {
       type: "string",
       default: process.env.OPENCODE_BIN ?? join(homedir(), ".opencode/bin/opencode"),
+    },
+    claude: {
+      type: "string",
+      default: process.env.CLAUDE_BIN ?? join(homedir(), ".local/bin/claude"),
     },
   },
 });
@@ -126,23 +144,88 @@ function codemode(): boolean {
   return values.codemode === "on";
 }
 
-interface Setup {
-  redmine: string;
-  harnessSha: string;
-  opencodeVersion: string;
+function client(): Client {
+  if (values.client !== "claude-code" && values.client !== "opencode") {
+    throw new Error(`--client takes claude-code or opencode, not ${values.client}`);
+  }
+  return values.client;
+}
+
+function clientSetup(): Pick<
+  Setup,
+  "client" | "clientVersion" | "model" | "effort" | "codemode" | "apiHost"
+> {
+  if (client() === "opencode") {
+    return {
+      client: "opencode",
+      clientVersion: openCodeVersion(values.opencode),
+      model: values.model ?? MODEL,
+      effort: "n/a",
+      codemode: codemode(),
+    };
+  }
+  if (!["low", "medium", "high", "xhigh", "max"].includes(values.effort)) {
+    throw new Error(`--effort takes low, medium, high, xhigh or max, not ${values.effort}`);
+  }
+  return {
+    client: "claude-code",
+    clientVersion: claudeCodeVersion(values.claude),
+    model: values.model ?? CLAUDE_CODE_MODEL,
+    effort: values.effort,
+    codemode: "n/a",
+    apiHost: apiHost(process.env),
+  };
 }
 
 interface Context extends Setup {
-  arm: string;
   sha: string;
-  serverSha: string;
-  spec: ServerSpec;
+  server: Omit<ServerSpec, "codemode">;
   rm: Admin;
   scaffold: Scaffold;
   timeoutMs: number;
 }
 
-async function observe(ctx: Context, task: Task, box: Sandbox) {
+interface AgentRun {
+  out: Exit & { callLog: string; toolSearch?: string };
+  trace: AgentTrace;
+  /** What Claude Code's init event shows that the run loaded. */
+  loaded?: { tools: Array<string>; description: string };
+}
+
+async function prepareAgent(
+  ctx: Context,
+): Promise<{ run(prompt: string): Promise<AgentRun>; remove(): Promise<void> }> {
+  if (ctx.client === "opencode") {
+    const box = await sandbox({ ...ctx.server, codemode: ctx.codemode === true });
+    await assertHermetic(values.opencode, box);
+    return {
+      run: async (prompt) => {
+        const out = await runAgent(values.opencode, box, prompt, ctx.timeoutMs);
+        return { out, trace: parseAgentOutput(out.stdout, out.stderr) };
+      },
+      remove: () => box.remove(),
+    };
+  }
+  const box = await claudeCodeSandbox(ctx.server);
+  return {
+    run: async (prompt) => {
+      const options = { model: ctx.model, effort: ctx.effort, prompt, timeoutMs: ctx.timeoutMs };
+      const out = await runClaudeCode(values.claude, box, options, process.env);
+      const trace = parseClaudeCodeOutput(out.stdout, out.stderr);
+      const { init } = trace;
+      const loaded =
+        init === undefined ? undefined : { tools: trace.tools, description: describeInit(init) };
+      return { out, trace, ...(loaded === undefined ? {} : { loaded }) };
+    },
+    remove: () => box.remove(),
+  };
+}
+
+async function observe(
+  ctx: Context,
+  task: Task,
+  agent: { run(prompt: string): Promise<AgentRun> },
+) {
   const release = await acquireContractLock(contractLockPath(), { log });
   let issues: Array<number> = [];
   try {
@@ -150,10 +233,10 @@ async function observe(ctx: Context, task: Task, box: Sandbox) {
     issues = await task.seed(seeder(ctx.rm, ctx.scaffold), ctx.scaffold.people);
     const before = await snapshot(ctx.rm, ctx.scaffold, issues);
     const prompt = task.prompt(issues, ctx.scaffold.people);
-    const out = await runAgent(values.opencode, box, prompt, ctx.timeoutMs);
+    const ran = await agent.run(prompt);
     const after = await snapshot(ctx.rm, ctx.scaffold, issues);
     await clearRun(ctx.rm, ctx.scaffold, issues);
-    return { issues, before, out, after };
+    return { issues, before, ran, after };
   } catch (error) {
     await clearRun(ctx.rm, ctx.scaffold, issues).catch((error_: unknown) => {
       log(`cleanup after a failed run failed too: ${String(error_)}`);
@@ -164,12 +247,17 @@ async function observe(ctx: Context, task: Task, box: Sandbox) {
   }
 }
 
+const described = new Set<string>();
+
 async function oneRun(ctx: Context, task: Task, run: number): Promise<RunRecord> {
-  const box = await sandbox(ctx.spec);
+  const agent = await prepareAgent(ctx);
   try {
-    await assertHermetic(values.opencode, box);
-    const { issues, before, out, after } = await observe(ctx, task, box);
-    const trace = parseAgentOutput(out.stdout, out.stderr);
+    const { issues, before, ran, after } = await observe(ctx, task, agent);
+    const { out, trace, loaded } = ran;
+    if (loaded !== undefined && !described.has(ctx.arm)) {
+      log(`${ctx.arm}: hermetic check passed: ${loaded.description}`);
+      described.add(ctx.arm);
+    }
     const mcp = parseMcpLog(out.callLog);
     const evidence = {
       issues,
@@ -185,13 +273,17 @@ async function oneRun(ctx: Context, task: Task, run: number): Promise<RunRecord>
       serverSha: ctx.serverSha,
       redmine: ctx.redmine,
       harnessSha: ctx.harnessSha,
-      opencodeVersion: ctx.opencodeVersion,
-      codemode: ctx.spec.codemode,
+      client: ctx.client,
+      clientVersion: ctx.clientVersion,
+      model: ctx.model,
+      effort: ctx.effort,
+      codemode: ctx.codemode,
       task: task.id,
       run,
-      outcome: classify(trace, mcp, out.timedOut),
+      outcome: classify(trace, mcp, { timedOut: out.timedOut }),
       ...judge(task, ctx.scaffold.people, evidence),
       modelCalls: trace.modelCalls,
+      modelTurns: trace.turns,
       mcpCalls: mcp.calls.map((call) => call.name),
       toolsListed: mcp.toolsListed,
       listingBytes: mcp.listingBytes,
@@ -200,13 +292,15 @@ async function oneRun(ctx: Context, task: Task, run: number): Promise<RunRecord>
       timedOut: out.timedOut,
       errors: trace.errors.slice(0, 20),
       ...(trace.retryAfterMs === undefined ? {} : { retryAfterMs: trace.retryAfterMs }),
-      model: MODEL,
+      ...(ctx.apiHost === undefined ? {} : { apiHost: ctx.apiHost }),
+      ...(out.toolSearch === undefined ? {} : { toolSearch: out.toolSearch }),
+      ...(loaded === undefined ? {} : { clientTools: loaded.tools }),
       at: new Date().toISOString(),
       people: ctx.scaffold.people,
       ...evidence,
     };
   } finally {
-    await box.remove();
+    await agent.remove();
   }
 }
 
@@ -241,22 +335,17 @@ async function runCommand() {
   } finally {
     release();
   }
-  const setup: Setup = {
+  const shared = {
+    ...clientSetup(),
     redmine: values.server,
     harnessSha: commitOf(root, "packages/evals/src"),
-    opencodeVersion: openCodeVersion(values.opencode),
   };
   const contexts: Array<Context> = chosen.map((arm) => ({
-    ...setup,
+    ...shared,
     arm: arm.name,
     sha: git(arm.checkout, "rev-parse", "HEAD"),
     serverSha: commitOf(arm.checkout, ...serverPackages),
-    spec: {
-      command: [process.execPath, arm.cli],
-      url: env.baseUrl,
-      apiKey: built.agentKey,
-      codemode: codemode(),
-    },
+    server: { command: [process.execPath, arm.cli], url: env.baseUrl, apiKey: built.agentKey },
     rm,
     scaffold: built,
     timeoutMs: Number(values.timeout) * 1000,
@@ -271,13 +360,12 @@ async function runCommand() {
   );
   for (const ctx of contexts) {
     log(
-      `arm ${ctx.arm}: server ${ctx.serverSha}, checkout ${ctx.sha}, harness ${ctx.harnessSha}, OpenCode ${ctx.opencodeVersion}, Redmine ${ctx.redmine}, Code Mode ${ctx.spec.codemode ? "on" : "off"}, ${runs} runs per task`,
+      `arm ${ctx.arm}: server ${ctx.serverSha}, checkout ${ctx.sha}, harness ${ctx.harnessSha}, ${ctx.client} ${ctx.clientVersion}, ${ctx.model}, effort ${ctx.effort}, Code Mode ${String(ctx.codemode)}, Redmine ${ctx.redmine}, ${runs} runs per task`,
     );
   }
 
   const byId = new Map(selectedTasks().map((task) => [task.id, task]));
-  const keyOf = (ctx: Context, task: string) =>
-    groupKey({ ...ctx, codemode: ctx.spec.codemode, task });
+  const keyOf = (ctx: Context, task: string) => groupKey({ ...ctx, task });
   const plan = planRuns(contexts.length, [...byId.keys()], runs, (arm, task, run) => {
     const ctx = contexts[arm];
     return ctx !== undefined && done.has(`${keyOf(ctx, task)}#${run}`);
@@ -312,7 +400,18 @@ async function runCommand() {
         log(`${ctx.arm} ${task.id} #${slot.run}: 3 errors in a row, skipping`);
         break;
       }
-      if (record.outcome === "rate_limited") {
+      if (record.outcome === "rate_limited" && ctx.client === "claude-code") {
+        if (++limited >= 3) {
+          throw new Error(
+            `rate-limited 3 times in a row on ${ctx.arm} ${task.id} #${slot.run}; stopping`,
+          );
+        }
+        const wait = Math.max(15 * 60_000, (record.retryAfterMs ?? 0) + 30_000);
+        log(
+          `rate-limited, waiting ${Math.round(wait / 1000)} s until ${new Date(Date.now() + wait).toISOString()}`,
+        );
+        await sleep(wait);
+      } else if (record.outcome === "rate_limited") {
         // The provider names a wait when a usage window runs out, so that wait does not count
         // against --retries. With OpenCode's free tier, a try inside the window moved its end later.
         const named = record.retryAfterMs;
@@ -428,7 +527,7 @@ switch (positionals[0] ?? "run") {
     break;
   default:
     log(
-      "usage: vp run evals -- [run|summary|regrade|doctor] [--arm name --checkout dir]... [--codemode on|off] [--runs n] [--tasks a,b]",
+      "usage: vp run evals -- [run|summary|regrade|doctor] [--arm name --checkout dir]... [--client claude-code|opencode] [--model m] [--effort low|medium] [--codemode on|off] [--runs n] [--tasks a,b]",
     );
     process.exitCode = 2;
 }

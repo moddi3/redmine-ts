@@ -124,8 +124,8 @@ describe("classify", () => {
   );
 
   it("calls a timeout spent waiting out a provider limit rate-limited", () => {
-    expect(classify(parseAgentOutput(limit), listed, true)).toBe("rate_limited");
-    expect(classify(parseAgentOutput(""), listed, true)).toBe("error");
+    expect(classify(parseAgentOutput(limit), listed, { timedOut: true })).toBe("rate_limited");
+    expect(classify(parseAgentOutput(""), listed, { timedOut: true })).toBe("error");
   });
 });
 
@@ -235,7 +235,10 @@ describe("summarize", () => {
     serverSha: "abc123456789",
     redmine: "7.0",
     harnessSha: "def456789012",
-    opencodeVersion: "2.6.1",
+    client: "opencode",
+    clientVersion: "2.6.1",
+    effort: "n/a",
+    modelTurns: 2,
     codemode: true,
     task: "status",
     run: 0,
@@ -283,20 +286,24 @@ describe("summarize", () => {
     ]);
     const table = formatSummary(rows);
     expect(table).toContain(
-      "| main abc12345 | Redmine 7.0, harness def45678, OpenCode 2.6.1 | on | status | 1/2 | 50% (9%–91%) |",
+      "| main abc12345 | opencode 2.6.1, m, Redmine 7.0, harness def45678 | on | status | 1/2 | 50% (9%–91%) |",
     );
     expect(table).toContain("| off | status | 1/1 |");
   });
 
-  it("keeps runs of another harness, OpenCode or Redmine in their own rows", () => {
+  it("keeps runs of another harness, client, model, effort, API host or Redmine in their own rows", () => {
     const base = record({});
     const keys = [
       base,
       record({ harnessSha: "x" }),
-      record({ opencodeVersion: "2.7.0" }),
+      record({ clientVersion: "2.7.0" }),
       record({ redmine: "6.1" }),
+      record({ client: "claude-code" }),
+      record({ model: "claude-haiku-5-5" }),
+      record({ effort: "medium" }),
+      record({ apiHost: "proxy.example.com" }),
     ].map(groupKey);
-    expect(new Set(keys).size).toBe(4);
+    expect(new Set(keys).size).toBe(8);
     const old = JSON.stringify({ ...base, harnessSha: undefined });
     expect(parseRecords(old)[0]?.harnessSha).toBe("unknown");
   });
