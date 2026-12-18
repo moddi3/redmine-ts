@@ -1,5 +1,12 @@
 # @redmine-ts/mcp
 
+## 0.24.0
+
+### Patch Changes
+
+- Updated dependencies [6be0c7e]
+  - @redmine-ts/toolkit@0.24.0
+
 ## 0.23.0
 
 ### Minor Changes
