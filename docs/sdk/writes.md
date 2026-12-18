@@ -58,6 +58,12 @@ await rm.issues.update({ issue_id: created.id, assigned_to_id: null, due_date: n
 - Each file is one more request under the same `access`, `as`, retry, and `timeoutMs` rules, so a call with three files can take four timeouts.
 - The client never retries a `ReadableStream`, because a stream can be read only once. Before it sends anything, the client also refuses some streams with `invalid_input`. It refuses a stream that is locked to a reader, that appears twice in the list, or that another upload already sent or is sending.
 - Before the first request, the call checks `access` and the declared `version` for both steps, every file entry, and the record's own input. A call that fails these checks stores nothing.
+- Before the first request, the call also refuses an entry that Redmine would not attach, with `invalid_input`. This check runs on a list of references alone too. The error names the entry, such as `uploads[1].description is 300 characters`.
+  - Redmine skips an entry without a token, or with a blank one, and answers success.
+  - Redmine answers 422 to a token that is not in the form `<id>.<hex digest>`, such as `12.9f86d081`.
+  - Redmine attaches a file once. Two tokens with the same id name one file, and that includes `144.9f86` and `0144.9f86`.
+  - Redmine drops a file whose `description` is over 255 characters and still answers success. Before it counts, Redmine strips NUL, tab, line breaks, vertical tab, form feed and spaces from both ends. It counts characters, not UTF-16 units, and so does the client. The contract tests check this drop on Redmine 6.1, 7.0 and 7.0 under a subpath.
+- `checkUploads(uploads)` runs the same checks without a request and returns the attachment id of each token, with `undefined` for a file entry. Call it when you send other requests before the write. Its second argument names an entry in the error.
 
 ## Retry a failed upload
 
@@ -95,7 +101,7 @@ try {
 
 ## Upload a file without a record
 
-`attachments.upload` runs the first step alone and returns the reference. Use it when you want to keep the reference, or for `files.create`, which takes one `token` instead of `uploads`:
+`attachments.upload` runs the first step alone and returns the reference. Use it when you want to keep the reference, or for `files.create`, which takes one `token` instead of `uploads`. `files.create` sends its `token` and `description` unchecked, because Redmine answers 404 when it does not attach the file. That covers a token it cannot read and a description over 255 characters, and the contract tests check both:
 
 ```ts
 const release = await rm.attachments.upload({

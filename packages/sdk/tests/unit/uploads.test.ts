@@ -1,6 +1,7 @@
 import { assert, describe, expect, test, vi } from "vite-plus/test";
 import type { RedmineConfig, SdkEvent } from "../../src/core/config.ts";
 import { RedmineError } from "../../src/core/errors.ts";
+import { checkUploads } from "../../src/index.ts";
 import { createRedmine } from "../../src/redmine.ts";
 import {
   BASE_URL,
@@ -44,7 +45,7 @@ function client(respond: Responder, config: Partial<RedmineConfig> = {}) {
 function server(record: () => Response = () => json({ issue }, 201)): Responder {
   let tokens = 0;
   return (request) =>
-    request.url.pathname.endsWith("/uploads.json") ? uploaded(`${++tokens}.t`) : record();
+    request.url.pathname.endsWith("/uploads.json") ? uploaded(`${++tokens}.f`) : record();
 }
 
 const paths = (requests: ReadonlyArray<Recorded>): Array<string> =>
@@ -78,7 +79,7 @@ describe("inline uploads", () => {
         project_id: 1,
         subject: "s",
         uploads: [
-          { token: "1.t", filename: "a.log", content_type: "text/plain", description: "d" },
+          { token: "1.f", filename: "a.log", content_type: "text/plain", description: "d" },
         ],
       },
     });
@@ -96,7 +97,7 @@ describe("inline uploads", () => {
     expect(paths(requests)).toEqual(["POST uploads.json?filename=y", "POST issues.json"]);
     expect(requests[1]?.json()).toMatchObject({
       issue: {
-        uploads: [stored, { token: "1.t", filename: "y" }, { token: "8.bb", filename: "z" }],
+        uploads: [stored, { token: "1.f", filename: "y" }, { token: "8.bb", filename: "z" }],
       },
     });
   });
@@ -147,7 +148,7 @@ describe("inline uploads", () => {
     expect(result).toBeUndefined();
     expect(paths(requests)).toEqual(["POST uploads.json?filename=a.bin", row.record]);
     expect(requests[1]?.json()).toEqual({
-      [row.envelope]: { ...row.fields, uploads: [{ token: "1.t", filename: "a.bin" }] },
+      [row.envelope]: { ...row.fields, uploads: [{ token: "1.f", filename: "a.bin" }] },
     });
   });
 
@@ -181,12 +182,12 @@ describe("inline uploads", () => {
         if (call === 1) {
           await sleep(20);
           firstAnswered = true;
-          return uploaded("1.t");
+          return uploaded("1.f");
         }
         if (call === 2) {
           overlapped = !firstAnswered;
         }
-        return request.url.pathname.endsWith("/uploads.json") ? uploaded("2.t") : json({ issue });
+        return request.url.pathname.endsWith("/uploads.json") ? uploaded("2.f") : json({ issue });
       },
       { maxConcurrent: 4 },
     );
@@ -209,7 +210,7 @@ describe("inline uploads", () => {
       if (call === 1) {
         return empty(429);
       }
-      return request.url.pathname.endsWith("/uploads.json") ? uploaded("2.t") : json({ issue });
+      return request.url.pathname.endsWith("/uploads.json") ? uploaded("2.f") : json({ issue });
     });
     await rm.issues.create({
       project_id: 1,
@@ -222,7 +223,7 @@ describe("inline uploads", () => {
       "POST uploads.json?filename=a",
       "POST issues.json",
     ]);
-    expect(requests[2]?.json()).toMatchObject({ issue: { uploads: [{ token: "2.t" }] } });
+    expect(requests[2]?.json()).toMatchObject({ issue: { uploads: [{ token: "2.f" }] } });
   });
 
   test("the record retries a 429 without uploading again", async () => {
@@ -326,7 +327,7 @@ describe("a failed call hands back its uploads", () => {
   test("a failed second upload keeps the first reference and the pending entry", async () => {
     let call = 0;
     const { rm, requests } = client(() =>
-      ++call === 1 ? uploaded("1.t") : json({ errors: ["File is too big"] }, 422),
+      ++call === 1 ? uploaded("1.f") : json({ errors: ["File is too big"] }, 422),
     );
     const input = { project_id: 1, subject: "s", uploads: twoFiles() };
     const error = await failure(rm.issues.create(input));
@@ -337,7 +338,7 @@ describe("a failed call hands back its uploads", () => {
       "POST uploads.json?filename=a",
       "POST uploads.json?filename=b",
     ]);
-    expect(error.uploads).toEqual([{ token: "1.t", filename: "a" }, input.uploads[1]]);
+    expect(error.uploads).toEqual([{ token: "1.f", filename: "a" }, input.uploads[1]]);
     expect(error.uploads?.[1]).toBe(input.uploads[1]);
   });
 
@@ -364,22 +365,22 @@ describe("a failed call hands back its uploads", () => {
 
     expect(error.op).toBe("createIssue");
     expect(error.uploads).toEqual([
-      { token: "1.t", filename: "a" },
-      { token: "2.t", filename: "b" },
+      { token: "1.f", filename: "a" },
+      { token: "2.f", filename: "b" },
     ]);
     expect(await rm.issues.create({ ...input, subject: "s", uploads: error.uploads })).toEqual(
       issue,
     );
     expect(paths(requests).slice(3)).toEqual(["POST issues.json"]);
     expect(requests[3]?.json()).toMatchObject({
-      issue: { subject: "s", uploads: [{ token: "1.t" }, { token: "2.t" }] },
+      issue: { subject: "s", uploads: [{ token: "1.f" }, { token: "2.f" }] },
     });
   });
 
   test("an abort during the second upload keeps the first reference and sends no record", async () => {
     const controller = new AbortController();
     const { rm, requests } = client((request, call) =>
-      call === 1 ? uploaded("1.t") : hang(request),
+      call === 1 ? uploaded("1.f") : hang(request),
     );
     const pending = failure(
       rm.issues.create(
@@ -394,7 +395,7 @@ describe("a failed call hands back its uploads", () => {
     const error = await pending;
 
     expect(error.kind).toBe("aborted");
-    expect(error.uploads?.[0]).toEqual({ token: "1.t", filename: "a" });
+    expect(error.uploads?.[0]).toEqual({ token: "1.f", filename: "a" });
     expect(error.uploads?.[1]).toHaveProperty("file");
     expect(requests).toHaveLength(2);
   });
@@ -414,7 +415,7 @@ describe("a failed call hands back its uploads", () => {
 
     expect(error.data).toEqual({ kind: "credentials", message: "vault down" });
     expect(paths(requests)).toEqual(["POST uploads.json?filename=a"]);
-    expect(error.uploads?.[0]).toEqual({ token: "1.t", filename: "a" });
+    expect(error.uploads?.[0]).toEqual({ token: "1.f", filename: "a" });
     expect(error.uploads?.[1]).toHaveProperty("file");
   });
 
@@ -425,7 +426,7 @@ describe("a failed call hands back its uploads", () => {
     );
 
     expect(error.uploads).toHaveLength(2);
-    expect(JSON.stringify(error)).not.toContain("1.t");
+    expect(JSON.stringify(error)).not.toContain("1.f");
     expect(error.toJSON()).not.toHaveProperty("uploads");
     expect(Object.keys(error)).not.toContain("uploads");
   });
@@ -437,8 +438,8 @@ describe("a failed call hands back its uploads", () => {
     const error = await failure(rm.issues.create(input));
 
     expect(entries).toEqual([{ file: bytes, filename: "a" }]);
-    expect(error.uploads).toEqual([{ token: "1.t", filename: "a" }]);
-    error.uploads?.push({ token: "2.t" });
+    expect(error.uploads).toEqual([{ token: "1.f", filename: "a" }]);
+    error.uploads?.push({ token: "2.f" });
     expect(entries).toHaveLength(1);
   });
 
@@ -496,7 +497,7 @@ describe("streams, which are read once", () => {
         return empty(503);
       }
       return request.url.pathname.endsWith("/uploads.json")
-        ? uploaded(`${call}.t`)
+        ? uploaded(`${call}.f`)
         : json({ issue }, 201);
     });
     const input = {
@@ -520,7 +521,7 @@ describe("streams, which are read once", () => {
       "POST issues.json",
     ]);
     expect(requests[3]?.json()).toMatchObject({
-      issue: { uploads: [{ token: "1.t" }, { token: "3.t" }] },
+      issue: { uploads: [{ token: "1.f" }, { token: "3.f" }] },
     });
   });
 
@@ -545,7 +546,7 @@ describe("streams, which are read once", () => {
       const bodies: Array<unknown> = [];
       const fetch = async (url: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
         bodies.push(init?.body);
-        return String(url).includes("/uploads.json") ? uploaded("1.t") : json({ issue }, 201);
+        return String(url).includes("/uploads.json") ? uploaded("1.f") : json({ issue }, 201);
       };
       const file = stream();
       const refused = await failure(
@@ -628,5 +629,139 @@ describe("streams, which are read once", () => {
     expect(error.data.kind).toBe("invalid_input");
     expect(error.message).toContain("uploads[0].file");
     expect(requests).toHaveLength(0);
+  });
+});
+
+describe("entries Redmine would not attach", () => {
+  const ref = { token: "144.9f86d081" };
+  const methods = [
+    {
+      call: "issues.create",
+      send: (rm: FixtureRedmine, uploads: unknown) =>
+        rm.issues.create({ project_id: 1, subject: "s", uploads }),
+      op: "createIssue",
+    },
+    {
+      call: "issues.update",
+      send: (rm: FixtureRedmine, uploads: unknown) => rm.issues.update({ issue_id: 7, uploads }),
+      op: "updateIssue",
+    },
+    {
+      call: "news.create",
+      send: (rm: FixtureRedmine, uploads: unknown) =>
+        rm.news.create({ project_id: "web", title: "t", uploads }),
+      op: "createNews",
+    },
+    {
+      call: "wiki.update",
+      send: (rm: FixtureRedmine, uploads: unknown) =>
+        rm.wiki.update({ project_id: "web", wiki_page_title: "Home", text: "x", uploads }),
+      op: "updateWikiPage",
+    },
+    {
+      call: "documents.create",
+      send: (rm: FixtureRedmine, uploads: unknown) =>
+        rm.documents.create({ project_id: 1, title: "t", uploads }),
+      op: "createDocument",
+    },
+  ];
+  const cases = [
+    {
+      about: "an entry without a token",
+      uploads: [ref, { filename: "r.txt" }],
+      detail: "uploads[1] has no token",
+    },
+    { about: "an empty token", uploads: [{ token: "" }], detail: "uploads[0] has no token" },
+    { about: "a blank token", uploads: [{ token: "  " }], detail: "uploads[0] has no token" },
+    {
+      about: "a token Redmine cannot read",
+      uploads: [{ token: "144.unknown" }],
+      detail: "uploads[0].token is not a token",
+    },
+    {
+      about: "a token with no digest",
+      uploads: [{ token: "144" }],
+      detail: "uploads[0].token is not a token",
+    },
+    {
+      about: "the same token twice",
+      uploads: [ref, { token: "7.aa" }, ref],
+      detail: "uploads[2] names the file of uploads[0], attachment 144",
+    },
+    {
+      about: "a token and its leading-zero twin",
+      uploads: [ref, { token: "0144.9f86d081" }],
+      detail: "uploads[1] names the file of uploads[0], attachment 144",
+    },
+    {
+      about: "a description over 255 characters",
+      uploads: [ref, { token: "7.aa", description: "a".repeat(300) }],
+      detail: "uploads[1].description is 300 characters",
+    },
+    {
+      about: "a long description beside a file",
+      uploads: [{ file: bytes, filename: "a", description: "a".repeat(256) }],
+      detail: "uploads[0].description is 256 characters",
+    },
+  ];
+
+  test.each(methods.flatMap((method) => cases.map((row) => ({ ...method, ...row }))))(
+    "$call refuses $about before it sends anything",
+    async ({ send, uploads, op, detail }) => {
+      const { rm, requests } = client(server(() => empty()));
+      const error = await failure(send(rm, uploads));
+
+      expect(error.data.kind).toBe("invalid_input");
+      expect(error.op).toBe(op);
+      expect(error.message).toContain(detail);
+      expect(requests).toHaveLength(0);
+    },
+  );
+
+  test.each([
+    { about: "255 characters", description: "a".repeat(255) },
+    { about: "255 emoji", description: "😀".repeat(255) },
+    {
+      about: "255 characters inside what Ruby's strip removes",
+      description: `\0\t\n\v\f\r ${"a".repeat(255)} \r\n`,
+    },
+  ])("a description of $about is sent", async ({ description }) => {
+    const { rm, requests } = client(server(() => empty()));
+    await rm.issues.update({ issue_id: 7, uploads: [{ ...ref, description }] });
+
+    expect(paths(requests)).toEqual(["PUT issues/7.json"]);
+  });
+
+  test("a read-only client refuses with access_denied before it checks the entries", async () => {
+    const { rm, requests } = client(server(), { access: "read-only" });
+    const error = await failure(rm.issues.update({ issue_id: 7, uploads: [{ token: "" }] }));
+
+    expect(error.data).toEqual({ kind: "access_denied", access: "read-only", method: "PUT" });
+    expect(requests).toHaveLength(0);
+  });
+});
+
+describe("checkUploads", () => {
+  test("returns the attachment id of each token, and undefined for a file entry", () => {
+    expect(
+      checkUploads([{ token: "0144.9f86" }, { file: bytes, filename: "a" }, { token: "7.aa" }]),
+    ).toEqual([144, undefined, 7]);
+  });
+
+  test("names the entry as `at` does", () => {
+    const error = (() => {
+      try {
+        checkUploads(
+          [{ token: "7.aa", description: "a".repeat(256) }],
+          (_, field) => field ?? "the file",
+        );
+      } catch (error_) {
+        return error_;
+      }
+    })();
+
+    assert(RedmineError.is(error, "invalid_input"));
+    expect(error.data.detail).toMatch(/^description is 256 characters/);
+    expect(error.op).toBeUndefined();
   });
 });

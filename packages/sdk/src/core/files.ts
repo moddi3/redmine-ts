@@ -159,7 +159,12 @@ export function createUploadingCall(engine: Engine, upload: Op): UploadingCall {
   return async (op, input, options) => {
     const key = uploadKey(op);
     const list = key === undefined || !isRecord(input) ? undefined : input[key];
-    if (key === undefined || !isRecord(input) || !Array.isArray(list) || !list.some(isInline)) {
+    if (key === undefined || !isRecord(input) || !Array.isArray(list)) {
+      return engine.dispatch(op, input, options);
+    }
+    if (!list.some(isInline)) {
+      engine.assertAllowed(op);
+      uploadIds(list, named(key), op.id);
       return engine.dispatch(op, input, options);
     }
     engine.assertAllowed(op, upload);
@@ -194,6 +199,7 @@ function checkEntries(
   op: string,
   dryRunUpload: (entry: FileEntry) => void,
 ) {
+  uploadIds(list, named(key), op);
   const streams = new Map<ReadableStream, string>();
   const entries = list.map((entry, at): UploadEntry => {
     const where = `${key}[${at}]`;
@@ -223,6 +229,89 @@ function checkEntries(
     return entry as InlineUpload;
   });
   return { entries, streams: [...streams.keys()] };
+}
+
+/**
+ * The pattern Redmine's `Attachment.find_by_token` reads a token with. In Ruby, `^` and `$` also match at a
+ * line break, so Redmine accepts a token with a trailing newline that this refuses. An upload never returns one.
+ */
+const TOKEN = /^(\d+)\.([0-9a-f]+)$/;
+
+/** Redmine drops a file whose description is longer than this, counted in code points after `String#strip`. */
+const MAX_DESCRIPTION = 255;
+
+type EntryName = (index: number, field?: string) => string;
+
+/**
+ * Refuses, with kind `invalid_input`, an `uploads` list that Redmine would not attach in full: an entry
+ * without a token, which Redmine skips, a token that `Attachment.find_by_token` cannot read, which it
+ * answers with 422, two tokens of one attachment, which it attaches once, and a description over 255
+ * characters after `String#strip`, which makes it drop the file and still answer success. `at` names an
+ * entry or one of its fields in the error. Returns the attachment id that each token names, and
+ * `undefined` for a file entry.
+ */
+export function checkUploads(
+  uploads: ReadonlyArray<unknown>,
+  at: EntryName = named("uploads"),
+): Array<number | undefined> {
+  return uploadIds(uploads, at);
+}
+
+function named(key: string): EntryName {
+  return (index, field) => `${key}[${index}]${field === undefined ? "" : `.${field}`}`;
+}
+
+function uploadIds(
+  uploads: ReadonlyArray<unknown>,
+  at: EntryName,
+  op?: string,
+): Array<number | undefined> {
+  const seen = new Map<number, number>();
+  return uploads.map((entry, index) => {
+    const { token, description } = isRecord(entry) ? entry : {};
+    let id: number | undefined;
+    if (!isInline(entry)) {
+      if (
+        token === undefined ||
+        token === null ||
+        (typeof token === "string" && token.trim() === "")
+      ) {
+        throw invalidInput(
+          `${at(index)} has no token, and Redmine attaches nothing for it. attachments.upload returns the reference to pass`,
+          op,
+        );
+      }
+      const digits = typeof token === "string" ? TOKEN.exec(token)?.[1] : undefined;
+      if (digits === undefined) {
+        throw invalidInput(
+          `${at(index, "token")} is not a token attachments.upload returns, such as 12.9f86d081884c7d65`,
+          op,
+        );
+      }
+      id = Number(digits);
+      const first = seen.get(id);
+      if (first !== undefined) {
+        throw invalidInput(
+          `${at(index)} names the file of ${at(first)}, attachment ${id}, and Redmine attaches a file once`,
+          op,
+        );
+      }
+      seen.set(id, index);
+    }
+    const length = typeof description === "string" ? Array.from(stripped(description)).length : 0;
+    if (length > MAX_DESCRIPTION) {
+      throw invalidInput(
+        `${at(index, "description")} is ${length} characters once Redmine strips its ends. Redmine keeps at most ${MAX_DESCRIPTION} and drops a file with a longer one. Shorten it`,
+        op,
+      );
+    }
+    return id;
+  });
+}
+
+/** The text without what Ruby's `String#strip` removes from both ends: NUL, tab, line breaks, \v, \f and space. */
+function stripped(text: string): string {
+  return text.replaceAll(/^[\0\t\n\v\f\r ]+|[\0\t\n\v\f\r ]+$/g, "");
 }
 
 function checkStream(

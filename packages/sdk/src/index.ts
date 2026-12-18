@@ -12,6 +12,7 @@ export type {
 export { RedmineError } from "./core/errors.ts";
 export type { ErrorKind, RedmineErrorData } from "./core/errors.ts";
 export type { Cond, ListInput, Listing, Page } from "./core/listing.ts";
+export { checkUploads } from "./core/files.ts";
 export type {
   AttachmentFiles,
   BinarySource,
