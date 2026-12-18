@@ -6,15 +6,22 @@ export const SERVES_NO_FILES = "Over HTTP the server serves no local files.";
 
 export const CLI_PLUGINS = "Add it to REDMINE_MCP_PLUGINS or --plugins.";
 
+export const HTTP_UPLOAD_LINKS =
+  "Set REDMINE_MCP_PUBLIC_URL to an https URL, or an http URL on localhost.";
+
+export const STDIO_UPLOAD_LINKS: string = `Over stdio the server hands out no upload links. Serve over --http instead. ${HTTP_UPLOAD_LINKS}`;
+
 export function noneListedProblem(
   reason: NoneListed,
-  remedies: { readonly plugin: string; readonly filesDir: string },
+  remedies: { readonly plugin: string; readonly filesDir: string; readonly uploadLinks: string },
 ): string {
   switch (reason.kind) {
     case "plugin":
       return `no tool that is listed without the ${reason.plugin} plugin, which ${reason.tool} needs. ${remedies.plugin}`;
     case "files_dir":
       return `no tool that is listed without a files directory, which ${reason.tool} needs. ${remedies.filesDir}`;
+    case "upload_links":
+      return `no tool that is listed without upload links, which ${reason.tool} needs. ${remedies.uploadLinks}`;
     case "access":
       return noneListedText(reason);
   }

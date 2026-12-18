@@ -278,7 +278,11 @@ export function createRedmineMcpHandler(
   const none =
     selected && noneListed(selected, access, config.version, { uploadLinks: links, plugins });
   if (none !== undefined) {
-    const remedies = { plugin: "Add it to the plugins option.", filesDir: SERVES_NO_FILES };
+    const remedies = {
+      plugin: "Add it to the plugins option.",
+      filesDir: SERVES_NO_FILES,
+      uploadLinks: "Set publicUrl to an https URL, or an http URL on localhost.",
+    };
     throw new TypeError(`tools selects ${noneListedProblem(none, remedies)}`);
   }
   const authorizationServer: AuthorizationServer | undefined =

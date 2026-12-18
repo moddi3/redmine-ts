@@ -118,9 +118,12 @@ describe("noneListed agrees with createRedmineTools", () => {
       const lists =
         none.kind === "files_dir"
           ? listedCount({ ...setting, withFiles: true }) > 0
-          : none.kind === "plugin"
-            ? listedCount({ ...setting, plugins: PLUGINS }) > 0
-            : listedCount({ ...setting, withFiles: true, plugins: PLUGINS }) === 0;
+          : none.kind === "upload_links"
+            ? listedCount({ ...setting, withLinks: true }) > 0
+            : none.kind === "plugin"
+              ? listedCount({ ...setting, plugins: PLUGINS }) > 0
+              : listedCount({ ...setting, withFiles: true, withLinks: true, plugins: PLUGINS }) ===
+                0;
       return lists ? [] : [JSON.stringify({ ...setting, none })];
     });
     expect(wrong).toEqual([]);
