@@ -12,7 +12,7 @@ import type {
 import type { RedmineConfig } from "@redmine-ts/sdk";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
 import { createRedmineTools, UnknownToolError } from "@redmine-ts/toolkit";
-import type { RedmineToolsOptions } from "@redmine-ts/toolkit";
+import type { CallToolResult, RedmineToolsOptions } from "@redmine-ts/toolkit";
 import pkg from "../package.json" with { type: "json" };
 import { readResource, RESOURCE_TEMPLATES } from "./resources.ts";
 import { withUserAgent } from "./user-agent.ts";
@@ -20,14 +20,18 @@ import { withUserAgent } from "./user-agent.ts";
 export type RedmineMcpOptions = RedmineToolsOptions;
 
 export interface ClientRoots {
-  dirs(): Promise<ReadonlyArray<string>>;
+  readonly dirs: () => Promise<ReadonlyArray<string>>;
   /** A 2025-era client is asked once it initializes, and again when it says its roots changed. */
   watch(server: Server): void;
   /**
-   * The 2026-07-28 revision has no request from server to client, so a call that may need the roots
-   * gets an input-required result that asks for them, and the client calls again with them.
+   * Runs a tools/call. The 2026-07-28 revision has no request from server to client, so a call that
+   * needs the roots gets an input-required result that asks for them, and the client calls again with them.
    */
-  ask(params: CallToolRequestParams, ctx: ServerContext): InputRequiredResult | undefined;
+  call(
+    params: CallToolRequestParams,
+    ctx: ServerContext,
+    run: () => Promise<CallToolResult>,
+  ): Promise<CallToolResult | InputRequiredResult>;
 }
 
 const LIST_CACHE_HINT: CacheHint = { ttlMs: 5 * 60_000, cacheScope: "private" };
@@ -66,20 +70,18 @@ export function redmineMcpServer(
   server.setRequestHandler("tools/list", () => ({ tools: listed }));
   roots?.watch(server);
   server.setRequestHandler("tools/call", async (request, ctx) => {
-    const asked = roots?.ask(request.params, ctx);
-    if (asked !== undefined) {
-      return asked;
-    }
-    const { signal } = ctx.mcpReq;
     const { name, arguments: args } = request.params;
-    try {
-      return await redmine.call(name, args, { signal });
-    } catch (error) {
-      if (UnknownToolError.is(error)) {
-        throw new ProtocolError(ProtocolErrorCode.InvalidParams, error.message);
+    const run = async () => {
+      try {
+        return await redmine.call(name, args, { signal: ctx.mcpReq.signal });
+      } catch (error) {
+        if (UnknownToolError.is(error)) {
+          throw new ProtocolError(ProtocolErrorCode.InvalidParams, error.message);
+        }
+        throw error;
       }
-      throw error;
-    }
+    };
+    return roots === undefined ? run() : roots.call(request.params, ctx, run);
   });
   server.setRequestHandler("resources/list", () => ({ resources: [] }));
   server.setRequestHandler("resources/templates/list", () => ({

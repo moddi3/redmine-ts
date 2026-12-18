@@ -6,24 +6,33 @@ import type { LocalFiles } from "../tools.ts";
 import { invalidInput } from "./invalid-input.ts";
 
 export interface LocalFilesOptions {
+  /** Directories that `open` also reads, by absolute path, and never writes. One that does not exist is skipped. */
+  readonly readDirs?: ReadonlyArray<string>;
   /**
-   * Directories that `open` also reads, by absolute path, and never writes. Called on each such
-   * `open`, so the list may change. A directory that does not exist is skipped.
+   * More such directories, asked for only when an absolute path is outside the files directory and
+   * `readDirs`, so the list may change between calls.
    */
-  readonly readDirs?: () => ReadonlyArray<string> | Promise<ReadonlyArray<string>>;
+  readonly moreReadDirs?: () => Promise<ReadonlyArray<string>>;
 }
 
 /** Throws when `dir` does not exist. */
-export function localFiles(dir: string, { readDirs }: LocalFilesOptions = {}): LocalFiles {
+export function localFiles(
+  dir: string,
+  { readDirs = [], moreReadDirs }: LocalFilesOptions = {},
+): LocalFiles {
   const root = realpathSync.native(dir);
-  const others = async (): Promise<ReadonlyArray<string>> =>
-    readDirs === undefined ? [] : existing(await readDirs());
+  const more = moreReadDirs === undefined ? undefined : async () => existing(await moreReadDirs());
   return {
     dir: root,
-    ...(readDirs === undefined ? {} : { readDirs: others }),
+    ...(readDirs.length === 0 && more === undefined
+      ? {}
+      : {
+          readDirs: async () => [...(await existing(readDirs)), ...((await more?.()) ?? [])],
+        }),
     async open(path) {
-      const roots = isAbsolute(path) ? [root, ...(await others())] : [root];
-      const { inside, target } = await fileInside(roots, path);
+      const { inside, target } = isAbsolute(path)
+        ? await fileInside([root, ...(await existing(readDirs))], path, more)
+        : await fileInside([root], path);
       const { size } = await stat(target);
       await access(target, constants.R_OK).catch((error: unknown) => {
         throw unopenable(path, error);
@@ -57,19 +66,32 @@ async function existing(dirs: ReadonlyArray<string>): Promise<ReadonlyArray<stri
 async function fileInside(
   roots: ReadonlyArray<string>,
   path: string,
+  more?: () => Promise<ReadonlyArray<string>>,
 ): Promise<{ inside: string; target: string }> {
-  const [first = "", ...rest] = roots;
-  const where =
-    rest.length === 0
-      ? `the files directory "${first}"`
-      : `the files directory "${first}" or the read directories ${rest.map((dir) => `"${dir}"`).join(", ")}`;
+  const [first = ""] = roots;
   let target: string;
   try {
     target = await realpath(resolve(first, path));
   } catch {
-    throw invalidInput(`path "${path}" does not exist in ${where}`);
+    throw invalidInput(`path "${path}" does not exist in ${where(roots)}`);
   }
-  const inside = roots.find((root) => {
+  let searched = roots;
+  let inside = containing(searched, target);
+  if (inside === undefined && more !== undefined) {
+    searched = [...new Set([...roots, ...(await more())])];
+    inside = containing(searched, target);
+  }
+  if (inside === undefined) {
+    throw invalidInput(`path "${path}" resolves outside ${where(searched)}`);
+  }
+  if (!(await stat(target)).isFile()) {
+    throw invalidInput(`path "${path}" is not a regular file`);
+  }
+  return { inside, target };
+}
+
+function containing(roots: ReadonlyArray<string>, target: string): string | undefined {
+  return roots.find((root) => {
     const within = relative(root, target);
     return !(
       within === "" ||
@@ -78,13 +100,12 @@ async function fileInside(
       isAbsolute(within)
     );
   });
-  if (inside === undefined) {
-    throw invalidInput(`path "${path}" resolves outside ${where}`);
-  }
-  if (!(await stat(target)).isFile()) {
-    throw invalidInput(`path "${path}" is not a regular file`);
-  }
-  return { inside, target };
+}
+
+function where([first = "", ...rest]: ReadonlyArray<string>): string {
+  return rest.length === 0
+    ? `the files directory "${first}"`
+    : `the files directory "${first}" or the read directories ${rest.map((dir) => `"${dir}"`).join(", ")}`;
 }
 
 /**

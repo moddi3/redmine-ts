@@ -69,7 +69,10 @@ type Era = "legacy" | "modern";
 
 async function connect(
   settings: Record<string, string>,
-  { era = "legacy", roots }: { era?: Era; roots?: () => ReadonlyArray<string> } = {},
+  {
+    era = "legacy",
+    roots,
+  }: { era?: Era; roots?: () => ReadonlyArray<string> | Promise<ReadonlyArray<string>> } = {},
 ) {
   const command = parseCli([], { ...env, REDMINE_MCP_FILES_DIR: filesDir, ...settings });
   if (command.kind !== "serve") {
@@ -90,13 +93,15 @@ async function connect(
     },
   );
   if (roots !== undefined) {
-    client.setRequestHandler("roots/list", () => ({
-      roots: roots().map((dir) => ({ uri: pathToFileURL(dir).href })),
+    client.setRequestHandler("roots/list", async () => ({
+      roots: (await roots()).map((uri) => ({ uri })),
     }));
   }
   await client.connect(clientEnd);
   return client;
 }
+
+const fileUri = (dir: string) => pathToFileURL(dir).href;
 
 const upload = (client: Client, path: string) =>
   client.callTool({ name: "attachments_upload", arguments: { files: [{ path }] } });
@@ -122,6 +127,19 @@ describe("REDMINE_MCP_READ_DIRS", () => {
     expect(result.isError).toBe(true);
     expect(texts(result)[0]).toContain("resolves outside the files directory");
     expect(uploaded).toEqual([]);
+  });
+
+  it("reads through a read directory that is a symlink, and refuses a symlink in it to a file outside", async () => {
+    const linked = join(base, "linked");
+    symlinkSync(project, linked);
+    const client = await connect({ REDMINE_MCP_READ_DIRS: linked });
+    const through = await upload(client, join(linked, "tmp", "shot.png"));
+    expect(through.isError, texts(through).join("\n")).toBeFalsy();
+    const direct = await upload(client, join(project, "tmp", "shot.png"));
+    expect(direct.isError, texts(direct).join("\n")).toBeFalsy();
+    const escaped = await upload(client, join(linked, "link.txt"));
+    expect(texts(escaped)[0]).toContain("resolves outside the files directory");
+    expect(uploaded).toEqual(["shot", "shot"]);
   });
 
   it("names the read directories when it refuses an absolute path", async () => {
@@ -155,7 +173,7 @@ describe.each(["legacy", "modern"] as const)("REDMINE_MCP_READ_ROOTS on a %s cli
   it("reads an absolute path in a root the client lists", async () => {
     const client = await connect(
       { REDMINE_MCP_READ_ROOTS: "true" },
-      { era, roots: () => [project] },
+      { era, roots: () => [fileUri(project)] },
     );
     const result = await upload(client, join(project, "tmp", "shot.png"));
     expect(result.isError, texts(result).join("\n")).toBeFalsy();
@@ -163,7 +181,7 @@ describe.each(["legacy", "modern"] as const)("REDMINE_MCP_READ_ROOTS on a %s cli
   });
 
   it("reads no root without the setting", async () => {
-    const client = await connect({}, { era, roots: () => [project] });
+    const client = await connect({}, { era, roots: () => [fileUri(project)] });
     const result = await upload(client, join(project, "tmp", "shot.png"));
     expect(texts(result)[0]).toContain(`resolves outside the files directory "${filesDir}"`);
     expect(uploaded).toEqual([]);
@@ -178,10 +196,10 @@ describe.each(["legacy", "modern"] as const)("REDMINE_MCP_READ_ROOTS on a %s cli
 
 describe("REDMINE_MCP_READ_ROOTS", () => {
   it("follows roots/list_changed on a legacy client", async () => {
-    let roots = [project];
+    let roots = [fileUri(project)];
     const client = await connect({ REDMINE_MCP_READ_ROOTS: "true" }, { roots: () => roots });
     expect((await upload(client, join(other, "notes.txt"))).isError).toBe(true);
-    roots = [other];
+    roots = [fileUri(other)];
     await client.sendRootsListChanged();
     const moved = await upload(client, join(other, "notes.txt"));
     expect(moved.isError, texts(moved).join("\n")).toBeFalsy();
@@ -196,7 +214,7 @@ describe("REDMINE_MCP_READ_ROOTS", () => {
         era: "modern",
         roots: () => {
           asked++;
-          return [project];
+          return [fileUri(project)];
         },
       },
     );
@@ -205,6 +223,66 @@ describe("REDMINE_MCP_READ_ROOTS", () => {
     expect(asked).toBe(0);
     expect((await upload(client, join(project, "tmp", "shot.png"))).isError).toBeFalsy();
     expect(asked).toBe(1);
+    expect((await upload(client, join(project, "tmp", "shot.png"))).isError).toBeFalsy();
+    expect(asked).toBe(2);
+  });
+
+  it("does not ask a modern client for roots for an absolute path in the files directory or a read directory", async () => {
+    let asked = 0;
+    const client = await connect(
+      { REDMINE_MCP_READ_ROOTS: "true", REDMINE_MCP_READ_DIRS: other },
+      {
+        era: "modern",
+        roots: () => {
+          asked++;
+          return [fileUri(project)];
+        },
+      },
+    );
+    writeFileSync(join(filesDir, "a.txt"), "a");
+    expect((await upload(client, join(filesDir, "a.txt"))).isError).toBeFalsy();
+    expect((await upload(client, join(other, "notes.txt"))).isError).toBeFalsy();
+    expect(asked).toBe(0);
+  });
+
+  it("reads an absolute path in the files directory or a read directory while a legacy client never answers roots/list", async () => {
+    const client = await connect(
+      { REDMINE_MCP_READ_ROOTS: "true", REDMINE_MCP_READ_DIRS: other },
+      { roots: () => new Promise(() => {}) },
+    );
+    writeFileSync(join(filesDir, "a.txt"), "a");
+    expect((await upload(client, join(filesDir, "a.txt"))).isError).toBeFalsy();
+    expect((await upload(client, join(other, "notes.txt"))).isError).toBeFalsy();
+    expect(uploaded).toEqual(["a", "notes"]);
+  }, 2000);
+});
+
+// The SDK refuses a root that is not a file: URL in a roots/list result, so only the 2026-07-28 answer can carry one.
+describe.each([
+  ["legacy", "a file: root on another host", "file://evil.host"],
+  ["modern", "a file: root on another host", "file://evil.host"],
+  ["modern", "an https: root", "https://example.com"],
+] as const)("MCP roots on a %s client", (era, kind, prefix) => {
+  it(`names no directory with ${kind}`, async () => {
+    const client = await connect(
+      { REDMINE_MCP_READ_ROOTS: "true" },
+      { era, roots: () => [`${prefix}${project}`] },
+    );
+    const result = await upload(client, join(project, "tmp", "shot.png"));
+    expect(texts(result)[0]).toContain("resolves outside the files directory");
+    expect(uploaded).toEqual([]);
+  });
+});
+
+describe.each(["legacy", "modern"] as const)("MCP roots on a %s client", (era) => {
+  it("reads a file: root on localhost", async () => {
+    const client = await connect(
+      { REDMINE_MCP_READ_ROOTS: "true" },
+      { era, roots: () => [`file://localhost${project}`] },
+    );
+    const result = await upload(client, join(project, "tmp", "shot.png"));
+    expect(result.isError, texts(result).join("\n")).toBeFalsy();
+    expect(uploaded).toEqual(["shot"]);
   });
 });
 

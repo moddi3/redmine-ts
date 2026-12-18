@@ -46,6 +46,10 @@ All three packages are ESM only. The SDK has no runtime dependencies and no `nod
 | MCP Inspector                           | HTTP with OAuth             | By hand, recorded in [the sign-in walkthrough](mcp/http-and-oauth.md#what-a-sign-in-looks-like) |
 | Claude Code, Codex, Grok Build, VS Code | stdio, or HTTP with the key | Configuration documented. No automated check.                                                   |
 
+The server speaks the 2026-07-28 MCP protocol and serves clients on the 2025 revisions without sessions. Its tool schemas use one `type` per schema, so clients that read a single-type dialect, such as Gemini's function declarations, can read them. CI fails on any schema finding of the MCP Inspector's `--strict` check.
+
+A full tool catalog does not show that a model completes a task in Redmine. [Agent evals](evals.md) measure that for Claude Haiku 5.5 in Claude Code, against Redmine 7.0.
+
 ### MCP roots
 
 [`REDMINE_MCP_READ_ROOTS`](mcp/workflow-tools.md#read-files-from-other-directories) reads the directories that a client shares as MCP roots. On 2026-12-18, a stdio server that logged the client's capabilities and asked for `roots/list` showed what each client sends. Clients that were not run were checked in their shipped code or docs.
@@ -58,7 +62,3 @@ All three packages are ESM only. The SDK has no runtime dependencies and no `nod
 | VS Code 1.151.0     | Declares roots with `listChanged`, answers `roots/list`, and sends `notifications/roots/list_changed`                 | Its shipped workbench code. Not run.                                              |
 | Gemini CLI 0.63.0   | Declares roots with `listChanged` and lists its workspace directories                                                 | Its shipped bundle. Not run, because no sign-in was set up.                       |
 | Grok Build          | Listed as supported                                                                                                   | [Its MCP docs](https://docs.grok.com/build/agents-window/mcp). Not run.           |
-
-The server speaks the 2026-07-28 MCP protocol and serves clients on the 2025 revisions without sessions. Its tool schemas use one `type` per schema, so clients that read a single-type dialect, such as Gemini's function declarations, can read them. CI fails on any schema finding of the MCP Inspector's `--strict` check.
-
-A full tool catalog does not show that a model completes a task in Redmine. [Agent evals](evals.md) measure that for Claude Haiku 5.5 in Claude Code, against Redmine 7.0.
