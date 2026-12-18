@@ -95,8 +95,8 @@ export const BY_METHOD: Readonly<
       openWorldHint: false,
     },
   },
-  // MCP counts an update of existing data as destructive. An update that carries notes adds a journal
-  // each time it is sent, so PUT and PATCH are not idempotent, as the SDK's safety says.
+  // MCP counts an update of existing data as destructive. Redmine adds a journal each time an update
+  // carries notes, so an update is not idempotent.
   PUT: {
     tier: "write",
     annotations: {

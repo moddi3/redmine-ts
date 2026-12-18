@@ -42,7 +42,7 @@ Every tool has a `title` and all four hints. Its HTTP method sets `readOnlyHint`
 | `PUT` or `PATCH` | `false`        | `true`            | `false`          | `false`         |
 | `DELETE`         | `false`        | `true`            | `true`           | `false`         |
 
-An update counts as destructive because it overwrites data that exists. An update is not idempotent because Redmine adds a journal each time it receives notes. A client that sends `issues_update` with `notes` again after a timeout posts the comment twice. The SDK never retries a `write` operation for the same reason. `openWorldHint` is `false` because the tools reach only your Redmine instance.
+An update counts as destructive because it overwrites data that exists. An update is not idempotent because Redmine adds a journal each time it receives notes. A client that sends `issues_update` with `notes` again after a timeout posts the comment twice. For the same reason, the SDK does not retry a `write` operation after a timeout, a network error, or a 502, 503 or 504. `openWorldHint` is `false` because the tools reach only your Redmine instance.
 
 Inputs take ids, not names. `reference_data` maps the common names to ids in one call. For an issue update, `issues_propose_update` takes the names and returns the ids, and `issues_apply_update` writes them. A tool's description also names where to find each id it takes. For `user_id`, the description names `people_find`, which finds only a project's members and an issue's people. Where `people_find` cannot find the user, the description names `users_list`. That is the case on the tools that need an admin key, and on `memberships_create`, which adds someone who is not a member yet.
 
