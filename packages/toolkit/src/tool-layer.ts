@@ -21,6 +21,7 @@ import {
   resultBudget,
 } from "./result-budget.ts";
 import { checkTextFormatting, WRITING_TEXT } from "./text-formatting.ts";
+import { readText } from "./text-resources.ts";
 import type { TextFormatting } from "./text-formatting.ts";
 import { isListed } from "./tools.ts";
 import { selectedTools, TOOL_NAMES } from "./tool-groups.ts";
@@ -115,6 +116,11 @@ export interface RedmineTools {
   ): Promise<CallToolResult>;
   /** The Markdown of the `redmine://issues/{id}` resource. Rejects with a `RedmineError` with keys hidden and no `cause`. */
   readIssue(id: number): Promise<string>;
+  /**
+   * The whole text behind a URI of `TEXT_TEMPLATES`, as the tools' resource links name it, or undefined for
+   * another URI. Rejects as `readIssue` does.
+   */
+  readText(uri: string): Promise<string | undefined>;
 }
 
 const validators = new WeakMap<Schema, Validate>();
@@ -221,17 +227,20 @@ export function createRedmineTools(
       signal?.throwIfAborted();
       return result;
     },
-    readIssue: async (id) => {
-      try {
-        return await issueMarkdown(rm, lookups(), id);
-      } catch (error) {
-        if (RedmineError.is(error)) {
-          throw hidingKeysIn(error, redact);
-        }
-        throw error;
-      }
-    },
+    readIssue: (id) => hidingKeysOnError(redact, () => issueMarkdown(rm, lookups(), id)),
+    readText: (uri) => hidingKeysOnError(redact, () => readText(rm, uri)),
   };
+}
+
+async function hidingKeysOnError<T>(redact: Redact, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (RedmineError.is(error)) {
+      throw hidingKeysIn(error, redact);
+    }
+    throw error;
+  }
 }
 
 function hidingKeysIn<D extends RedmineErrorData>(
@@ -499,6 +508,7 @@ function instructions(
       "journals_after on issue_context returns only the journals newer than one you read, and notes_only: true only those with notes.",
       "reference_data cuts its lists there, giving the smallest back first, with a count of what it left out, and lists only open versions unless all_versions.",
       "raw_request returns the start of a larger response, marked truncated.",
+      "Wiki text, a description or one journal's notes over the budget come in windows; pass <field>_window.next_offset back as text_offset, description_offset or notes_offset.",
     ],
     [
       "Errors come back as tool results with isError and the error as JSON.",

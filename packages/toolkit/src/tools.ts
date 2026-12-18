@@ -46,9 +46,18 @@ export interface ToolResult {
   readonly extra?: ReadonlyArray<ContentBlock>;
 }
 
+export interface ResourceLink {
+  type: "resource_link";
+  uri: string;
+  name: string;
+  title: string;
+  mimeType: string;
+}
+
 export type ContentBlock =
   | { type: "text"; text: string }
-  | { type: "image"; data: string; mimeType: string };
+  | { type: "image"; data: string; mimeType: string }
+  | ResourceLink;
 
 export type CallToolResult = {
   content: Array<ContentBlock>;

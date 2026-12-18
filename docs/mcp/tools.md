@@ -97,18 +97,18 @@ On 2026-12-18, `vp run listing-size` in `packages/mcp` measured `tools/list` wit
 
 | Tools setting                  | Access    | Tools |   Total | Output schemas | Input schemas | Descriptions |
 | ------------------------------ | --------- | ----: | ------: | -------------: | ------------: | -----------: |
-| (every tool)                   | full      |   100 | 288,402 |        125,874 |       101,901 |       37,274 |
-| (every tool)                   | no-delete |    81 | 271,241 |        122,910 |        96,138 |       33,318 |
-| (every tool)                   | read-only |    46 | 167,482 |         88,481 |        46,063 |       22,191 |
-| `workflow`                     | full      |     9 |  54,683 |         36,463 |         8,400 |        7,564 |
-| `workflow`                     | no-delete |     9 |  54,785 |         36,463 |         8,400 |        7,666 |
-| `workflow`                     | read-only |     6 |  39,656 |         27,058 |         5,877 |        5,184 |
-| `issues,time_entries`          | full      |    14 |  59,029 |         26,742 |        23,477 |        5,602 |
-| `issues,time_entries`          | no-delete |     9 |  53,757 |         25,962 |        21,252 |        4,500 |
-| `issues,time_entries`          | read-only |     4 |  27,599 |         14,782 |         9,784 |        2,136 |
-| `workflow,issues,time_entries` | full      |    23 | 113,711 |         63,205 |        31,877 |       13,166 |
-| `workflow,issues,time_entries` | no-delete |    18 | 108,541 |         62,425 |        29,652 |       12,166 |
-| `workflow,issues,time_entries` | read-only |    10 |  67,254 |         41,840 |        15,661 |        7,320 |
+| (every tool)                   | full      |   100 | 291,131 |        127,923 |       102,581 |       37,274 |
+| (every tool)                   | no-delete |    81 | 273,970 |        124,959 |        96,818 |       33,318 |
+| (every tool)                   | read-only |    46 | 170,211 |         90,530 |        46,743 |       22,191 |
+| `workflow`                     | full      |     9 |  55,246 |         36,864 |         8,562 |        7,564 |
+| `workflow`                     | no-delete |     9 |  55,348 |         36,864 |         8,562 |        7,666 |
+| `workflow`                     | read-only |     6 |  40,219 |         27,459 |         6,039 |        5,184 |
+| `issues,time_entries`          | full      |    14 |  59,857 |         27,430 |        23,617 |        5,602 |
+| `issues,time_entries`          | no-delete |     9 |  54,585 |         26,650 |        21,392 |        4,500 |
+| `issues,time_entries`          | read-only |     4 |  28,427 |         15,470 |         9,924 |        2,136 |
+| `workflow,issues,time_entries` | full      |    23 | 115,102 |         64,294 |        32,179 |       13,166 |
+| `workflow,issues,time_entries` | no-delete |    18 | 109,932 |         63,514 |        29,954 |       12,166 |
+| `workflow,issues,time_entries` | read-only |    10 |  68,645 |         42,929 |        15,963 |        7,320 |
 
 ### Choose tools by group
 
@@ -225,7 +225,7 @@ The tool refuses `uploads` before it sends anything when an entry cannot attach 
 
 Redmine can send hours as long floats, such as `2.1600000262260437`, or `0.3333333333333333` for the time spent on an issue with a 20-minute entry. Every tool but `raw_request` rounds `estimated_hours`, `total_estimated_hours`, `spent_hours`, `total_spent_hours`, and a time entry's `hours` to two decimals, so the first value reads `2.16`. The issue resource rounds them too. `raw_request` and the SDK return the hours as Redmine sends them.
 
-Every result carries the object twice, as `structuredContent` and as compact JSON in a text block. The tool's `outputSchema` describes it, and the server checks each result against that schema before it answers. `attachments_download` adds the image as an image block after the JSON.
+Every result carries the object twice, as `structuredContent` and as compact JSON in a text block. The tool's `outputSchema` describes it, and the server checks each result against that schema before it answers. `attachments_download` adds the image as an image block after the JSON. A result with a [text window](#read-long-text-in-windows) adds a resource link to each whole text after the JSON.
 
 ### Result size
 
@@ -248,7 +248,7 @@ Some clients take less than the default budget:
 - The Grok Build TUI keeps the first 20,000 bytes of a result and saves the whole result to a file.
 - [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.4.7) cuts a result over 10 KB and saves the whole result to a file.
 
-To fit under the limits in the table, list tools, `issue_context`, `reference_data`, `issues_get`, and `raw_request` stop filling a result at a budget. The budget is 32,000 bytes of compact JSON by default, which leaves room for the warning block under each limit the table gives. A list page then ends early, as [Page through a list](#page-through-a-list) describes. On the first page, `issue_context` lists every attachment while the whole result fits. Over the budget, it first cuts the list to the newest attachments in a quarter of the budget, as [Find the attachments](workflow-tools.md#find-the-attachments) describes. It pages through the journals, as [Read an issue with `issue_context`](workflow-tools.md#read-an-issue-with-issue_context) describes. It cuts long notes and descriptions in the order that [Get text that was cut](workflow-tools.md#get-text-that-was-cut) describes. `reference_data` comes whole while it fits. Over the budget, it cuts every list and gives each back what fits, the smallest first, as [Map names to ids with `reference_data`](workflow-tools.md#map-names-to-ids-with-reference_data) describes.
+To fit under the limits in the table, list tools, `issue_context`, `reference_data`, `issues_get`, the wiki page tools, and `raw_request` stop filling a result at a budget. The budget is 32,000 bytes of compact JSON by default, which leaves room for the warning block under each limit the table gives. A list page then ends early, as [Page through a list](#page-through-a-list) describes. On the first page, `issue_context` lists every attachment while the whole result fits. Over the budget, it first cuts the list to the newest attachments in a quarter of the budget, as [Find the attachments](workflow-tools.md#find-the-attachments) describes. It pages through the journals, as [Read an issue with `issue_context`](workflow-tools.md#read-an-issue-with-issue_context) describes. It cuts long notes and descriptions in the order that [Get text that was cut](workflow-tools.md#get-text-that-was-cut) describes. `reference_data` comes whole while it fits. Over the budget, it cuts every list and gives each back what fits, the smallest first, as [Map names to ids with `reference_data`](workflow-tools.md#map-names-to-ids-with-reference_data) describes.
 
 The budget counts UTF-8 bytes, so it holds for a limit in characters too. A text never has more characters than UTF-8 bytes. A Cyrillic letter takes 2 bytes. Pages with long Russian text measured 1.6 to 1.75 bytes per character. The budget counts one copy of the JSON, because most clients read one copy. Claude Code, Codex, and VS Code read only `structuredContent`. The Grok Build desktop app, OpenCode, Antigravity CLI, Pi, and the Grok Build TUI read only the text blocks. Cline reads both. The server measures the result as it sends it, with API keys hidden and with the `warning` field on user-written text. The warning's own text block adds about 140 characters on top.
 
@@ -256,7 +256,38 @@ The budget counts UTF-8 bytes, so it holds for a limit in characters too. A text
 
 `issues_get` with `include: ["journals"]` leaves out the oldest journals that do not fit. It adds `journals_omitted`, which counts them, and `journals_before`, as an `issue_context` page does. Pass that `journals_before` to `issue_context` to get the journals left out. Both fields come with every record that has journals. They are `0` and `null` when no journal is left out.
 
+`issues_get` and the wiki page tools return a long text in windows, as [Read long text in windows](#read-long-text-in-windows) describes.
+
 `raw_request` returns a response over the budget as `{status, truncated: true, bytes, response_text, message}`. `status` is Redmine's HTTP status, such as 201 for a create or 202 for a request Redmine accepted but has not finished. `response_text` holds as much of the start of the response's compact JSON as fits, and ends on a whole character. `bytes` counts the whole JSON. `message` suggests `limit` and `offset`, or fewer `include` values, to narrow the request. When the full response holds user-written text, the result starts with the [`warning` field](security.md#safety-checklist), as a `{response}` result would. The budget counts the warning.
+
+### Read long text in windows
+
+A list pages through its items, but one record can hold a text that alone passes the budget, such as a 200 KB wiki page. These tools return such a text in windows:
+
+| Tool                                                  | Text                                            | Input to pass `next_offset` to                                        | Window field         |
+| ----------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------- | -------------------- |
+| `wiki_get`, `wiki_get_version`, `wiki_get_start_page` | The page's `text`                               | `text_offset`                                                         | `text_window`        |
+| `issues_get`                                          | The `description`                               | `description_offset`                                                  | `description_window` |
+| `issues_get` with `include: ["journals"]`             | The `notes` of a journal that stays on the page | `notes_offset` to `issue_context`, with `journals` 0 and `full: [id]` | `notes_window`       |
+| `issue_context`                                       | The `notes` of a journal in `full`              | `notes_offset`, with `full: [id]`                                     | `notes_window`       |
+
+A text comes whole, with no window field and no link, while the whole result fits the budget or the window would hold all of it. Otherwise the text holds the window, and the window field holds `{offset, next_offset, total_length}`. `offset` is where the window starts and `total_length` is the length of the whole text, both in UTF-16 code units, as JavaScript counts a string's length. `next_offset` is where the next window starts, and `null` after the last one. Pass `next_offset` back as the input in the table to get the next window. The windows of one text join into the whole text. A window is only a view, so it never changes what Redmine stores.
+
+`issues_get` windows the description first, then the notes of the journals it keeps, from the newest, until the record fits. `issue_context` windows the notes of the journals in `full`, from the newest, until the result fits. The [clip marker](workflow-tools.md#get-text-that-was-cut) on a long note names such a call. `issue_context` still cuts a long description with a marker that names `issues_get`. `notes_offset` needs exactly one journal id in `full`. A tool refuses an offset past the end of the text, or one between the two halves of a character such as an emoji, with kind `invalid_input`.
+
+The window ends at a line break when one falls in its second half, so a Markdown or Textile line comes whole. Otherwise it ends at the last whole character that fits, so a line longer than the budget comes in pieces. The cut never falls inside a character. Only the text being paged takes a floor: the description in `issues_get`, the page text in the wiki page tools, and the notes of the one journal in `full` in `issue_context`. When the rest of the result leaves it less than a quarter of the budget, as next to a long note, it takes a quarter of the budget anyway, so each call moves on. Every other window takes only the room that fits. It can come back empty, with `next_offset` equal to its `offset`, when the rest fills the budget. Its link still names the whole text, and a call with that journal alone in `full` pages it.
+
+The window is cut by bytes first and by lines second, because the budget counts bytes. GitLab cuts files and wiki pages into windows of 500 lines, capped at 32 KB, in [`line_window.rb`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/app/services/mcp/tools/concerns/line_window.rb). A count of lines does not fit a byte budget, so GitLab needs a second cursor for a line that passes the cap. Thirteen pages of the redmine.org wiki, read on 2026-12-18, had no line over 657 bytes, and a median line of 8 to 53 bytes. So a window that ends at a line break in its second half loses at most half a window, and in practice less than one line. One offset that counts characters serves both cases.
+
+A window comes with a resource link to the whole text, after the JSON, as the [MCP specification](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/server/tools.mdx) describes. The window stays in the result, because some clients show a resource link only as text. A client that reads resources gets the whole text from the link in one read. The server lists these resource templates:
+
+| URI template                                              | Text                                                                           |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `redmine://projects/{project_id}/wiki/{title}{?version}`  | A wiki page's text, at `version` when given. A link names the version it read. |
+| `redmine://issues/{issue_id}/description`                 | An issue's description                                                         |
+| `redmine://issues/{issue_id}/journals/{journal_id}/notes` | One journal's notes                                                            |
+
+A read returns the text as `text/plain`, whole, because resources have no budget. A missing record, or one the key cannot see, returns an MCP error. The [`redmine://issues/{id}` resource](workflow-tools.md#read-an-issue-as-a-resource) stays as it was.
 
 ## Cancel a call
 
