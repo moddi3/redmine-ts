@@ -48,13 +48,15 @@ export function selectedTools(
   return selection.tools;
 }
 
+/** `linkBytes` stands for upload links, as `workflowTools` takes it. */
 export function noneListed(
   tools: ReadonlySet<string>,
   access: Access,
   version: RedmineVersion | undefined,
   dir?: string,
+  linkBytes?: number,
 ): string | undefined {
-  const listable = [...workflowTools(access, dir), ...catalogTools].some(
+  const listable = [...workflowTools(access, { dir, linkBytes }), ...catalogTools].some(
     (tool) => tools.has(tool.name) && isListed(tool, access, version),
   );
   if (listable) {

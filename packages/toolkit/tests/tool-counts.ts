@@ -26,3 +26,8 @@ export function nonAdminToolCount(
 ): number {
   return toolCount(access, version) - adminToolCount(access, version);
 }
+
+/** A handler with an https publicUrl lists attachments_upload_link too, in every mode that writes. */
+export function withUploadLink(count: number, access: Access = "full"): number {
+  return access === "read-only" ? count : count + 1;
+}
