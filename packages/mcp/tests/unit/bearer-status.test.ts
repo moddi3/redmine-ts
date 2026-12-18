@@ -337,6 +337,50 @@ describe("a bearer raw_request that Redmine answers 401", () => {
   });
 });
 
+describe("a download redirected to storage outside Redmine", () => {
+  it("stays a tool error when the storage answers 401 to a URL ending in .json", async () => {
+    const requests: Array<string> = [];
+    const { send } = gated({
+      fetch: async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        requests.push(`${init?.method ?? "GET"} ${url.origin}${url.pathname}`);
+        if (url.pathname === "/attachments/7.json") {
+          return Response.json({
+            attachment: {
+              id: 7,
+              filename: "report.json",
+              filesize: 2,
+              content_type: "application/json",
+            },
+          });
+        }
+        if (url.pathname === "/attachments/download/7/report.json") {
+          return new Response(null, {
+            status: 302,
+            headers: { location: "https://storage.test/bucket/report.json?sig=1" },
+          });
+        }
+        return new Response("signature expired", { status: 401 });
+      },
+    });
+    const response = await send(
+      { Authorization: "Bearer alice" },
+      tool(1, "attachments_download", { attachment_id: 7 }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.has("www-authenticate")).toBe(false);
+    const body = await response.text();
+    expect(body).toContain('"isError":true');
+    expect(body).toContain(String.raw`\"kind\":\"http\",\"status\":401`);
+    expect(requests).toEqual([
+      "GET http://redmine.test/attachments/7.json",
+      "GET http://redmine.test/attachments/download/7/report.json",
+      "GET https://storage.test/bucket/report.json",
+    ]);
+  });
+});
+
 describe("a bearer call beyond the token's scope", () => {
   it.each([
     ["reader", "issues_delete", { issue_id: 1 }, "redmine:delete"],

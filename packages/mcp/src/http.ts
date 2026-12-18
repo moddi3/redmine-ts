@@ -340,7 +340,7 @@ export function createRedmineMcpHandler(
   const bearer =
     paths === undefined || verifier === undefined
       ? undefined
-      : bearerGate(verifier, paths, access, onError);
+      : bearerGate(verifier, paths, access, new URL(config.baseUrl), onError);
   const bodies = createBodyBudget({
     limit: maxBodyBytesInFlight,
     timeoutMs: bodyTimeoutMs,
@@ -497,6 +497,7 @@ function bearerGate(
   verifier: BearerVerifier,
   paths: PublicPaths,
   access: Access,
+  redmineUrl: URL,
   onError: ((error: Error) => void) | undefined,
 ) {
   const resource = new URL(paths.resource);
@@ -605,7 +606,7 @@ function bearerGate(
         onError?.(forLog(error, redactor(bearer.auth, { bearer: bearer.authInfo.token })));
         return new Response(null, { status: 500 });
       }
-      const outcome = verdict(seen, access);
+      const outcome = verdict(seen, access, redmineUrl);
       if (outcome.kind === "pass") {
         return response;
       }
@@ -676,13 +677,13 @@ async function bufferEventStream(request: Request, response: Response): Promise<
   return new Response(await response.arrayBuffer(), response);
 }
 
-function verdict(seen: ReadonlyArray<Observation>, serverAccess: Access): Verdict {
+function verdict(seen: ReadonlyArray<Observation>, serverAccess: Access, redmineUrl: URL): Verdict {
   const exchanges = seen.filter((observation) => observation.kind === "exchange");
   // The client retries a refused request after signing in again: a write Redmine applied would run twice.
   if (exchanges.some((exchange) => exchange.method !== "GET" && mayHaveApplied(exchange.status))) {
     return { kind: "pass" };
   }
-  if (exchanges.some(refusedCredential)) {
+  if (exchanges.some((exchange) => refusedCredential(exchange, redmineUrl))) {
     return { kind: "invalid_token" };
   }
   const needed = seen.flatMap((observation) =>
@@ -697,8 +698,17 @@ function verdict(seen: ReadonlyArray<Observation>, serverAccess: Access): Verdic
   return { kind: "insufficient_scope", scopes };
 }
 
-function refusedCredential(exchange: Extract<Observation, { kind: "exchange" }>): boolean {
-  return exchange.status === 401 && isApiPath(exchange.url);
+/** A 401 from Redmine's API. A redirect can lead a download to storage elsewhere, whose 401 is not about the sign-in. */
+function refusedCredential(
+  exchange: Extract<Observation, { kind: "exchange" }>,
+  redmineUrl: URL,
+): boolean {
+  if (exchange.status !== 401 || !isApiPath(exchange.url)) {
+    return false;
+  }
+  const url = new URL(exchange.url, redmineUrl);
+  const base = redmineUrl.pathname.endsWith("/") ? redmineUrl.pathname : `${redmineUrl.pathname}/`;
+  return url.origin === redmineUrl.origin && url.pathname.startsWith(base);
 }
 
 /** Redmine applies nothing it refuses with a 4xx; without an answer, or yet, it may have. */

@@ -480,7 +480,11 @@ function redmineFailure<D extends RedmineErrorData>(
         return `${tool.name} needs Redmine ${data.since}${data.until ? ` to ${data.until}` : " or newer"}, and this server is configured for ${data.declared}. Nothing was sent.`;
       case "moved": {
         if (data.page === undefined) {
-          return `Redmine answered ${data.status} for ${tool.name}, a redirect to ${data.location}. ${tool.name} does not follow redirects, so nothing was sent there.`;
+          const target =
+            data.location === undefined
+              ? "a redirect"
+              : `${data.status}, a redirect to ${data.location},`;
+          return `Redmine answered ${target} for ${tool.name}. Nothing was sent there.${data.hint === undefined ? "" : ` ${data.hint}`}${data.base_url === undefined ? "" : ` If that is the server's address, use ${data.base_url} as the Redmine URL.`}`;
         }
         const { project_id, wiki_page_title } = data.page;
         const call = tool.name === "wiki_get_start_page" ? "wiki_get" : `${tool.name} again`;

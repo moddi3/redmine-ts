@@ -152,21 +152,24 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         method: plan.method,
         headers: sent,
         signal,
-        ...(op.redirect === undefined ? {} : { redirect: op.redirect }),
+        redirect: "manual",
         ...(plan.body === undefined ? {} : { body: plan.body }),
         ...(plan.body instanceof ReadableStream ? { duplex: "half" } : {}),
       };
-      const exchange = async (request: RequestInit): Promise<Delivered | Failed> => {
+      let request = init;
+      let url = plan.url;
+      let bare = false;
+      for (let hops = 0; ; hops++) {
         emit({
           type: "request",
           op: op.id,
           method: plan.method,
-          url: plan.url.href,
+          url: url.href,
           attempt: attemptNo,
         });
         const started = Date.now();
         singleUseStreams.markSent(plan.body);
-        const response = await config.fetch(plan.url.href, request);
+        const response = await config.fetch(url.href, request);
         emit({
           type: "response",
           op: op.id,
@@ -181,30 +184,28 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
         }
         const outcome = interpret(op, {
           status: response.status,
+          type: response.type,
           contentType: response.headers.get("content-type"),
           text: await response.text(),
           location: response.headers.get("location"),
-          url: plan.url,
+          url,
           base: config.base,
+          hops,
+          bare,
           requestId: response.headers.get("x-request-id"),
           switchUser: options.as,
           lockVersion: plan.lockVersion,
         });
-        if (outcome.type === "ok") {
-          return { body: "parsed", value: outcome.value };
+        switch (outcome.type) {
+          case "ok":
+            return { body: "parsed", value: outcome.value };
+          case "fail":
+            return { error: outcome.error, sent, retryAfterMs: retryAfter(response) };
+          case "follow":
+            ({ url, bare } = outcome);
+            request = bare ? { ...init, headers: { Accept: "*/*" }, credentials: "omit" } : init;
         }
-        return { error: outcome.error, sent, retryAfterMs: retryAfter(response) };
-      };
-      const result = await exchange(init);
-      if (
-        "error" in result &&
-        plan.method === "GET" &&
-        RedmineError.is(result.error, "moved") &&
-        result.error.data.page === undefined
-      ) {
-        return await exchange({ ...init, redirect: "follow" });
       }
-      return result;
     } catch (error) {
       return {
         error: classify(op, error, options.signal, timeout.signal, timeoutMs),

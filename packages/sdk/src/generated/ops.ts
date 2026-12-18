@@ -3209,7 +3209,6 @@ export const getWikiPage: Op<"getWikiPage", GetWikiPageInput, Promise<WikiPage>>
   until: null,
   safety: "read",
   stability: "alpha",
-  redirect: "manual",
 };
 
 export const updateWikiPage: Op<
@@ -3269,7 +3268,6 @@ export const deleteWikiPage: Op<"deleteWikiPage", DeleteWikiPageInput, Promise<v
   until: null,
   safety: "idempotent",
   stability: "alpha",
-  redirect: "manual",
 };
 
 export const getWikiPageByVersion: Op<
@@ -3291,7 +3289,6 @@ export const getWikiPageByVersion: Op<
   until: null,
   safety: "read",
   stability: "alpha",
-  redirect: "manual",
 };
 
 export const getQueries: Op<"getQueries", GetQueriesInput, Listing<Query>> = {
@@ -4120,7 +4117,6 @@ export const getWikiStartPage: Op<"getWikiStartPage", GetWikiStartPageInput, Pro
   until: null,
   safety: "read",
   stability: "alpha",
-  redirect: "manual",
 };
 
 export const addWatchers: Op<"addWatchers", AddWatchersInput, Promise<void>> = {
