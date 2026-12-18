@@ -137,8 +137,11 @@ function rangeOf<Uri extends string | null>(
 }
 
 function floorRoom(budget: ResultBudget, count: number, slice: (count: number) => string): number {
-  const floor = Math.floor(budget.bytes * ROOM_FLOOR);
-  return longest(count, (n) => jsonBytes(slice(n)) <= floor);
+  return jsonRoom(Math.floor(budget.bytes * ROOM_FLOOR), count, slice);
+}
+
+function jsonRoom(bytes: number, count: number, slice: (count: number) => string): number {
+  return longest(count, (n) => jsonBytes(slice(n)) <= bytes);
 }
 
 function refused(input: string, detail: string): ToolError {
@@ -158,6 +161,18 @@ function longest(count: number, fits: (count: number) => boolean): number {
     }
   }
   return low;
+}
+
+/**
+ * Where the start of `text` that takes at most `bytes` as JSON ends: at a line break in its second half when one falls
+ * there, and never inside a character.
+ */
+export function startWithin(text: string, bytes: number): number {
+  return partEnd(
+    text,
+    0,
+    jsonRoom(bytes, text.length, (count) => text.slice(0, snap(text, count))),
+  );
 }
 
 function partEnd(text: string, offset: number, end: number): number {

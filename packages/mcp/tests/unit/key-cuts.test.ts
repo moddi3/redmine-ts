@@ -65,16 +65,16 @@ function routes(fields: JsonObject): Routes {
   };
 }
 
-const OVERVIEW = 4000;
-const PAST_OVERVIEW = OVERVIEW + 2000;
-const ROOM_FOR_AN_OVERVIEW = OVERVIEW + 1000;
+const BUDGET = 5000;
+const DEFAULT_BUDGET = 32_000;
+/** The characters of an overview: an eighth of the budget as JSON, its two quotes included. */
+const overviewAt = (budget: number) => budget / 8 - 2;
+const OVERVIEW = overviewAt(BUDGET);
+const RESOURCE_OVERVIEW = overviewAt(DEFAULT_BUDGET);
+const PAST_OVERVIEW = RESOURCE_OVERVIEW + 2000;
 
 async function issueContext(fields: JsonObject, args: ToolArgs) {
-  const { client } = await serve(
-    routes(fields),
-    { auth },
-    { maxResultBytes: ROOM_FOR_AN_OVERVIEW },
-  );
+  const { client } = await serve(routes(fields), { auth }, { maxResultBytes: BUDGET });
   return JSON.stringify(await callOk(client, "issue_context", { issue_id: 7, ...args }));
 }
 
@@ -105,7 +105,7 @@ const RAW_RESPONSE_KEPT = 302;
 
 describe("the server's own key across a cut", () => {
   it.each(across(OVERVIEW))(
-    "is hidden whole in a description cut at 4000, key at %i",
+    "is hidden whole in a description cut to its overview, key at %i",
     async (at) => {
       const sent = await issueContext({ description: keyAt(at, PAST_OVERVIEW) }, { journals: 0 });
       expect(sent).toContain('"description_range"');
@@ -113,14 +113,17 @@ describe("the server's own key across a cut", () => {
     },
   );
 
-  it.each(across(OVERVIEW))("is hidden whole in a note cut at 4000, key at %i", async (at) => {
-    const sent = await issueContext(
-      { journals: [journal(1, keyAt(at, PAST_OVERVIEW))] },
-      { journals: 1 },
-    );
-    expect(sent).toContain('"notes_range"');
-    expect(keyParts(sent)).toEqual([]);
-  });
+  it.each(across(OVERVIEW))(
+    "is hidden whole in a note cut to its overview, key at %i",
+    async (at) => {
+      const sent = await issueContext(
+        { journals: [journal(1, keyAt(at, PAST_OVERVIEW))] },
+        { journals: 1 },
+      );
+      expect(sent).toContain('"notes_range"');
+      expect(keyParts(sent)).toEqual([]);
+    },
+  );
 
   it.each(across(CHANGE_CAP_CUTS_THAT_LINE_AT))(
     "is hidden whole in a journal's diff stopped at 1000 characters, key at %i of the line it cuts",
@@ -180,22 +183,25 @@ describe("the server's own key across a cut", () => {
     },
   );
 
-  it.each(across(OVERVIEW))("is hidden whole in the issue resource, key at %i", async (at) => {
-    const { client } = await serve(routes({ description: keyAt(at, PAST_OVERVIEW) }), { auth });
-    const read = await client.readResource({ uri: "redmine://issues/7" });
-    const text = JSON.stringify(read);
-    expect(text).toContain("[shown 4000 of");
-    expect(keyParts(text)).toEqual([]);
-  });
+  it.each(across(RESOURCE_OVERVIEW))(
+    "is hidden whole in the issue resource, key at %i",
+    async (at) => {
+      const { client } = await serve(routes({ description: keyAt(at, PAST_OVERVIEW) }), { auth });
+      const read = await client.readResource({ uri: "redmine://issues/7" });
+      const text = JSON.stringify(read);
+      expect(text).toContain(`[shown ${RESOURCE_OVERVIEW} of`);
+      expect(keyParts(text)).toEqual([]);
+    },
+  );
 
-  it.each(across(OVERVIEW))(
+  it.each(across(RESOURCE_OVERVIEW))(
     "is hidden whole in a note in the issue resource, key at %i",
     async (at) => {
       const { client } = await serve(routes({ journals: [journal(1, keyAt(at, PAST_OVERVIEW))] }), {
         auth,
       });
       const text = JSON.stringify(await client.readResource({ uri: "redmine://issues/7" }));
-      expect(text).toContain("[shown 4000 of");
+      expect(text).toContain(`[shown ${RESOURCE_OVERVIEW} of`);
       expect(keyParts(text)).toEqual([]);
     },
   );

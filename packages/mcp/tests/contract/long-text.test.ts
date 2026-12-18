@@ -225,14 +225,26 @@ describeServers("long text in ranges", (server) => {
       issue: shown,
       journals: [note],
     } = context.structured;
-    expect(shown.description).toBe(description.slice(0, 4000));
+    for (const [part, whole] of [
+      [shown.description, description],
+      [note!.notes, notes],
+    ] as const) {
+      expect(whole.startsWith(part)).toBe(true);
+      expect(part.endsWith("\n")).toBe(true);
+      expect(bytes(part)).toBeLessThanOrEqual(32_000 / 8);
+      expect(bytes(part)).toBeGreaterThan(32_000 / 16);
+    }
     expect(shown.description_range).toMatchObject({
       offset: 0,
-      next_offset: 4000,
+      next_offset: shown.description.length,
       uri: descriptionUri,
       hash: description_range!.hash,
     });
-    expect(note?.notes_range).toMatchObject({ offset: 0, next_offset: 4000, uri: notesUri });
+    expect(note?.notes_range).toMatchObject({
+      offset: 0,
+      next_offset: note!.notes.length,
+      uri: notesUri,
+    });
     expect(await continueRange(shown.description, shown.description_range!)).toBe(description);
     expect(await continueRange(note!.notes, note!.notes_range!)).toBe(notes);
 
