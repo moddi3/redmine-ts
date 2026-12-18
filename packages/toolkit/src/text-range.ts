@@ -61,13 +61,14 @@ const ROOM_FLOOR = 1 / 4;
  * `next_offset` at its own offset.
  */
 export function cutText<T, Uri extends string | null = string>(
-  { text, uri, hash }: WholeText<Uri>,
+  whole: WholeText<Uri>,
   offset: number,
   budget: ResultBudget,
   input: string,
   paged: boolean,
   build: (part: string, range: TextRange<Uri>, cut: boolean) => T,
 ): T {
+  const { text } = whole;
   if (offset > text.length) {
     throw refused(
       input,
@@ -79,18 +80,7 @@ export function cutText<T, Uri extends string | null = string>(
   }
   const fits = (value: T) => budget.size(value) <= budget.bytes;
   const part = (end: number) =>
-    build(
-      text.slice(offset, end),
-      {
-        offset,
-        next_offset: end < text.length ? end : null,
-        total_length: text.length,
-        remaining: text.length - end,
-        uri,
-        hash,
-      },
-      offset > 0 || end < text.length,
-    );
+    build(text.slice(offset, end), rangeOf(whole, offset, end), offset > 0 || end < text.length);
   const rest = text.length - offset;
   const all = part(text.length);
   if (fits(all)) {
@@ -98,15 +88,57 @@ export function cutText<T, Uri extends string | null = string>(
   }
   let room = longest(rest, (count) => fits(part(offset + count)));
   if (paged) {
-    const floor = Math.floor(budget.bytes * ROOM_FLOOR);
     room = Math.max(
       room,
-      longest(rest, (count) => jsonBytes(text.slice(offset, offset + count)) <= floor),
+      floorRoom(budget, rest, (count) => text.slice(offset, offset + count)),
     );
   } else if (room === 1 && isHigh(text, offset)) {
     room = 0;
   }
   return part(partEnd(text, offset, offset + room));
+}
+
+/**
+ * The last part of the text that fits, with the floor of a paged part. It starts at a line start when one falls in
+ * its first half, as `cutText` ends a part at a line break.
+ */
+export function cutTail<T, Uri extends string | null = string>(
+  whole: WholeText<Uri>,
+  budget: ResultBudget,
+  build: (part: string, range: TextRange<Uri>) => T,
+): T {
+  const { text } = whole;
+  const fits = (value: T) => budget.size(value) <= budget.bytes;
+  const part = (start: number) => build(text.slice(start), rangeOf(whole, start, text.length));
+  const all = part(0);
+  if (fits(all)) {
+    return all;
+  }
+  const room = Math.max(
+    longest(text.length, (count) => fits(part(text.length - count))),
+    floorRoom(budget, text.length, (count) => text.slice(text.length - count)),
+  );
+  return part(partStart(text, text.length - room));
+}
+
+function rangeOf<Uri extends string | null>(
+  { text, uri, hash }: WholeText<Uri>,
+  offset: number,
+  end: number,
+): TextRange<Uri> {
+  return {
+    offset,
+    next_offset: end < text.length ? end : null,
+    total_length: text.length,
+    remaining: text.length - end,
+    uri,
+    hash,
+  };
+}
+
+function floorRoom(budget: ResultBudget, count: number, slice: (count: number) => string): number {
+  const floor = Math.floor(budget.bytes * ROOM_FLOOR);
+  return longest(count, (n) => jsonBytes(slice(n)) <= floor);
 }
 
 function refused(input: string, detail: string): ToolError {
@@ -135,6 +167,15 @@ function partEnd(text: string, offset: number, end: number): number {
   }
   const line = text.lastIndexOf("\n", whole - 1) + 1;
   return line > offset + (whole - offset) / 2 ? line : whole;
+}
+
+function partStart(text: string, start: number): number {
+  const whole = isLow(text, start) && isHigh(text, start - 1) ? start + 1 : start;
+  if (whole === 0 || whole === text.length) {
+    return whole;
+  }
+  const line = text.indexOf("\n", whole - 1) + 1;
+  return line > 0 && line < whole + (text.length - whole) / 2 ? line : whole;
 }
 
 /** `at`, or one before it when `at` falls inside a surrogate pair. */

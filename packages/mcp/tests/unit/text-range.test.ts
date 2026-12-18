@@ -770,6 +770,87 @@ describe("text_read", () => {
   });
 });
 
+describe("text_read with from_end", () => {
+  const text = Array.from({ length: 3000 }, (_, n) => `Line ${n} ${"Пример ".repeat(n % 5)}`).join(
+    "\n",
+  );
+  const WIKI = "redmine://projects/web/wiki/Big?version=3";
+
+  const tail = async (client: Client, args: ToolArgs = {}) =>
+    (await callOk<Read>(client, "text_read", { uri: WIKI, from_end: true, ...args }))
+      .structuredContent;
+
+  it("returns a short text whole, from offset 0", async () => {
+    const { client } = await serve(wiki("Short page"));
+    expect(await tail(client)).toMatchObject({
+      uri: WIKI,
+      text: "Short page",
+      range: {
+        offset: 0,
+        next_offset: null,
+        total_length: 10,
+        remaining: 0,
+        uri: WIKI,
+        hash: hashOf("Short page"),
+      },
+    });
+  });
+
+  it("returns the last part that fits, from a line start to the end", async () => {
+    const { client } = await serve(wiki(text));
+    const read = await tail(client);
+    expect(bytes(read)).toBeLessThanOrEqual(32_000);
+    expect(bytes(read)).toBeGreaterThan(31_000);
+    expect(read.range).toMatchObject({
+      next_offset: null,
+      total_length: text.length,
+      remaining: 0,
+      hash: hashOf(text),
+    });
+    expect(read.range.offset).toBeGreaterThan(0);
+    expect(text[read.range.offset - 1]).toBe("\n");
+    expect(read.text).toBe(text.slice(read.range.offset));
+  });
+
+  it("joins with the parts before it, paged from 0, into the whole text", async () => {
+    const { client } = await serve(wiki(text));
+    const last = await tail(client);
+    const parts: Array<string> = [];
+    let offset = 0;
+    while (offset < last.range.offset) {
+      const read = (
+        await callOk<Read>(client, "text_read", { uri: WIKI, offset, hash: last.range.hash })
+      ).structuredContent;
+      const end = Math.min(read.range.next_offset ?? text.length, last.range.offset);
+      parts.push(read.text.slice(0, end - offset));
+      offset = end;
+      expect(parts.length).toBeLessThan(100);
+    }
+    expect(parts.join("") + last.text).toBe(text);
+  });
+
+  it("never starts inside a surrogate pair", async () => {
+    for (const pad of ["", "a"]) {
+      const emoji = pad + "😀".repeat(5000);
+      const { client } = await serve(wiki(emoji), {}, { maxResultBytes: 2000 });
+      const read = await tail(client);
+      expect(bytes(read)).toBeLessThanOrEqual(2000);
+      expect(read.text).toMatch(/^(?:😀)+$/u);
+      expect(read.range.offset + read.text.length).toBe(emoji.length);
+    }
+  });
+
+  it("refuses offset with from_end, without a request", async () => {
+    const { client, seen } = await serve(wiki(text));
+    const result = await callError(client, "text_read", { uri: WIKI, from_end: true, offset: 0 });
+    expect(texts(result)[0]).toBe(
+      "Invalid input for text_read: from_end takes no offset. Pass one or the other. Nothing was sent.",
+    );
+    expect(JSON.parse(texts(result)[1] ?? "")).toMatchObject({ kind: "invalid_input" });
+    expect(seen).toEqual([]);
+  });
+});
+
 describe("a text attachment through attachments_download", () => {
   const log = Array.from(
     { length: 12_000 },
