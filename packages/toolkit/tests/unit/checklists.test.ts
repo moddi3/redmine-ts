@@ -353,6 +353,29 @@ describe("checklists_update", () => {
     expect(subjectsOf(result)).toEqual(["A", "B", "Reproduce", "Fix", "Release"]);
   });
 
+  test("keeps the input order of changed items placed at the same position", async () => {
+    const result = await build(fakeRedmine().fetch).call("checklists_update", {
+      issue_id: 7,
+      change: [
+        { id: 3, position: 1 },
+        { id: 2, position: 1 },
+      ],
+    });
+    expect(subjectsOf(result)).toEqual(["Release", "Fix", "Reproduce"]);
+  });
+
+  test("tells apart new items with the same subject by the order they were added", async () => {
+    const result = await build(fakeRedmine().fetch).call("checklists_update", {
+      issue_id: 7,
+      add: [
+        { subject: "X", position: 99 },
+        { subject: "X", position: 1 },
+      ],
+    });
+    expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+    expect(subjectsOf(result)).toEqual(["X", "Reproduce", "Fix", "Release", "X"]);
+  });
+
   test("refuses a delete in no-delete before any request", async () => {
     const redmine = fakeRedmine();
     const seen: Array<unknown> = [];

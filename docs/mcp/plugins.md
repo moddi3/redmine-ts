@@ -53,7 +53,7 @@ One call changes any number of items on one issue:
 | `change`   | Existing items by `id`, each with any of `subject`, `is_done`, `is_section`, and `position`. The ids come from `checklist` in `issue_context` or in the last result. |
 | `delete`   | Ids of items to delete.                                                                                                                                              |
 
-- `position` is the item's place in the list after the call, counted from 1. A place past the end puts the item last, after the new items without a position. Items given the same place keep the order of the call. Without it, a new item goes to the bottom and an existing one stays where it is.
+- `position` is the item's place in the list after the call, counted from 1. A place past the end puts the item last, after the new items without a position. Items given the same place keep the order of the call, with the changed items before the new ones. Without it, a new item goes to the bottom and an existing one stays where it is.
 - `is_section: true` makes the item a section header, which groups the items below it. The plugin leaves sections out when it sets the issue's done ratio from its items.
 - A subject is 1 to 1,000 characters and not blank. The plugin drops a blank one without an error, and answers 422 to a longer one.
 - The tool reads the list, writes every change with one `PUT issues/{id}.json`, and reads the list again. It returns `{issue_id, checklist}`: every item in order, each as `{id, subject, is_done, is_section}`.

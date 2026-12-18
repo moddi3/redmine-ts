@@ -192,10 +192,11 @@ function placedOrder(
   add: ChecklistInput["add"],
   removed: ReadonlyArray<number>,
 ): Array<Slot> {
+  const stored = new Map(before.map((item) => [item.id, item]));
   const placed: Array<{ slot: Slot; position: number }> = [
-    ...before.flatMap((item) => {
-      const position = changes.get(item.id)?.position;
-      return position === undefined ? [] : [{ slot: item, position }];
+    ...[...changes].flatMap(([id, { position }]) => {
+      const item = stored.get(id);
+      return item === undefined || position === undefined ? [] : [{ slot: item, position }];
     }),
     ...add.flatMap(({ position }, index) =>
       position === undefined ? [] : [{ slot: index, position }],
@@ -222,7 +223,7 @@ function unapplied(
   order: ReadonlyArray<Slot> | undefined,
 ): Array<string> {
   const known = new Set(before.map((item) => item.id));
-  const added = after.filter((item) => !known.has(item.id));
+  const added = after.filter((item) => !known.has(item.id)).toSorted((a, b) => a.id - b.id);
   const addedIds = new Map<number, number>();
   for (const [index, { subject }] of add.entries()) {
     const match = added.find((item) => item.subject === subject);
@@ -342,9 +343,10 @@ export function checklistsUpdateTool(access: Access): ToolSpec {
         });
       } catch (error) {
         if (RedmineError.is(error, "not_found")) {
-          const now = await readChecklist(rm, issue_id);
-          const gone = named.filter((id) => !now.some((item) => item.id === id));
-          if (gone.length > 0) {
+          const now = await readChecklist(rm, issue_id).catch(() => undefined);
+          const gone =
+            now === undefined ? [] : named.filter((id) => !now.some((item) => item.id === id));
+          if (now !== undefined && gone.length > 0) {
             throw new ToolError(
               `Issue ${issue_id} has no checklist item ${gone.join(" or ")} any more: the checklist changed since the tool read it. Nothing was changed. checklist holds the items it has.`,
               { kind: "unknown_item", issue_id, item_ids: gone, checklist: now.map(shown) },
