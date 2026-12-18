@@ -70,7 +70,7 @@ Redmine answers 204, so the result is `{"response": null}`. Read the issue to se
 - `issues.json` lists no tags. Only `issues/{id}.json` carries them.
 - `issues_update` refuses `tag_list` and `issues_list` refuses a `tags` filter, so both need `raw_request`.
 - `additional_tags.json` needs `type`. Without it, the answer is 422.
-- Setting wiki tags through the API is unconfirmed, because the live run did not try it. The source supports it. The plugin reads `tag_list` in the wiki page's `safe_attributes=`, which Redmine's API-enabled wiki update calls. Send the page's current `text` with the tags. Redmine saves the body's `text` as the new content, so a body without it fails or blanks the page. A title that does not exist creates a new page. Redmine also drops `tag_list` silently without `add_wiki_tags` or with wiki tags off. The plugin's own `update_tags` route answers HTML only.
+- Setting wiki tags through the API is unconfirmed, because the live run did not try it. The source supports it. The plugin reads `tag_list` in the wiki page's `safe_attributes=`, which Redmine's API-enabled wiki update calls. Send the page's current `text` with the tags. Redmine saves the body's `text` as the new content, and a body without it fails with 422. A title that does not exist creates a new page. Redmine also drops `tag_list` silently without `add_wiki_tags` or with wiki tags off. The plugin's own `update_tags` route answers HTML only.
 
 ## Manage documents with DMSF
 
@@ -126,7 +126,7 @@ The result is `{"response": {"dmsf_files": [{"id": 1, "name": "spec.txt"}], "tot
 
 ### Pitfalls
 
-- Two routes delete on a `POST`, so `no-delete` sends them. `dmsf/files/{id}/delete.json` moves a file to the trash, and with `commit=yes` deletes it for good. `entries.json` with `delete_entries` or `destroy_entries` does the same for many entries. The live run deleted a file for good this way in `no-delete` mode. Only `read-only` stops these routes.
+- Two routes delete on a `POST`, so `no-delete` sends them. `dmsf/files/{id}/delete.json` moves a file to the trash, and with `commit=yes` deletes it for good. `entries.json` with `delete_entries` or `destroy_entries` does the same for many entries. The live run deleted a file for good this way in `no-delete` mode. Of the access modes, only `read-only` stops these routes.
 - Removing `file_delete` from the key's roles does not stop deletion. `entries.json` checks only `folder_manipulation` before it deletes a folder named as `folder-N`. With `destroy_entries`, DMSF destroys that folder, and its files and subfolders go with it. When the agent must not delete, keep both `file_delete` and `folder_manipulation` out of the key's roles, or use `read-only`.
 - `entries.json` answers with a redirect to an HTML page, so `raw_request` reports a 406 error. The copy, move, or delete has already happened. List the target folder to check, and do not repeat the call.
 - `save.json` sets the parent from `dmsf_folder_id`. Without it, the folder moves to the project's root. `save.json` also clears the folder's role and user permissions unless the body repeats them under `permissions`. The live run saw both.
