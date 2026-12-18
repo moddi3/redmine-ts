@@ -359,7 +359,10 @@ function toolFor(entry: CatalogEntry): ToolSpec {
           budgeted: true,
           returnsRanges: true,
           run: async (rm, input, { budget }) =>
-            cutIssue(fitJournals(withDiffs(await record(rm, input), journalUri), budget), budget),
+            cutIssue(
+              fitJournals(await withHashes(withDiffs(await record(rm, input), journalUri)), budget),
+              budget,
+            ),
         };
       }
       if (entry.id === "createIssue") {
@@ -418,7 +421,7 @@ function toolFor(entry: CatalogEntry): ToolSpec {
             const cut = await cutField(page, "text", uri, budget);
             return {
               structured: cut,
-              extra: cut !== page && "text_range" in cut ? [textLink(uri)] : [],
+              extra: "text_range" in cut ? [textLink(uri)] : [],
             };
           },
         };
@@ -505,9 +508,37 @@ function journalsOf(record: JsonObject): Array<JsonObject> {
   return Array.isArray(record.journals) ? record.journals.filter(isJsonObject) : [];
 }
 
+async function hashOf(text: unknown, uri: string): Promise<string | undefined> {
+  return typeof text === "string" && text !== "" ? (await wholeText(text, uri)).hash : undefined;
+}
+
+/** `record` with `<field>_hash` beside its description and each journal's notes, so the budget counts them. */
+async function withHashes(record: Item): Promise<Item> {
+  const id = Number(record.id);
+  const [description, notes] = await Promise.all([
+    hashOf(record.description, descriptionUri(id)),
+    Promise.all(
+      journalsOf(record).map((journal) => hashOf(journal.notes, notesUri(id, Number(journal.id)))),
+    ),
+  ]);
+  return {
+    ...record,
+    ...(description === undefined ? {} : { description_hash: description }),
+    ...(Array.isArray(record.journals)
+      ? {
+          journals: journalsOf(record).map((journal, at) =>
+            notes[at] === undefined ? journal : { ...journal, notes_hash: notes[at] },
+          ),
+        }
+      : {}),
+  };
+}
+
 async function cutIssue(record: Item, budget: ResultBudget) {
   const id = Number(record.id);
   const uri = descriptionUri(id);
+  let issue = await cutField(record, "description", uri, budget);
+  const links: Array<ResourceLink> = "description_range" in issue ? [textLink(uri)] : [];
   const notes = await Promise.all(
     journalsOf(record).map((journal) =>
       typeof journal.notes === "string" && journal.notes !== ""
@@ -515,18 +546,6 @@ async function cutIssue(record: Item, budget: ResultBudget) {
         : undefined,
     ),
   );
-  const hashed = notes.some((whole) => whole !== undefined)
-    ? {
-        ...record,
-        journals: journalsOf(record).map((journal, at) => {
-          const whole = notes[at];
-          return whole === undefined ? journal : { ...journal, notes_hash: whole.hash };
-        }),
-      }
-    : record;
-  let issue = await cutField(hashed, "description", uri, budget);
-  const links: Array<ResourceLink> =
-    issue !== hashed && "description_range" in issue ? [textLink(uri)] : [];
   for (const [at, whole] of [...notes.entries()].toReversed()) {
     if (budget.size(issue) <= budget.bytes) {
       break;

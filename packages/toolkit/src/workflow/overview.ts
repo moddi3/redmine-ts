@@ -15,7 +15,7 @@ export interface Overview {
 
 /**
  * The start of `text` that takes `overviewSize` bytes as JSON, as range 0 of `uri`, or undefined when the text is
- * smaller or when `field` and `<field>_range` would take as many bytes as `field` whole.
+ * smaller or when `field` and `<field>_range` would take as many bytes as `field` whole with `<field>_hash`.
  */
 export async function overview(
   text: string,
@@ -41,7 +41,8 @@ export async function overview(
     },
   };
   const shown = { [field]: cut.text, [`${field}_range`]: cut.range };
-  return budget.size(shown) < budget.size({ [field]: text }) ? cut : undefined;
+  const whole = { [field]: text, [`${field}_hash`]: hash };
+  return budget.size(shown) < budget.size(whole) ? cut : undefined;
 }
 
 export function textReadLine(
