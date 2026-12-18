@@ -203,8 +203,8 @@ const isHigh = (text: string, at: number) => /[\uD800-\uDBFF]/.test(text.charAt(
 const isLow = (text: string, at: number) => /[\uDC00-\uDFFF]/.test(text.charAt(at));
 
 /**
- * `record` with the first range of `field` and `<field>_range` beside it, or with `<field>_hash` beside the whole
- * text when it fits. An empty text gets neither.
+ * `record` with the first range of `field` and `<field>_range` in place of any `<field>_hash`, or with `<field>_hash`
+ * beside the whole text when it fits. An empty text gets neither.
  */
 export async function cutField(
   record: JsonObject,
@@ -216,9 +216,10 @@ export async function cutField(
   if (typeof text !== "string" || text === "") {
     return record;
   }
+  const { [`${field}_hash`]: _, ...rest } = record;
   return cutText(await wholeText(text, uri), 0, budget, "offset", true, (part, range, cut) =>
     cut
-      ? { ...record, [field]: part, [`${field}_range`]: range }
+      ? { ...rest, [field]: part, [`${field}_range`]: range }
       : { ...record, [`${field}_hash`]: range.hash },
   );
 }

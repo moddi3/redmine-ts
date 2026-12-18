@@ -1596,10 +1596,13 @@ describe("journals under the result budget", () => {
     expect(await context(client, { journals: 3 })).toEqual(two);
   });
 
-  it("keeps a note whole when its range takes as many bytes as the part it replaces, and cuts one a character longer", async () => {
-    const TIE = 146;
+  it("keeps a note whole when its range takes as many bytes as the part it replaces with its hash, and cuts one a character longer", async () => {
+    const TIE = 118;
     const tied = "t".repeat(overviewLetters(1000) + TIE);
-    expect(bytes(await notesOverview(tied, 1, 1000))).toBe(bytes({ notes: tied }));
+    const { hash } = await wholeText(tied, "redmine://issues/7/journals/1/notes");
+    expect(bytes(await notesOverview(tied, 1, 1000))).toBe(
+      bytes({ notes: tied, notes_hash: hash }),
+    );
     const notesOf = async (text: string) => {
       const { client } = await serve(
         withJournals([journal(1, [], text)]),
@@ -1608,7 +1611,7 @@ describe("journals under the result budget", () => {
       );
       return (await context(client, {})).journals[0];
     };
-    expect(await notesOf(tied)).toMatchObject({ notes: tied });
+    expect(await notesOf(tied)).toMatchObject({ notes: tied, notes_hash: hash });
     expect(await notesOf(tied)).not.toHaveProperty("notes_range");
     const longer = `${tied}t`;
     expect(await notesOf(longer)).toMatchObject(await notesOverview(longer, 1, 1000));
@@ -2068,7 +2071,7 @@ describe("redmine://issues/{id}", () => {
     }
   });
 
-  it("keeps a description whole when its range is as long as the part it replaces, and cuts one a character longer", async () => {
+  it("keeps a description whole when its range is as long as the part it replaces with its hash, and cuts one a character longer", async () => {
     const lines = async (description: string) => {
       const { client } = await serve({
         ...ROUTES,
@@ -2077,7 +2080,7 @@ describe("redmine://issues/{id}", () => {
       const { contents } = await client.readResource({ uri: "redmine://issues/7" });
       return textContents(contents)[0]!.text.split("\n");
     };
-    const tied = OVERVIEW + 149;
+    const tied = OVERVIEW + 115;
     expect(await lines("d".repeat(tied))).toContain(`> ${"d".repeat(tied)}`);
     expect(await lines("d".repeat(tied + 1))).toEqual(
       expect.arrayContaining([

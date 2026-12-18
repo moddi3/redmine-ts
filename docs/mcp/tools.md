@@ -299,7 +299,7 @@ A list pages through its items, but one record can hold a text that alone passes
 | `attachments_download`                                | The `text` of a text attachment up to 5 MiB     | `text_range`              | none                     | `text_read`                          |
 | `raw_request`                                         | The response's compact JSON, in `response_text` | `response_range`          | none                     | `raw_request` with `response_offset` |
 
-A text comes whole, with no range field and no link, while the whole result fits the budget or the range would hold all of it. A whole text that is not empty carries the hash field from the table beside it. That field holds the `hash` the text's range would carry. [`text_edit`](workflow-tools.md#edit-a-long-text-with-text_edit) takes that `hash`, so an edit needs no `text_read` first. An empty text carries neither field.
+A text comes whole, with no range field and no link, while the whole result fits the budget or the range would hold all of it. A whole text that is not empty carries the hash field from the table beside it. That field holds the `hash` the text's range would carry, and the [result budget](#result-size) counts it. [`text_edit`](workflow-tools.md#edit-a-long-text-with-text_edit) takes that `hash`, so an edit needs no `text_read` first. An empty text carries neither field.
 
 A text that does not come whole was cut. The field holds one range of the text, and the range field beside it holds `{offset, next_offset, total_length, remaining, uri, hash}`:
 
