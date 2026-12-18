@@ -1,9 +1,11 @@
+import { jsonBytes } from "../result-budget.ts";
 import type { ResultBudget } from "../result-budget.ts";
-import { snap, wholeText } from "../text-range.ts";
+import { endWithin, wholeText } from "../text-range.ts";
 import type { TextRange } from "../text-range.ts";
 
-export function overviewSize(_budget: ResultBudget): number {
-  return 4000;
+/** The bytes an overview's text takes as JSON: an eighth of the budget. */
+export function overviewSize({ bytes }: ResultBudget): number {
+  return Math.floor(bytes / 8);
 }
 
 export interface Overview {
@@ -12,8 +14,8 @@ export interface Overview {
 }
 
 /**
- * The first `overviewSize` characters of `text` as range 0 of `uri`, or undefined when the text is shorter or when
- * `field` and `<field>_range` would take as many bytes as `field` whole.
+ * The start of `text` that takes `overviewSize` bytes as JSON, as range 0 of `uri`, or undefined when the text is
+ * smaller or when `field` and `<field>_range` would take as many bytes as `field` whole.
  */
 export async function overview(
   text: string,
@@ -22,10 +24,10 @@ export async function overview(
   budget: ResultBudget,
 ): Promise<Overview | undefined> {
   const size = overviewSize(budget);
-  if (text.length <= size) {
+  if (jsonBytes(text) <= size) {
     return undefined;
   }
-  const end = snap(text, size);
+  const end = endWithin(text, 0, size);
   const { hash } = await wholeText(text, uri);
   const cut = {
     text: text.slice(0, end),

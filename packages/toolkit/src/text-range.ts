@@ -99,10 +99,7 @@ export function cutText<T, Uri extends string | null = string>(
   let room = longest(rest, (count) => fits(part(offset + count)));
   if (paged) {
     const floor = Math.floor(budget.bytes * ROOM_FLOOR);
-    room = Math.max(
-      room,
-      longest(rest, (count) => jsonBytes(text.slice(offset, offset + count)) <= floor),
-    );
+    room = Math.max(room, jsonRoom(text, offset, floor));
   } else if (room === 1 && isHigh(text, offset)) {
     room = 0;
   }
@@ -126,6 +123,21 @@ function longest(count: number, fits: (count: number) => boolean): number {
     }
   }
   return low;
+}
+
+/**
+ * Where a part from `offset` ends when its text takes at most `bytes` as JSON: at a line break in the second half of
+ * the part when one falls there, and never inside a character.
+ */
+export function endWithin(text: string, offset: number, bytes: number): number {
+  return partEnd(text, offset, offset + jsonRoom(text, offset, bytes));
+}
+
+function jsonRoom(text: string, offset: number, bytes: number): number {
+  return longest(
+    text.length - offset,
+    (count) => jsonBytes(text.slice(offset, offset + count)) <= bytes,
+  );
 }
 
 function partEnd(text: string, offset: number, end: number): number {

@@ -350,12 +350,12 @@ describe("a long description and a long note", () => {
     const result = await callOk<Context>(client, "issue_context", { issue_id: 7, journals: 1 });
     expect(bytes(result.structuredContent)).toBeLessThanOrEqual(32_000);
     const [entry] = result.structuredContent.journals;
-    expect(entry!.notes).toBe(notes.slice(0, 4000));
+    expect(entry!.notes).toBe(notes.slice(0, 3998));
     expect(entry!.notes_range).toEqual({
       offset: 0,
-      next_offset: 4000,
+      next_offset: 3998,
       total_length: 90_000,
-      remaining: 86_000,
+      remaining: 86_002,
       uri: "redmine://issues/7/journals/81/notes",
       hash: hashOf(notes),
     });
@@ -384,10 +384,15 @@ describe("a long description and a long note", () => {
     const { issue, journals } = result.structuredContent;
     expect(issue.description_range).toMatchObject({
       offset: 0,
-      next_offset: 4000,
+      next_offset: issue.description.length,
       uri: "redmine://issues/7/description",
       hash: hashOf(description),
     });
+    expect(issue.description.endsWith("\n")).toBe(true);
+    expect(bytes(issue.description)).toBeLessThanOrEqual(4000);
+    expect(
+      bytes(`${issue.description}${description.slice(issue.description.length).split("\n")[0]}\n`),
+    ).toBeGreaterThan(4000);
     expect(links(result)).toEqual([
       "redmine://issues/7/description",
       "redmine://issues/7/journals/81/notes",
@@ -481,7 +486,7 @@ describe("a long description and a long note", () => {
     expect(page.journals.map((entry) => entry.id)).toEqual(ids);
     expect(links(result)).toEqual(ids.map((id) => `redmine://issues/7/journals/${id}/notes`));
     for (const entry of page.journals) {
-      expect(entry.notes_range).toMatchObject({ offset: 0, next_offset: 4000 });
+      expect(entry.notes_range).toMatchObject({ offset: 0, next_offset: 3998 });
       const rest = await readRest(client, entry.notes_range!);
       expect([entry.notes, ...rest.map((part) => part.text)].join("")).toBe(long(entry.id));
     }
