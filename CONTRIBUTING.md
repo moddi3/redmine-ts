@@ -26,6 +26,8 @@ Run these from the repository root:
 
 The lint rules come from [`@cloudflare/oxlint-config`](https://github.com/cloudflare/oxlint-config), set up in the root `vite.config.ts`. The project turns rules off or narrows them there under `lint.rules` and `lint.overrides`.
 
+The repository's own rules live in `tools/oxlint-plugin/`: a suppression says why after `--`, and a comment says what the code cannot, in four lines or fewer, unless it is a license, links its source, or is JSDoc on the public API.
+
 `vp check --fix` formats the files it can. A pull request is ready for review when `vp run ready` passes.
 
 `vp run` caches results by input files. To force a rerun, as CI does, add `--no-cache`, for example `vp run --no-cache -r test`.
