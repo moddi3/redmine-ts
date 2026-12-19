@@ -30,7 +30,6 @@ export default defineRule({
           }
         }
 
-        // Stacked directives share the explanation above the first of them.
         const explainedAbove = (directive: Comment): boolean => {
           let above = ownLineCommentsByEndLine.get(directive.loc.start.line - 1);
           while (
@@ -53,7 +52,6 @@ export default defineRule({
           context.report({ loc: directive.node.loc, messageId: "missingReason" });
         }
 
-        // TypeScript reads the text after its directive as the description.
         for (const comment of comments) {
           const after = TS_DIRECTIVE_PATTERN.exec(comment.value)?.[1];
           if (

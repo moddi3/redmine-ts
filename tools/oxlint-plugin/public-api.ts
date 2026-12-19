@@ -5,7 +5,6 @@ const RE_EXPORT_PATTERN = /^export\s+(?:type\s+)?(?:\*|\{[^}]*\})\s*from\s*["'](
 
 const cache = new Map<string, ReadonlySet<string>>();
 
-/** The entry files and every file they re-export from, as absolute paths. */
 export function publicApiFiles(cwd: string, entries: ReadonlyArray<string>): ReadonlySet<string> {
   const key = `${cwd}\0${entries.join("\0")}`;
   const cached = cache.get(key);

@@ -66,7 +66,6 @@ export default defineConfig({
         },
       },
       {
-        // Its JSDoc comes from the spec and documents the client's methods and filters in the editor.
         files: ["packages/sdk/src/generated/**"],
         rules: { "redmine/no-low-value-comments": "off" },
       },

@@ -2,11 +2,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
-// Checks the Markdown: a relative link, or a GitHub link to this repository on main or a commit,
-// names a file that exists and, with an anchor, a heading on it. A package README links by
-// absolute URL, because npm ships it without docs/. Every fence names its language, and TypeScript
-// sits in a bare ```ts fence on a page a docs test reads, the only form the tests read.
-
 const root = resolve(import.meta.dirname, "..");
 const repoUrl =
   /^https:\/\/(?:github\.com\/moddi3\/redmine-ts\/(?:blob|tree)|raw\.githubusercontent\.com\/moddi3\/redmine-ts)\/([^/#]+)(?:\/([^#]*))?(?:#(.*))?$/;

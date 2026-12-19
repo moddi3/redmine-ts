@@ -12,7 +12,6 @@ const LICENSE_PATTERN = /^!|@license|\bcopyright\b|\bSPDX-License-Identifier\b/i
 const DIVIDER_LINE_PATTERN = /^(?:[-=*#~_/+]{3,}.*|.*[-=*#~_]{3,})$/u;
 const TEST_STEP_PATTERN = /^(?:arrange|act|assert|given|when|then)\s*[:.]?$/iu;
 const TASK_MARKER_PATTERN = /\b(?:TODO|FIXME|XXX|HACK)\b/u;
-// `owner/repo#123` names another tracker; a bare `#123` points nowhere outside this repository.
 const BARE_ISSUE_REF_PATTERN = /(?<![\w/&#-])#[1-9]\d{0,5}(?![\w-])/u;
 const CODE_SPAN_PATTERN = /`[^`]*`/gu;
 const JSDOC_TYPE_PATTERN = /^@(?:param|returns?|type|typedef)\s+\{/u;
@@ -76,12 +75,10 @@ export default defineRule({
   create(context) {
     const { sourceCode } = context;
     const isTypeScript = TS_FILE_PATTERN.test(context.filename);
-    // AST only: every JSDoc block in a file the published entries re-export from counts as public API.
     const isPublicFile = publicApiFiles(context.cwd, publicEntries(context.options[0])).has(
       context.physicalFilename,
     );
 
-    // Consecutive `//` lines at one indent read as one comment.
     const groups: Array<Group> = [];
     for (const comment of sourceCode.getAllComments()) {
       const group = groups.at(-1);
