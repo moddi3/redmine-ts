@@ -13,6 +13,7 @@
   "devDependencies": {
     "@changesets/cli": "catalog:",
     "@cloudflare/oxlint-config": "catalog:",
+    "dependency-cruiser": "catalog:",
     "knip": "catalog:",
     "tsrs": "catalog:",
     "vite-plus": "catalog:"
