@@ -7,7 +7,7 @@ export default defineConfig({
   pack: {
     entry: ["src/index.ts", "src/catalog.ts"],
     dts: {
-      generator: "tsgo",
+      generator: "tsrs",
     },
     exports: true,
     publint: { level: "error" },

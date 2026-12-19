@@ -16,7 +16,7 @@ export default defineConfig({
       cli: "src/cli.ts",
     },
     dts: {
-      generator: "tsgo",
+      generator: "tsrs",
     },
     // The command is redmine-mcp; without a name, tsdown names it after the package, mcp.
     exports: { exclude: ["cli"], bin: { "redmine-mcp": "./src/cli.ts" } },

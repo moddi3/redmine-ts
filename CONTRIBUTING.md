@@ -31,6 +31,8 @@ The repository's own rules live in `tools/oxlint-plugin/`: a suppression says wh
 
 A published package's `src/` exports nothing only for its tests. A test reaches the code through the public API, such as `createRedmine`, `createRedmineTools`, or the server.
 
+[tsrs](https://github.com/oxc-project/tsrs) runs the type check, the type-aware lint rules, and the declaration emit of every build. The repository installs no `typescript` package, so editors do not find a workspace TypeScript on their own. On macOS and Linux, in VS Code, install the TypeScript 7 extension (`TypeScriptTeam.native-preview`) and set `"js/ts.experimental.useTsgo": true` and `"js/ts.tsdk.path": "./node_modules/tsrs/tsdk"` in the workspace settings. Other editors run `node_modules/.bin/tsrs --lsp --stdio` as the language server.
+
 `vp check --fix` formats the files it can. A pull request is ready for review when `vp run ready` passes.
 
 `vp run` caches results by input files. To force a rerun, as CI does, add `--no-cache`, for example `vp run --no-cache -r test`.

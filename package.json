@@ -14,6 +14,7 @@
     "@changesets/cli": "catalog:",
     "@cloudflare/oxlint-config": "catalog:",
     "knip": "catalog:",
+    "tsrs": "catalog:",
     "vite-plus": "catalog:"
   },
   "devEngines": {
