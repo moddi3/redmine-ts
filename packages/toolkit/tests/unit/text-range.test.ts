@@ -3,11 +3,11 @@ import { describe, expect, it } from "vite-plus/test";
 import { jsonBytes } from "../../src/result-budget.ts";
 import { cutTail, cutText, rangeOf, startWithin, wholeText } from "../../src/text-range.ts";
 import type { TextRange } from "../../src/text-range.ts";
+import { isHigh, isLow } from "../../src/workflows/text-units.ts";
 import { longText, settings } from "../../../sdk/tests/properties.ts";
 
 /** Whether `at` falls between the two halves of a surrogate pair. */
-const splits = (text: string, at: number): boolean =>
-  /[\uD800-\uDBFF]/.test(text.charAt(at - 1)) && /[\uDC00-\uDFFF]/.test(text.charAt(at));
+const splits = (text: string, at: number): boolean => isHigh(text, at - 1) && isLow(text, at);
 
 const budgetBytes = fc.integer({ min: 120, max: 600 });
 

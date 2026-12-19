@@ -209,7 +209,7 @@ const fileFailure = (body: string) => ({
 interface Cut {
   readonly name: string;
   /** Where the text is cut, in characters of the text that holds the key. */
-  readonly cut: () => number | Promise<number>;
+  readonly cut: number;
   /** Everything sent back for a text with the key at `at`, checked to have been cut. */
   readonly sent: (at: number) => Promise<Array<string>>;
 }
@@ -228,7 +228,7 @@ const resource = () => plain.readText("redmine://issues/7");
 const CUTS: ReadonlyArray<Cut> = [
   {
     name: "a description cut to its overview",
-    cut: () => OVERVIEW,
+    cut: OVERVIEW,
     sent: (at) =>
       sentOnce(
         context({ journals: 0 }),
@@ -238,7 +238,7 @@ const CUTS: ReadonlyArray<Cut> = [
   },
   {
     name: "a note cut to its overview",
-    cut: () => OVERVIEW,
+    cut: OVERVIEW,
     sent: (at) =>
       sentOnce(
         context({ journals: 1 }),
@@ -248,7 +248,7 @@ const CUTS: ReadonlyArray<Cut> = [
   },
   {
     name: "a journal's diff stopped at 1000 characters",
-    cut: () => CHANGE_CAP_CUTS_THAT_LINE_AT,
+    cut: CHANGE_CAP_CUTS_THAT_LINE_AT,
     sent: (at) =>
       sentOnce(
         context({ journals: 1 }),
@@ -258,7 +258,7 @@ const CUTS: ReadonlyArray<Cut> = [
   },
   {
     name: "a custom field's diff stopped at 1000 characters",
-    cut: () => CHANGE_CAP_CUTS_THAT_LINE_AT,
+    cut: CHANGE_CAP_CUTS_THAT_LINE_AT,
     sent: (at) =>
       sentOnce(
         context({ journals: 1 }),
@@ -275,7 +275,7 @@ const CUTS: ReadonlyArray<Cut> = [
   },
   {
     name: "the excerpt of a long line, cut 40 characters before its change",
-    cut: () => CHANGE_AT - EXCERPT_LEAD,
+    cut: CHANGE_AT - EXCERPT_LEAD,
     sent: (at) => {
       const old = keyAt(at, 700, "y");
       const edited = `${old.slice(0, CHANGE_AT)}CHANGED${old.slice(CHANGE_AT)}`;
@@ -288,7 +288,7 @@ const CUTS: ReadonlyArray<Cut> = [
   },
   {
     name: "a description on one line past 350 characters, which shows as a diff",
-    cut: () => 350,
+    cut: 350,
     sent: (at) =>
       sentOnce(
         context({ journals: 1 }),
@@ -298,7 +298,7 @@ const CUTS: ReadonlyArray<Cut> = [
   },
   {
     name: "the issue resource",
-    cut: () => RESOURCE_OVERVIEW,
+    cut: RESOURCE_OVERVIEW,
     sent: (at) =>
       sentOnce(
         resource,
@@ -308,7 +308,7 @@ const CUTS: ReadonlyArray<Cut> = [
   },
   {
     name: "a note in the issue resource",
-    cut: () => RESOURCE_OVERVIEW,
+    cut: RESOURCE_OVERVIEW,
     sent: (at) =>
       sentOnce(
         resource,
@@ -318,7 +318,7 @@ const CUTS: ReadonlyArray<Cut> = [
   },
   {
     name: "the start of a raw_request response over the budget",
-    cut: () => RAW_RESPONSE_KEPT - '{"text":"'.length,
+    cut: RAW_RESPONSE_KEPT - '{"text":"'.length,
     sent: (at) =>
       sentOnce(
         () => tiny.call("raw_request", { method: "GET", path: "custom.json" }),
@@ -328,7 +328,7 @@ const CUTS: ReadonlyArray<Cut> = [
   },
   {
     name: "a JSON error body that the client cuts at 2 KiB",
-    cut: () => ERROR_KEPT - '{"error":"'.length,
+    cut: ERROR_KEPT - '{"error":"'.length,
     sent: (at) =>
       sentOnce(
         () => plain.call("raw_request", { method: "GET", path: "custom.json" }),
@@ -338,7 +338,7 @@ const CUTS: ReadonlyArray<Cut> = [
   },
   {
     name: "an HTML error page that the client cuts at 2 KiB",
-    cut: () => ERROR_KEPT,
+    cut: ERROR_KEPT,
     sent: (at) =>
       sentOnce(
         () => plain.call("raw_request", { method: "GET", path: "custom.json" }),
@@ -354,7 +354,7 @@ const CUTS: ReadonlyArray<Cut> = [
   },
   {
     name: "the failure of attachments_download, cut at 2 KiB",
-    cut: () => ERROR_KEPT,
+    cut: ERROR_KEPT,
     sent: (at) =>
       sentOnce(
         () => plain.call("attachments_download", { attachment_id: 30 }),
@@ -364,7 +364,7 @@ const CUTS: ReadonlyArray<Cut> = [
   },
   {
     name: "the failure of attachments_save, cut at 2 KiB",
-    cut: () => ERROR_KEPT,
+    cut: ERROR_KEPT,
     sent: (at) =>
       sentOnce(
         () => plain.call("attachments_save", { attachment_id: 30 }),
@@ -374,7 +374,7 @@ const CUTS: ReadonlyArray<Cut> = [
   },
   {
     name: "the ranges of a text attachment, from attachments_download and text_read",
-    cut: () => logCut,
+    cut: logCut,
     sent: (at) => readLog(keyAt(at, LONG_LOG)),
   },
 ];
@@ -408,7 +408,7 @@ describe("the credential across a cut", () => {
         async (name, credential, place) => {
           const { cut, sent } = CUTS.find((one) => one.name === name)!;
           // From the key's last character just past the cut to its first just before it.
-          const at = (await cut()) - credential.length + 1 + (place % (credential.length - 1));
+          const at = cut - credential.length + 1 + (place % (credential.length - 1));
           key = credential;
           for (const text of await sent(at)) {
             expect(keyParts(text), `${name}, key at ${at}`).toEqual([]);
