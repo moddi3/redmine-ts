@@ -88,7 +88,7 @@ const ARRAY_STYLES = { brackets: "brackets", comma: "csv", repeat: "repeat" } as
 export interface Core<V extends RedmineVersion, A extends Access = "full"> {
   /** A derived client sharing the engine and its concurrency limit, e.g. `rm.with({ as: "jsmith" })`. */
   with(defaults: CallOptions): Redmine<V, A>;
-  // oxlint-disable-next-line quality/no-unknown-returns
+  // oxlint-disable-next-line quality/no-unknown-returns -- the body is whatever Redmine answers; callers narrow it
   request(request: RawRequest<AllowedMethods[A]>, options?: CallOptions): Promise<unknown>;
   readonly version: V | undefined;
 }
@@ -153,7 +153,7 @@ export function createRedmine<
       request: async (raw, options) => engine.call(rawOp(raw), rawInput(raw), merge(options)),
       version: config.version,
     };
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the namespaces come from the same table as the Redmine type
     return Object.freeze({ ...namespaces, ...core }) as Redmine<V, A>;
   };
 

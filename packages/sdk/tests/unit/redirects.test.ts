@@ -1,11 +1,11 @@
 import { createServer } from "node:http";
 import type { IncomingHttpHeaders, Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { resolveConfig } from "../../src/core/config.ts";
 import type { Auth, RedmineConfig, SdkEvent } from "../../src/core/config.ts";
 import { createEngine } from "../../src/core/engine.ts";
 import type { Download } from "../../src/core/files.ts";
+import { portOf } from "../input.ts";
 import { failure } from "./fixtures/fake-fetch.ts";
 import { ops } from "./fixtures/registry.ts";
 
@@ -55,8 +55,7 @@ async function listen(route: (path: string) => Answer) {
     server.listen(0, resolve);
   });
   servers.push(server);
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  const { port } = server.address() as AddressInfo;
+  const port = portOf(server);
   return { port, origin: `http://127.0.0.1:${port}`, otherHost: `http://localhost:${port}`, seen };
 }
 
@@ -398,7 +397,7 @@ describe("attachment downloads", () => {
             ? to("https://cdn.test/signed?sig=2", 307)
             : { status: 200, headers: { "content-type": "image/png" }, body: "file bytes" },
         );
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the engine returns unknown here; these ops return a Download
         const download = (await engineAt(`${server.origin}/redmine`, {
           auth,
           fetch: tls.fetch,
@@ -499,7 +498,7 @@ describe("attachment downloads", () => {
         ? { status: 200, body: "file bytes" }
         : to("/redmine/attachments/download/7/b.txt"),
     );
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the engine returns unknown here; this op returns a Download
     const download = (await engineAt(`${server.origin}/redmine`).call(ops.downloadAttachmentFile, {
       attachment_id: 7,
       filename: "a.txt",

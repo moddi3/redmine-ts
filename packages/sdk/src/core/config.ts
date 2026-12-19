@@ -276,7 +276,7 @@ function parseBase(raw: string | URL): BaseUrl {
   if (!url.pathname.endsWith("/")) {
     url.pathname += "/";
   }
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BaseUrl brands the URL normalized above
   return url as BaseUrl;
 }
 
