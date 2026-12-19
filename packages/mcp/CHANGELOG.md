@@ -1,5 +1,13 @@
 # @redmine-ts/mcp
 
+## 0.25.1
+
+### Patch Changes
+
+- 1c193cc: The OAuth server now refuses a token, code or state that differs from the one it issued only in the unused bits of its last character. It used to read such a value as the one it issued. A client that sends back each value as it got it sees no change.
+- Updated dependencies [a2bb85d]
+  - @redmine-ts/toolkit@0.25.1
+
 ## 0.25.0
 
 ### Minor Changes
