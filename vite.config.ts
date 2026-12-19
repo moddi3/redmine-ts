@@ -41,6 +41,11 @@ export default defineConfig({
     },
     overrides: [
       {
+        // dependency-cruiser follows only literal specifiers.
+        files: ["packages/**"],
+        rules: { "import/no-dynamic-require": ["error", { esmodule: true }] },
+      },
+      {
         files: ["packages/*/tests/**"],
         rules: {
           "unicorn/consistent-function-scoping": "off",
@@ -107,6 +112,7 @@ export default defineConfig({
         cache: false,
       },
       release: { command: "vp run -r build && changeset publish", cache: false },
+      "deps:check": { command: "node scripts/check-deps.ts", cache: false },
       evals: { command: "node packages/evals/src/cli.ts", cache: false },
       // The first run hides config hints: knip calls the generator's "!" entry
       // redundant, because the gen script already makes it an entry, though not a production one.

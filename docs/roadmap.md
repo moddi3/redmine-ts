@@ -365,7 +365,7 @@ Bodies that are still arriving share a per-handler budget, `maxBodyBytesInFlight
 
 Redmine returns journal details with ids as strings, such as `status_id` from `"1"` to `"2"`. A normalizer turns those ids into names through the same cached lookups. The readable diff is the main input that a triage agent needs. `issue_context` depends on the normalizer.
 
-The MCP part is done. The normalizer lives in `packages/toolkit/src/workflows/journals.ts`, with the name lookups it needs. `issues_get` shows a long description change, or a multi-line custom field change, with the same diff. [#200](https://github.com/moddi3/redmine-ts/issues/200) plans to export it from the `@redmine-ts/toolkit/workflows` entry, so that scripts get the same diff. A test checks that no file in `packages/toolkit/src/workflows/` reaches zod, as that entry requires, so the entry can export the normalizer unchanged.
+The MCP part is done. The normalizer lives in `packages/toolkit/src/workflows/journals.ts`, with the name lookups it needs. `issues_get` shows a long description change, or a multi-line custom field change, with the same diff. [#200](https://github.com/moddi3/redmine-ts/issues/200) plans to export it from the `@redmine-ts/toolkit/workflows` entry, so that scripts get the same diff. `vp run deps:check` checks that no file in `packages/toolkit/src/workflows/` reaches zod, as that entry requires, so the entry can export the normalizer unchanged.
 
 ### Inline uploads in create and update
 

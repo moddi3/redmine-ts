@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@redmine-ts/sdk": ["./packages/sdk/src/index.ts"],
+      "@redmine-ts/sdk/catalog": ["./packages/sdk/src/catalog.ts"],
+      "@redmine-ts/toolkit": ["./packages/toolkit/src/index.ts"],
+      "@redmine-ts/toolkit/node": ["./packages/toolkit/src/node.ts"],
+      "@redmine-ts/toolkit/workflows": ["./packages/toolkit/src/workflows.ts"],
+      "@redmine-ts/mcp": ["./packages/mcp/src/index.ts"],
+      "@redmine-ts/mcp/node": ["./packages/mcp/src/node.ts"],
+      "#validator": ["./packages/toolkit/src/validator/ajv.ts"]
+    }
+  }
+}
