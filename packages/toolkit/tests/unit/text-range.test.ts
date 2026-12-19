@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 import { jsonBytes } from "../../src/result-budget.ts";
-import { cutTail, cutText, startWithin, wholeText } from "../../src/text-range.ts";
+import { cutTail, cutText, rangeOf, startWithin, wholeText } from "../../src/text-range.ts";
 import type { TextRange } from "../../src/text-range.ts";
 import { longText, settings } from "../../../sdk/tests/properties.ts";
 
@@ -121,6 +121,54 @@ describe("startWithin", () => {
         const end = startWithin(text, bytes);
         expect(jsonBytes(text.slice(0, end))).toBeLessThanOrEqual(bytes);
         expect(splits(text, end)).toBe(false);
+      }),
+      settings(),
+    );
+  });
+});
+
+describe("cutTail", () => {
+  const tail = async (text: string, bytes: number) =>
+    cutTail(await wholeText(text, "u"), { bytes, size: jsonBytes }, (part, range) => ({
+      text: part,
+      range,
+    }));
+
+  it("returns a suffix of the text that fits and starts on a whole character", async () => {
+    await fc.assert(
+      fc.asyncProperty(longText, budgetBytes, async (text, bytes) => {
+        const page = await tail(text, bytes);
+        const start = text.length - page.text.length;
+        expect(text.endsWith(page.text)).toBe(true);
+        expect(page.range).toMatchObject({ offset: start, next_offset: null, remaining: 0 });
+        expect(splits(text, start)).toBe(false);
+        expect(jsonBytes(page) <= bytes || jsonBytes(page.text) <= Math.floor(bytes / 4)).toBe(
+          true,
+        );
+      }),
+      settings(),
+    );
+  });
+
+  it("returns the longest suffix that fits, one byte under, at and over its size", async () => {
+    // Without line breaks or surrogate pairs the suffix starts where the budget allows, and from 80 characters on
+    // the quarter of the budget that a paged part always gets holds fewer.
+    const flat = fc.string({
+      unit: fc.constantFrom("a", "é", " ", '"', "\\", "\r"),
+      minLength: 220,
+      maxLength: 600,
+    });
+    await fc.assert(
+      fc.asyncProperty(flat, fc.integer({ min: 80, max: 200 }), async (text, wanted) => {
+        const whole = await wholeText(text, "u");
+        const start = text.length - wanted;
+        const exact = jsonBytes({
+          text: text.slice(start),
+          range: rangeOf(whole, start, text.length),
+        });
+        expect((await tail(text, exact - 1)).text.length).toBeLessThan(wanted);
+        expect((await tail(text, exact)).text.length).toBeGreaterThanOrEqual(wanted);
+        expect((await tail(text, exact + 1)).text.length).toBeGreaterThanOrEqual(wanted);
       }),
       settings(),
     );
