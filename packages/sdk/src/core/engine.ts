@@ -440,7 +440,9 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
 function notifyObserver(observe: () => void): void {
   try {
     observe();
-  } catch {}
+  } catch {
+    // An observer's error must not fail the call it observes.
+  }
 }
 
 function classify(
