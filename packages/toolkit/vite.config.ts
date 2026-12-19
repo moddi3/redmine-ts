@@ -17,7 +17,7 @@ export default defineConfig({
     },
     deps: { neverBundle: ["#validator"] },
     dts: {
-      generator: "tsgo",
+      generator: "tsrs",
     },
     exports: { exclude: ["validator/ajv", "validator/cfworker"] },
     publint: { level: "error" },
