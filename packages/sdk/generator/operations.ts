@@ -81,7 +81,7 @@ const ID_CAPS = new Map<Cap, ReadonlyArray<string>>([
   ["contains", ["~"]],
 ]);
 
-export interface Filter {
+interface Filter {
   name: string;
   spec: FilterSpec;
   caps: Array<Cap>;
@@ -97,7 +97,7 @@ export function filterDoc(prose: FilterProse, since: string | undefined): string
   return jsDoc(`${prose.description}${raw}`, sinceTag(since));
 }
 
-export interface Descriptor {
+interface Descriptor {
   id: string;
   method: HttpMethod;
   path: string;

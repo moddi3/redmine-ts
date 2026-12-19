@@ -338,7 +338,7 @@ async function open(token: string, sealed: string | undefined): Promise<LinkReco
       await keyOf(token),
       bytes.subarray(IV_BYTES),
     );
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- AES-GCM authenticated it, so this server wrote the record
     return JSON.parse(new TextDecoder().decode(plain)) as LinkRecord;
   } catch {
     return undefined;

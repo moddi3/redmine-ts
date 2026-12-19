@@ -1,11 +1,4 @@
-export type Purpose =
-  | "registration"
-  | "browser"
-  | "consent"
-  | "state"
-  | "code"
-  | "access"
-  | "refresh";
+type Purpose = "registration" | "browser" | "consent" | "state" | "code" | "access" | "refresh";
 
 export interface Sealer {
   seal<T extends object>(purpose: Purpose, payload: T, ttlSeconds?: number): Promise<string>;
@@ -89,7 +82,7 @@ export function createSealer({ current, previous }: SealerSecrets, issuer: strin
         } catch {
           continue;
         }
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- AES-GCM authenticated it, so this server sealed the payload
         const payload = JSON.parse(new TextDecoder().decode(plain)) as T & { exp?: number };
         return payload.exp === undefined || payload.exp > nowSeconds() ? payload : undefined;
       }

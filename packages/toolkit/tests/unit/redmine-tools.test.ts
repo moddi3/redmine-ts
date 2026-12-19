@@ -1,12 +1,13 @@
 import type { Access } from "@redmine-ts/sdk";
 import { describe, expect, test } from "vite-plus/test";
 import { createRedmineTools, UnknownToolError } from "../../src/index.ts";
-import { INSTRUCTIONS_KEPT_BY_EVERY_CLIENT } from "../../src/tool-layer.ts";
 import { TOOL_GROUPS, TOOL_NAMES } from "../../src/tool-groups.ts";
 import type { Tier } from "../../src/index.ts";
 import { asInput } from "../input.ts";
 import { sampleArgs } from "../sample-args.ts";
 import { nonAdminToolCount, toolCount } from "../tool-counts.ts";
+
+const INSTRUCTIONS_KEPT_BY_EVERY_CLIENT = 512;
 
 const ACCESS: ReadonlyArray<Access> = ["full", "no-delete", "read-only"];
 

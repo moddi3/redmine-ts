@@ -6,7 +6,7 @@ import type { Access, RedmineVersion } from "@redmine-ts/sdk";
 import { allows } from "@redmine-ts/toolkit";
 import type { Tier } from "@redmine-ts/toolkit";
 
-export const SCOPES_LEAST_TO_MOST = ["redmine:read", "redmine:write", "redmine:delete"] as const;
+const SCOPES_LEAST_TO_MOST = ["redmine:read", "redmine:write", "redmine:delete"] as const;
 
 export type Scope = (typeof SCOPES_LEAST_TO_MOST)[number];
 

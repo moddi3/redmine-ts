@@ -16,15 +16,20 @@ Run `vp install` again after you pull changes.
 
 Run these from the repository root:
 
-| Command             | What it does                                                                                                                                         |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vp check`          | Checks formatting, lints, and typechecks everything, including the SDK's type tests and every package's `examples/`.                                 |
-| `vp run docs:check` | Checks that every link and anchor in the Markdown resolves, that package READMEs link by absolute URL, and that every code fence names its language. |
-| `vp run -r test`    | Runs the unit and generator tests of every package. Contract tests skip when no server is up.                                                        |
-| `vp run -r build`   | Builds every package. Each build runs publint and Are the Types Wrong and fails on any issue.                                                        |
-| `vp run ready`      | Runs the four commands above. It builds before it tests, because the MCP HTTP tests start the built CLI.                                             |
+| Command             | What it does                                                                                                                                                                                              |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vp check`          | Checks formatting, lints, and typechecks everything, including the SDK's type tests and every package's `examples/`.                                                                                      |
+| `vp run docs:check` | Checks that every link and anchor in the Markdown resolves, that package READMEs link by absolute URL, that every code fence names its language, and that every path in the tables of `AGENTS.md` exists. |
+| `vp run knip`       | Runs [knip](https://knip.dev) twice: for unused files, dependencies, and exports, then for files and exports in a published package's `src/` that only tests use.                                         |
+| `vp run -r test`    | Runs the unit and generator tests of every package. Contract tests skip when no server is up.                                                                                                             |
+| `vp run -r build`   | Builds every package. Each build runs publint and Are the Types Wrong and fails on any issue.                                                                                                             |
+| `vp run ready`      | Runs the five commands above. It builds before it tests, because the MCP HTTP tests start the built CLI.                                                                                                  |
 
 The lint rules come from [`@cloudflare/oxlint-config`](https://github.com/cloudflare/oxlint-config), set up in the root `vite.config.ts`. The project turns rules off or narrows them there under `lint.rules` and `lint.overrides`.
+
+The repository's own rules live in `tools/oxlint-plugin/`: a suppression says why after `--`, and a comment says what the code cannot, in four lines or fewer, unless it is a license, links its source, or is JSDoc on the public API.
+
+A published package's `src/` exports nothing only for its tests. A test reaches the code through the public API, such as `createRedmine`, `createRedmineTools`, or the server.
 
 `vp check --fix` formats the files it can. A pull request is ready for review when `vp run ready` passes.
 

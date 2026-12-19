@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
 
 export function asInput<T>(value: unknown): T {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- tests pass inputs the types refuse
   return value as T;
 }
 

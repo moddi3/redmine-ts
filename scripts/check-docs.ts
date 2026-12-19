@@ -2,14 +2,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
-// Checks the repository's Markdown:
-// - every relative link, and every link to this repository on GitHub, names a file that exists,
-//   and a heading on that page when it has an anchor. Inline links, reference definitions, and
-//   HTML href and src attributes count. A GitHub link names main or a commit, not another branch;
-// - a package README links to other files by absolute URL, because npm ships it without docs/;
-// - every code fence names its language. TypeScript sits in a bare ```ts fence, on a page that a
-//   docs test reads, because the tests read only that form.
-
 const root = resolve(import.meta.dirname, "..");
 const repoUrl =
   /^https:\/\/(?:github\.com\/moddi3\/redmine-ts\/(?:blob|tree)|raw\.githubusercontent\.com\/moddi3\/redmine-ts)\/([^/#]+)(?:\/([^#]*))?(?:#(.*))?$/;
@@ -30,6 +22,7 @@ const hiddenTypeScript = new Set([
 const fenceLine = /^[ \t>]*(`{3,}|~{3,})\s*([^\s`]*)/;
 const fencedBlocks = /^[ \t>]*(`{3,}|~{3,})[\s\S]*?^[ \t>]*\1/gm;
 let linkCount = 0;
+let pathCount = 0;
 
 function listed(...args: Array<string>) {
   return execFileSync("git", ["ls-files", ...args, "*.md"], { cwd: root, encoding: "utf8" })
@@ -167,13 +160,46 @@ function checkFences(file: string, text: string): Array<string> {
   return problems;
 }
 
+/** A slash, and no space, colon, or leading `/` or `@`. */
+const repoPath = /^(?![/@])[^\s:]*\/[^\s:]*$/;
+const notAPath = /[*?[\]{}<>]/;
+
+function checkAgentsPaths(text: string): Array<string> {
+  const problems: Array<string> = [];
+  for (const [index, line] of text.split("\n").entries()) {
+    if (!line.startsWith("|")) {
+      continue;
+    }
+    const row = line.split(/(?<!\\)\|/)[1].trim();
+    for (const [, cell] of line.matchAll(/`([^`]+)`/g)) {
+      const path = cell.replace(/#.*/, "");
+      if (!repoPath.test(path) || notAPath.test(path)) {
+        continue;
+      }
+      pathCount++;
+      if (!existsSync(join(root, path))) {
+        problems.push(
+          `AGENTS.md:${index + 1}: the row "${row}" names ${path}, which does not exist`,
+        );
+      }
+    }
+  }
+  return problems;
+}
+
 const files = markdownFiles();
 const problems = files.flatMap((file) => {
   const text = readFileSync(join(root, file), "utf8");
-  return [...checkLinks(file, text), ...checkFences(file, text)];
+  return [
+    ...checkLinks(file, text),
+    ...checkFences(file, text),
+    ...(file === "AGENTS.md" ? checkAgentsPaths(text) : []),
+  ];
 });
 
-console.log(`Checked ${linkCount} links and the code fences in ${files.length} Markdown files.`);
+console.log(
+  `Checked ${linkCount} links, ${pathCount} AGENTS.md paths, and the code fences in ${files.length} Markdown files.`,
+);
 for (const problem of problems) {
   console.error(problem);
 }

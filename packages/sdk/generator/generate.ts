@@ -16,7 +16,7 @@ import type { Member } from "./typescript.ts";
 
 const HEADER = "// Generated from spec/redmine-openapi/*.yaml by `vp run gen`. Do not edit.\n\n";
 
-export interface Report {
+interface Report {
   drift: Drift;
   ops: number;
   hidden: Array<{ id: string; reason: string }>;

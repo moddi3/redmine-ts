@@ -41,7 +41,7 @@ export interface Response {
   content?: Record<string, Content>;
 }
 
-export interface Operation {
+interface Operation {
   operationId: string;
   tags: [string];
   summary?: string;
@@ -58,16 +58,16 @@ export type ResolvedOperation = Omit<Operation, "parameters" | "requestBody"> & 
 };
 
 /** Parameters on the path item apply to every operation under it, unless the operation names the same one. */
-export type PathItem = { parameters?: Array<Param | Ref> } & Partial<
+type PathItem = { parameters?: Array<Param | Ref> } & Partial<
   Record<(typeof HTTP_METHODS)[number], Operation>
 >;
 
-export interface RequestBody {
+interface RequestBody {
   required?: boolean;
   content: Record<string, Content>;
 }
 
-export interface Tag {
+interface Tag {
   name: string;
   description?: string;
   externalDocs?: { url: string };
@@ -128,7 +128,7 @@ interface YamlMap {
   [key: string]: Yaml;
 }
 
-export function parseSpec(file: string, text: string): OpenApi {
+function parseSpec(file: string, text: string): OpenApi {
   const doc = withoutWebhooks(inlineBodies(normalizeSchemas(parse(text))));
   if (!isOpenApi(doc)) {
     throw new Error(`${file}: not an OpenAPI 3.0 or 3.1 document`);
@@ -158,13 +158,10 @@ function isOpenApi(doc: Yaml): doc is Yaml & OpenApi {
 }
 
 /**
- * Rewrites schemas that the spec versions spell differently into the 3.0 form the generator reads:
- *
- * - OpenAPI 3.0 ignores siblings of `$ref`, so a property documents a referenced type as `allOf: [{$ref}]` beside its
- *   `description`. That is the reference itself.
- * - OpenAPI 3.1 spells `nullable: true` as `type: [T, "null"]`, and a nullable enum lists `null` among its values.
- * - OpenAPI 3.1 describes file bytes by the media type alone, with an empty schema or one that names only
- *   `contentMediaType`, where 3.0 writes `type: string, format: binary`.
+ * Rewrites what the spec versions spell differently into the 3.0 form the generator reads. `allOf: [{$ref}]` beside
+ * a `description`, there because 3.0 ignores siblings of `$ref`, becomes the reference. 3.1's `type: [T, "null"]`
+ * and `null` among enum values become `nullable: true`. 3.1's file bytes, an empty schema or one with only
+ * `contentMediaType`, become `type: string, format: binary`.
  */
 function normalizeSchemas(node: unknown): Yaml {
   if (Array.isArray(node)) {
@@ -319,7 +316,7 @@ function jsonPaths(doc: OpenApi): OpenApi {
   return { ...doc, paths };
 }
 
-export function compareVersions(a: string, b: string): number {
+function compareVersions(a: string, b: string): number {
   const [am = 0, an = 0] = a.split(".").map(Number);
   const [bm = 0, bn = 0] = b.split(".").map(Number);
   return am - bm || an - bn;
@@ -360,7 +357,7 @@ export function escapePointer(segment: string): string {
   return segment.replaceAll("~", "~0").replaceAll("/", "~1");
 }
 
-export const HTTP_METHODS = ["get", "post", "put", "patch", "delete"] as const;
+const HTTP_METHODS = ["get", "post", "put", "patch", "delete"] as const;
 
 export function* operations(
   doc: OpenApi,

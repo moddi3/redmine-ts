@@ -6,7 +6,7 @@ import { mergeSpecs } from "../../generator/merge.ts";
 import { analyzeOperations } from "../../generator/operations.ts";
 import { overlay } from "../../generator/overlay.ts";
 import { loadSpecs, replaceSentences } from "../../generator/spec.ts";
-import type { Operation, Param, Schema, SpecFile } from "../../generator/spec.ts";
+import type { Param, Schema, SpecFile } from "../../generator/spec.ts";
 import { isRedmineError } from "../../src/core/errors.ts";
 import type { compileWhere, Listing } from "../../src/core/listing.ts";
 import { uploadKey } from "../../src/core/op.ts";
@@ -24,6 +24,8 @@ import type {
 } from "../../src/generated/schemas.ts";
 import { json, testEngine } from "../unit/fixtures/fake-fetch.ts";
 import type { OpInput } from "../unit/fixtures/fake-fetch.ts";
+
+type Operation = NonNullable<SpecFile["doc"]["paths"][string]["get"]>;
 
 const root = resolve(import.meta.dirname, "../..");
 const specs = loadSpecs(resolve(root, "../../spec/redmine-openapi"));

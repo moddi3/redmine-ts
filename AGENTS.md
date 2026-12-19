@@ -6,12 +6,15 @@ This repository holds three npm packages. `@redmine-ts/sdk` in `packages/sdk` is
 
 - Commit messages follow Conventional Commits (`type(scope): subject`, such as `feat(sdk): add conflict kind` or `chore(audit): log decisions`). `.vite-hooks/commit-msg` rejects anything else.
 - A user-facing change to a published package needs a changeset, written with `vp run changeset`. A change to a package README needs a `patch` changeset, because npm shows the README of the last release. A change only to tests, CI, or other documentation needs none. CI fails a pull request that changes a published package's `src/` and adds no changeset. A refactor with no visible effect takes the `no-release` label instead. [docs/releasing.md](docs/releasing.md#add-a-changeset-to-your-change) holds the rule.
+- Export nothing from a published package's `src/` only for tests. Test through the public API instead. `vp run knip` fails on such an export.
 - Never edit `packages/sdk/src/generated/` by hand. Change `packages/sdk/generator/` and run `vp run gen` in `packages/sdk`.
 - Every `ts` block in `README.md`, `packages/sdk/README.md`, `docs/architecture.md`, and `docs/sdk/` is an exact excerpt of a file in `packages/sdk/examples/`. Every `ts` block in `packages/mcp/README.md` and `docs/mcp/` is an exact excerpt of a file in `packages/mcp/examples/`. Every `ts` block in `packages/toolkit/README.md` and `docs/toolkit/` is an exact excerpt of a file in `packages/toolkit/examples/`. Change the example first, then copy the lines.
 - Update the docs with the code. A change to behavior, a default, a limit, a flag, an environment variable, an error, a tool, or a public type updates the pages that describe it. Make that update in the same pull request. To find those pages, start from the "Described in" column below, then search the docs for each name and number you changed: `rg -n '<name>' README.md packages/*/README.md packages/mcp/docs docs`. When no page needs a change, say so when you hand the work back.
 - Update the [roadmap](docs/roadmap.md) with the code: its status row and its section for what the change finishes or starts.
 - A change to the tools reruns `vp run listing-size` in `packages/mcp` and updates [Listing size](docs/mcp/tools.md#listing-size). Other pages link there instead of repeating its numbers.
 - Write documentation as [docs/style-guide.md](docs/style-guide.md) describes.
+- `vp check` runs the comment and suppression rules in `tools/oxlint-plugin/`. A suppression ends with ` -- <reason>`, and a comment keeps only what the code cannot say.
+- A swallowed error needs a one-line reason inside the `catch`.
 
 ## Find where a task starts
 
@@ -81,6 +84,8 @@ Run these from the repository root unless the table says otherwise. [Run the che
 | Documentation only              | `vp check`, `vp run docs:check`, `vp test readme.test docs.test`, and `git diff --check` |
 | The generator or the overlay    | `vp run gen:check` in `packages/sdk`                                                     |
 | Behavior against a real Redmine | The contract tests in [CONTRIBUTING.md](CONTRIBUTING.md#run-the-contract-tests)          |
+
+While you work, run `vp test --changed` or `vp test related <files>` for the files you touched; CI runs the full suite. Both follow imports across the packages, so a toolkit change also runs the mcp tests that reach it. Neither runs a test that reads files instead of importing them, such as the docs tests over the examples or the import checks over `src`, so after you change an example, a README, or which modules import which, run that package's full suite.
 
 `vp check --fix` formats what it can. `vp run` caches results by input files, so add `--no-cache` to force a rerun. A change to documentation alone needs no Docker servers.
 

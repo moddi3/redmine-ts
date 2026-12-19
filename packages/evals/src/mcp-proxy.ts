@@ -46,7 +46,9 @@ function lines(stream: Readable, each: (message: Map<string, unknown>) => void) 
     try {
       const parsed: unknown = JSON.parse(line);
       each(fieldsOf(parsed));
-    } catch {}
+    } catch {
+      // A line that is not JSON is not a protocol message.
+    }
   });
 }
 

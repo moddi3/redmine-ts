@@ -26,12 +26,12 @@ export interface BearerSource {
   refresh?(): string | Promise<string>;
 }
 
-export interface Authenticator {
+interface Authenticator {
   headers(): Promise<Record<string, string>>;
   onUnauthorized(sent: Readonly<Record<string, string>>): Promise<boolean>;
 }
 
-export function authenticator(auth: Auth | undefined): Authenticator {
+function authenticator(auth: Auth | undefined): Authenticator {
   if (auth === undefined) {
     return fixedHeaders({});
   }
@@ -276,7 +276,7 @@ function parseBase(raw: string | URL): BaseUrl {
   if (!url.pathname.endsWith("/")) {
     url.pathname += "/";
   }
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BaseUrl brands the URL normalized above
   return url as BaseUrl;
 }
 

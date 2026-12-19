@@ -1,7 +1,12 @@
 import { createRedmine, RedmineError } from "../../src/index.ts";
-import type { CreateIssueInput, InlineUpload, UploadEntry, UploadRef } from "../../src/index.ts";
-import { everyPutOrPatchModeAllowsPost } from "../../src/redmine.ts";
-import type { WritesWithoutPost } from "../../src/redmine.ts";
+import type {
+  Access,
+  CreateIssueInput,
+  InlineUpload,
+  Redmine,
+  UploadEntry,
+  UploadRef,
+} from "../../src/index.ts";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -84,9 +89,12 @@ export const inline: InlineUpload = { file: bytes, filename: "a" };
 // @ts-expect-error an InlineUpload never carries a token
 export const tokened: InlineUpload = { file: bytes, filename: "a", token: "7.aa" };
 
-export const accessFits: true = everyPutOrPatchModeAllowsPost;
-export const putWithoutPost = equal<WritesWithoutPost<{ odd: "GET" | "PUT"; ok: "POST" }>, "odd">(
-  true,
-);
-export const patchWithoutPost = equal<WritesWithoutPost<{ odd: "PATCH" }>, "odd">(true);
-export const readsOnly = equal<WritesWithoutPost<{ reads: "GET" }>, never>(true);
+type RequestMethod<A extends Access> = Parameters<Redmine<"7.0", A>["request"]>[0]["method"];
+type WritesWithoutPost = {
+  [A in Access]: [Extract<RequestMethod<A>, "PUT" | "PATCH">] extends [never]
+    ? never
+    : "POST" extends RequestMethod<A>
+      ? never
+      : A;
+}[Access];
+export const everyWritingAccessAllowsPost = equal<WritesWithoutPost, never>(true);

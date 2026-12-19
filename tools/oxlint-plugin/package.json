@@ -1,0 +1,22 @@
+{
+  "name": "@redmine-ts/oxlint-plugin",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The repository's own oxlint rules",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "test": "vp test"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}

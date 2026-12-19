@@ -1106,7 +1106,7 @@ async function readForm(request: Request): Promise<URLSearchParams | undefined> 
 }
 
 async function hashClientId(clientId: string): Promise<ClientIdHash> {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ClientIdHash brands the hash computed here
   return (await sha256(clientId)) as ClientIdHash;
 }
 

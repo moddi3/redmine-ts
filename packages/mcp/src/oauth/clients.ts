@@ -22,7 +22,7 @@ export type ClientAuthentication =
       alg: SigningAlg | undefined;
     };
 
-export type Unauthenticated = { refused: string } | { unreachable: string };
+type Unauthenticated = { refused: string } | { unreachable: string };
 
 export interface ClientsOptions {
   sealer: Sealer;
@@ -58,7 +58,7 @@ const REDIRECT_MAX_LENGTH = 256;
 
 const Document = z.object({
   client_id: z.string(),
-  // oxlint-disable-next-line unicorn/prefer-top-level-await
+  // oxlint-disable-next-line unicorn/prefer-top-level-await -- a zod fallback, not a promise
   client_name: z.string().trim().min(1).max(NAME_MAX_LENGTH).optional().catch(undefined),
   redirect_uris: z.array(z.string()).min(1).max(20),
   token_endpoint_auth_method: z.string().optional(),
@@ -77,7 +77,7 @@ const KeySet = z.object({
 });
 
 const Registration = z.object({
-  // oxlint-disable-next-line unicorn/prefer-top-level-await
+  // oxlint-disable-next-line unicorn/prefer-top-level-await -- a zod fallback, not a promise
   client_name: z.string().trim().min(1).max(NAME_MAX_LENGTH).optional().catch(undefined),
   redirect_uris: z.array(z.string().max(REDIRECT_MAX_LENGTH)).min(1).max(REGISTERED_REDIRECTS),
   token_endpoint_auth_method: z.string().optional(),
@@ -88,7 +88,7 @@ interface Sealed {
   r: Array<string>;
 }
 
-export type Registered =
+type Registered =
   | { ok: true; body: JsonObject }
   | { ok: false; error: "invalid_client_metadata" | "invalid_redirect_uri"; description: string };
 
@@ -367,7 +367,7 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
  * Whether `requested` is `registered`, exactly, or the same loopback URI on another port, which
  * RFC 8252 asks for: Claude Code and Codex listen on a random port.
  */
-export function redirectMatches(registered: string, requested: string): boolean {
+function redirectMatches(registered: string, requested: string): boolean {
   if (registered === requested) {
     return true;
   }

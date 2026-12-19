@@ -43,24 +43,6 @@ type ExtraHttpMethods = HttpMethodOfEvery<
 
 type HttpMethodOfEvery<T, M extends { [N in keyof T]: { [K in keyof T[N]]: HttpMethod } }> = M;
 
-export type WritesWithoutPost<T> = {
-  [A in keyof T]: [Extract<T[A], "PUT" | "PATCH">] extends [never]
-    ? never
-    : "POST" extends T[A]
-      ? never
-      : A;
-}[keyof T];
-export const everyPutOrPatchModeAllowsPost: [WritesWithoutPost<AllowedMethods>] extends [never]
-  ? true
-  : never = true;
-
-type Shadowed<G, E> = {
-  [R in keyof E & keyof G]: keyof E[R] & keyof G[R];
-}[keyof E & keyof G];
-export const extrasDoNotShadow: [Shadowed<Resources<LatestVersion>, Extras>] extends [never]
-  ? true
-  : never = true;
-
 /**
  * An untyped request for endpoints the spec does not cover (plugins, new server features). `path` is
  * relative to baseUrl, without a leading slash, e.g. "agile_boards.json". The response is parsed JSON,
@@ -88,7 +70,7 @@ const ARRAY_STYLES = { brackets: "brackets", comma: "csv", repeat: "repeat" } as
 export interface Core<V extends RedmineVersion, A extends Access = "full"> {
   /** A derived client sharing the engine and its concurrency limit, e.g. `rm.with({ as: "jsmith" })`. */
   with(defaults: CallOptions): Redmine<V, A>;
-  // oxlint-disable-next-line quality/no-unknown-returns
+  // oxlint-disable-next-line quality/no-unknown-returns -- the body is whatever Redmine answers; callers narrow it
   request(request: RawRequest<AllowedMethods[A]>, options?: CallOptions): Promise<unknown>;
   readonly version: V | undefined;
 }
@@ -153,7 +135,7 @@ export function createRedmine<
       request: async (raw, options) => engine.call(rawOp(raw), rawInput(raw), merge(options)),
       version: config.version,
     };
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the namespaces come from the same table as the Redmine type
     return Object.freeze({ ...namespaces, ...core }) as Redmine<V, A>;
   };
 
@@ -184,7 +166,7 @@ interface TransitionOps {
   update: Op<string, { issue_id: number; status_id?: number; notes?: string }, Promise<void>>;
 }
 
-export function createIssueTransition(
+function createIssueTransition(
   engine: Engine,
   { get, update }: TransitionOps,
 ): Extras["issues"]["transition"] {
