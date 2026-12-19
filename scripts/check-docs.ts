@@ -22,6 +22,7 @@ const hiddenTypeScript = new Set([
 const fenceLine = /^[ \t>]*(`{3,}|~{3,})\s*([^\s`]*)/;
 const fencedBlocks = /^[ \t>]*(`{3,}|~{3,})[\s\S]*?^[ \t>]*\1/gm;
 let linkCount = 0;
+let pathCount = 0;
 
 function listed(...args: Array<string>) {
   return execFileSync("git", ["ls-files", ...args, "*.md"], { cwd: root, encoding: "utf8" })
@@ -159,13 +160,46 @@ function checkFences(file: string, text: string): Array<string> {
   return problems;
 }
 
+/** A slash, and no space, colon, or leading `/` or `@`. */
+const repoPath = /^(?![/@])[^\s:]*\/[^\s:]*$/;
+const notAPath = /[*?[\]{}<>]/;
+
+function checkAgentsPaths(text: string): Array<string> {
+  const problems: Array<string> = [];
+  for (const [index, line] of text.split("\n").entries()) {
+    if (!line.startsWith("|")) {
+      continue;
+    }
+    const row = line.split(/(?<!\\)\|/)[1].trim();
+    for (const [, cell] of line.matchAll(/`([^`]+)`/g)) {
+      const path = cell.replace(/#.*/, "");
+      if (!repoPath.test(path) || notAPath.test(path)) {
+        continue;
+      }
+      pathCount++;
+      if (!existsSync(join(root, path))) {
+        problems.push(
+          `AGENTS.md:${index + 1}: the row "${row}" names ${path}, which does not exist`,
+        );
+      }
+    }
+  }
+  return problems;
+}
+
 const files = markdownFiles();
 const problems = files.flatMap((file) => {
   const text = readFileSync(join(root, file), "utf8");
-  return [...checkLinks(file, text), ...checkFences(file, text)];
+  return [
+    ...checkLinks(file, text),
+    ...checkFences(file, text),
+    ...(file === "AGENTS.md" ? checkAgentsPaths(text) : []),
+  ];
 });
 
-console.log(`Checked ${linkCount} links and the code fences in ${files.length} Markdown files.`);
+console.log(
+  `Checked ${linkCount} links, ${pathCount} AGENTS.md paths, and the code fences in ${files.length} Markdown files.`,
+);
 for (const problem of problems) {
   console.error(problem);
 }
