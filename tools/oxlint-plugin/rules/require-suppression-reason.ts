@@ -8,13 +8,14 @@ const DIRECTIVE_PATTERN =
 const TS_DIRECTIVE_PATTERN = /^\s*\*?\s*@ts-(?:expect-error|ignore)(?![\w-])(.*)$/su;
 const EMPTY_COMMENT_PATTERN = /^[\s*]*$/u;
 
-export const MESSAGE =
-  'Suppression without a reason. Fix the code, or add " -- <why the rule is wrong here>". For no-unsafe-type-assertion, narrow with a guard or a schema instead.';
-
 export default defineRule({
   meta: {
     type: "suggestion",
     docs: { description: "Require every lint or type-checker suppression to say why." },
+    messages: {
+      missingReason:
+        'Suppression without a reason. Fix the code, or add " -- <why the rule is wrong here>". For no-unsafe-type-assertion, narrow with a guard or a schema instead.',
+    },
   },
   create(context) {
     const { sourceCode } = context;
@@ -49,7 +50,7 @@ export default defineRule({
           ) {
             continue;
           }
-          context.report({ loc: directive.node.loc, message: MESSAGE });
+          context.report({ loc: directive.node.loc, messageId: "missingReason" });
         }
 
         // TypeScript reads the text after its directive as the description.
@@ -62,7 +63,7 @@ export default defineRule({
           ) {
             continue;
           }
-          context.report({ loc: comment.loc, message: MESSAGE });
+          context.report({ loc: comment.loc, messageId: "missingReason" });
         }
       },
     };

@@ -1,7 +1,7 @@
-import rule, { MESSAGE } from "../rules/no-low-value-comments.ts";
+import rule from "../rules/no-low-value-comments.ts";
 import { tester } from "./tester.ts";
 
-const errors = [{ message: MESSAGE }];
+const errors = [{ messageId: "lowValue" }];
 const publicApi = [{ publicApi: ["index.ts"] }];
 const longDoc = "/**\n * One.\n * Two.\n * Three.\n * Four.\n * Five.\n */";
 

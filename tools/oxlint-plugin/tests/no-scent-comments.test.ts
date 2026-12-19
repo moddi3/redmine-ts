@@ -1,7 +1,7 @@
-import rule, { MESSAGE } from "../rules/no-scent-comments.ts";
+import rule from "../rules/no-scent-comments.ts";
 import { tester } from "./tester.ts";
 
-const errors = [{ message: MESSAGE }];
+const errors = [{ messageId: "scent" }];
 const scents = [
   "IMPORTANT: keep the order",
   "Do not remove this check",

@@ -1,7 +1,7 @@
-import rule, { MESSAGE } from "../rules/require-suppression-reason.ts";
+import rule from "../rules/require-suppression-reason.ts";
 import { tester } from "./tester.ts";
 
-const errors = [{ message: MESSAGE }];
+const errors = [{ messageId: "missingReason" }];
 
 tester.run("require-suppression-reason", rule, {
   valid: [

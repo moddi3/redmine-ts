@@ -28,9 +28,6 @@ const FILLER_WORDS = new Set(
 );
 const MAX_COMMENT_LINES = 4;
 
-export const MESSAGE =
-  "Comment restates the code, labels a step, or runs past 4 lines. Delete it, or move the reason into a name, a type, or a test. Kept comments: license, a vendor or protocol constraint with a link, public API JSDoc.";
-
 const stem = (word: string): string => (word.length > 3 ? word.replace(/([^s])s$/u, "$1") : word);
 const words = (text: string): Array<string> =>
   (text.toLowerCase().match(/[a-z0-9]+/gu) ?? [])
@@ -64,6 +61,10 @@ export default defineRule({
   meta: {
     type: "suggestion",
     docs: { description: "Reject comments that repeat the code, divide sections, or run long." },
+    messages: {
+      lowValue:
+        "Comment restates the code, labels a step, or runs past 4 lines. Delete it, or move the reason into a name, a type, or a test. Kept comments: license, a vendor or protocol constraint with a link, public API JSDoc.",
+    },
     schema: [
       {
         type: "object",
@@ -144,7 +145,10 @@ export default defineRule({
           if (!first || !last || !isLowValue(group)) {
             continue;
           }
-          context.report({ loc: { start: first.loc.start, end: last.loc.end }, message: MESSAGE });
+          context.report({
+            loc: { start: first.loc.start, end: last.loc.end },
+            messageId: "lowValue",
+          });
         }
       },
     };
