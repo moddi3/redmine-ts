@@ -387,11 +387,14 @@ function keyParts(key: string, text: string): Array<string> {
   return parts;
 }
 
-const capitalKeysAbsentFromResultText = fc.string({
+const capitalKeys = fc.string({
   unit: fc.constantFrom(..."ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")),
   minLength: 32,
   maxLength: 40,
 });
+
+/** No fixture holds it, so a run of it occurs only where the key goes, and it shares no part with a capital key. */
+const OTHER_KEY = "q";
 
 const keyStraddling = (cut: number, length: number, place: number) =>
   cut - length + 1 + (place % (length - 1));
@@ -401,20 +404,24 @@ describe("the credential across a cut", () => {
     await fc.assert(
       fc.asyncProperty(
         fc.constantFrom(...CUTS.map((cut) => cut.name)),
-        capitalKeysAbsentFromResultText,
+        capitalKeys,
         fc.nat(),
         async (name, credential, place) => {
           const { cut, sent } = CUTS.find((one) => one.name === name)!;
           const at = keyStraddling(cut, credential.length, place);
-          for (const text of await sent(toolsFor(credential), at)) {
-            expect(keyParts(credential, text), `${name}, key at ${at}`).toEqual([]);
+          const texts = await sent(toolsFor(credential), at);
+          const withOtherKey = await sent(toolsFor(OTHER_KEY.repeat(credential.length)), at);
+          for (const [n, text] of texts.entries()) {
+            expect(keyParts(credential, text), `${name}, key at ${at}`).toEqual(
+              keyParts(credential, withOtherKey[n] ?? ""),
+            );
           }
         },
       ),
       settings({
         runs: 400,
         because:
-          "each run makes up to five tool calls; 400 runs still try each of the 14 cuts about 29 times",
+          "each run makes up to ten tool calls; 400 runs still try each of the 14 cuts about 29 times",
       }),
     );
   });
