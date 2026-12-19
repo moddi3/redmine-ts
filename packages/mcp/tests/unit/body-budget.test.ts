@@ -5,7 +5,7 @@ import type { Socket } from "node:net";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createBodyBudget } from "../../src/body-budget.ts";
-import type { BodyBudget, BodyRead } from "../../src/body-budget.ts";
+import type { BodyBudget } from "../../src/body-budget.ts";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { toNodeListener } from "../../src/node-http.ts";
@@ -591,7 +591,8 @@ describe("the buffer a body is charged for", () => {
     return (await probe.read).kind !== "refused";
   }
 
-  const capacity = (read: BodyRead) => (read.kind === "other" ? read.bytes.buffer.byteLength : -1);
+  const capacity = (read: Awaited<ReturnType<BodyBudget["read"]>>) =>
+    read.kind === "other" ? read.bytes.buffer.byteLength : -1;
 
   it("charges a body with a truthful Content-Length for a buffer of exactly that length", async () => {
     const limited = budget(200 * KiB);

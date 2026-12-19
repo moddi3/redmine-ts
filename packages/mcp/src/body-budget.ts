@@ -15,7 +15,7 @@ export type BodyRefusal =
   | "late"
   | "unreadable";
 
-export type BodyRead =
+type BodyRead =
   | { readonly kind: "json"; readonly value: unknown }
   | { readonly kind: "other"; readonly bytes: Uint8Array<ArrayBuffer> }
   | { readonly kind: "refused"; readonly refusal: BodyRefusal; readonly limit: number };
