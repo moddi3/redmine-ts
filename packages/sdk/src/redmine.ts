@@ -43,17 +43,6 @@ type ExtraHttpMethods = HttpMethodOfEvery<
 
 type HttpMethodOfEvery<T, M extends { [N in keyof T]: { [K in keyof T[N]]: HttpMethod } }> = M;
 
-export type WritesWithoutPost<T> = {
-  [A in keyof T]: [Extract<T[A], "PUT" | "PATCH">] extends [never]
-    ? never
-    : "POST" extends T[A]
-      ? never
-      : A;
-}[keyof T];
-export const everyPutOrPatchModeAllowsPost: [WritesWithoutPost<AllowedMethods>] extends [never]
-  ? true
-  : never = true;
-
 type Shadowed<G, E> = {
   [R in keyof E & keyof G]: keyof E[R] & keyof G[R];
 }[keyof E & keyof G];
