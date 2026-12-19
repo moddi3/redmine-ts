@@ -4,8 +4,8 @@ import type { Comment } from "vite-plus/lint/plugins";
 import { defineRule } from "vite-plus/lint/plugins";
 
 const DIRECTIVE_PATTERN =
-  /^\s*\*?\s*(?:(?:oxlint|eslint)-(?:disable|enable)|@ts-(?:expect-error|ignore))/u;
-const TS_DIRECTIVE_PATTERN = /^\s*\*?\s*@ts-(?:expect-error|ignore)(?![\w-])(.*)$/su;
+  /^\s*\*?\s*(?:(?:oxlint|eslint)-(?:disable|enable)|@ts-(?:expect-error|ignore|nocheck))/u;
+const TS_DIRECTIVE_PATTERN = /^\s*\*?\s*@ts-(?:expect-error|ignore|nocheck)(?![\w-])(.*)$/su;
 const EMPTY_COMMENT_PATTERN = /^[\s*]*$/u;
 
 export default defineRule({

@@ -34,6 +34,11 @@ tester.run("require-suppression-reason", rule, {
       code: "// @ts-expect-error a number is not a string\nconst text: string = 1;",
       filename: "packages/sdk/tests/types/inputs.test-d.ts",
     },
+    {
+      name: "@ts-nocheck with a reason after --",
+      code: "// @ts-nocheck -- the file is copied from a JavaScript project\nconst count = 1;",
+      filename: "fixture.ts",
+    },
     { name: "an enable directive", code: "/* oxlint-enable no-console */" },
   ],
   invalid: [
@@ -57,6 +62,12 @@ tester.run("require-suppression-reason", rule, {
     {
       name: "a bare @ts-ignore",
       code: "// @ts-ignore\nconst count: number = 'text';",
+      filename: "fixture.ts",
+      errors,
+    },
+    {
+      name: "a bare @ts-nocheck",
+      code: "// @ts-nocheck\nconst count = 1;",
       filename: "fixture.ts",
       errors,
     },
