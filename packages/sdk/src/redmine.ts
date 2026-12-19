@@ -57,6 +57,7 @@ export const everyPutOrPatchModeAllowsPost: [WritesWithoutPost<AllowedMethods>] 
 type Shadowed<G, E> = {
   [R in keyof E & keyof G]: keyof E[R] & keyof G[R];
 }[keyof E & keyof G];
+/** @typecheck Compiles only while no extra shares a name with a generated operation. */
 export const extrasDoNotShadow: [Shadowed<Resources<LatestVersion>, Extras>] extends [never]
   ? true
   : never = true;
