@@ -19,7 +19,8 @@ export function applyEdits(text: string, edits: ReadonlyArray<TextEdit>): string
   );
 }
 
-export const lf = (text: string): string => text.replaceAll("\r\n", "\n");
+/** A run of carriage returns before a line feed becomes one line feed, so no CRLF is left. A lone CR stays. */
+export const lf = (text: string): string => text.replaceAll(/\r+\n/g, "\n");
 
 function applyEdit(
   text: string,
