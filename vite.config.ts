@@ -66,7 +66,7 @@ export default defineConfig({
     options: { typeAware: true, typeCheck: true },
   },
   test: {
-    projects: ["packages/*"],
+    projects: ["packages/*", "tools/*"],
   },
   run: {
     cache: true,
