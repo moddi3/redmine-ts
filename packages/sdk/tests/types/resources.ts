@@ -1,8 +1,11 @@
 import { createRedmine } from "../../src/index.ts";
+import type { Resources } from "../../src/generated/resources.ts";
 import { asInput } from "../input.ts";
 import type {
+  Extras,
   Issue,
   IssueSummary,
+  LatestVersion,
   Listing,
   Redmine,
   RedmineVersion,
@@ -13,6 +16,14 @@ import type {
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 const equal = <A, B>(proof: Equal<A, B>) => proof;
+
+type Shadowed<G, E> = {
+  [R in keyof E & keyof G]: keyof E[R] & keyof G[R];
+}[keyof E & keyof G];
+export const noExtraShadowsAGeneratedMethod = equal<
+  Shadowed<Resources<LatestVersion>, Extras>,
+  never
+>(true);
 type Lacks<T, K extends PropertyKey> = K extends keyof T ? false : true;
 const lacks = <T, K extends PropertyKey>(proof: Lacks<T, K>) => proof;
 

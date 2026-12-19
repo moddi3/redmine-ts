@@ -43,14 +43,6 @@ type ExtraHttpMethods = HttpMethodOfEvery<
 
 type HttpMethodOfEvery<T, M extends { [N in keyof T]: { [K in keyof T[N]]: HttpMethod } }> = M;
 
-type Shadowed<G, E> = {
-  [R in keyof E & keyof G]: keyof E[R] & keyof G[R];
-}[keyof E & keyof G];
-/** @typecheck Compiles only while no extra shares a name with a generated operation. */
-export const extrasDoNotShadow: [Shadowed<Resources<LatestVersion>, Extras>] extends [never]
-  ? true
-  : never = true;
-
 /**
  * An untyped request for endpoints the spec does not cover (plugins, new server features). `path` is
  * relative to baseUrl, without a leading slash, e.g. "agile_boards.json". The response is parsed JSON,

@@ -20,5 +20,4 @@
     "packages/evals": { "entry": ["src/mcp-proxy.ts"] },
   },
   "ignoreDependencies": ["@arethetypeswrong/core", "publint"],
-  "tags": ["-typecheck"],
 }

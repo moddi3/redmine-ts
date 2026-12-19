@@ -97,4 +97,4 @@ type WritesWithoutPost = {
       ? never
       : A;
 }[Access];
-export const accessFits = equal<WritesWithoutPost, never>(true);
+export const everyWritingAccessAllowsPost = equal<WritesWithoutPost, never>(true);
