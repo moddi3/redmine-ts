@@ -1,3 +1,5 @@
+// Adapted from oxlint-plugin-t3code, https://github.com/pingdotgg/t3code
+// Copyright (c) 2026 T3 Tools Inc. MIT License: see LICENSE-t3code in this folder.
 import rule from "../rules/require-suppression-reason.ts";
 import { tester } from "./tester.ts";
 
