@@ -29,6 +29,11 @@ dist-ssr
 *.sln
 *.sw?
 
+# Mutation testing
+/reports/mutation/
+/.stryker-tmp/
+/stryker-setup-*.js
+
 # AI agent worktrees
 .claude/worktrees/
 .redmine/

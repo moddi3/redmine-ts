@@ -114,6 +114,7 @@ export default defineConfig({
       release: { command: "vp run -r build && changeset publish", cache: false },
       "deps:check": { command: "node scripts/check-deps.ts", cache: false },
       evals: { command: "node packages/evals/src/cli.ts", cache: false },
+      mutation: { command: "stryker run", cache: false },
       // The first run hides config hints: knip calls the generator's "!" entry
       // redundant, because the gen script already makes it an entry, though not a production one.
       knip: {
