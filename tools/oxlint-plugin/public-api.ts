@@ -3,16 +3,18 @@ import { dirname, resolve } from "node:path";
 
 const RE_EXPORT_PATTERN = /^export\s+(?:type\s+)?(?:\*|\{[^}]*\})\s*from\s*["'](\.[^"']+)["']/gmu;
 
+const REPOSITORY_ROOT = resolve(import.meta.dirname, "../..");
+
 const cache = new Map<string, ReadonlySet<string>>();
 
-export function publicApiFiles(cwd: string, entries: ReadonlyArray<string>): ReadonlySet<string> {
-  const key = `${cwd}\0${entries.join("\0")}`;
+export function publicApiFiles(entries: ReadonlyArray<string>): ReadonlySet<string> {
+  const key = entries.join("\0");
   const cached = cache.get(key);
   if (cached) {
     return cached;
   }
   const files = new Set<string>();
-  const pending = entries.map((entry) => resolve(cwd, entry));
+  const pending = entries.map((entry) => resolve(REPOSITORY_ROOT, entry));
   for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
     if (files.has(file)) {
       continue;

@@ -96,7 +96,7 @@ export default defineRule({
   create(context) {
     const { sourceCode } = context;
     const isTypeScript = TS_FILE_PATTERN.test(context.filename);
-    const isPublicFile = publicApiFiles(context.cwd, publicEntries(context.options[0])).has(
+    const isPublicFile = publicApiFiles(publicEntries(context.options[0])).has(
       context.physicalFilename,
     );
 

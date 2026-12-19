@@ -2,7 +2,7 @@ import rule from "../rules/no-low-value-comments.ts";
 import { tester } from "./tester.ts";
 
 const errors = [{ messageId: "lowValue" }];
-const publicApi = [{ publicApi: ["index.ts"] }];
+const publicApi = [{ publicApi: ["tools/oxlint-plugin/tests/fixtures/index.ts"] }];
 const longDoc = "/**\n * One.\n * Two.\n * Three.\n * Four.\n * Five.\n */";
 
 tester.run("no-low-value-comments", rule, {
