@@ -16,7 +16,7 @@ const purposes = fc.constantFrom<Purpose>(
   "refresh",
 );
 
-const payloads = fc.dictionary(
+const payloadsWithoutExp = fc.dictionary(
   fc.string().filter((key) => key !== "exp"),
   fc.jsonValue(),
   { maxKeys: 5 },
@@ -61,7 +61,7 @@ describe("base64url", () => {
 describe("createSealer", () => {
   test("opens what it sealed for the same purpose, as JSON carries it", async () => {
     await fc.assert(
-      fc.asyncProperty(purposes, payloads, async (purpose, payload) => {
+      fc.asyncProperty(purposes, payloadsWithoutExp, async (purpose, payload) => {
         const opened = await sealer.open(purpose, await sealer.seal(purpose, payload));
         expect(JSON.stringify(opened)).toBe(JSON.stringify(payload));
       }),
@@ -73,7 +73,7 @@ describe("createSealer", () => {
     await fc.assert(
       fc.asyncProperty(
         purposes,
-        payloads,
+        payloadsWithoutExp,
         fc.nat(),
         fc.integer({ min: 1, max: 255 }),
         async (purpose, payload, place, change) => {
@@ -90,7 +90,7 @@ describe("createSealer", () => {
     await fc.assert(
       fc.asyncProperty(
         purposes,
-        payloads,
+        payloadsWithoutExp,
         fc.nat(),
         fc.integer({ min: 1, max: ALPHABET.length - 1 }),
         async (purpose, payload, place, shift) => {

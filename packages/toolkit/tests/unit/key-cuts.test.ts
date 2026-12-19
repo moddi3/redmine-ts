@@ -29,26 +29,30 @@ const fetch: typeof globalThis.fetch = async (input, init) => {
 const dir = mkdtempSync(join(tmpdir(), "key-cuts-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-let key = "";
+const BUDGET = 5000;
 
-function toolsWith(options: RedmineToolsOptions) {
-  return createRedmineTools(
-    {
-      baseUrl: "http://redmine.test",
-      auth: {
-        bearer: { token: () => key },
+function toolsFor(key: string) {
+  const withOptions = (options: RedmineToolsOptions) =>
+    createRedmineTools(
+      {
+        baseUrl: "http://redmine.test",
+        auth: {
+          bearer: { token: () => key },
+        },
+        fetch,
+        retry: { attempts: 0, baseMs: 0, maxMs: 0 },
       },
-      fetch,
-      retry: { attempts: 0, baseMs: 0, maxMs: 0 },
-    },
-    options,
-  );
+      options,
+    );
+  return {
+    key,
+    small: withOptions({ maxResultBytes: BUDGET }),
+    tiny: withOptions({ maxResultBytes: 1000 }),
+    plain: withOptions({ files: localFiles(dir) }),
+  };
 }
 
-const BUDGET = 5000;
-const small = toolsWith({ maxResultBytes: BUDGET });
-const tiny = toolsWith({ maxResultBytes: 1000 });
-const plain = toolsWith({ files: localFiles(dir) });
+type Tools = ReturnType<typeof toolsFor>;
 
 const overviewAt = (budget: number) => budget / 8 - 2;
 const OVERVIEW = overviewAt(BUDGET);
@@ -56,7 +60,7 @@ const RESOURCE_OVERVIEW = overviewAt(32_000);
 const PAST_OVERVIEW = RESOURCE_OVERVIEW + 2000;
 const ERROR_KEPT = 2048;
 
-const keyAt = (at: number, length: number, fill = "z") =>
+const keyAt = (key: string, at: number, length: number, fill = "z") =>
   `${fill.repeat(at)}${key}${fill.repeat(Math.max(0, length - at - key.length))}`;
 
 function journal(id: number, notes: string, details: Array<JsonObject> = []) {
@@ -103,14 +107,14 @@ const NUMBER_WIDTH = 2;
 const LINE_CUT_BY_CHANGE_CAP = 9;
 const CHANGE_CAP_CUTS_THAT_LINE_AT = 57;
 
-function removedLinesWithKey(at: number): string {
+function removedLinesWithKey(key: string, at: number): string {
   const numbered = (n: number, rest: string) => `${String(n).padStart(NUMBER_WIDTH, "0")}${rest}`;
   const lines = Array.from({ length: REMOVED_LINES }, (_, n) =>
     numbered(n, "z".repeat(LINE_LENGTH - NUMBER_WIDTH)),
   );
   lines[LINE_CUT_BY_CHANGE_CAP] = numbered(
     LINE_CUT_BY_CHANGE_CAP,
-    keyAt(at - NUMBER_WIDTH, LINE_LENGTH - NUMBER_WIDTH),
+    keyAt(key, at - NUMBER_WIDTH, LINE_LENGTH - NUMBER_WIDTH),
   );
   return lines.join("\n");
 }
@@ -140,7 +144,7 @@ function logRoutes(text: string) {
   };
 }
 
-type Result = Awaited<ReturnType<typeof plain.call>>;
+type Result = Awaited<ReturnType<Tools["plain"]["call"]>>;
 
 interface Part {
   readonly text: string;
@@ -153,14 +157,14 @@ function partOf(result: Result): Part {
   return { text, range: TextRange.optional().parse(first ?? range) };
 }
 
-async function readLog(text: string): Promise<Array<string>> {
+async function sentReadingLog(tools: Tools, text: string): Promise<Array<string>> {
   routes = logRoutes(text);
-  const first = await plain.call("attachments_download", { attachment_id: 40 });
+  const first = await tools.plain.call("attachments_download", { attachment_id: 40 });
   const sent = [JSON.stringify(first)];
   let { text: part, range } = partOf(first);
   const parts = [part];
   while (range !== undefined && range.next_offset !== null) {
-    const read = await plain.call("text_read", {
+    const read = await tools.plain.call("text_read", {
       uri: range.uri,
       offset: range.next_offset,
       hash: range.hash,
@@ -169,14 +173,14 @@ async function readLog(text: string): Promise<Array<string>> {
     ({ text: part, range } = partOf(read));
     parts.push(part);
   }
-  expect(parts.join("")).toBe(text.replace(key, HIDDEN));
+  expect(parts.join("")).toBe(text.replace(tools.key, HIDDEN));
   return sent;
 }
 
-key = "Q".repeat(32);
 routes = logRoutes("z".repeat(LONG_LOG));
-const logCut = partOf(await plain.call("attachments_download", { attachment_id: 40 })).range!
-  .next_offset!;
+const logCut = partOf(
+  await toolsFor("Q".repeat(32)).plain.call("attachments_download", { attachment_id: 40 }),
+).range!.next_offset!;
 
 const fileFailure = (body: string) => ({
   "GET /attachments/30.json": () =>
@@ -199,7 +203,7 @@ const fileFailure = (body: string) => ({
 interface Cut {
   readonly name: string;
   readonly cut: number;
-  readonly sent: (at: number) => Promise<Array<string>>;
+  readonly sent: (tools: Tools, at: number) => Promise<Array<string>>;
 }
 
 async function sentOnce(call: () => Promise<object | undefined>, cutShows: string, fields: Routes) {
@@ -209,52 +213,58 @@ async function sentOnce(call: () => Promise<object | undefined>, cutShows: strin
   return [text];
 }
 
-const context = (args: JsonObject) => () => small.call("issue_context", { issue_id: 7, ...args });
-const resource = () => plain.readText("redmine://issues/7");
+const context = (tools: Tools, args: JsonObject) => () =>
+  tools.small.call("issue_context", { issue_id: 7, ...args });
+const resource = (tools: Tools) => () => tools.plain.readText("redmine://issues/7");
 
 const CUTS: ReadonlyArray<Cut> = [
   {
     name: "a description cut to its overview",
     cut: OVERVIEW,
-    sent: (at) =>
+    sent: (tools, at) =>
       sentOnce(
-        context({ journals: 0 }),
+        context(tools, { journals: 0 }),
         '"description_range"',
-        issueRoutes({ description: keyAt(at, PAST_OVERVIEW) }),
+        issueRoutes({ description: keyAt(tools.key, at, PAST_OVERVIEW) }),
       ),
   },
   {
     name: "a note cut to its overview",
     cut: OVERVIEW,
-    sent: (at) =>
+    sent: (tools, at) =>
       sentOnce(
-        context({ journals: 1 }),
+        context(tools, { journals: 1 }),
         '"notes_range"',
-        issueRoutes({ journals: [journal(1, keyAt(at, PAST_OVERVIEW))] }),
+        issueRoutes({ journals: [journal(1, keyAt(tools.key, at, PAST_OVERVIEW))] }),
       ),
   },
   {
     name: "a journal's diff stopped at 1000 characters",
     cut: CHANGE_CAP_CUTS_THAT_LINE_AT,
-    sent: (at) =>
+    sent: (tools, at) =>
       sentOnce(
-        context({ journals: 1 }),
+        context(tools, { journals: 1 }),
         '"journal_uri"',
-        issueRoutes({ journals: [descriptionEdit(removedLinesWithKey(at), "")] }),
+        issueRoutes({ journals: [descriptionEdit(removedLinesWithKey(tools.key, at), "")] }),
       ),
   },
   {
     name: "a custom field's diff stopped at 1000 characters",
     cut: CHANGE_CAP_CUTS_THAT_LINE_AT,
-    sent: (at) =>
+    sent: (tools, at) =>
       sentOnce(
-        context({ journals: 1 }),
+        context(tools, { journals: 1 }),
         '"field":"Steps"',
         issueRoutes({
           custom_fields: [{ id: 5, name: "Steps", value: "" }],
           journals: [
             journal(1, "", [
-              { property: "cf", name: "5", old_value: removedLinesWithKey(at), new_value: "" },
+              {
+                property: "cf",
+                name: "5",
+                old_value: removedLinesWithKey(tools.key, at),
+                new_value: "",
+              },
             ]),
           ],
         }),
@@ -263,11 +273,11 @@ const CUTS: ReadonlyArray<Cut> = [
   {
     name: "the excerpt of a long line, cut 40 characters before its change",
     cut: CHANGE_AT - EXCERPT_LEAD,
-    sent: (at) => {
-      const old = keyAt(at, 700, "y");
+    sent: (tools, at) => {
+      const old = keyAt(tools.key, at, 700, "y");
       const edited = `${old.slice(0, CHANGE_AT)}CHANGED${old.slice(CHANGE_AT)}`;
       return sentOnce(
-        context({ journals: 1 }),
+        context(tools, { journals: 1 }),
         "…",
         issueRoutes({ journals: [descriptionEdit(old, edited)] }),
       );
@@ -276,63 +286,63 @@ const CUTS: ReadonlyArray<Cut> = [
   {
     name: "a description on one line past 350 characters, which shows as a diff",
     cut: 350,
-    sent: (at) =>
+    sent: (tools, at) =>
       sentOnce(
-        context({ journals: 1 }),
+        context(tools, { journals: 1 }),
         '"diff"',
-        issueRoutes({ journals: [descriptionEdit("Login fails", keyAt(at, 360, "y"))] }),
+        issueRoutes({ journals: [descriptionEdit("Login fails", keyAt(tools.key, at, 360, "y"))] }),
       ),
   },
   {
     name: "the issue resource",
     cut: RESOURCE_OVERVIEW,
-    sent: (at) =>
+    sent: (tools, at) =>
       sentOnce(
-        resource,
+        resource(tools),
         `[shown ${RESOURCE_OVERVIEW} of`,
-        issueRoutes({ description: keyAt(at, PAST_OVERVIEW) }),
+        issueRoutes({ description: keyAt(tools.key, at, PAST_OVERVIEW) }),
       ),
   },
   {
     name: "a note in the issue resource",
     cut: RESOURCE_OVERVIEW,
-    sent: (at) =>
+    sent: (tools, at) =>
       sentOnce(
-        resource,
+        resource(tools),
         `[shown ${RESOURCE_OVERVIEW} of`,
-        issueRoutes({ journals: [journal(1, keyAt(at, PAST_OVERVIEW))] }),
+        issueRoutes({ journals: [journal(1, keyAt(tools.key, at, PAST_OVERVIEW))] }),
       ),
   },
   {
     name: "the start of a raw_request response over the budget",
     cut: RAW_RESPONSE_KEPT - '{"text":"'.length,
-    sent: (at) =>
+    sent: (tools, at) =>
       sentOnce(
-        () => tiny.call("raw_request", { method: "GET", path: "custom.json" }),
+        () => tools.tiny.call("raw_request", { method: "GET", path: "custom.json" }),
         `"next_offset":${RAW_RESPONSE_KEPT}`,
-        { "GET /custom.json": () => json({ text: keyAt(at, 4000) }) },
+        { "GET /custom.json": () => json({ text: keyAt(tools.key, at, 4000) }) },
       ),
   },
   {
     name: "a JSON error body that the client cuts at 2 KiB",
     cut: ERROR_KEPT - '{"error":"'.length,
-    sent: (at) =>
+    sent: (tools, at) =>
       sentOnce(
-        () => plain.call("raw_request", { method: "GET", path: "custom.json" }),
+        () => tools.plain.call("raw_request", { method: "GET", path: "custom.json" }),
         "Redmine answered 400",
-        { "GET /custom.json": () => json({ error: keyAt(at, 3000) }, 400) },
+        { "GET /custom.json": () => json({ error: keyAt(tools.key, at, 3000) }, 400) },
       ),
   },
   {
     name: "an HTML error page that the client cuts at 2 KiB",
     cut: ERROR_KEPT,
-    sent: (at) =>
+    sent: (tools, at) =>
       sentOnce(
-        () => plain.call("raw_request", { method: "GET", path: "custom.json" }),
+        () => tools.plain.call("raw_request", { method: "GET", path: "custom.json" }),
         "Redmine answered 500",
         {
           "GET /custom.json": () =>
-            new Response(keyAt(at, 3000), {
+            new Response(keyAt(tools.key, at, 3000), {
               status: 500,
               headers: { "content-type": "text/html" },
             }),
@@ -342,31 +352,31 @@ const CUTS: ReadonlyArray<Cut> = [
   {
     name: "the failure of attachments_download, cut at 2 KiB",
     cut: ERROR_KEPT,
-    sent: (at) =>
+    sent: (tools, at) =>
       sentOnce(
-        () => plain.call("attachments_download", { attachment_id: 30 }),
+        () => tools.plain.call("attachments_download", { attachment_id: 30 }),
         "Redmine answered 500",
-        fileFailure(keyAt(at, 3000)),
+        fileFailure(keyAt(tools.key, at, 3000)),
       ),
   },
   {
     name: "the failure of attachments_save, cut at 2 KiB",
     cut: ERROR_KEPT,
-    sent: (at) =>
+    sent: (tools, at) =>
       sentOnce(
-        () => plain.call("attachments_save", { attachment_id: 30 }),
+        () => tools.plain.call("attachments_save", { attachment_id: 30 }),
         "Redmine answered 500",
-        fileFailure(keyAt(at, 3000)),
+        fileFailure(keyAt(tools.key, at, 3000)),
       ),
   },
   {
     name: "the ranges of a text attachment, from attachments_download and text_read",
     cut: logCut,
-    sent: (at) => readLog(keyAt(at, LONG_LOG)),
+    sent: (tools, at) => sentReadingLog(tools, keyAt(tools.key, at, LONG_LOG)),
   },
 ];
 
-function keyParts(text: string): Array<string> {
+function keyParts(key: string, text: string): Array<string> {
   const parts: Array<string> = [];
   for (let start = 0; start + 4 <= key.length; start++) {
     const part = key.slice(start, start + 4);
@@ -377,25 +387,27 @@ function keyParts(text: string): Array<string> {
   return parts;
 }
 
-const keys = fc.string({
+const capitalKeysAbsentFromResultText = fc.string({
   unit: fc.constantFrom(..."ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")),
   minLength: 32,
   maxLength: 40,
 });
+
+const keyStraddling = (cut: number, length: number, place: number) =>
+  cut - length + 1 + (place % (length - 1));
 
 describe("the credential across a cut", () => {
   test("is hidden whole wherever the cut falls in it", async () => {
     await fc.assert(
       fc.asyncProperty(
         fc.constantFrom(...CUTS.map((cut) => cut.name)),
-        keys,
+        capitalKeysAbsentFromResultText,
         fc.nat(),
         async (name, credential, place) => {
           const { cut, sent } = CUTS.find((one) => one.name === name)!;
-          const at = cut - credential.length + 1 + (place % (credential.length - 1));
-          key = credential;
-          for (const text of await sent(at)) {
-            expect(keyParts(text), `${name}, key at ${at}`).toEqual([]);
+          const at = keyStraddling(cut, credential.length, place);
+          for (const text of await sent(toolsFor(credential), at)) {
+            expect(keyParts(credential, text), `${name}, key at ${at}`).toEqual([]);
           }
         },
       ),
@@ -408,9 +420,11 @@ describe("the credential across a cut", () => {
   });
 
   test("leaves the placeholder where the credential was in a text shown whole", async () => {
-    key = "QvKwZjXpYmRbHgTfLdCsWuGoPaEhJkNq";
+    const key = "QvKwZjXpYmRbHgTfLdCsWuGoPaEhJkNq";
     routes = issueRoutes({ description: `Pasted ${key} by mistake` });
-    const sent = JSON.stringify(await small.call("issue_context", { issue_id: 7, journals: 0 }));
+    const sent = JSON.stringify(
+      await toolsFor(key).small.call("issue_context", { issue_id: 7, journals: 0 }),
+    );
     expect(sent).toContain(`Pasted ${HIDDEN} by mistake`);
   });
 });

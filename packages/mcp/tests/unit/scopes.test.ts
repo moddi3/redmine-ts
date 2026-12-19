@@ -16,7 +16,7 @@ import { settings } from "../../../sdk/tests/properties.ts";
 const modes = fc.constantFrom(...ACCESS_MODES);
 const tiers = fc.constantFrom<Tier>("read", "write", "delete");
 
-const below = (lower: Tier, higher: Tier) =>
+const everyModeAllowingHigherAllowsLower = (lower: Tier, higher: Tier) =>
   ACCESS_MODES.every((mode) => !allows(mode, higher) || allows(mode, lower));
 
 const stricter = (a: Access, b: Access): Access => (isAtLeastAsStrict(a, b) ? a : b);
@@ -42,7 +42,7 @@ describe("scopes and access modes", () => {
             isAtLeastAsStrict(mode, one),
           ),
         ).toBe(true);
-        fc.pre(below(lower, higher));
+        fc.pre(everyModeAllowingHigherAllowsLower(lower, higher));
         expect(needed.slice(0, scopesNeeded(lower).length)).toEqual(scopesNeeded(lower));
       }),
       settings(),

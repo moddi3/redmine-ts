@@ -737,8 +737,10 @@ function rubySplit(text: string): Array<string> {
   return values;
 }
 
+const PROJECTS_THAT_NEED_THE_LONG_FORM = { project_id: [1, 2] };
+
 function longValues(subject: unknown): Array<string> {
-  const where = compileWhere(ops.getIssues, { project_id: [1, 2], subject });
+  const where = compileWhere(ops.getIssues, { ...PROJECTS_THAT_NEED_THE_LONG_FORM, subject });
   return longForm(ops.getIssues, where, {})!
     .filter(([name]) => name === "v[subject][]")
     .map(([, value]) => value);

@@ -4,14 +4,14 @@ import { assert, describe, expect, test } from "vite-plus/test";
 import { HIDDEN, forLog, hideKeys, redactor } from "../../src/api-keys.ts";
 import { settings } from "../../../sdk/tests/properties.ts";
 
-const credentials = fc
+const credentialsWithoutBrackets = fc
   .uniqueArray(fc.string({ unit: fc.constantFrom("a", "b"), minLength: 20, maxLength: 24 }), {
     minLength: 1,
     maxLength: 3,
   })
   .map((list) => list.toSorted((a, b) => b.length - a.length));
 
-const withText = credentials.chain((list) =>
+const withText = credentialsWithoutBrackets.chain((list) =>
   fc.tuple(
     fc.constant(list),
     fc

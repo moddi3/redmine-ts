@@ -6,7 +6,7 @@ import type { TextRange } from "../../src/text-range.ts";
 import { isHigh, isLow } from "../../src/workflows/text-units.ts";
 import { longText, settings } from "../../../sdk/tests/properties.ts";
 
-const splits = (text: string, at: number): boolean => isHigh(text, at - 1) && isLow(text, at);
+const splitsPair = (text: string, at: number): boolean => isHigh(text, at - 1) && isLow(text, at);
 
 const budgetBytes = fc.integer({ min: 120, max: 600 });
 
@@ -89,7 +89,7 @@ describe("cutText, paging a text from its start", () => {
             hash: whole.hash,
           });
           expect(end).toBeGreaterThan(offset);
-          expect(splits(text, end)).toBe(false);
+          expect(splitsPair(text, end)).toBe(false);
           expect(budget.size(page) <= bytes || jsonBytes(page.text) <= Math.floor(bytes / 4)).toBe(
             true,
           );
@@ -118,7 +118,7 @@ describe("startWithin", () => {
       fc.property(longText, fc.integer({ min: 8, max: 600 }), (text, bytes) => {
         const end = startWithin(text, bytes);
         expect(jsonBytes(text.slice(0, end))).toBeLessThanOrEqual(bytes);
-        expect(splits(text, end)).toBe(false);
+        expect(splitsPair(text, end)).toBe(false);
       }),
       settings(),
     );
@@ -139,7 +139,7 @@ describe("cutTail", () => {
         const start = text.length - page.text.length;
         expect(text.endsWith(page.text)).toBe(true);
         expect(page.range).toMatchObject({ offset: start, next_offset: null, remaining: 0 });
-        expect(splits(text, start)).toBe(false);
+        expect(splitsPair(text, start)).toBe(false);
         expect(jsonBytes(page) <= bytes || jsonBytes(page.text) <= Math.floor(bytes / 4)).toBe(
           true,
         );
@@ -149,23 +149,28 @@ describe("cutTail", () => {
   });
 
   it("returns the longest suffix that fits, one byte under, at and over its size", async () => {
+    const MORE_THAN_A_QUARTER_HOLDS = 80;
     const flat = fc.string({
       unit: fc.constantFrom("a", "é", " ", '"', "\\", "\r"),
       minLength: 220,
       maxLength: 600,
     });
     await fc.assert(
-      fc.asyncProperty(flat, fc.integer({ min: 80, max: 200 }), async (text, wanted) => {
-        const whole = await wholeText(text, "u");
-        const start = text.length - wanted;
-        const exact = jsonBytes({
-          text: text.slice(start),
-          range: rangeOf(whole, start, text.length),
-        });
-        expect((await tail(text, exact - 1)).text.length).toBeLessThan(wanted);
-        expect((await tail(text, exact)).text.length).toBeGreaterThanOrEqual(wanted);
-        expect((await tail(text, exact + 1)).text.length).toBeGreaterThanOrEqual(wanted);
-      }),
+      fc.asyncProperty(
+        flat,
+        fc.integer({ min: MORE_THAN_A_QUARTER_HOLDS, max: 200 }),
+        async (text, wanted) => {
+          const whole = await wholeText(text, "u");
+          const start = text.length - wanted;
+          const exact = jsonBytes({
+            text: text.slice(start),
+            range: rangeOf(whole, start, text.length),
+          });
+          expect((await tail(text, exact - 1)).text.length).toBeLessThan(wanted);
+          expect((await tail(text, exact)).text.length).toBeGreaterThanOrEqual(wanted);
+          expect((await tail(text, exact + 1)).text.length).toBeGreaterThanOrEqual(wanted);
+        },
+      ),
       settings(),
     );
   });
