@@ -550,6 +550,17 @@ describe("text_edit on a wiki page", () => {
     expect(textileLines(written)).toEqual(textileLines(text.replace("more", "less")));
   });
 
+  it("writes each line break of new as CRLF when the text uses CRLF", async () => {
+    const state = stateWith({ wiki: { text: "Intro\r\nmore", version: 3 } });
+    const { client } = await setUp(state);
+    await callOk<Edited>(client, "text_edit", {
+      uri: WIKI,
+      hash: hashOf("Intro\r\nmore"),
+      edits: [{ old: "Intro\nmore", new: "Intro\rless\nthen\r\nend" }],
+    });
+    expect(state.wiki.text).toBe("Intro\r\nless\r\nthen\r\nend");
+  });
+
   it("refuses with text_changed when Redmine answers 409 for an older version, and writes nothing", async () => {
     const state = stateWith();
     const { client } = await setUp(state);

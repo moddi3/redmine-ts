@@ -9,6 +9,9 @@ const lineText = fc.string({
   maxLength: 60,
 });
 
+const editText = (minLength: number) =>
+  fc.string({ unit: fc.constantFrom("a", "b", "\n", "\r", "\r\n", "😀"), minLength, maxLength: 3 });
+
 describe("lf", () => {
   test("reads a carriage return before a CRLF as a line break of its own", () => {
     expect(lf("\r\r\n")).toBe("\n\n");
@@ -35,28 +38,39 @@ describe("applyEdits", () => {
 
   test("returns the text with LF when there are no edits", async () => {
     await fc.assert(
-      fc.property(lineText, (text) => applyEdits(text, []) === lf(text)),
+      fc.property(lineText, (text) => applyEdits(text, []) === asRedmineReads(text)),
       settings(),
     );
   });
 
   test("leaves the text as it was when it replaces each occurrence of old with old", async () => {
     await fc.assert(
-      fc.property(
-        lineText,
-        fc.string({ unit: fc.constantFrom("a", "b", "\n", "😀"), minLength: 1, maxLength: 3 }),
-        (text, old) => {
-          const shown = lf(text);
-          const count = shown.split(old).length - 1;
-          fc.pre(count > 0);
-          const edit = () => applyEdits(text, [{ old, new: old, count }]);
-          if (overlaps(shown, old)) {
-            expect(edit).toThrow("overlap");
-          } else {
-            expect(edit()).toBe(shown);
-          }
-        },
-      ),
+      fc.property(lineText, editText(1), (text, old) => {
+        const shown = asRedmineReads(text);
+        const count = shown.split(asRedmineReads(old)).length - 1;
+        fc.pre(count > 0);
+        const edit = () => applyEdits(text, [{ old, new: old, count }]);
+        if (overlaps(shown, asRedmineReads(old))) {
+          expect(edit).toThrow("overlap");
+        } else {
+          expect(edit()).toBe(shown);
+        }
+      }),
+      settings(),
+    );
+  });
+
+  test("compares CRLF, a lone carriage return and LF as equal, in the text, in old and in new", async () => {
+    await fc.assert(
+      fc.property(lineText, editText(1), editText(0), (text, old, replacement) => {
+        const shown = asRedmineReads(text);
+        const found = asRedmineReads(old);
+        const count = shown.split(found).length - 1;
+        fc.pre(count > 0 && !overlaps(shown, found));
+        expect(applyEdits(text, [{ old, new: replacement, count }])).toBe(
+          shown.split(found).join(asRedmineReads(replacement)),
+        );
+      }),
       settings(),
     );
   });
