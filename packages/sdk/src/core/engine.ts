@@ -429,7 +429,7 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
   return {
     config,
     call: <O extends Op>(op: O, input: InputOf<O>, options: CallOptions = {}): ReturnOf<O> =>
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dispatch runs this op, so it resolves to the op's return type
       dispatch(op, input, options) as ReturnOf<O>,
     dispatch,
     assertAllowed,
@@ -440,7 +440,9 @@ export function createEngine(config: ResolvedConfig, { currentUser }: EngineOps)
 function notifyObserver(observe: () => void): void {
   try {
     observe();
-  } catch {}
+  } catch {
+    // An observer's error must not fail the call it observes.
+  }
 }
 
 function classify(

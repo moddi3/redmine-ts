@@ -120,7 +120,7 @@ describe("a download redirected outside baseUrl", () => {
             : to(`https://storage.test/signed?sig=${SIGNATURE}&expires=1`),
       { auth: { apiKey: KEY }, onEvent: (event) => events.push(event) },
     );
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the test engine returns unknown; this op returns a Download
     const download = (await call(ops.downloadAttachmentFile, {
       attachment_id: 7,
       filename: "a.txt",

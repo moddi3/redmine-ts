@@ -22,7 +22,9 @@ export async function waitForHttp(name: string, url: string) {
       if (response.ok) {
         return;
       }
-    } catch {}
+    } catch {
+      // Not listening yet: retry until the deadline.
+    }
     if (Date.now() > deadline) {
       throw new Error(`${name}: no HTTP answer from ${url} within boot timeout`);
     }

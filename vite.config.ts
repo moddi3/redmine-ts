@@ -12,12 +12,32 @@ export default defineConfig({
     extends: [cloudflare],
     env: cloudflare.env,
     ignorePatterns: cloudflare.ignorePatterns,
-    jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
+    jsPlugins: [
+      { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
+      { name: "redmine", specifier: "./tools/oxlint-plugin/index.ts" },
+    ],
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",
+      "redmine/require-suppression-reason": "error",
+      "redmine/no-low-value-comments": [
+        "error",
+        {
+          publicApi: [
+            "packages/sdk/src/index.ts",
+            "packages/sdk/src/catalog.ts",
+            "packages/mcp/src/index.ts",
+            "packages/mcp/src/node.ts",
+            "packages/toolkit/src/index.ts",
+            "packages/toolkit/src/node.ts",
+            "packages/toolkit/src/workflows.ts",
+          ],
+        },
+      ],
+      "redmine/no-scent-comments": "error",
+      "unicorn/no-abusive-eslint-disable": "error",
       "quality/no-conditional-empty-object-spread": "off",
       "@nkzw/no-instanceof": "off",
-      "no-empty": ["error", { allowEmptyCatch: true }],
+      "no-empty": "error",
     },
     overrides: [
       {
@@ -47,6 +67,10 @@ export default defineConfig({
         },
       },
       {
+        files: ["packages/sdk/src/generated/**"],
+        rules: { "redmine/no-low-value-comments": "off" },
+      },
+      {
         files: ["packages/sdk/src/core/raw.ts", "packages/toolkit/src/json.ts"],
         rules: { "quality/no-unsafe-dictionary-type": "off" },
       },
@@ -66,7 +90,7 @@ export default defineConfig({
     options: { typeAware: true, typeCheck: true },
   },
   test: {
-    projects: ["packages/*"],
+    projects: ["packages/*", "tools/*"],
   },
   run: {
     cache: true,

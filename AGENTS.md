@@ -13,6 +13,8 @@ This repository holds three npm packages. `@redmine-ts/sdk` in `packages/sdk` is
 - Update the [roadmap](docs/roadmap.md) with the code: its status row and its section for what the change finishes or starts.
 - A change to the tools reruns `vp run listing-size` in `packages/mcp` and updates [Listing size](docs/mcp/tools.md#listing-size). Other pages link there instead of repeating its numbers.
 - Write documentation as [docs/style-guide.md](docs/style-guide.md) describes.
+- `vp check` runs the comment and suppression rules in `tools/oxlint-plugin/`. A suppression ends with ` -- <reason>`, and a comment keeps only what the code cannot say.
+- A swallowed error needs a one-line reason inside the `catch`.
 
 ## Find where a task starts
 

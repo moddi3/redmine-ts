@@ -2,16 +2,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
-// Checks the repository's Markdown:
-// - every relative link, and every link to this repository on GitHub, names a file that exists,
-//   and a heading on that page when it has an anchor. Inline links, reference definitions, and
-//   HTML href and src attributes count. A GitHub link names main or a commit, not another branch;
-// - a package README links to other files by absolute URL, because npm ships it without docs/;
-// - every code fence names its language. TypeScript sits in a bare ```ts fence, on a page that a
-//   docs test reads, because the tests read only that form;
-// - every backticked repository path in a table cell of AGENTS.md names a file or a directory that
-//   exists. A path has a slash; a command, an API name, a glob, and a placeholder are not paths.
-
 const root = resolve(import.meta.dirname, "..");
 const repoUrl =
   /^https:\/\/(?:github\.com\/moddi3\/redmine-ts\/(?:blob|tree)|raw\.githubusercontent\.com\/moddi3\/redmine-ts)\/([^/#]+)(?:\/([^#]*))?(?:#(.*))?$/;
