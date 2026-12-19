@@ -13,6 +13,9 @@ const scents = [
   "A hack around the cache",
   "Too risky to touch",
   "It is fine for now",
+  "Two workarounds for the parser",
+  "Hacks around the cache",
+  "A hacky retry",
 ];
 
 tester.run("no-scent-comments", rule, {
@@ -26,7 +29,23 @@ tester.run("no-scent-comments", rule, {
       name: "a word that only contains a scent word",
       code: "// Importantly, hackers retry.\nf();",
     },
+    {
+      name: "a scent word whose link sits on the next // line",
+      code: "// Workaround for the Redmine bug described at\n// https://www.redmine.org/issues/123\nf();",
+    },
     { name: "a scent word in a string", code: "const label = 'temporary';" },
   ],
-  invalid: scents.map((text) => ({ name: text, code: `// ${text}\nf();`, errors })),
+  invalid: [
+    ...scents.map((text) => ({ name: text, code: `// ${text}\nf();`, errors })),
+    {
+      name: "a scent word over // lines that hold no link",
+      code: "// A workaround for the parser,\n// which drops the last line.\nf();",
+      errors,
+    },
+    {
+      name: "a link in a // line that does not touch the scent line",
+      code: "// A workaround for the parser.\n\n// https://www.redmine.org/issues/123\nf();",
+      errors,
+    },
+  ],
 });

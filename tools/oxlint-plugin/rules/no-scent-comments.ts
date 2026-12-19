@@ -1,7 +1,9 @@
 import { defineRule } from "vite-plus/lint/plugins";
 
+import { groupAdjacentLineComments } from "../comments.ts";
+
 const SCENT_PATTERN =
-  /\b(?:important|do not remove|don['’]t change|for now|temporary|workaround|hack|too risky)\b/iu;
+  /\b(?:important|do not remove|don['’]t change|for now|temporar(?:y|ily)|workarounds?|hack(?:s|y|ed|ing)?|too risky)\b/iu;
 const LINK_PATTERN = /https?:\/\//u;
 
 export default defineRule({
@@ -16,11 +18,17 @@ export default defineRule({
   create(context) {
     return {
       Program() {
-        for (const comment of context.sourceCode.getAllComments()) {
-          if (!SCENT_PATTERN.test(comment.value) || LINK_PATTERN.test(comment.value)) {
+        for (const { comments } of groupAdjacentLineComments(context.sourceCode.getAllComments())) {
+          const text = comments.map((comment) => comment.value).join("\n");
+          const first = comments[0];
+          const last = comments.at(-1);
+          if (!first || !last || !SCENT_PATTERN.test(text) || LINK_PATTERN.test(text)) {
             continue;
           }
-          context.report({ loc: comment.loc, messageId: "scent" });
+          context.report({
+            loc: { start: first.loc.start, end: last.loc.end },
+            messageId: "scent",
+          });
         }
       },
     };
