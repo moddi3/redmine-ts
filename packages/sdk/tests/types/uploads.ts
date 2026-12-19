@@ -89,7 +89,6 @@ export const inline: InlineUpload = { file: bytes, filename: "a" };
 // @ts-expect-error an InlineUpload never carries a token
 export const tokened: InlineUpload = { file: bytes, filename: "a", token: "7.aa" };
 
-// An inline upload in an update sends a POST first, so every access mode that sends PUT or PATCH sends POST too.
 type RequestMethod<A extends Access> = Parameters<Redmine<"7.0", A>["request"]>[0]["method"];
 type WritesWithoutPost = {
   [A in Access]: [Extract<RequestMethod<A>, "PUT" | "PATCH">] extends [never]

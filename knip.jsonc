@@ -5,7 +5,6 @@
     "packages/sdk": {
       // "!" makes the generator a production entry: it builds src/generated from src.
       "entry": ["examples/*.ts", "tests/types/*.ts", "generator/run.ts!"],
-      // The generated files export every operation, used or not.
       "ignore": ["src/generated/**"],
       "project": ["src/**/*.ts!", "generator/**/*.ts!", "{examples,tests}/**/*.ts", "*.ts"],
     },
@@ -21,6 +20,5 @@
     "packages/evals": { "entry": ["src/mcp-proxy.ts"] },
   },
   "ignoreDependencies": ["@arethetypeswrong/core", "publint"],
-  // An export tagged @typecheck exists to fail the build, and nothing imports it.
   "tags": ["-typecheck"],
 }

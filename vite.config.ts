@@ -83,8 +83,7 @@ export default defineConfig({
       },
       release: { command: "vp run -r build && changeset publish", cache: false },
       evals: { command: "node packages/evals/src/cli.ts", cache: false },
-      // Unused files, dependencies and exports, then src files and exports of the published packages
-      // that only tests use. The first run hides config hints: knip calls the generator's "!" entry
+      // The first run hides config hints: knip calls the generator's "!" entry
       // redundant, because the gen script already makes it an entry, though not a production one.
       knip: {
         command:
