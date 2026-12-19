@@ -158,13 +158,10 @@ function isOpenApi(doc: Yaml): doc is Yaml & OpenApi {
 }
 
 /**
- * Rewrites schemas that the spec versions spell differently into the 3.0 form the generator reads:
- *
- * - OpenAPI 3.0 ignores siblings of `$ref`, so a property documents a referenced type as `allOf: [{$ref}]` beside its
- *   `description`. That is the reference itself.
- * - OpenAPI 3.1 spells `nullable: true` as `type: [T, "null"]`, and a nullable enum lists `null` among its values.
- * - OpenAPI 3.1 describes file bytes by the media type alone, with an empty schema or one that names only
- *   `contentMediaType`, where 3.0 writes `type: string, format: binary`.
+ * Rewrites what the spec versions spell differently into the 3.0 form the generator reads. `allOf: [{$ref}]` beside
+ * a `description`, there because 3.0 ignores siblings of `$ref`, becomes the reference. 3.1's `type: [T, "null"]`
+ * and `null` among enum values become `nullable: true`. 3.1's file bytes, an empty schema or one with only
+ * `contentMediaType`, become `type: string, format: binary`.
  */
 function normalizeSchemas(node: unknown): Yaml {
   if (Array.isArray(node)) {

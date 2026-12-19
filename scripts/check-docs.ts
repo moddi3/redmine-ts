@@ -2,13 +2,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
-// Checks the repository's Markdown:
-// - every relative link, and every link to this repository on GitHub, names a file that exists,
-//   and a heading on that page when it has an anchor. Inline links, reference definitions, and
-//   HTML href and src attributes count. A GitHub link names main or a commit, not another branch;
-// - a package README links to other files by absolute URL, because npm ships it without docs/;
-// - every code fence names its language. TypeScript sits in a bare ```ts fence, on a page that a
-//   docs test reads, because the tests read only that form.
+// Checks the Markdown: a relative link, or a GitHub link to this repository on main or a commit,
+// names a file that exists and, with an anchor, a heading on it. A package README links by
+// absolute URL, because npm ships it without docs/. Every fence names its language, and TypeScript
+// sits in a bare ```ts fence on a page a docs test reads, the only form the tests read.
 
 const root = resolve(import.meta.dirname, "..");
 const repoUrl =
