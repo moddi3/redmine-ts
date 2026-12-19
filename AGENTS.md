@@ -82,7 +82,7 @@ Run these from the repository root unless the table says otherwise. [Run the che
 | The generator or the overlay    | `vp run gen:check` in `packages/sdk`                                                     |
 | Behavior against a real Redmine | The contract tests in [CONTRIBUTING.md](CONTRIBUTING.md#run-the-contract-tests)          |
 
-While you work, run `vp test --changed` or `vp test related <files>` for the files you touched; CI runs the full suite. Both follow imports across the packages, so a toolkit change also runs the mcp tests that reach it. Neither runs a test that reads a file instead of importing it, such as `readme.test` and `docs.test` over the examples, so run those after you change an example.
+While you work, run `vp test --changed` or `vp test related <files>` for the files you touched; CI runs the full suite. Both follow imports across the packages, so a toolkit change also runs the mcp tests that reach it. Neither runs a test that reads files instead of importing them, such as the docs tests over the examples or the import checks over `src`, so after you change an example, a README, or which modules import which, run that package's full suite.
 
 `vp check --fix` formats what it can. `vp run` caches results by input files, so add `--no-cache` to force a rerun. A change to documentation alone needs no Docker servers.
 

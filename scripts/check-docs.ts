@@ -9,8 +9,8 @@ import { dirname, join, relative, resolve } from "node:path";
 // - a package README links to other files by absolute URL, because npm ships it without docs/;
 // - every code fence names its language. TypeScript sits in a bare ```ts fence, on a page that a
 //   docs test reads, because the tests read only that form;
-// - every repository path in a backticked table cell of AGENTS.md names a file or a directory that
-//   exists. A command, an API name, a glob, and a placeholder such as <name> are not paths.
+// - every backticked repository path in a table cell of AGENTS.md names a file or a directory that
+//   exists. A path has a slash; a command, an API name, a glob, and a placeholder are not paths.
 
 const root = resolve(import.meta.dirname, "..");
 const repoUrl =
@@ -170,8 +170,8 @@ function checkFences(file: string, text: string): Array<string> {
   return problems;
 }
 
-/** A backticked repository path: no spaces, no scheme, and a directory or a file extension. */
-const repoPath = /^(?![/@])(?=[^\s:]*(?:\/|\.[a-z]+$))[^\s:]+$/;
+/** A slash, and no space, colon, or leading `/` or `@`. */
+const repoPath = /^(?![/@])[^\s:]*\/[^\s:]*$/;
 const notAPath = /[*?[\]{}<>]/;
 
 function checkAgentsPaths(text: string): Array<string> {
@@ -180,8 +180,9 @@ function checkAgentsPaths(text: string): Array<string> {
     if (!line.startsWith("|")) {
       continue;
     }
-    const row = line.split("|")[1].trim();
-    for (const [, path] of line.matchAll(/`([^`]+)`/g)) {
+    const row = line.split(/(?<!\\)\|/)[1].trim();
+    for (const [, cell] of line.matchAll(/`([^`]+)`/g)) {
+      const path = cell.replace(/#.*/, "");
       if (!repoPath.test(path) || notAPath.test(path)) {
         continue;
       }
