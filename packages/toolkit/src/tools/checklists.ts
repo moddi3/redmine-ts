@@ -7,7 +7,7 @@ import { defineTool } from "./define.ts";
 import { ToolError } from "../workflows/errors.ts";
 import { invalidInput } from "../workflows/invalid-input.ts";
 
-export const CHECKLISTS_GROUP = "checklists";
+const CHECKLISTS_GROUP = "checklists";
 
 export const ChecklistItem: z.ZodObject<{
   id: z.ZodInt;

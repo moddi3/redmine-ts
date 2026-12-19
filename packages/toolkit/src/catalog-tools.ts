@@ -170,7 +170,7 @@ const PRIORITY = {
   docs: 7,
 } as const;
 
-export const ADMIN_ONLY: ReadonlyMap<string, AdminOnly> = new Map([
+const ADMIN_ONLY: ReadonlyMap<string, AdminOnly> = new Map([
   [
     "getUsers",
     {
@@ -1043,7 +1043,7 @@ function fieldNames(schema: JsonSchema, omit: ReadonlyArray<string> = []): strin
     : keys.join(", ");
 }
 
-export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefined): string {
+function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefined): string {
   const { output } = entry;
   const returns = ((): string => {
     switch (output.kind) {
@@ -1119,8 +1119,7 @@ export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefin
     kept.add(part);
     length += 1 + part.text.length;
   }
-  const text = parts.flatMap((part) => (kept.has(part) ? [part.text] : []));
-  return text.length > 0 ? text.join(" ") : `${entry.title}.`.slice(0, DESCRIPTION_LIMIT);
+  return parts.flatMap((part) => (kept.has(part) ? [part.text] : [])).join(" ");
 }
 
 function sentences(text: string): Array<string> {

@@ -10,11 +10,11 @@ export const FROM_TO_CAP = 350;
 export type Journal = NonNullable<Issue["journals"]>[number];
 type Detail = Journal["details"][number];
 
-export type Change =
+type Change =
   | { field: string; from: string | null; to: string | null; attachment_id?: number }
   | { field: string; diff: string; journal_uri?: string };
 
-export type Kind = "status" | "tracker" | "priority" | "user" | "category" | "version" | "project";
+type Kind = "status" | "tracker" | "priority" | "user" | "category" | "version" | "project";
 
 export type Names = ReadonlyMap<Kind, ReadonlyMap<string, string>>;
 

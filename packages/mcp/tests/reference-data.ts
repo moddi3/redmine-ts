@@ -3,7 +3,7 @@ interface IdName {
   name: string;
 }
 
-export interface ReferenceProject {
+interface ReferenceProject {
   id: number;
   identifier: string;
   name: string;

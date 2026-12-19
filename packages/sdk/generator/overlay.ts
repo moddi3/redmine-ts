@@ -1,7 +1,7 @@
 import type { Safety } from "../src/core/op.ts";
 
 /** Text the overlay puts in place of what the spec says, and why. */
-export interface Replacement {
+interface Replacement {
   replaces: string;
   text: string;
   reason: string;

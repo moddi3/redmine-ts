@@ -96,7 +96,7 @@ function linesOf(text: string, places: ReadonlyArray<number>): Array<number> {
 }
 
 /** As many lines as `old` has, aligned on the line most like its first non-blank line. */
-export function closest(text: string, old: string): string | undefined {
+function closest(text: string, old: string): string | undefined {
   const lines = text.split("\n");
   const wanted = old.split("\n");
   const first = Math.max(

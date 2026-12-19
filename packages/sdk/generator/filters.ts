@@ -32,7 +32,7 @@ const LOWER_BOUND = "A lower bound on a time also matches the second before it."
 
 const ID_CONTAINS = "{contains: id}";
 
-export type Kind = "id" | "date" | "number" | "text";
+type Kind = "id" | "date" | "number" | "text";
 
 export interface FilterProse {
   kind: Kind | undefined;
