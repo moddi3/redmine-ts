@@ -45,6 +45,7 @@ export default defineConfig({
         rules: {
           "unicorn/consistent-function-scoping": "off",
           "typescript/no-non-null-assertion": "off",
+          "import/no-namespace": ["error", { ignore: ["fast-check"] }],
         },
       },
       {

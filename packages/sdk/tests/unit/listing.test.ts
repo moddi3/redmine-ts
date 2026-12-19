@@ -1,10 +1,12 @@
+import * as fc from "fast-check";
 import { describe, expect, test } from "vite-plus/test";
-import { compileWhere, createListing } from "../../src/core/listing.ts";
+import { compileWhere, createListing, longForm } from "../../src/core/listing.ts";
 import type { Listing, Page } from "../../src/core/listing.ts";
 import type { Op } from "../../src/core/op.ts";
 import { failure, idOf, json, testEngine } from "./fixtures/fake-fetch.ts";
 import type { OpInput, Responder } from "./fixtures/fake-fetch.ts";
 import { ops } from "./fixtures/registry.ts";
+import { settings } from "../properties.ts";
 
 describe("compileWhere", () => {
   test.each([
@@ -710,5 +712,80 @@ describe("keyset paging", () => {
     const error = await failure(list(ops.getIssues, { paging: "keyset", pageSize: 2 }).all());
 
     expect(error.data).toMatchObject({ kind: "protocol", reason: "pagination_stalled" });
+  });
+});
+
+/**
+ * Ruby's `String#split("|")`, which Redmine's `Query#add_short_filter` in app/models/query.rb calls on a short-form
+ * value: it keeps empty values in the middle and at the start, and drops the ones at the end.
+ */
+function rubySplit(text: string): Array<string> {
+  const values: Array<string> = [];
+  let value = "";
+  for (const char of text) {
+    if (char === "|") {
+      values.push(value);
+      value = "";
+    } else {
+      value += char;
+    }
+  }
+  values.push(value);
+  while (values.length > 0 && values.at(-1) === "") {
+    values.pop();
+  }
+  return values;
+}
+
+const PROJECTS_THAT_NEED_THE_LONG_FORM = { project_id: [1, 2] };
+
+function longValues(subject: unknown): Array<string> {
+  const where = compileWhere(ops.getIssues, { ...PROJECTS_THAT_NEED_THE_LONG_FORM, subject });
+  return longForm(ops.getIssues, where, {})!
+    .filter(([name]) => name === "v[subject][]")
+    .map(([, value]) => value);
+}
+
+describe("a short-form value read for the long form", () => {
+  test.each([
+    ["a|b", ["a", "b"]],
+    ["a||b", ["a", "", "b"]],
+    ["|a", ["", "a"]],
+    ["a|", ["a"]],
+    ["a||", ["a"]],
+    ["||a||", ["", "", "a"]],
+    [" | ", [" ", " "]],
+    ["|", []],
+    ["", []],
+  ])("splits %j as Ruby does", (raw, values) => {
+    expect(rubySplit(raw)).toEqual(values);
+    expect(longValues({ raw })).toEqual(values);
+  });
+
+  test("splits any value as Ruby does", async () => {
+    await fc.assert(
+      fc.property(
+        fc.string({ unit: fc.constantFrom("a", "|", " ", "é"), maxLength: 12 }),
+        (raw) => {
+          expect(longValues({ raw })).toEqual(rubySplit(raw));
+        },
+      ),
+      settings(),
+    );
+  });
+
+  test("gives back each value without a | that the short form joined", async () => {
+    // A value starting with an operator, such as "~", reads as that operator, in Redmine too.
+    const value = fc.string({
+      unit: fc.constantFrom("a", "1", " ", "é", "-", "_"),
+      minLength: 1,
+      maxLength: 8,
+    });
+    await fc.assert(
+      fc.property(fc.array(value, { minLength: 1, maxLength: 4 }), (values) => {
+        expect(longValues(values.length === 1 ? values[0] : values)).toEqual(values);
+      }),
+      settings(),
+    );
   });
 });

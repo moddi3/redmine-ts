@@ -142,7 +142,9 @@ export function fromBase64url(text: string): Uint8Array<ArrayBuffer> | undefined
   }
   try {
     const binary = atob(text.replaceAll("-", "+").replaceAll("_", "/"));
-    return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    // atob ignores the unused bits of the last character, so "AB" would decode as "AA" does.
+    return base64url(bytes) === text ? bytes : undefined;
   } catch {
     return undefined;
   }

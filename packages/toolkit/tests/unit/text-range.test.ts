@@ -1,6 +1,14 @@
+import * as fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 import { jsonBytes } from "../../src/result-budget.ts";
-import { cutTail, cutText, wholeText } from "../../src/text-range.ts";
+import { cutTail, cutText, rangeOf, startWithin, wholeText } from "../../src/text-range.ts";
+import type { TextRange } from "../../src/text-range.ts";
+import { isHigh, isLow } from "../../src/workflows/text-units.ts";
+import { longText, settings } from "../../../sdk/tests/properties.ts";
+
+const splitsPair = (text: string, at: number): boolean => isHigh(text, at - 1) && isLow(text, at);
+
+const budgetBytes = fc.integer({ min: 120, max: 600 });
 
 describe("cutText", () => {
   it("takes the whole rest without a line cut when the floor holds it", async () => {
@@ -38,5 +46,132 @@ describe("cutTail", () => {
       next_offset: null,
       remaining: 0,
     });
+  });
+});
+
+interface Page {
+  readonly text: string;
+  readonly range: TextRange;
+}
+
+describe("cutText, paging a text from its start", () => {
+  async function pages(text: string, bytes: number) {
+    const whole = await wholeText(text, "u");
+    const budget = { bytes, size: jsonBytes };
+    const read: Array<Page> = [];
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const page: Page = cutText(whole, offset, budget, "offset", true, (part, range) => ({
+        text: part,
+        range,
+      }));
+      read.push(page);
+      offset = page.range.next_offset;
+    }
+    return { whole, budget, read };
+  }
+
+  it("returns pages that join into the text, each one moving on, fitting and whole", async () => {
+    await fc.assert(
+      fc.asyncProperty(longText, budgetBytes, async (text, bytes) => {
+        const { whole, budget, read } = await pages(text, bytes);
+        expect(read.map((page) => page.text).join("")).toBe(text);
+        let offset = 0;
+        for (const page of read) {
+          const { range } = page;
+          const end = range.next_offset ?? text.length;
+          expect(range).toEqual({
+            offset,
+            next_offset: range.next_offset,
+            total_length: text.length,
+            remaining: text.length - end,
+            uri: "u",
+            hash: whole.hash,
+          });
+          expect(end).toBeGreaterThan(offset);
+          expect(splitsPair(text, end)).toBe(false);
+          expect(budget.size(page) <= bytes || jsonBytes(page.text) <= Math.floor(bytes / 4)).toBe(
+            true,
+          );
+          offset = end;
+        }
+      }),
+      settings({ runs: 250, because: "each run pages a whole text, with a cutText call per page" }),
+    );
+  });
+
+  it("names the same text with the same 12 hex digits", async () => {
+    await fc.assert(
+      fc.asyncProperty(longText, async (text) => {
+        const [first, second] = await Promise.all([wholeText(text, "a"), wholeText(text, "b")]);
+        expect(first.hash).toMatch(/^[0-9a-f]{12}$/);
+        expect(second.hash).toBe(first.hash);
+      }),
+      settings(),
+    );
+  });
+});
+
+describe("startWithin", () => {
+  it("ends the start of the text within the bytes and never inside a character", async () => {
+    await fc.assert(
+      fc.property(longText, fc.integer({ min: 8, max: 600 }), (text, bytes) => {
+        const end = startWithin(text, bytes);
+        expect(jsonBytes(text.slice(0, end))).toBeLessThanOrEqual(bytes);
+        expect(splitsPair(text, end)).toBe(false);
+      }),
+      settings(),
+    );
+  });
+});
+
+describe("cutTail", () => {
+  const tail = async (text: string, bytes: number) =>
+    cutTail(await wholeText(text, "u"), { bytes, size: jsonBytes }, (part, range) => ({
+      text: part,
+      range,
+    }));
+
+  it("returns a suffix of the text that fits and starts on a whole character", async () => {
+    await fc.assert(
+      fc.asyncProperty(longText, budgetBytes, async (text, bytes) => {
+        const page = await tail(text, bytes);
+        const start = text.length - page.text.length;
+        expect(text.endsWith(page.text)).toBe(true);
+        expect(page.range).toMatchObject({ offset: start, next_offset: null, remaining: 0 });
+        expect(splitsPair(text, start)).toBe(false);
+        expect(jsonBytes(page) <= bytes || jsonBytes(page.text) <= Math.floor(bytes / 4)).toBe(
+          true,
+        );
+      }),
+      settings(),
+    );
+  });
+
+  it("returns the longest suffix that fits, one byte under, at and over its size", async () => {
+    const MORE_THAN_A_QUARTER_HOLDS = 80;
+    const flat = fc.string({
+      unit: fc.constantFrom("a", "é", " ", '"', "\\", "\r"),
+      minLength: 220,
+      maxLength: 600,
+    });
+    await fc.assert(
+      fc.asyncProperty(
+        flat,
+        fc.integer({ min: MORE_THAN_A_QUARTER_HOLDS, max: 200 }),
+        async (text, wanted) => {
+          const whole = await wholeText(text, "u");
+          const start = text.length - wanted;
+          const exact = jsonBytes({
+            text: text.slice(start),
+            range: rangeOf(whole, start, text.length),
+          });
+          expect((await tail(text, exact - 1)).text.length).toBeLessThan(wanted);
+          expect((await tail(text, exact)).text.length).toBeGreaterThanOrEqual(wanted);
+          expect((await tail(text, exact + 1)).text.length).toBeGreaterThanOrEqual(wanted);
+        },
+      ),
+      settings(),
+    );
   });
 });

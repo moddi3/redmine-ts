@@ -1,11 +1,15 @@
+import * as fc from "fast-check";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
-import { resolveConfig } from "../../src/core/config.ts";
+import { allows, resolveConfig } from "../../src/core/config.ts";
+import type { Access } from "../../src/core/config.ts";
+import type { HttpMethod } from "../../src/core/op.ts";
 import { createEngine } from "../../src/core/engine.ts";
 import { isRedmineError } from "../../src/core/errors.ts";
 import type { RedmineError } from "../../src/core/errors.ts";
 import { ACCESS_MODES, isAtLeastAsStrict } from "../../src/index.ts";
 import type { RedmineConfig } from "../../src/index.ts";
 import { asInput } from "../input.ts";
+import { settings } from "../properties.ts";
 import { json } from "./fixtures/fake-fetch.ts";
 import { ops } from "./fixtures/registry.ts";
 
@@ -128,5 +132,21 @@ describe("access modes", () => {
       "read-only >= no-delete",
       "read-only >= read-only",
     ]);
+  });
+
+  test("allow a method in a mode whenever a stricter mode allows it", async () => {
+    const sends = (mode: Access, method: HttpMethod) => mode === "full" || allows(mode, method);
+    await fc.assert(
+      fc.property(
+        fc.constantFrom(...ACCESS_MODES),
+        fc.constantFrom(...ACCESS_MODES),
+        fc.constantFrom<HttpMethod>("GET", "POST", "PUT", "PATCH", "DELETE"),
+        (strict, loose, method) => {
+          fc.pre(isAtLeastAsStrict(strict, loose) && sends(strict, method));
+          expect(sends(loose, method)).toBe(true);
+        },
+      ),
+      settings(),
+    );
   });
 });

@@ -35,6 +35,8 @@ A published package's `src/` exports nothing only for its tests. A test reaches 
 
 `vp run` caches results by input files. To force a rerun, as CI does, add `--no-cache`, for example `vp run --no-cache -r test`.
 
+The property tests, which use [fast-check](https://fast-check.dev), try 1000 inputs each from a fixed seed. `PROPERTY_RUNS` sets the number of inputs, and `PROPERTY_SEED` sets the seed. `PROPERTY_SEED=random` lets fast-check pick one. A failing property prints its seed and the smallest input it found. To rerun it, pass that seed with the same number of runs, for example `PROPERTY_SEED=1234 vp test text-range` in `packages/toolkit`. The weekly workflow runs them with 10,000 inputs and a random seed.
+
 To measure the MCP tool listing, run `vp run listing-size [selection...]` in `packages/mcp`. It prints the bytes of `tools/list` for each access mode, in total and for output schemas, input schemas, and descriptions. Each selection is a `REDMINE_MCP_TOOLS` value, such as `issues,wiki`. Without one, it measures every tool and a few default selections. It pins Redmine 7.0, an admin key, and no files directory.
 
 ## Run the contract tests

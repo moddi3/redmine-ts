@@ -97,13 +97,16 @@ function filesDir() {
 }
 
 describe("a downloaded file", () => {
-  test("is saved byte for byte by attachments_save", async () => {
+  test.each([
+    ["an image", 5, IMAGE],
+    ["a file that holds the credential", 6, JSON_FILE],
+  ])("is saved byte for byte by attachments_save, %s", async (_, id, bytes) => {
     const result = await tools(redmine(stored), { files: filesDir() }).call("attachments_save", {
-      attachment_id: 5,
+      attachment_id: id,
     });
     const path = result.structuredContent?.path;
     assert(typeof path === "string", JSON.stringify(result));
-    expect(new Uint8Array(readFileSync(path))).toEqual(IMAGE);
+    expect(new Uint8Array(readFileSync(path))).toEqual(bytes);
   });
 
   test("comes byte for byte as the image of attachments_download", async () => {

@@ -10,7 +10,7 @@ export interface TextEdit {
   readonly count?: number | undefined;
 }
 
-/** CRLF compares as LF, and the text comes back with LF. A match that overlaps a placeholder is refused. */
+/** Every line break compares as LF, and the text comes back with LF. A match that overlaps a placeholder is refused. */
 export function applyEdits(text: string, edits: ReadonlyArray<TextEdit>): string {
   return edits.reduce(
     (current, edit, index) =>
@@ -19,7 +19,8 @@ export function applyEdits(text: string, edits: ReadonlyArray<TextEdit>): string
   );
 }
 
-export const lf = (text: string): string => text.replaceAll("\r\n", "\n");
+/** As Redmine reads line breaks: each CRLF and each lone CR is one LF. */
+export const lf = (text: string): string => text.replaceAll(/\r\n?/g, "\n");
 
 function applyEdit(
   text: string,
