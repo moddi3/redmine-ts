@@ -56,6 +56,27 @@ interface Group {
   lines: Array<string>;
 }
 
+function groupAdjacentLineComments(comments: ReadonlyArray<Comment>): Array<Group> {
+  const groups: Array<Group> = [];
+  for (const comment of comments) {
+    const group = groups.at(-1);
+    const previous = group?.comments.at(-1);
+    if (
+      group &&
+      comment.type === "Line" &&
+      previous?.type === "Line" &&
+      previous.loc.end.line === comment.loc.start.line - 1 &&
+      previous.loc.start.column === comment.loc.start.column
+    ) {
+      group.comments.push(comment);
+      group.lines.push(...commentLines(comment));
+    } else {
+      groups.push({ comments: [comment], lines: commentLines(comment) });
+    }
+  }
+  return groups;
+}
+
 export default defineRule({
   meta: {
     type: "suggestion",
@@ -78,24 +99,6 @@ export default defineRule({
     const isPublicFile = publicApiFiles(context.cwd, publicEntries(context.options[0])).has(
       context.physicalFilename,
     );
-
-    const groups: Array<Group> = [];
-    for (const comment of sourceCode.getAllComments()) {
-      const group = groups.at(-1);
-      const previous = group?.comments.at(-1);
-      if (
-        group &&
-        comment.type === "Line" &&
-        previous?.type === "Line" &&
-        previous.loc.end.line === comment.loc.start.line - 1 &&
-        previous.loc.start.column === comment.loc.start.column
-      ) {
-        group.comments.push(comment);
-        group.lines.push(...commentLines(comment));
-      } else {
-        groups.push({ comments: [comment], lines: commentLines(comment) });
-      }
-    }
 
     const restatesNextName = (lastLine: number, lines: ReadonlyArray<string>): boolean => {
       if (lines.some((line) => line.startsWith("@"))) {
@@ -136,7 +139,7 @@ export default defineRule({
 
     return {
       Program() {
-        for (const group of groups) {
+        for (const group of groupAdjacentLineComments(sourceCode.getAllComments())) {
           const first = group.comments[0];
           const last = group.comments.at(-1);
           if (!first || !last || !isLowValue(group)) {
