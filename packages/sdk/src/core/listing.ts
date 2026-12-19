@@ -6,20 +6,20 @@ import type { RawRecord } from "./raw.ts";
 
 type Many<V> = V | ReadonlyArray<V>;
 
-export type CondNot<V> = { not: Many<V> };
-export type CondRange<V> = { gte: V } | { lte: V } | { between: readonly [V, V] };
-export type CondText =
+type CondNot<V> = { not: Many<V> };
+type CondRange<V> = { gte: V } | { lte: V } | { between: readonly [V, V] };
+type CondText =
   | { contains: string }
   | { not_contains: string }
   | { starts_with: string }
   | { ends_with: string };
-export type CondContains<V> = { contains: V };
-export type CondPresence = { any: true } | { none: true };
+type CondContains<V> = { contains: V };
+type CondPresence = { any: true } | { none: true };
 /**
  * Escape hatch in Redmine's short syntax, sent verbatim after `field=`. For relative dates ("<t-30") and rarer
  * operators. Next to a `project_id` other than one id, it is read into the long form, or refused on a custom field.
  */
-export type CondRaw = { raw: string };
+type CondRaw = { raw: string };
 
 /**
  * One condition grammar, narrowed per field by generated Where types. The generator maps documented

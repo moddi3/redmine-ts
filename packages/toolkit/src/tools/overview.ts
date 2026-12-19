@@ -4,7 +4,7 @@ import { rangeOf, startWithin, withTextField } from "../text-range.ts";
 import type { TextPart, TextRange, WholeText } from "../text-range.ts";
 
 /** The most bytes an overview's text takes as JSON. */
-export function overviewSize({ bytes }: ResultBudget): number {
+function overviewSize({ bytes }: ResultBudget): number {
   return Math.floor(bytes / 8);
 }
 

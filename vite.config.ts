@@ -107,6 +107,13 @@ export default defineConfig({
       },
       release: { command: "vp run -r build && changeset publish", cache: false },
       evals: { command: "node packages/evals/src/cli.ts", cache: false },
+      // The first run hides config hints: knip calls the generator's "!" entry
+      // redundant, because the gen script already makes it an entry, though not a production one.
+      knip: {
+        command:
+          "knip --no-config-hints && knip --production --workspace packages/sdk --workspace packages/toolkit --workspace packages/mcp",
+        cache: false,
+      },
     },
   },
 });

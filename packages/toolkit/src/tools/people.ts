@@ -9,13 +9,13 @@ import { MAX_MEMBERS, MEMBER_PAGE_SIZE, membersUntilFailure } from "../workflows
 import { nameMatch, nameWords, RANK } from "../workflows/names.ts";
 import type { Rank } from "../workflows/names.ts";
 
-export const MAX_MATCHES = 10;
+const MAX_MATCHES = 10;
 
 const MEMBER_PAGES = MAX_MEMBERS / MEMBER_PAGE_SIZE;
 
 const LOOKUP_CALLS = 2 * MAX_MATCHES;
 
-export const MAX_CALLS: number = 1 + MEMBER_PAGES + LOOKUP_CALLS;
+const MAX_CALLS: number = 1 + MEMBER_PAGES + LOOKUP_CALLS;
 
 const USER_STATUS_LOCKED = 3;
 

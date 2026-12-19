@@ -682,12 +682,12 @@ function fullName(user: User): string {
   return `${user.firstname} ${user.lastname}`.trim();
 }
 
-export type Picked<T> =
+type Picked<T> =
   | { kind: "one"; option: T; exact: boolean }
   | { kind: "ambiguous"; candidates: Array<T>; exact: boolean }
   | { kind: "unknown" };
 
-export function pickNamed<T extends { name: string }>(
+function pickNamed<T extends { name: string }>(
   given: string,
   options: ReadonlyArray<T>,
 ): Picked<T> {

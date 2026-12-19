@@ -16,7 +16,7 @@ import { decode, decodePage, deletedBy, interpret, planRequest, retryDecision } 
 import type { Plan } from "./wire.ts";
 import type { RawRecord } from "./raw.ts";
 
-export type Settled = JsonValue | Page<JsonValue> | Download | undefined;
+type Settled = JsonValue | Page<JsonValue> | Download | undefined;
 
 export type Dispatched = Listing<JsonValue> | Promise<Settled>;
 

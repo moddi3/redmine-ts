@@ -517,8 +517,6 @@ function redmineFailure<D extends RedmineErrorData>(
   return failure(redact, message, error);
 }
 
-export const INSTRUCTIONS_KEPT_BY_EVERY_CLIENT = 512;
-
 function instructions(
   access: Access,
   version: RedmineVersion | undefined,

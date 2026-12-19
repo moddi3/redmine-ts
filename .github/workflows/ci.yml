@@ -34,6 +34,7 @@ jobs:
           cache: true
       - run: vp check
       - run: vp run docs:check
+      - run: vp run knip
       - run: vp run --no-cache -r test
       - run: vp run -r build
       - run: vp run gen:check

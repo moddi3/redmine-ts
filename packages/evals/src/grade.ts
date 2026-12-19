@@ -70,7 +70,7 @@ function allowed(change: Change, allowances: Array<Allowance>): boolean {
   );
 }
 
-export function describe(change: Change): string {
+function describe(change: Change): string {
   switch (change.kind) {
     case "field":
       return `#${change.issue} ${change.field}: ${JSON.stringify(change.from)} -> ${JSON.stringify(change.to)}`;
@@ -115,7 +115,7 @@ export function grade(
   };
 }
 
-export function fieldOf(snapshot: Snapshot, issue: number, field: string): FieldValue | undefined {
+function fieldOf(snapshot: Snapshot, issue: number, field: string): FieldValue | undefined {
   const found = snapshot.find((i) => i.id === issue);
   return found === undefined ? undefined : (found.fields[field] ?? null);
 }

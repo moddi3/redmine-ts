@@ -1,16 +1,27 @@
 import { catalog } from "@redmine-ts/sdk/catalog";
 import { describe, expect, it } from "vite-plus/test";
-import { ADMIN_ONLY, catalogTools, describeTool, toolName } from "../../src/catalog-tools.ts";
+import { catalogTools, toolName } from "../../src/catalog-tools.ts";
 import { createRedmineTools } from "../../src/index.ts";
 
 const CONFIG = { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" } };
 
+const described = (name: string, version?: "7.0") =>
+  createRedmineTools({ ...CONFIG, version }).tools.find((tool) => tool.name === name)!.description;
+
+const withoutAdmin = new Set(
+  createRedmineTools({ ...CONFIG, version: "7.0" }, { admin: false }).tools.map(
+    (tool) => tool.name,
+  ),
+);
+const adminOnly = createRedmineTools({ ...CONFIG, version: "7.0" })
+  .tools.map((tool) => tool.name)
+  .filter((name) => !withoutAdmin.has(name));
+
+const generatedNames = new Set(catalogTools.map((tool) => tool.name));
+
 describe("tools that need an admin key", () => {
   it("are the catalog's users, groups, custom fields, archive and unarchive operations", () => {
-    const ids = new Set(catalog.map((entry) => entry.id));
-    expect([...ADMIN_ONLY.keys()].filter((id) => !ids.has(id))).toEqual([]);
-    const names = catalog.filter((entry) => ADMIN_ONLY.has(entry.id)).map(toolName);
-    expect(names.toSorted()).toEqual([
+    expect(adminOnly.toSorted()).toEqual([
       "custom_fields_list",
       "groups_add_user",
       "groups_create",
@@ -53,17 +64,16 @@ describe("catalog tools", () => {
     );
     expect(list).not.toContain("Lists visible issues.");
     expect(list).toContain("fields adds any of");
-    const generated = new Set(catalogTools.map((tool) => tool.name));
-    for (const entry of catalog.filter((candidate) => generated.has(toolName(candidate)))) {
+    for (const entry of catalog.filter((candidate) => generatedNames.has(toolName(candidate)))) {
       const tool = tools.find((candidate) => candidate.name === toolName(entry))!;
       for (const sentence of entry.description
         .replaceAll(/\s+/g, " ")
         .split(/(?<=\.) (?=[A-Z`])/)) {
         if (!tool.description.includes(sentence)) {
           expect(sentence, tool.name).toMatch(
-            ADMIN_ONLY.get(entry.id) === undefined
-              ? /^Lists visible \w+\.$/
-              : /^Lists visible \w+\.$|^Requires an administrator\.$/,
+            adminOnly.includes(tool.name)
+              ? /^Lists visible \w+\.$|^Requires an administrator\.$/
+              : /^Lists visible \w+\.$/,
           );
         }
       }
@@ -71,8 +81,7 @@ describe("catalog tools", () => {
   });
 
   it("reads issues_list's description in the order of its parts", () => {
-    const entry = catalog.find((candidate) => candidate.id === "getIssues")!;
-    expect(describeTool(entry, undefined)).toBe(
+    expect(described("issues_list")).toBe(
       [
         "List issues.",
         "Without `query_id` or a `status_id` filter, only open issues are returned.",
@@ -88,34 +97,16 @@ describe("catalog tools", () => {
   });
 
   it("reads a tool's parts in order and keeps its effect and version note before the spec's sentences", () => {
-    const entry = catalog.find((candidate) => candidate.id === "removeUsersFromGroup")!;
-    const head = "Remove users from group. Needs an admin key.";
-    const tail =
-      "Deletes permanently. Redmine has no undo. Returns {ok: true}. Needs Redmine 7.0 or newer.";
-    expect(describeTool(entry, ADMIN_ONLY.get(entry.id))).toBe(
-      `${head} ${tail} Docs: https://www.redmine.org/projects/redmine/wiki/Rest_Groups`,
+    expect(described("groups_remove_users", "7.0")).toBe(
+      "Remove users from group. Needs an admin key. Deletes permanently. Redmine has no undo. Returns {ok: true}. Needs Redmine 7.0 or newer. Docs: https://www.redmine.org/projects/redmine/wiki/Rest_Groups",
     );
-    const sentences = Array.from({ length: 80 }, (_, i) => `S${i} ${"x".repeat(10)}.`);
-    const described = describeTool(
-      { ...entry, description: sentences.join(" ") },
-      ADMIN_ONLY.get(entry.id),
-    );
-    const before = `${head} `;
-    const after = " Deletes permanently. Redmine has no undo. Needs Redmine 7.0 or newer.";
-    expect(described.startsWith(before) && described.endsWith(after), described).toBe(true);
-    const kept = described.slice(before.length, -after.length).match(/S\d+ x/g)?.length ?? 0;
-    expect(kept).toBeGreaterThan(0);
-    expect(kept).toBeLessThan(sentences.length);
-    expect(described).toBe(`${before}${sentences.slice(0, kept).join(" ")}${after}`);
   });
 
-  it("fits a description under the cap when the title and the admin note alone pass it", () => {
-    const entry = catalog.find((candidate) => candidate.id === "getIssues")!;
-    const long = describeTool(
-      { ...entry, title: "T".repeat(600) },
-      { withoutAdminKey: "A".repeat(600) },
-    );
-    expect(long.length).toBeLessThan(1000);
-    expect(long).toMatch(/^T{600}\. /);
+  it("keeps every description under 1,000 characters, starting with the title", () => {
+    const { tools } = createRedmineTools({ ...CONFIG, version: "7.0" });
+    for (const tool of tools.filter((candidate) => generatedNames.has(candidate.name))) {
+      expect(tool.description.length, tool.name).toBeLessThan(1000);
+      expect(tool.description.startsWith(`${tool.title}.`), tool.name).toBe(true);
+    }
   });
 });

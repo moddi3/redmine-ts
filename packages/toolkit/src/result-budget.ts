@@ -64,11 +64,7 @@ export function fittingCount<T>(
   return low;
 }
 
-export function fitCount<T>(
-  budget: ResultBudget,
-  count: number,
-  buildGrowing: (count: number) => T,
-): T {
+function fitCount<T>(budget: ResultBudget, count: number, buildGrowing: (count: number) => T): T {
   return buildGrowing(fittingCount(budget, count, buildGrowing));
 }
 

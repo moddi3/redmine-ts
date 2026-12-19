@@ -1,11 +1,4 @@
-export type Purpose =
-  | "registration"
-  | "browser"
-  | "consent"
-  | "state"
-  | "code"
-  | "access"
-  | "refresh";
+type Purpose = "registration" | "browser" | "consent" | "state" | "code" | "access" | "refresh";
 
 export interface Sealer {
   seal<T extends object>(purpose: Purpose, payload: T, ttlSeconds?: number): Promise<string>;

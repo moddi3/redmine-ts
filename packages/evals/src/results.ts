@@ -148,7 +148,7 @@ export function median(values: Array<number>): number {
   return sorted.length % 2 === 1 ? at(mid) : (at(mid - 1) + at(mid)) / 2;
 }
 
-export function totalTokens(tokens: Tokens): number {
+function totalTokens(tokens: Tokens): number {
   return tokens.input + tokens.output + tokens.reasoning + tokens.cacheRead + tokens.cacheWrite;
 }
 
