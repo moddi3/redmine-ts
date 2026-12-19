@@ -34,6 +34,7 @@ export default defineConfig({
         },
       ],
       "redmine/no-scent-comments": "error",
+      "unicorn/no-abusive-eslint-disable": "error",
       "quality/no-conditional-empty-object-spread": "off",
       "@nkzw/no-instanceof": "off",
       "no-empty": "error",
