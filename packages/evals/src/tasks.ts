@@ -1,7 +1,7 @@
 import { expectField } from "./grade.ts";
 import type { Allowance, CheckInput } from "./grade.ts";
 
-export interface Person {
+interface Person {
   id: number;
   name: string;
 }

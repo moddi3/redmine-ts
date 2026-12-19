@@ -58,16 +58,16 @@ export type ResolvedOperation = Omit<Operation, "parameters" | "requestBody"> & 
 };
 
 /** Parameters on the path item apply to every operation under it, unless the operation names the same one. */
-export type PathItem = { parameters?: Array<Param | Ref> } & Partial<
+type PathItem = { parameters?: Array<Param | Ref> } & Partial<
   Record<(typeof HTTP_METHODS)[number], Operation>
 >;
 
-export interface RequestBody {
+interface RequestBody {
   required?: boolean;
   content: Record<string, Content>;
 }
 
-export interface Tag {
+interface Tag {
   name: string;
   description?: string;
   externalDocs?: { url: string };
@@ -128,7 +128,7 @@ interface YamlMap {
   [key: string]: Yaml;
 }
 
-export function parseSpec(file: string, text: string): OpenApi {
+function parseSpec(file: string, text: string): OpenApi {
   const doc = withoutWebhooks(inlineBodies(normalizeSchemas(parse(text))));
   if (!isOpenApi(doc)) {
     throw new Error(`${file}: not an OpenAPI 3.0 or 3.1 document`);
@@ -319,7 +319,7 @@ function jsonPaths(doc: OpenApi): OpenApi {
   return { ...doc, paths };
 }
 
-export function compareVersions(a: string, b: string): number {
+function compareVersions(a: string, b: string): number {
   const [am = 0, an = 0] = a.split(".").map(Number);
   const [bm = 0, bn = 0] = b.split(".").map(Number);
   return am - bm || an - bn;
@@ -360,7 +360,7 @@ export function escapePointer(segment: string): string {
   return segment.replaceAll("~", "~0").replaceAll("/", "~1");
 }
 
-export const HTTP_METHODS = ["get", "post", "put", "patch", "delete"] as const;
+const HTTP_METHODS = ["get", "post", "put", "patch", "delete"] as const;
 
 export function* operations(
   doc: OpenApi,

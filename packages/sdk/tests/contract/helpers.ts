@@ -1,7 +1,7 @@
 import type { JSONSchemaType } from "ajv/dist/2020.js";
 import { afterAll, assert, describe, expect, it } from "vite-plus/test";
 import { createRedmine, RedmineError } from "../../src/index.ts";
-import type { CallOptions, RedmineConfig, SdkEvent } from "../../src/index.ts";
+import type { RedmineConfig, SdkEvent } from "../../src/index.ts";
 import { contractServers } from "./env.ts";
 import type { ContractServer } from "./env.ts";
 
@@ -145,4 +145,4 @@ export async function webSession(baseUrl: string, username: string, password: st
   return { send, post };
 }
 
-export type { CallOptions, ContractServer };
+export type { ContractServer };

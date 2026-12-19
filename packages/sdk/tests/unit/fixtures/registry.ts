@@ -31,7 +31,7 @@ function op<const R extends ResponseShape>(
   return { ...defaults, ...fields };
 }
 
-export const getIssue = op({
+const getIssue = op({
   id: "getIssue",
   method: "GET",
   path: "issues/{issue_id}.json",
@@ -41,7 +41,7 @@ export const getIssue = op({
   response: { kind: "item", unwrap: "issue" },
 });
 
-export const getIssues = op({
+const getIssues = op({
   id: "getIssues",
   method: "GET",
   path: "issues.json",
@@ -63,21 +63,21 @@ export const getIssues = op({
   response: { kind: "list", items: "issues", paged: true, keyset: { param: "issue_id" } },
 });
 
-export const getIssueStatuses = op({
+const getIssueStatuses = op({
   id: "getIssueStatuses",
   method: "GET",
   path: "issue_statuses.json",
   response: { kind: "list", items: "issue_statuses", paged: false },
 });
 
-export const getProjects = op({
+const getProjects = op({
   id: "getProjects",
   method: "GET",
   path: "projects.json",
   response: { kind: "list", items: "projects", paged: true },
 });
 
-export const getNews = op({
+const getNews = op({
   id: "getNews",
   method: "GET",
   path: "news/{news_id}.json",
@@ -87,7 +87,7 @@ export const getNews = op({
   response: { kind: "item", unwrap: "news" },
 });
 
-export const getTimeEntry = op({
+const getTimeEntry = op({
   id: "getTimeEntry",
   method: "GET",
   path: "time_entries/{time_entry_id}.json",
@@ -95,7 +95,7 @@ export const getTimeEntry = op({
   response: { kind: "item", unwrap: "time_entry" },
 });
 
-export const getTimeEntries = op({
+const getTimeEntries = op({
   id: "getTimeEntries",
   method: "GET",
   path: "time_entries.json",
@@ -105,7 +105,7 @@ export const getTimeEntries = op({
   response: { kind: "list", items: "time_entries", paged: true },
 });
 
-export const updateIssue = op({
+const updateIssue = op({
   id: "updateIssue",
   method: "PUT",
   path: "issues/{issue_id}.json",
@@ -122,7 +122,7 @@ export const updateIssue = op({
   safety: "write",
 });
 
-export const createIssue = op({
+const createIssue = op({
   id: "createIssue",
   method: "POST",
   path: "issues.json",
@@ -131,7 +131,7 @@ export const createIssue = op({
   safety: "write",
 });
 
-export const createNews = op({
+const createNews = op({
   id: "createNews",
   method: "POST",
   path: "projects/{project_id}/news.json",
@@ -141,7 +141,7 @@ export const createNews = op({
   safety: "write",
 });
 
-export const updateNews = op({
+const updateNews = op({
   id: "updateNews",
   method: "PUT",
   path: "news/{news_id}.json",
@@ -151,7 +151,7 @@ export const updateNews = op({
   safety: "write",
 });
 
-export const updateWikiPage = op({
+const updateWikiPage = op({
   id: "updateWikiPage",
   method: "PUT",
   path: "projects/{project_id}/wiki/{wiki_page_title}.json",
@@ -161,7 +161,7 @@ export const updateWikiPage = op({
   safety: "write",
 });
 
-export const createDocument = op({
+const createDocument = op({
   id: "createDocument",
   method: "POST",
   path: "projects/{project_id}/documents.json",
@@ -172,7 +172,7 @@ export const createDocument = op({
   safety: "write",
 });
 
-export const createUser = op({
+const createUser = op({
   id: "createUser",
   method: "POST",
   path: "users.json",
@@ -181,7 +181,7 @@ export const createUser = op({
   safety: "write",
 });
 
-export const deleteIssue = op({
+const deleteIssue = op({
   id: "deleteIssue",
   method: "DELETE",
   path: "issues/{issue_id}.json",
@@ -190,7 +190,7 @@ export const deleteIssue = op({
   safety: "idempotent",
 });
 
-export const getWikiPage = op({
+const getWikiPage = op({
   id: "getWikiPage",
   method: "GET",
   path: "projects/{project_id}/wiki/{wiki_page_title}.json",
@@ -198,7 +198,7 @@ export const getWikiPage = op({
   response: { kind: "item", unwrap: "wiki_page" },
 });
 
-export const getWikiPageByVersion = op({
+const getWikiPageByVersion = op({
   id: "getWikiPageByVersion",
   method: "GET",
   path: "projects/{project_id}/wiki/{wiki_page_title}/{version_id}.json",
@@ -206,7 +206,7 @@ export const getWikiPageByVersion = op({
   response: { kind: "item", unwrap: "wiki_page" },
 });
 
-export const getWikiStartPage = op({
+const getWikiStartPage = op({
   id: "getWikiStartPage",
   method: "GET",
   path: "projects/{project_id}/wiki.json",
@@ -214,7 +214,7 @@ export const getWikiStartPage = op({
   response: { kind: "item", unwrap: "wiki_page" },
 });
 
-export const deleteWikiPage = op({
+const deleteWikiPage = op({
   id: "deleteWikiPage",
   method: "DELETE",
   path: "projects/{project_id}/wiki/{wiki_page_title}.json",
@@ -223,7 +223,7 @@ export const deleteWikiPage = op({
   safety: "idempotent",
 });
 
-export const removeUsersFromGroup = op({
+const removeUsersFromGroup = op({
   id: "removeUsersFromGroup",
   method: "DELETE",
   path: "groups/{group_id}/users.json",
@@ -234,7 +234,7 @@ export const removeUsersFromGroup = op({
   safety: "idempotent",
 });
 
-export const addWatcher = op({
+const addWatcher = op({
   id: "addWatcher",
   method: "POST",
   path: "issues/{issue_id}/watchers.json",
@@ -244,7 +244,7 @@ export const addWatcher = op({
   safety: "write",
 });
 
-export const uploadAttachmentFile = op({
+const uploadAttachmentFile = op({
   id: "uploadAttachmentFile",
   method: "POST",
   path: "uploads.json",
@@ -254,7 +254,7 @@ export const uploadAttachmentFile = op({
   safety: "write",
 });
 
-export const downloadAttachmentFile = op({
+const downloadAttachmentFile = op({
   id: "downloadAttachmentFile",
   method: "GET",
   path: "attachments/download/{attachment_id}/{filename}",
@@ -262,7 +262,7 @@ export const downloadAttachmentFile = op({
   response: { kind: "binary" },
 });
 
-export const downloadThumbnail = op({
+const downloadThumbnail = op({
   id: "downloadThumbnail",
   method: "GET",
   path: "attachments/thumbnail/{attachment_id}",
@@ -271,7 +271,7 @@ export const downloadThumbnail = op({
   response: { kind: "binary" },
 });
 
-export const updateAttachment = op({
+const updateAttachment = op({
   id: "updateAttachment",
   method: "PATCH",
   path: "attachments/{attachment_id}.json",
@@ -281,7 +281,7 @@ export const updateAttachment = op({
   safety: "write",
 });
 
-export const sendValue = op({
+const sendValue = op({
   id: "sendValue",
   method: "POST",
   path: "bulk.json",

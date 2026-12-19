@@ -26,12 +26,12 @@ export interface BearerSource {
   refresh?(): string | Promise<string>;
 }
 
-export interface Authenticator {
+interface Authenticator {
   headers(): Promise<Record<string, string>>;
   onUnauthorized(sent: Readonly<Record<string, string>>): Promise<boolean>;
 }
 
-export function authenticator(auth: Auth | undefined): Authenticator {
+function authenticator(auth: Auth | undefined): Authenticator {
   if (auth === undefined) {
     return fixedHeaders({});
   }

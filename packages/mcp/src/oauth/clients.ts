@@ -22,7 +22,7 @@ export type ClientAuthentication =
       alg: SigningAlg | undefined;
     };
 
-export type Unauthenticated = { refused: string } | { unreachable: string };
+type Unauthenticated = { refused: string } | { unreachable: string };
 
 export interface ClientsOptions {
   sealer: Sealer;
@@ -88,7 +88,7 @@ interface Sealed {
   r: Array<string>;
 }
 
-export type Registered =
+type Registered =
   | { ok: true; body: JsonObject }
   | { ok: false; error: "invalid_client_metadata" | "invalid_redirect_uri"; description: string };
 
@@ -367,7 +367,7 @@ export function createClients({ sealer, fetch, allowedHosts, audiences }: Client
  * Whether `requested` is `registered`, exactly, or the same loopback URI on another port, which
  * RFC 8252 asks for: Claude Code and Codex listen on a random port.
  */
-export function redirectMatches(registered: string, requested: string): boolean {
+function redirectMatches(registered: string, requested: string): boolean {
   if (registered === requested) {
     return true;
   }

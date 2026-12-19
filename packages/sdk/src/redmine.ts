@@ -174,7 +174,7 @@ interface TransitionOps {
   update: Op<string, { issue_id: number; status_id?: number; notes?: string }, Promise<void>>;
 }
 
-export function createIssueTransition(
+function createIssueTransition(
   engine: Engine,
   { get, update }: TransitionOps,
 ): Extras["issues"]["transition"] {

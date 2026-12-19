@@ -9,7 +9,7 @@ import { resolveConfig } from "../../../src/core/config.ts";
 import { parseJson } from "../../../src/core/json.ts";
 import type { CallOptions, RedmineConfig } from "../../../src/core/config.ts";
 
-export type Json = string | number | boolean | null | Array<Json> | { [key: string]: Json };
+type Json = string | number | boolean | null | Array<Json> | { [key: string]: Json };
 
 export interface Recorded {
   readonly url: URL;
