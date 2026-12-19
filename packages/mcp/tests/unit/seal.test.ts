@@ -1,8 +1,9 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vite-plus/test";
 import { base64url, createSealer, fromBase64url } from "../../src/oauth/seal.ts";
-import type { Purpose } from "../../src/oauth/seal.ts";
 import { settings } from "../../../sdk/tests/properties.ts";
+
+type Purpose = Parameters<ReturnType<typeof createSealer>["seal"]>[0];
 
 const sealer = createSealer({ current: "k".repeat(16) + "0123456789abcdef" }, "https://mcp.test");
 

@@ -4,14 +4,15 @@ import { allows } from "@redmine-ts/toolkit";
 import type { Tier } from "@redmine-ts/toolkit";
 import * as fc from "fast-check";
 import { describe, expect, test } from "vite-plus/test";
-import {
-  SCOPES_LEAST_TO_MOST,
-  accessFor,
-  grantedScopes,
-  scopesFor,
-  scopesNeeded,
-} from "../../src/oauth/scopes.ts";
+import { accessFor, grantedScopes, scopesFor, scopesNeeded } from "../../src/oauth/scopes.ts";
+import type { Scope } from "../../src/oauth/scopes.ts";
 import { settings } from "../../../sdk/tests/properties.ts";
+
+const SCOPES_LEAST_TO_MOST: ReadonlyArray<Scope> = [
+  "redmine:read",
+  "redmine:write",
+  "redmine:delete",
+];
 
 const modes = fc.constantFrom(...ACCESS_MODES);
 const tiers = fc.constantFrom<Tier>("read", "write", "delete");
