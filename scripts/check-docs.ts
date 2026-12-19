@@ -8,7 +8,9 @@ import { dirname, join, relative, resolve } from "node:path";
 //   HTML href and src attributes count. A GitHub link names main or a commit, not another branch;
 // - a package README links to other files by absolute URL, because npm ships it without docs/;
 // - every code fence names its language. TypeScript sits in a bare ```ts fence, on a page that a
-//   docs test reads, because the tests read only that form.
+//   docs test reads, because the tests read only that form;
+// - every repository path in a backticked table cell of AGENTS.md names a file or a directory that
+//   exists. A command, an API name, a glob, and a placeholder such as <name> are not paths.
 
 const root = resolve(import.meta.dirname, "..");
 const repoUrl =
@@ -30,6 +32,7 @@ const hiddenTypeScript = new Set([
 const fenceLine = /^[ \t>]*(`{3,}|~{3,})\s*([^\s`]*)/;
 const fencedBlocks = /^[ \t>]*(`{3,}|~{3,})[\s\S]*?^[ \t>]*\1/gm;
 let linkCount = 0;
+let pathCount = 0;
 
 function listed(...args: Array<string>) {
   return execFileSync("git", ["ls-files", ...args, "*.md"], { cwd: root, encoding: "utf8" })
@@ -167,13 +170,45 @@ function checkFences(file: string, text: string): Array<string> {
   return problems;
 }
 
+/** A backticked repository path: no spaces, no scheme, and a directory or a file extension. */
+const repoPath = /^(?![/@])(?=[^\s:]*(?:\/|\.[a-z]+$))[^\s:]+$/;
+const notAPath = /[*?[\]{}<>]/;
+
+function checkAgentsPaths(text: string): Array<string> {
+  const problems: Array<string> = [];
+  for (const [index, line] of text.split("\n").entries()) {
+    if (!line.startsWith("|")) {
+      continue;
+    }
+    const row = line.split("|")[1].trim();
+    for (const [, path] of line.matchAll(/`([^`]+)`/g)) {
+      if (!repoPath.test(path) || notAPath.test(path)) {
+        continue;
+      }
+      pathCount++;
+      if (!existsSync(join(root, path))) {
+        problems.push(
+          `AGENTS.md:${index + 1}: the row "${row}" names ${path}, which does not exist`,
+        );
+      }
+    }
+  }
+  return problems;
+}
+
 const files = markdownFiles();
 const problems = files.flatMap((file) => {
   const text = readFileSync(join(root, file), "utf8");
-  return [...checkLinks(file, text), ...checkFences(file, text)];
+  return [
+    ...checkLinks(file, text),
+    ...checkFences(file, text),
+    ...(file === "AGENTS.md" ? checkAgentsPaths(text) : []),
+  ];
 });
 
-console.log(`Checked ${linkCount} links and the code fences in ${files.length} Markdown files.`);
+console.log(
+  `Checked ${linkCount} links, ${pathCount} AGENTS.md paths, and the code fences in ${files.length} Markdown files.`,
+);
 for (const problem of problems) {
   console.error(problem);
 }
