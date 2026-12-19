@@ -7,7 +7,7 @@ export interface Group {
   lines: Array<string>;
 }
 
-export const commentLines = (comment: Comment): Array<string> =>
+const commentLines = (comment: Comment): Array<string> =>
   comment.value
     .split("\n")
     .map((line) => line.replace(/^\s*\*?\s?/u, "").trim())

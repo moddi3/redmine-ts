@@ -18,6 +18,8 @@
       "project": ["src/**/*.ts!", "{examples,scripts,tests}/**/*.ts", "*.ts"],
     },
     "packages/evals": { "entry": ["src/mcp-proxy.ts"] },
+    // The rule tests lint these files by path.
+    "tools/oxlint-plugin": { "ignore": ["tests/fixtures/**"] },
   },
   "ignoreDependencies": ["@arethetypeswrong/core", "publint"],
 }
