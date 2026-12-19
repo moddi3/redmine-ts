@@ -80,7 +80,6 @@ describe("applyEdits", () => {
   });
 });
 
-/** Whether two places where `old` starts in `text` are closer than its length. */
 function overlaps(text: string, old: string): boolean {
   const starts: Array<number> = [];
   for (let at = text.indexOf(old); at !== -1; at = text.indexOf(old, at + 1)) {

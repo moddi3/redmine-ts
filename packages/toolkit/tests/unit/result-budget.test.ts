@@ -15,7 +15,6 @@ const item = fc.record({ id: fc.nat(), notes: fc.string({ maxLength: 120 }) });
 const items = fc.array(item, { maxLength: 30 });
 const bytes = fc.integer({ min: 50, max: 3000 });
 
-/** The most items, from 1 to `count`, whose result fits, else 1: the answer of trying every count. */
 function bruteForce<T>(budget: ResultBudget, count: number, build: (count: number) => T): number {
   if (count <= 1) {
     return count;

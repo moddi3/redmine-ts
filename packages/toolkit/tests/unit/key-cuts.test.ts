@@ -18,7 +18,6 @@ type Routes = Record<string, Route>;
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-/** What the fake Redmine answers, by method and path; each run of the property sets its own. */
 let routes: Routes = {};
 
 const fetch: typeof globalThis.fetch = async (input, init) => {
@@ -30,7 +29,6 @@ const fetch: typeof globalThis.fetch = async (input, init) => {
 const dir = mkdtempSync(join(tmpdir(), "key-cuts-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-/** Every key in a run is the credential of these tools, so the tools are built once per budget. */
 let key = "";
 
 function toolsWith(options: RedmineToolsOptions) {
@@ -52,12 +50,10 @@ const small = toolsWith({ maxResultBytes: BUDGET });
 const tiny = toolsWith({ maxResultBytes: 1000 });
 const plain = toolsWith({ files: localFiles(dir) });
 
-/** The characters of an overview: an eighth of the budget as JSON, its two quotes included. */
 const overviewAt = (budget: number) => budget / 8 - 2;
 const OVERVIEW = overviewAt(BUDGET);
 const RESOURCE_OVERVIEW = overviewAt(32_000);
 const PAST_OVERVIEW = RESOURCE_OVERVIEW + 2000;
-/** The client keeps the first 2 KiB of a failed response's body. */
 const ERROR_KEPT = 2048;
 
 const keyAt = (at: number, length: number, fill = "z") =>
@@ -104,7 +100,6 @@ const descriptionEdit = (from: string, to: string) =>
 const REMOVED_LINES = 40;
 const LINE_LENGTH = 100;
 const NUMBER_WIDTH = 2;
-/** The 1000 characters of a diff end inside this removed line, 57 characters into it. */
 const LINE_CUT_BY_CHANGE_CAP = 9;
 const CHANGE_CAP_CUTS_THAT_LINE_AT = 57;
 
@@ -120,10 +115,8 @@ function removedLinesWithKey(at: number): string {
   return lines.join("\n");
 }
 
-/** A long line's excerpt starts 40 characters before its first change. */
 const CHANGE_AT = 340;
 const EXCERPT_LEAD = 40;
-/** The characters of a raw_request response that fit a budget of 1000 bytes. */
 const RAW_RESPONSE_KEPT = 302;
 const LONG_LOG = 60_000;
 
@@ -149,7 +142,6 @@ function logRoutes(text: string) {
 
 type Result = Awaited<ReturnType<typeof plain.call>>;
 
-/** The text of a result, and the range of it when the text was cut. */
 interface Part {
   readonly text: string;
   readonly range: TextRange | undefined;
@@ -161,7 +153,6 @@ function partOf(result: Result): Part {
   return { text, range: TextRange.optional().parse(first ?? range) };
 }
 
-/** Every text a model would read for the log, its first range and each text_read after it. */
 async function readLog(text: string): Promise<Array<string>> {
   routes = logRoutes(text);
   const first = await plain.call("attachments_download", { attachment_id: 40 });
@@ -184,7 +175,6 @@ async function readLog(text: string): Promise<Array<string>> {
 
 key = "Q".repeat(32);
 routes = logRoutes("z".repeat(LONG_LOG));
-/** Where the first range of a long log ends, which does not depend on the key. */
 const logCut = partOf(await plain.call("attachments_download", { attachment_id: 40 })).range!
   .next_offset!;
 
@@ -208,9 +198,7 @@ const fileFailure = (body: string) => ({
 
 interface Cut {
   readonly name: string;
-  /** Where the text is cut, in characters of the text that holds the key. */
   readonly cut: number;
-  /** Everything sent back for a text with the key at `at`, checked to have been cut. */
   readonly sent: (at: number) => Promise<Array<string>>;
 }
 
@@ -224,7 +212,6 @@ async function sentOnce(call: () => Promise<object | undefined>, cutShows: strin
 const context = (args: JsonObject) => () => small.call("issue_context", { issue_id: 7, ...args });
 const resource = () => plain.readText("redmine://issues/7");
 
-/** Each place where the toolkit cuts a text that a model reads, as the server's tests enumerated them. */
 const CUTS: ReadonlyArray<Cut> = [
   {
     name: "a description cut to its overview",
@@ -379,7 +366,6 @@ const CUTS: ReadonlyArray<Cut> = [
   },
 ];
 
-/** The parts of four letters of the key that `text` holds. */
 function keyParts(text: string): Array<string> {
   const parts: Array<string> = [];
   for (let start = 0; start + 4 <= key.length; start++) {
@@ -391,7 +377,6 @@ function keyParts(text: string): Array<string> {
   return parts;
 }
 
-/** Capital letters only, which the JSON names and the fixed text of a result do not run four of. */
 const keys = fc.string({
   unit: fc.constantFrom(..."ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")),
   minLength: 32,
@@ -407,7 +392,6 @@ describe("the credential across a cut", () => {
         fc.nat(),
         async (name, credential, place) => {
           const { cut, sent } = CUTS.find((one) => one.name === name)!;
-          // From the key's last character just past the cut to its first just before it.
           const at = cut - credential.length + 1 + (place % (credential.length - 1));
           key = credential;
           for (const text of await sent(at)) {

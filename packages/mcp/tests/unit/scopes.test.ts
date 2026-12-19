@@ -16,7 +16,6 @@ import { settings } from "../../../sdk/tests/properties.ts";
 const modes = fc.constantFrom(...ACCESS_MODES);
 const tiers = fc.constantFrom<Tier>("read", "write", "delete");
 
-/** Whether every access mode that allows `higher` also allows `lower`. */
 const below = (lower: Tier, higher: Tier) =>
   ACCESS_MODES.every((mode) => !allows(mode, higher) || allows(mode, lower));
 

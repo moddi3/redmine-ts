@@ -6,7 +6,6 @@ import type { TextRange } from "../../src/text-range.ts";
 import { isHigh, isLow } from "../../src/workflows/text-units.ts";
 import { longText, settings } from "../../../sdk/tests/properties.ts";
 
-/** Whether `at` falls between the two halves of a surrogate pair. */
 const splits = (text: string, at: number): boolean => isHigh(text, at - 1) && isLow(text, at);
 
 const budgetBytes = fc.integer({ min: 120, max: 600 });
@@ -91,7 +90,6 @@ describe("cutText, paging a text from its start", () => {
           });
           expect(end).toBeGreaterThan(offset);
           expect(splits(text, end)).toBe(false);
-          // A part may pass the budget only within the quarter of it that a paged part always gets.
           expect(budget.size(page) <= bytes || jsonBytes(page.text) <= Math.floor(bytes / 4)).toBe(
             true,
           );
@@ -151,8 +149,6 @@ describe("cutTail", () => {
   });
 
   it("returns the longest suffix that fits, one byte under, at and over its size", async () => {
-    // Without line breaks or surrogate pairs the suffix starts where the budget allows, and from 80 characters on
-    // the quarter of the budget that a paged part always gets holds fewer.
     const flat = fc.string({
       unit: fc.constantFrom("a", "é", " ", '"', "\\", "\r"),
       minLength: 220,

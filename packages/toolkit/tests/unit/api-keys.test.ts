@@ -4,10 +4,6 @@ import { assert, describe, expect, test } from "vite-plus/test";
 import { HIDDEN, forLog, hideKeys, redactor } from "../../src/api-keys.ts";
 import { settings } from "../../../sdk/tests/properties.ts";
 
-/**
- * Credentials of two letters, so that they often overlap each other and the text around them. A credential has no
- * character of the placeholder's brackets, as no API key or token does, so hiding one cannot form another.
- */
 const credentials = fc
   .uniqueArray(fc.string({ unit: fc.constantFrom("a", "b"), minLength: 20, maxLength: 24 }), {
     minLength: 1,
@@ -15,7 +11,6 @@ const credentials = fc
   })
   .map((list) => list.toSorted((a, b) => b.length - a.length));
 
-/** Credentials and a text made of them, the placeholder, and other text. */
 const withText = credentials.chain((list) =>
   fc.tuple(
     fc.constant(list),

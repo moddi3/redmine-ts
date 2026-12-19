@@ -66,12 +66,10 @@ describe("partEnd", () => {
     await fc.assert(
       fc.property(withPlaces, ([value, a, b]) => {
         const [offset, at] = a <= b ? [a, b] : [b, a];
-        // cutText refuses an offset inside a character before it asks for an end.
         fc.pre(!between(value, offset));
         const end = partEnd(value, offset, at);
         expect(end).toBeGreaterThanOrEqual(at > offset ? offset + 1 : offset);
         expect(end).toBeLessThanOrEqual(at);
-        // A part of one code unit keeps it, so that paging moves on; cutText never asks for one at a pair.
         if (at !== offset + 1) {
           expect(between(value, end)).toBe(false);
         }

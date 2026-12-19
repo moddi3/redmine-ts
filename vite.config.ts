@@ -25,7 +25,6 @@ export default defineConfig({
         rules: {
           "unicorn/consistent-function-scoping": "off",
           "typescript/no-non-null-assertion": "off",
-          // fast-check documents its API under the `fc` namespace.
           "import/no-namespace": ["error", { ignore: ["fast-check"] }],
         },
       },

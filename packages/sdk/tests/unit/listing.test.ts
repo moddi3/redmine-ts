@@ -737,7 +737,6 @@ function rubySplit(text: string): Array<string> {
   return values;
 }
 
-/** The values the long form sends for `subject`, which a project_id of two projects makes the client send. */
 function longValues(subject: unknown): Array<string> {
   const where = compileWhere(ops.getIssues, { project_id: [1, 2], subject });
   return longForm(ops.getIssues, where, {})!

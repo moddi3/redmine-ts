@@ -16,7 +16,6 @@ const purposes = fc.constantFrom<Purpose>(
   "refresh",
 );
 
-/** A payload with no `exp`, which `open` reads as the moment the payload expires. */
 const payloads = fc.dictionary(
   fc.string().filter((key) => key !== "exp"),
   fc.jsonValue(),
@@ -63,7 +62,6 @@ describe("createSealer", () => {
   test("opens what it sealed for the same purpose, as JSON carries it", async () => {
     await fc.assert(
       fc.asyncProperty(purposes, payloads, async (purpose, payload) => {
-        // JSON has no -0, so a sealed -0 opens as 0.
         const opened = await sealer.open(purpose, await sealer.seal(purpose, payload));
         expect(JSON.stringify(opened)).toBe(JSON.stringify(payload));
       }),
