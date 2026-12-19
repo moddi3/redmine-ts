@@ -27,7 +27,7 @@ Run these from the repository root:
 
 The lint rules come from [`@cloudflare/oxlint-config`](https://github.com/cloudflare/oxlint-config), set up in the root `vite.config.ts`. The project turns rules off or narrows them there under `lint.rules` and `lint.overrides`.
 
-A published package's `src/` exports nothing only for its tests. A test reaches the code through the public API, such as `createRedmine`, `createRedmineTools`, or the server. An export that exists only to fail the typecheck carries the `@typecheck` tag, which knip skips.
+A published package's `src/` exports nothing only for its tests. A test reaches the code through the public API, such as `createRedmine`, `createRedmineTools`, or the server.
 
 `vp check --fix` formats the files it can. A pull request is ready for review when `vp run ready` passes.
 
