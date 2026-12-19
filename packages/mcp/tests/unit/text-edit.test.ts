@@ -17,6 +17,10 @@ const Refusal = z.looseObject({});
 const KEY = "a3f9c2e1b7d4058f6e2a9c1b3d5f7e9a0c2e4f61";
 const HIDDEN = "[hidden by @redmine-ts/toolkit]";
 
+/** The lines Redmine's Textile formatter reads: `gsub("\r\n", "\n")`, then `tr("\r", "\n")`. */
+const textileLines = (text: string): Array<string> =>
+  text.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n");
+
 /** Redmine stores a description with CRLF line breaks. */
 const crlf = (text: string): string => text.replaceAll(/\r\n|\n|\r/g, "\r\n");
 
@@ -516,6 +520,34 @@ describe("text_edit on a wiki page", () => {
       diff: "@@ line 1 @@\n  Install\n- Run the installer\n+ Run the installer as admin",
       version: 4,
     });
+  });
+
+  it.each([
+    {
+      name: "keeps a carriage return before a CRLF as its own line break",
+      text: "Intro\r\r\nDetails\r\nmore",
+      written: "Intro\r\n\r\nDetails\r\nless",
+    },
+    {
+      name: "writes lone carriage returns as CRLF when the text has CRLF too",
+      text: "Intro\rDetails\r\n\rmore",
+      written: "Intro\r\nDetails\r\n\r\nless",
+    },
+    {
+      name: "writes lone carriage returns as LF when the text has no CRLF",
+      text: "Intro\r\rDetails\nmore",
+      written: "Intro\n\nDetails\nless",
+    },
+  ])("$name, so the lines it leaves alone read as before", async ({ text, written }) => {
+    const state = stateWith({ wiki: { text, version: 3 } });
+    const { client } = await setUp(state);
+    await callOk<Edited>(client, "text_edit", {
+      uri: WIKI,
+      hash: hashOf(text),
+      edits: [{ old: "more", new: "less" }],
+    });
+    expect(state.wiki.text).toBe(written);
+    expect(textileLines(written)).toEqual(textileLines(text.replace("more", "less")));
   });
 
   it("refuses with text_changed when Redmine answers 409 for an older version, and writes nothing", async () => {

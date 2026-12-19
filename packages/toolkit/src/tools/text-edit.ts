@@ -249,7 +249,7 @@ export const textEditTool: ToolSpec = defineTool({
           newest,
           (journal) => {
             const change = descriptionChange(journal);
-            return change !== undefined && stored(change.new_value ?? "") === stored(edit.after);
+            return change !== undefined && lf(change.new_value ?? "") === lf(edit.after);
           },
         );
         const gap = afterWriteResult(
@@ -295,6 +295,3 @@ function descriptionChange(journal: Journal): Journal["details"][number] | undef
     (detail) => detail.property === "attr" && detail.name === "description",
   );
 }
-
-/** As Redmine compares a stored description: every line break as LF. */
-const stored = (text: string): string => text.replaceAll(/\r\n?/g, "\n");

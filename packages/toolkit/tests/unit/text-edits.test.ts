@@ -10,26 +10,29 @@ const lineText = fc.string({
 });
 
 describe("lf", () => {
-  test("turns a carriage return before a CRLF into LF too", () => {
-    expect(lf("\r\r\n")).toBe("\n");
+  test("reads a carriage return before a CRLF as a line break of its own", () => {
+    expect(lf("\r\r\n")).toBe("\n\n");
   });
 
-  test("keeps a lone carriage return", () => {
-    expect(lf("a\rb\r")).toBe("a\rb\r");
+  test("reads a lone carriage return as a line break", () => {
+    expect(lf("a\rb\r")).toBe("a\nb\n");
   });
 
-  test("leaves no CRLF and changes nothing on a second pass", async () => {
+  test("reads each CRLF and each lone carriage return as one LF", async () => {
     await fc.assert(
-      fc.property(lineText, (text) => {
-        const once = lf(text);
-        return !once.includes("\r\n") && lf(once) === once;
-      }),
+      fc.property(lineText, (text) => lf(text) === asRedmineReads(text)),
       settings(),
     );
   });
 });
 
 describe("applyEdits", () => {
+  test("keeps a carriage return before a CRLF as a line break in a part the edit leaves alone", () => {
+    expect(applyEdits("Intro\r\r\nDetails\r\nmore", [{ old: "more", new: "less" }])).toBe(
+      "Intro\n\nDetails\nless",
+    );
+  });
+
   test("returns the text with LF when there are no edits", async () => {
     await fc.assert(
       fc.property(lineText, (text) => applyEdits(text, []) === lf(text)),
@@ -79,6 +82,11 @@ describe("applyEdits", () => {
     );
   });
 });
+
+/** Redmine's Textile reading: `gsub("\r\n", "\n")`, then `tr("\r", "\n")`. */
+function asRedmineReads(text: string): string {
+  return text.split("\r\n").join("\n").split("\r").join("\n");
+}
 
 function overlaps(text: string, old: string): boolean {
   const starts: Array<number> = [];
