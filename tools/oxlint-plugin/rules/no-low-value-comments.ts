@@ -89,20 +89,22 @@ export default defineRule({
       const text = comments.map((comment) => comment.value).join("\n");
       const isLine = comments[0]?.type === "Line";
       const isPublicDoc = isPublicFile && !isLine && text.startsWith("*");
-      if (lines.length === 0 || DIRECTIVE_PATTERN.test(text) || LINK_PATTERN.test(text)) {
+      const hasLink = LINK_PATTERN.test(text);
+      if (lines.length === 0 || DIRECTIVE_PATTERN.test(text)) {
         return false;
       }
       return (
         lines.some((line) => DIVIDER_LINE_PATTERN.test(line)) ||
         (isLine && lines.length === 1 && TEST_STEP_PATTERN.test(lines[0] ?? "")) ||
-        TASK_MARKER_PATTERN.test(text) ||
-        BARE_ISSUE_REF_PATTERN.test(text.replaceAll(CODE_SPAN_PATTERN, "")) ||
         (isTypeScript && lines.some((line) => JSDOC_TYPE_PATTERN.test(line))) ||
         lines.some((line) => EMPTY_JSDOC_TAG_PATTERN.test(line)) ||
         (isLine && lines.every((line) => COMMENTED_CODE_PATTERN.test(line))) ||
+        (!hasLink &&
+          (TASK_MARKER_PATTERN.test(text) ||
+            BARE_ISSUE_REF_PATTERN.test(text.replaceAll(CODE_SPAN_PATTERN, "")))) ||
         (!isPublicDoc &&
           (restatesNextName(comments.at(-1)?.loc.end.line ?? 0, lines) ||
-            (lines.length > MAX_COMMENT_LINES && !LICENSE_PATTERN.test(text))))
+            (lines.length > MAX_COMMENT_LINES && !hasLink && !LICENSE_PATTERN.test(text))))
       );
     };
 

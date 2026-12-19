@@ -70,6 +70,16 @@ tester.run("no-low-value-comments", rule, {
     { name: "a bare issue number", code: "// Fixed in #123.\nf();", errors },
     { name: "commented-out code", code: "// const value = read();\nf();", errors },
     {
+      name: "a banner with a link",
+      code: "// ---------- https://example.com ----------\nf();",
+      errors,
+    },
+    {
+      name: "commented-out code with a link",
+      code: '// await fetch("https://api.example.com/x");\nf();',
+      errors,
+    },
+    {
       name: "a comment that repeats the next name",
       code: "// Parse config\nfunction parseConfig() {}",
       errors,
