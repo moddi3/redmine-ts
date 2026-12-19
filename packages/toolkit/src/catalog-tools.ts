@@ -170,7 +170,7 @@ const PRIORITY = {
   docs: 7,
 } as const;
 
-export const ADMIN_ONLY: ReadonlyMap<string, AdminOnly> = new Map([
+const ADMIN_ONLY: ReadonlyMap<string, AdminOnly> = new Map([
   [
     "getUsers",
     {

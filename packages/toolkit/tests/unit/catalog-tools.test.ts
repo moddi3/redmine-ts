@@ -1,6 +1,6 @@
 import { catalog } from "@redmine-ts/sdk/catalog";
 import { describe, expect, it } from "vite-plus/test";
-import { ADMIN_ONLY, catalogTools, toolName } from "../../src/catalog-tools.ts";
+import { catalogTools, toolName } from "../../src/catalog-tools.ts";
 import { createRedmineTools } from "../../src/index.ts";
 
 const CONFIG = { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" } };
@@ -8,14 +8,20 @@ const CONFIG = { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" } };
 const described = (name: string, version?: "7.0") =>
   createRedmineTools({ ...CONFIG, version }).tools.find((tool) => tool.name === name)!.description;
 
+const withoutAdmin = new Set(
+  createRedmineTools({ ...CONFIG, version: "7.0" }, { admin: false }).tools.map(
+    (tool) => tool.name,
+  ),
+);
+const adminOnly = createRedmineTools({ ...CONFIG, version: "7.0" })
+  .tools.map((tool) => tool.name)
+  .filter((name) => !withoutAdmin.has(name));
+
 const generatedNames = new Set(catalogTools.map((tool) => tool.name));
 
 describe("tools that need an admin key", () => {
   it("are the catalog's users, groups, custom fields, archive and unarchive operations", () => {
-    const ids = new Set(catalog.map((entry) => entry.id));
-    expect([...ADMIN_ONLY.keys()].filter((id) => !ids.has(id))).toEqual([]);
-    const names = catalog.filter((entry) => ADMIN_ONLY.has(entry.id)).map(toolName);
-    expect(names.toSorted()).toEqual([
+    expect(adminOnly.toSorted()).toEqual([
       "custom_fields_list",
       "groups_add_user",
       "groups_create",
@@ -65,9 +71,9 @@ describe("catalog tools", () => {
         .split(/(?<=\.) (?=[A-Z`])/)) {
         if (!tool.description.includes(sentence)) {
           expect(sentence, tool.name).toMatch(
-            ADMIN_ONLY.get(entry.id) === undefined
-              ? /^Lists visible \w+\.$/
-              : /^Lists visible \w+\.$|^Requires an administrator\.$/,
+            adminOnly.includes(tool.name)
+              ? /^Lists visible \w+\.$|^Requires an administrator\.$/
+              : /^Lists visible \w+\.$/,
           );
         }
       }
