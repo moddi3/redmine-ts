@@ -1043,7 +1043,7 @@ function fieldNames(schema: JsonSchema, omit: ReadonlyArray<string> = []): strin
     : keys.join(", ");
 }
 
-export function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefined): string {
+function describeTool(entry: CatalogEntry, adminOnly: AdminOnly | undefined): string {
   const { output } = entry;
   const returns = ((): string => {
     switch (output.kind) {
