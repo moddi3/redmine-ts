@@ -1,5 +1,17 @@
 # @redmine-ts/mcp
 
+## 0.25.1
+
+### Patch Changes
+
+- dea4cd2: A list tool now returns an error for a `where` value with a line feed, and the error names the filter. When a line of such a value starts with an operator, Redmine reads that line alone, so the tool used to return rows for that one line. A tool also returns an error for a path parameter with a line feed, such as `project_id: "1\nfoo"`, which Redmine read as project 1.
+- 1c193cc: The OAuth server now refuses a token, code or state that differs from the one it issued only in the unused bits of its last character. It used to read such a value as the one it issued. A client that sends back each value as it got it sees no change.
+- Updated dependencies [dea4cd2]
+- Updated dependencies [dea4cd2]
+- Updated dependencies [a2bb85d]
+  - @redmine-ts/toolkit@0.25.1
+  - @redmine-ts/sdk@0.19.1
+
 ## 0.25.0
 
 ### Minor Changes

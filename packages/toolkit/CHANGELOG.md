@@ -1,5 +1,14 @@
 # @redmine-ts/toolkit
 
+## 0.25.1
+
+### Patch Changes
+
+- dea4cd2: A list tool now returns an error for a `where` value with a line feed, and the error names the filter. When a line of such a value starts with an operator, Redmine reads that line alone, so the tool used to return rows for that one line. A tool also returns an error for a path parameter with a line feed, such as `project_id: "1\nfoo"`, which Redmine read as project 1.
+- a2bb85d: `text_edit` now reads every carriage return as a line break, as Redmine reads it. A CRLF is one line break. A carriage return alone, or before a CRLF, is one line break of its own. An `old` with LF matches at each of these line breaks. A text without CRLF is written back with LF in place of each lone carriage return.
+- Updated dependencies [dea4cd2]
+  - @redmine-ts/sdk@0.19.1
+
 ## 0.25.0
 
 ### Minor Changes
