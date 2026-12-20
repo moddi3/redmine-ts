@@ -74,7 +74,7 @@ export function compileWhere(op: Op, where: Readonly<RawRecord>): CompiledFilter
     const { code, wire } = compileCond(cond, spec, `${op.id}.${key}`);
     if (wire.includes("\n")) {
       throw invalidInput(
-        `filter "${key}" on ${op.id}: a line break cannot be sent in a filter value, because Redmine reads a line that starts with an operator as that operator and the rest of that line alone; remove the line break`,
+        `filter "${key}" on ${op.id}: a line feed cannot be sent in a filter value, because Redmine reads a line that starts with an operator as that operator and the rest of that line alone; remove the line feed`,
         op.id,
       );
     }
@@ -212,7 +212,7 @@ function addShortFilter(ops: ReadonlyArray<string>, wire: string) {
     return { operator: "=", values: split(wire) };
   }
   const rest = wire.slice(operator.length);
-  return { operator, values: rest.trim() === "" ? [""] : split(rest) };
+  return { operator, values: /^\p{White_Space}*$/u.test(rest) ? [""] : split(rest) };
 }
 
 /** Ruby's `split("|")`, which drops trailing empty values. */

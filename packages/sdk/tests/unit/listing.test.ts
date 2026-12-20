@@ -775,6 +775,17 @@ describe("a short-form value read for the long form", () => {
     );
   });
 
+  test.each([
+    ["U+FEFF", "\uFEFF", ["\uFEFF"]],
+    ["U+0085", "\u0085", [""]],
+    ["U+3000 and a space", "\u3000 ", [""]],
+  ])(
+    "reads %s after an operator as blank exactly when Ruby's blank? does",
+    (_name, rest, values) => {
+      expect(longValues({ contains: rest })).toEqual(values);
+    },
+  );
+
   test("gives back each value without a | that the short form joined", async () => {
     // A value starting with an operator, such as "~", reads as that operator, in Redmine too.
     const value = fc.string({
@@ -841,7 +852,7 @@ function redmineReads(operators: ReadonlyArray<string>, expression: string) {
   return { operator: "=", values: rubySplit(expression) };
 }
 
-describe("a line break in a filter value", () => {
+describe("a line feed in a filter value", () => {
   test.each([
     ["~a\nb", { operator: "~", values: ["a"] }],
     ["a\n~b", { operator: "~", values: ["b"] }],
@@ -862,7 +873,9 @@ describe("a line break in a filter value", () => {
     const error = await failure(list(ops.getIssues, { where }).all());
 
     expect(error.kind).toBe("invalid_input");
-    expect(error.message).toMatch(/filter "(subject|assigned_to_id|updated_on|cf_7)".*line break/);
+    expect(error.message).toMatch(
+      /filter "(subject|assigned_to_id|updated_on|cf_7)".*: a line feed /,
+    );
     expect(requests).toHaveLength(0);
   });
 
@@ -892,6 +905,8 @@ describe("a line break in a filter value", () => {
         "\n",
         "\r",
         "\r\n",
+        "\u0085",
+        "\uFEFF",
       ),
       maxLength: 10,
     });
@@ -926,17 +941,24 @@ describe("a line break in a filter value", () => {
     const types = { subject: "text", created_on: "date_past", status_id: "list_status" } as const;
 
     await fc.assert(
-      fc.property(filter, ({ key, cond }) => {
+      fc.property(filter, fc.boolean(), ({ key, cond }, long) => {
         const lineFeed = JSON.stringify(cond).includes(String.raw`\n`);
+        const projects = long ? PROJECTS_THAT_NEED_THE_LONG_FORM : { project_id: 1 };
         let where: ReturnType<typeof compileWhere>;
         try {
-          where = compileWhere(getIssues, { ...PROJECTS_THAT_NEED_THE_LONG_FORM, [key]: cond });
+          where = compileWhere(getIssues, { ...projects, [key]: cond });
         } catch (error) {
-          expect(error).toMatchObject({ data: { kind: "invalid_input" } });
+          expect(error).toMatchObject({
+            data: { kind: "invalid_input" },
+            message: expect.stringContaining(`filter "${key}" on getIssues: a line feed `),
+          });
           expect(lineFeed).toBe(true);
           return;
         }
         expect(lineFeed).toBe(false);
+        if (!long) {
+          return;
+        }
         const sent = longForm(getIssues, where, {})!;
         const client = {
           operator: sent.find(([name]) => name === `op[${key}]`)?.[1],
