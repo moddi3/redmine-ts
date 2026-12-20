@@ -1,4 +1,3 @@
-import { compile } from "#validator";
 import { createRedmine, RedmineError } from "@redmine-ts/sdk";
 import type { Access, RedmineConfig, RedmineErrorData, RedmineVersion } from "@redmine-ts/sdk";
 import type { JsonSchema } from "@redmine-ts/sdk/catalog";
@@ -40,7 +39,7 @@ import type {
 } from "./tools.ts";
 import { UNTRUSTED, USER_TEXT_FIELDS, withWarning } from "./user-text.ts";
 import { UnknownToolError } from "./unknown-tool.ts";
-import type { Validate } from "./validator/validate.ts";
+import type { Compile, Validate } from "./validator/validate.ts";
 import { WORKFLOW_GROUP } from "./tools/define.ts";
 import { ToolError } from "./workflows/errors.ts";
 import { invalidInput } from "./workflows/invalid-input.ts";
@@ -143,23 +142,35 @@ export interface RedmineTools {
   readText(uri: string): Promise<{ readonly text: string; readonly mimeType: string } | undefined>;
 }
 
-const validators = new WeakMap<Schema, Validate>();
+type Check = (schema: Schema, value: unknown) => string | undefined;
 
-function check(schema: Schema, value: unknown): string | undefined {
-  let validate = validators.get(schema);
-  if (validate === undefined) {
-    validate = compile(schema);
-    validators.set(schema, validate);
+const compiled = new WeakMap<Compile, WeakMap<Schema, Validate>>();
+
+function checker(compile: Compile): Check {
+  let validators = compiled.get(compile);
+  if (validators === undefined) {
+    validators = new WeakMap();
+    compiled.set(compile, validators);
   }
-  const verdict = validate(value);
-  return verdict.valid ? undefined : verdict.message;
+  const cache = validators;
+  return (schema, value) => {
+    let validate = cache.get(schema);
+    if (validate === undefined) {
+      validate = compile(schema);
+      cache.set(schema, validate);
+    }
+    const verdict = validate(value);
+    return verdict.valid ? undefined : verdict.message;
+  };
 }
 
-/** Keeps the client's `normalize` on, whatever `config` says. Building the tools sends no request. */
-export function createRedmineTools(
+/** `createRedmineTools` with the schema validator of the runtime, which `index.ts` picks. */
+export function createToolLayer(
   config: RedmineConfig,
-  options: RedmineToolsOptions = {},
+  options: RedmineToolsOptions,
+  compile: Compile,
 ): RedmineTools {
+  const check = checker(compile);
   const {
     files,
     uploadLinks,
@@ -237,7 +248,7 @@ export function createRedmineTools(
         }
         reason =
           invalid !== undefined && isRecord(args)
-            ? (explainFilters(tool.inputSchema, args.where) ?? invalid)
+            ? (explainFilters(check, tool.inputSchema, args.where) ?? invalid)
             : invalid;
       }
     } catch (error) {
@@ -256,7 +267,7 @@ export function createRedmineTools(
       uploadLinks,
       budget,
     };
-    return run(tool, access, client, args, context, observe, redact, signal);
+    return run(tool, access, client, args, context, { check, observe, redact }, signal);
   };
   const listed = specs.filter((tool) => (selected?.has(tool.name) ?? true) && shown(tool));
   return {
@@ -338,8 +349,11 @@ async function run(
   rm: Client,
   args: JsonObject,
   context: ToolContext,
-  observe: RedmineToolsOptions["observe"],
-  redact: Redact,
+  {
+    check,
+    observe,
+    redact,
+  }: { check: Check; observe: RedmineToolsOptions["observe"]; redact: Redact },
   signal: AbortSignal | undefined,
 ): Promise<CallToolResult> {
   let result: ToolResult;
@@ -419,7 +433,7 @@ function unknownArguments(schema: Schema, args: JsonObject, owner: string): stri
 }
 
 /** Ajv reports every anyOf branch of a bad filter. */
-function explainFilters(schema: Schema, where: unknown): string | undefined {
+function explainFilters(check: Check, schema: Schema, where: unknown): string | undefined {
   const filters = schema.properties?.where;
   if (filters === undefined || typeof where !== "object" || where === null) {
     return undefined;

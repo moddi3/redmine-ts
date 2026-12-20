@@ -2,7 +2,6 @@ import { assert, describe, expect, test, vi } from "vite-plus/test";
 import type { RedmineConfig } from "../../src/core/config.ts";
 import { RedmineError } from "../../src/core/errors.ts";
 import { journalsAfter } from "../../src/core/journals.ts";
-import { createRedmine } from "../../src/redmine.ts";
 import {
   BASE_URL,
   empty,
@@ -14,14 +13,7 @@ import {
   keyOf,
 } from "./fixtures/fake-fetch.ts";
 import type { Recorded, Responder } from "./fixtures/fake-fetch.ts";
-import { asFixtureRedmine } from "./fixtures/registry.ts";
-
-vi.mock("../../src/generated/ops.ts", async () => ({
-  ops: (await import("./fixtures/registry.ts")).ops,
-}));
-vi.mock("../../src/generated/slots.ts", async () => ({
-  SLOTS: (await import("./fixtures/registry.ts")).SLOTS,
-}));
+import { createFixtureRedmine } from "./fixtures/registry.ts";
 
 const SECRET_NOTE = "the password is hunter2";
 
@@ -37,15 +29,13 @@ const journal = (id: number, notes = `note ${id}`) => ({
 
 function client(respond: Responder, config: Partial<RedmineConfig> = {}) {
   const fake = fakeFetch(respond);
-  const rm = asFixtureRedmine(
-    createRedmine({
-      baseUrl: BASE_URL,
-      auth: { apiKey: "secret-key" },
-      fetch: fake.fetch,
-      retry: false,
-      ...config,
-    }),
-  );
+  const rm = createFixtureRedmine({
+    baseUrl: BASE_URL,
+    auth: { apiKey: "secret-key" },
+    fetch: fake.fetch,
+    retry: false,
+    ...config,
+  });
   return { rm, requests: fake.requests };
 }
 

@@ -1,8 +1,7 @@
-import { assert, describe, expect, test, vi } from "vite-plus/test";
+import { assert, describe, expect, test } from "vite-plus/test";
 import type { RedmineConfig, SdkEvent } from "../../src/core/config.ts";
 import { RedmineError } from "../../src/core/errors.ts";
 import { checkUploads } from "../../src/index.ts";
-import { createRedmine } from "../../src/redmine.ts";
 import {
   BASE_URL,
   empty,
@@ -14,15 +13,8 @@ import {
   sleep,
 } from "./fixtures/fake-fetch.ts";
 import type { Recorded, Responder } from "./fixtures/fake-fetch.ts";
-import { asFixtureRedmine } from "./fixtures/registry.ts";
+import { createFixtureRedmine } from "./fixtures/registry.ts";
 import type { FixtureRedmine } from "./fixtures/registry.ts";
-
-vi.mock("../../src/generated/ops.ts", async () => ({
-  ops: (await import("./fixtures/registry.ts")).ops,
-}));
-vi.mock("../../src/generated/slots.ts", async () => ({
-  SLOTS: (await import("./fixtures/registry.ts")).SLOTS,
-}));
 
 const issue = { id: 9, subject: "Printer on fire" };
 const uploaded = (token: string): Response => json({ upload: { id: 1, token } }, 201);
@@ -30,15 +22,13 @@ const bytes = new Uint8Array([1, 2, 3, 4]);
 
 function client(respond: Responder, config: Partial<RedmineConfig> = {}) {
   const fake = fakeFetch(respond);
-  const rm = asFixtureRedmine(
-    createRedmine({
-      baseUrl: BASE_URL,
-      auth: { apiKey: "secret-key" },
-      fetch: fake.fetch,
-      retry: { attempts: 2, baseMs: 1, maxMs: 5 },
-      ...config,
-    }),
-  );
+  const rm = createFixtureRedmine({
+    baseUrl: BASE_URL,
+    auth: { apiKey: "secret-key" },
+    fetch: fake.fetch,
+    retry: { attempts: 2, baseMs: 1, maxMs: 5 },
+    ...config,
+  });
   return { rm, requests: fake.requests };
 }
 

@@ -1,19 +1,18 @@
-import { describe, expect, test, vi } from "vite-plus/test";
-import { createRedmineTools } from "../../src/index.ts";
+import { describe, expect, test } from "vite-plus/test";
+import { createToolLayer } from "../../src/tool-layer.ts";
+import { compile } from "../../src/validator/cfworker.ts";
 import { asInput } from "../input.ts";
 import MISSING_ISSUE_ID from "../missing-issue-id.json" with { type: "json" };
-
-vi.mock("#validator", () => import("../../src/validator/cfworker.ts"));
 
 const refuse: typeof fetch = () => {
   throw new Error("the tools sent a request");
 };
 
-const { call } = createRedmineTools({
-  baseUrl: "http://redmine.test",
-  auth: { apiKey: "test-key" },
-  fetch: refuse,
-});
+const { call } = createToolLayer(
+  { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" }, fetch: refuse },
+  {},
+  compile,
+);
 
 const MCP_0_10_0_REFUSALS: Array<[string, string, unknown, string, string]> = [
   [

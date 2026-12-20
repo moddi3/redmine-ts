@@ -1,25 +1,31 @@
 import { expect, test, vi } from "vite-plus/test";
-import { createRedmineTools } from "../src/index.ts";
+import { createToolLayer } from "../src/tool-layer.ts";
+import type { Compile } from "../src/validator/validate.ts";
 import type { JsonObject } from "../src/json.ts";
 import { asInput } from "./input.ts";
 
 export function leavesOutUndefined(
+  compile: Compile,
   missingIssueId: string,
   nestedInclude: string,
   selfInclude: string,
   readsInherited: boolean,
 ): void {
   const sent: Array<string> = [];
-  const tools = createRedmineTools({
-    baseUrl: "http://redmine.test",
-    auth: { apiKey: "test-key" },
-    fetch: (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : input);
-      const body = typeof init?.body === "string" ? ` ${init.body}` : "";
-      sent.push(`${url.pathname}${url.search}${body}`);
-      return Promise.resolve(new Response("{}", { status: 404 }));
+  const tools = createToolLayer(
+    {
+      baseUrl: "http://redmine.test",
+      auth: { apiKey: "test-key" },
+      fetch: (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        const body = typeof init?.body === "string" ? ` ${init.body}` : "";
+        sent.push(`${url.pathname}${url.search}${body}`);
+        return Promise.resolve(new Response("{}", { status: 404 }));
+      },
     },
-  });
+    {},
+    compile,
+  );
   const notFound = {
     isError: true,
     content: [

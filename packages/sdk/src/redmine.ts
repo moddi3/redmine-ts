@@ -4,15 +4,13 @@ import { createEngine } from "./core/engine.ts";
 import type { Engine } from "./core/engine.ts";
 import { RedmineError } from "./core/errors.ts";
 import { createAttachmentFiles, createUploadingCall } from "./core/files.ts";
-import type { AttachmentFiles } from "./core/files.ts";
+import type { AttachmentFiles, AttachmentOps } from "./core/files.ts";
 import { checkJournals, createJournalCheck, readProof } from "./core/journals.ts";
 import type { JournalProof } from "./core/journals.ts";
 import { uploadKey } from "./core/op.ts";
-import type { Op, HttpMethod } from "./core/op.ts";
+import type { Op, HttpMethod, SlotTable } from "./core/op.ts";
 import { invalidInput, isRecord, own } from "./core/util.ts";
-import { ops } from "./generated/ops.ts";
 import type { HttpMethods, Resources } from "./generated/resources.ts";
-import { SLOTS } from "./generated/slots.ts";
 import { VERSIONS } from "./generated/versions.ts";
 import type { LatestVersion, RedmineVersion } from "./generated/versions.ts";
 import type { RawRecord } from "./core/raw.ts";
@@ -103,10 +101,23 @@ type MergeNamespaces<G, E> = {
     (K extends keyof E ? E[K] : unknown);
 };
 
-export function createRedmine<
-  const V extends RedmineVersion = LatestVersion,
-  const A extends Access = "full",
->(config: RedmineConfig<V, A>): Redmine<V, A> {
+/** The operations a client is built from: `index.ts` passes the generated ones. */
+interface Registry {
+  ops: {
+    getCurrentUser: Op;
+    getIssue: TransitionOps["get"];
+    updateIssue: TransitionOps["update"];
+    uploadAttachmentFile: AttachmentOps["upload"];
+    downloadAttachmentFile: AttachmentOps["download"];
+    downloadThumbnail: AttachmentOps["thumbnail"];
+  };
+  slots: SlotTable;
+}
+
+export function createClient<V extends RedmineVersion, A extends Access>(
+  config: RedmineConfig<V, A>,
+  { ops, slots }: Registry,
+): Redmine<V, A> {
   const resolved = resolveConfig(config);
   const engine = createEngine(resolved, { currentUser: ops.getCurrentUser });
   const uploading = createUploadingCall(engine, ops.uploadAttachmentFile);
@@ -119,7 +130,7 @@ export function createRedmine<
   const build = (defaults: CallOptions): Redmine<V, A> => {
     const merge = (options?: CallOptions): CallOptions => ({ ...defaults, ...options });
     const namespaces: Record<string, RawRecord> = {};
-    for (const [namespace, verbs] of Object.entries(SLOTS)) {
+    for (const [namespace, verbs] of Object.entries(slots)) {
       namespaces[namespace] = Object.fromEntries(
         Object.entries(verbs).map(([verb, op]) => [
           verb,
@@ -127,7 +138,7 @@ export function createRedmine<
         ]),
       );
     }
-    const extras = extraMethods(engine, merge);
+    const extras = extraMethods(engine, ops, merge);
     namespaces.issues = { ...namespaces.issues, ...extras.issues };
     namespaces.attachments = { ...namespaces.attachments, ...extras.attachments };
     const core: Core<V, A> = {
@@ -142,7 +153,11 @@ export function createRedmine<
   return build({});
 }
 
-function extraMethods(engine: Engine, merge: (options?: CallOptions) => CallOptions): Extras {
+function extraMethods(
+  engine: Engine,
+  ops: Registry["ops"],
+  merge: (options?: CallOptions) => CallOptions,
+): Extras {
   const transition = createIssueTransition(engine, { get: ops.getIssue, update: ops.updateIssue });
   const files = createAttachmentFiles(engine, {
     upload: ops.uploadAttachmentFile,

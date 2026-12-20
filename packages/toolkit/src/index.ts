@@ -1,6 +1,18 @@
+import { compile } from "#validator";
+import type { RedmineConfig } from "@redmine-ts/sdk";
+import { createToolLayer } from "./tool-layer.ts";
+import type { RedmineTools, RedmineToolsOptions } from "./tool-layer.ts";
+
+/** Keeps the client's `normalize` on, whatever `config` says. Building the tools sends no request. */
+export function createRedmineTools(
+  config: RedmineConfig,
+  options: RedmineToolsOptions = {},
+): RedmineTools {
+  return createToolLayer(config, options, compile);
+}
+
 export { forLog, hidingKeys, redactor } from "./api-keys.ts";
 export type { Redact } from "./api-keys.ts";
-export { createRedmineTools } from "./tool-layer.ts";
 export type { Observation, RedmineTool, RedmineTools, RedmineToolsOptions } from "./tool-layer.ts";
 export {
   checkResultBytes,
