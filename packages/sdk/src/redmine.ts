@@ -101,7 +101,6 @@ type MergeNamespaces<G, E> = {
     (K extends keyof E ? E[K] : unknown);
 };
 
-/** The operations a client is built from: `index.ts` passes the generated ones. */
 interface Registry {
   ops: {
     getCurrentUser: Op;

@@ -139,7 +139,6 @@ export function testEngine(respond: Responder, config: Partial<RedmineConfig> = 
   };
 }
 
-/** Resolves after `count` turns of the event loop, once every callback and microtask queued before each turn has run. */
 export async function turns(count = 1): Promise<void> {
   for (let turn = 0; turn < count; turn++) {
     await new Promise<void>((resolve) => {

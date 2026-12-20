@@ -243,7 +243,6 @@ describe("the CLI's stderr", () => {
     return lines.join("\n");
   }
 
-  /** Waits for the CLI to log the line that `read` finds. */
   async function until<T>(read: () => T | undefined): Promise<T> {
     for (let value = read(); ; value = read()) {
       if (value !== undefined) {

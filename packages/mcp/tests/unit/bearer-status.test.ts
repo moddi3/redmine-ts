@@ -43,8 +43,7 @@ const scopeChallenge = (scopes: string, needed: string) =>
 
 /**
  * Like Redmine 6.1 and 7.0, it answers 401 to my/page.js and my/page.JSON for any credential,
- * because neither is a path of its API. It answers on a later turn of the event loop, so requests
- * in flight overlap.
+ * because neither is a path of its API.
  */
 function fakeRedmine() {
   const seen: Array<string | null> = [];

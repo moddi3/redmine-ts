@@ -152,7 +152,6 @@ const turn = () =>
     setImmediate(resolve);
   });
 
-/** The calls run in this process, so 100 turns of the event loop let all work in flight settle. */
 async function settled(): Promise<void> {
   for (let count = 0; count < 100; count++) {
     await turn();
@@ -192,7 +191,6 @@ async function heldStatuses() {
   return { referenceData, requests, until, release };
 }
 
-/** Whether `signal` aborts before the work in flight settles. */
 async function aborted(signal: AbortSignal | undefined): Promise<boolean> {
   for (let count = 0; count < 100 && signal?.aborted === false; count++) {
     await turn();

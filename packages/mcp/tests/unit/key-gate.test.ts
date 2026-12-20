@@ -5,7 +5,6 @@ import type { RedmineMcpHandlerOptions } from "../../src/index.ts";
 
 type Handler = (request: Request) => Promise<Response>;
 
-/** A wait on the fake clock of the test that calls it. */
 const later = (ms: number, signal?: AbortSignal | null) =>
   new Promise<void>((resolve, reject) => {
     const timer = setTimeout(resolve, ms);

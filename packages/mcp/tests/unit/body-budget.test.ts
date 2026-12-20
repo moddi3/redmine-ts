@@ -74,7 +74,6 @@ function upload(headers: Record<string, string> = { "x-redmine-api-key": "good-k
   });
   return {
     request,
-    /** Resolves once the handler has read every chunk sent so far. */
     taken: async () => {
       while ((body.desiredSize ?? 0) <= 0) {
         await turn();
@@ -490,11 +489,7 @@ describe("the budget for request bodies in flight", () => {
         socket.write(text, (error) => (error ? reject(error) : resolve()));
       });
 
-    /**
-     * Sends more of the body for the 5 seconds the server lingers on the fake clock, then sees the
-     * server close the connection. Node closes it once it has read nothing for keepAliveTimeout
-     * plus a second.
-     */
+    /** Node closes it once it has read nothing for keepAliveTimeout plus a second. */
     async function lingers(socket: Socket, piece: string): Promise<void> {
       const closed = once(socket, "close");
       await written(socket, piece);
@@ -556,7 +551,6 @@ describe("the budget for request bodies in flight", () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       onTestFinished(() => void vi.useRealTimers());
       const { open } = await listen({ maxBodyBytesInFlight: 100 * KiB }, 1000);
-      // Whichever body the server reads second does not fit beside the other.
       const bodies = [154 * KiB, 84 * KiB].map((size) => {
         const sent = open(`Content-Length: ${160 * KiB}\r\n`);
         sent.socket.write(head + "x".repeat(size));

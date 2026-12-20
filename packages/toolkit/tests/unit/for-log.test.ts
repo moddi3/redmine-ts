@@ -189,7 +189,6 @@ interface Counted {
   characters: () => number;
 }
 
-/** Wraps `redact` to count the characters of text it is given, which bounds the work of a copy. */
 function counting(redact: Redact): Counted {
   let characters = 0;
   const counted = new Proxy(redact, {

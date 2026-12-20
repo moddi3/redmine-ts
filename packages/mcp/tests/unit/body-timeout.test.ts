@@ -11,14 +11,12 @@ import { toNodeListener } from "../../src/node-http.ts";
 import { asInput, portOf } from "../../../toolkit/tests/input.ts";
 import { settings } from "../../../sdk/tests/properties.ts";
 
-/** A wait on the fake clock of the test that calls it. */
 const later = (ms: number) =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
   });
 const publicUrl = "http://localhost:3737/mcp";
 
-/** Moves the fake clock while a real socket waits for `event`, one turn of the event loop at a time. */
 async function whileClockRuns<T>(event: Promise<T>): Promise<T> {
   let done = false;
   void event.then(

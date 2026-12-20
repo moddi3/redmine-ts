@@ -38,7 +38,6 @@ function isZero(node: Node | null | undefined): boolean {
   return value === undefined || (value.type === "Literal" && value.value === 0);
 }
 
-/** What a `vi.useFakeTimers(...)` call fakes, from its `toFake` list when the list is literal. */
 function faked(call: ESTree.CallExpression): ReadonlySet<Faked> {
   const options = unwrap(call.arguments[0]);
   const list =
@@ -63,7 +62,6 @@ function faked(call: ESTree.CallExpression): ReadonlySet<Faked> {
   return kinds;
 }
 
-/** The call that takes `node` as an argument. */
 function callTaking(node: Node): ESTree.CallExpression | undefined {
   const parent = node.parent;
   return parent?.type === "CallExpression" && parent.arguments.some((argument) => argument === node)
@@ -71,10 +69,6 @@ function callTaking(node: Node): ESTree.CallExpression | undefined {
     : undefined;
 }
 
-/**
- * The code a fake-timer call governs: the test or describe body it sits in, or, from a hook,
- * the describe body or file around the hook.
- */
 function governed(call: ESTree.CallExpression, program: Node): Node {
   const fn = enclosingFunction(call);
   if (!fn) {
@@ -88,7 +82,6 @@ function governed(call: ESTree.CallExpression, program: Node): Node {
   return fn;
 }
 
-/** The parameter that holds `variable`, and its default, which a call without the argument gets. */
 function parameterOf(
   fn: Node,
   variable: Variable | undefined,
@@ -164,7 +157,6 @@ export default defineRule({
       return callee?.type === "Identifier" && callee.name === "Promise";
     };
 
-    // `new Promise((resolve) => setTimeout(resolve, n))`: a timer whose callback settles the wait.
     const callbackTimerDelay = (node: ESTree.CallExpression): Node | null | undefined => {
       const callee = unwrap(node.callee);
       if (callee?.type !== "Identifier" || callee.name !== "setTimeout") {
@@ -302,7 +294,6 @@ export default defineRule({
           }
         }
 
-        // A helper whose delay is one of its parameters waits as long as its callers ask.
         const helpers = new Set<Variable>();
         const waits: Array<{ node: ESTree.CallExpression; delay: Node | null }> = [];
         for (const node of calls) {

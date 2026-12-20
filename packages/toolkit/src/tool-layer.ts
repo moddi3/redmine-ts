@@ -160,7 +160,6 @@ function checker(compile: Compile): Check {
   };
 }
 
-/** `createRedmineTools` with the schema validator of the runtime, which `index.ts` picks. */
 export function createToolLayer(
   config: RedmineConfig,
   options: RedmineToolsOptions,

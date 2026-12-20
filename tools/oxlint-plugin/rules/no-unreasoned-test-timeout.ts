@@ -43,7 +43,6 @@ export default defineRule({
       (sourceCode.lines[node.loc.start.line - 1] ?? "").slice(0, node.loc.start.column).trim() ===
       "";
 
-    // A reason sits on the line above a node that starts its line, or on the node's own line.
     const reasonedAt = (node: ESTree.Node): boolean =>
       comments.some(
         (comment) =>
@@ -54,8 +53,6 @@ export default defineRule({
             comment.loc.end.line === node.loc.start.line - 1),
       );
 
-    // A timeout imported from a shared helper scales with something the helper names, such as
-    // the property runs.
     const isImported = (node: ESTree.Node | undefined): boolean => {
       const value = unwrap(node);
       return value?.type === "Identifier" && importSource(resolve(sourceCode, value)) !== undefined;

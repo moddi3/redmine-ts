@@ -41,7 +41,6 @@ export function propertyName(node: Node | null | undefined): string | undefined 
   return undefined;
 }
 
-/** The member name of `object.name` or `object["name"]`; a dynamic key has none. */
 export function memberName(node: Node | undefined): string | undefined {
   if (node?.type !== "MemberExpression") {
     return undefined;
@@ -49,7 +48,6 @@ export function memberName(node: Node | undefined): string | undefined {
   return node.computed ? propertyName(unwrap(node.property)) : propertyName(node.property);
 }
 
-/** Walks `it.each(cases)` or `describe.skipIf(x)` down to the name that registers the test. */
 function chainRoot(node: Node | undefined): string | undefined {
   const value = unwrap(node);
   if (value?.type === "Identifier") {
@@ -93,7 +91,6 @@ export function importSource(variable: Variable | undefined): string | undefined
   return definition.parent.source.value;
 }
 
-/** The name a binding was imported under, `vi` for `import { vi as t } from "vite-plus/test"`. */
 export function importedName(variable: Variable | undefined): string | undefined {
   const node = variable?.defs[0]?.node;
   return node?.type === "ImportSpecifier" ? propertyName(node.imported) : undefined;

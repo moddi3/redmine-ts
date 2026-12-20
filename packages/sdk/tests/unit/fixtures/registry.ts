@@ -363,10 +363,6 @@ const EXTRA_VERBS = { issues: ["transition"], attachments: ["upload", "download"
 
 type Slots = typeof SLOTS;
 
-/**
- * A client built from this registry. Inputs stay `unknown` so a test can send what the runtime must
- * refuse; extras keep their real signatures.
- */
 export type FixtureRedmine = {
   [N in keyof Slots]: {
     [V in keyof Slots[N]]: (input?: unknown, options?: CallOptions) => ReturnOf<Slots[N][V]>;
