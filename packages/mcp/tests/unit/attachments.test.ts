@@ -160,14 +160,19 @@ describe("attachments_upload", () => {
   });
 
   it.each([
-    [{}, "got none"],
-    [{ content_text: "a", content_base64: "YQ==" }, "got content_text and content_base64"],
-    [{ content_base64: "not base64!" }, "content_base64 is not valid base64"],
+    ["no content", {}, "got none"],
     [
+      "both contents",
+      { content_text: "a", content_base64: "YQ==" },
+      "got content_text and content_base64",
+    ],
+    ["bad base64", { content_base64: "not base64!" }, "content_base64 is not valid base64"],
+    [
+      "content over the limit",
       { content_text: "x".repeat(5 * 1024 * 1024 + 1) },
       "the file is 5.1 MB, over the 5.0 MB upload limit",
     ],
-  ])("refuses %j before sending: %s", async (source, message) => {
+  ])("refuses %s before sending: %s", async (_, source, message) => {
     const { client, seen } = await serve(ROUTES);
     const result = await callError(client, "attachments_upload", {
       files: [{ filename: "a.txt", ...source }],
