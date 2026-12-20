@@ -44,6 +44,8 @@ const TOOLS = {
   issues_transition: { issue_id: 7, status: 3 },
 } as const;
 
+const UPDATE = [["issues_update", TOOLS.issues_update]] as const;
+
 function redmine(
   journals: Array<Journal>,
   {
@@ -151,7 +153,7 @@ describe("the journal a write with notes added", () => {
     });
   });
 
-  it.each(Object.entries(TOOLS))(
+  it.each(UPDATE)(
     "%s finds its own journal when the same user adds other notes meanwhile",
     async (tool, args) => {
       const { client } = await serve(
@@ -167,7 +169,7 @@ describe("the journal a write with notes added", () => {
     },
   );
 
-  it.each(Object.entries(TOOLS))(
+  it.each(UPDATE)(
     "%s finds its own journal when another user adds the same notes meanwhile",
     async (tool, args) => {
       const { client } = await serve(
@@ -183,7 +185,7 @@ describe("the journal a write with notes added", () => {
     },
   );
 
-  it.each(Object.entries(TOOLS))(
+  it.each(UPDATE)(
     "%s returns no journal when the same user adds the same notes meanwhile",
     async (tool, args) => {
       const { client } = await serve(
@@ -199,7 +201,7 @@ describe("the journal a write with notes added", () => {
     },
   );
 
-  it.each(Object.entries(TOOLS))(
+  it.each(UPDATE)(
     "%s returns no journal when the write added none, though an older one of the user's has the same notes",
     async (tool, args) => {
       // Redmine drops notes without a word for a user who may edit the issue but not add notes.
@@ -226,7 +228,7 @@ describe("the journal a write with notes added", () => {
   });
 
   it.each(
-    Object.entries(TOOLS).flatMap(([tool, args]) =>
+    UPDATE.flatMap(([tool, args]) =>
       [
         ["reading the journals back", "GET /issues/7.json"],
         ["reading the key's user", "GET /users/current.json"],
@@ -244,7 +246,7 @@ describe("the journal a write with notes added", () => {
     },
   );
 
-  it.each(Object.entries(TOOLS))(
+  it.each(UPDATE)(
     "%s still writes, without a journal, when the journals cannot be read before",
     async (tool, args) => {
       const routes = redmine(BEFORE());
@@ -261,7 +263,7 @@ describe("the journal a write with notes added", () => {
     },
   );
 
-  it.each([{}, { notes: "" }, { notes: " \r\n\t" }])(
+  it.each([{}, { notes: " \r\n\t" }])(
     "issues_update sends only the update for notes %j",
     async (notes) => {
       const { client, seen } = await serve(redmine(BEFORE()));

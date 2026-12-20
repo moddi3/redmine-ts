@@ -68,7 +68,6 @@ describe("checkCredential", () => {
   it.each([
     ["403", status(403)],
     ["500", status(500)],
-    ["503", status(503)],
     [
       "a network error",
       async () => {

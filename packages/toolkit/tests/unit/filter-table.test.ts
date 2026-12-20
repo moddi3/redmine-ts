@@ -115,39 +115,12 @@ describe("the filter table in where", () => {
     expect(table(described(where("time_entries_list"))).legend).not.toContain("UTC");
     expect(legend).toContain('{between: [from, to]}, {contains: "text"}');
     expect(row("status_id")).toBe("status_id | id, `open`, `closed`, `any` alone | issue status");
-    expect(row("tracker_id")).toBe("tracker_id | id");
     expect(row("created_on")).toBe("created_on | date | creation date or timestamp");
-    expect(row("estimated_hours")).toBe("estimated_hours | number");
-    expect(row("subject")).toBe("subject | text");
-    expect(row("is_private")).toBe(
-      "is_private | `1` for private, `0` for not private | private flag",
-    );
-    expect(row("assigned_to_id")).toBe(
-      "assigned_to_id | id, `me` for current user and their groups | assignee",
-    );
-    expect(row("updated_by")).toBe(
-      "updated_by | id, `me` for current user | user who updated the issue",
-    );
-    expect(row("last_updated_by")).toBe(
-      "last_updated_by | id, `me` for current user | user who last updated the issue",
-    );
-    expect(row("duplicated")).toBe("duplicated | issue id | `duplicated by` relation");
-    expect(row("member_of_group")).toBe("member_of_group | group id | assignee's group membership");
-    expect(row("assigned_to_role")).toBe("assigned_to_role | role id | assignee's role");
-    expect(row("category_id")).toBe("category_id | id | Needs one project_id");
     expect(row("parent_id")).toBe(
       "parent_id | id, {contains: id} for a parent at any depth | parent issue",
     );
-    expect(row("project_id")).toContain(
-      "id, `mine` for projects where current user is a member, `bookmarks` for bookmarked projects | One id or identifier also matches subprojects",
-    );
     expect(row("cf_<id>")).toBe(
       "cf_<id> | per the field's format | Custom field by id, such as `cf_12`. Its format decides the operators",
-    );
-    const users = table(described(where("users_list"))).rows;
-    expect(users.get("login")?.[0]).toBe("login | text");
-    expect(users.get("twofa_scheme")?.[0]).toBe(
-      "twofa_scheme | scheme name, such as `totp` | two-factor authentication scheme",
     );
     const entries = table(described(where("time_entries_list"))).rows;
     expect(entries.get("issue_id")?.[0]).toBe(

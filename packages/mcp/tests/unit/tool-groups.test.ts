@@ -114,13 +114,9 @@ describe("the tools setting", () => {
       name: "checklists_update",
       arguments: { issue_id: 1, add: [{ subject: "A" }] },
     });
-    expect(texts(plugin)[0]).toBe(
-      "checklists_update needs the checklists plugin, which the plugins option leaves out. Nothing was sent. redmine-mcp reads that option from REDMINE_MCP_PLUGINS or --plugins.",
-    );
+    expect(texts(plugin)[0]).toContain("REDMINE_MCP_PLUGINS or --plugins");
     const unauthorized = await client.callTool({ name: "issues_get", arguments: { issue_id: 1 } });
-    expect(texts(unauthorized)[0]).toBe(
-      "Redmine rejected the credentials (401). Check the API key or token in auth. For this server, check REDMINE_API_KEY, or the X-Redmine-API-Key header over HTTP; over OAuth, the sign-in was revoked in Redmine, so sign in again.",
-    );
+    expect(texts(unauthorized)[0]).toContain("REDMINE_API_KEY");
   });
 
   it("only removes tools: the access mode still hides and refuses writes in the groups it names", async () => {

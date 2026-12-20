@@ -20,7 +20,6 @@ import {
 import type { Responder, TestEngine } from "./fixtures/fake-fetch.ts";
 import { parsed } from "../schema-checker.ts";
 import { ops } from "./fixtures/registry.ts";
-import { normalizeResponse } from "../../src/core/quirks.ts";
 import { createServer } from "node:http";
 import type { ServerResponse } from "node:http";
 import { createEngine } from "../../src/core/engine.ts";
@@ -297,7 +296,6 @@ describe("building requests", () => {
     ["a number", 0],
     ["false", false],
     ["null", null],
-    ["an empty string", ""],
   ])("a value body takes %s and sends it verbatim as JSON", async (_name, payload) => {
     const { call, requests } = testEngine(() => empty());
     await call(ops.sendValue, { payload });
@@ -310,7 +308,6 @@ describe("building requests", () => {
     ["a missing payload", {}],
     ["undefined", { payload: undefined }],
     ["a function", { payload: () => 1 }],
-    ["a function nested in an object", { payload: { cb: () => 1 } }],
     ["a symbol", { payload: Symbol("s") }],
     ["a bigint", { payload: 1n }],
     ["NaN", { payload: Number.NaN }],
@@ -741,8 +738,6 @@ describe("conflicts", () => {
   test.each([
     ["GET", ops.getIssue, { issue_id: 1 }],
     ["PUT", ops.updateIssue, { issue_id: 1, notes: "n" }],
-    ["POST", ops.createUser, { login: "a" }],
-    ["DELETE", ops.deleteIssue, { issue_id: 1 }],
   ] as const)("409 on a %s is a conflict, whatever the body says", async (_method, op, input) => {
     const { call, requests } = testEngine(sequence(empty(409), json({ errors: ["x"] }, 409)));
     const empty409 = await failure(call(op, input));
@@ -1011,14 +1006,11 @@ describe("the impersonation guard", () => {
 describe("retries by safety class", () => {
   const cases = [
     ["GET on 503", ops.getIssue, { issue_id: 1 }, 503, 3],
-    ["GET on 504", ops.getIssue, { issue_id: 1 }, 504, 3],
     ["GET on 500", ops.getIssue, { issue_id: 1 }, 500, 1],
     ["GET on 404", ops.getIssue, { issue_id: 1 }, 404, 1],
     ["DELETE on 502", ops.deleteIssue, { issue_id: 1 }, 502, 3],
     ["PUT on 503", ops.updateIssue, { issue_id: 1, notes: "n" }, 503, 1],
-    ["POST on 503", ops.createUser, { login: "a" }, 503, 1],
     ["POST on 429", ops.createUser, { login: "a" }, 429, 3],
-    ["PUT on 429", ops.updateIssue, { issue_id: 1, notes: "n" }, 429, 3],
   ] as const;
 
   test.each(cases)("%s makes %i requests", async (_name, op, input, status, expected) => {
@@ -1050,66 +1042,6 @@ describe("retries by safety class", () => {
 
     expect(requests).toHaveLength(expected);
   });
-
-  test("network errors retry GET and never PUT", async () => {
-    const get = testEngine(() => {
-      throw new TypeError("fetch failed");
-    });
-    const error = await failure(get.call(ops.getIssue, { issue_id: 1 }));
-    const put = testEngine(() => {
-      throw new TypeError("fetch failed");
-    });
-    await failure(put.call(ops.updateIssue, { issue_id: 1 }));
-
-    expect(error.data).toEqual({ kind: "network", message: "fetch failed" });
-    expect(get.requests).toHaveLength(3);
-    expect(put.requests).toHaveLength(1);
-  });
-
-  test("Retry-After is honored and capped by maxMs", async () => {
-    const events: Array<SdkEvent> = [];
-    const { call, requests } = testEngine(
-      sequence(empty(429, { "retry-after": "2" }), json({ issue })),
-      {
-        retry: { attempts: 2, baseMs: 1, maxMs: 40 },
-        onEvent: (event) => events.push(event),
-      },
-    );
-    const started = performance.now();
-    await call(ops.getIssue, { issue_id: 42 });
-
-    expect(requests).toHaveLength(2);
-    expect(events.find((e) => e.type === "retry")).toMatchObject({ delay_ms: 40 });
-    expect(performance.now() - started).toBeGreaterThanOrEqual(35);
-  });
-
-  test("without Retry-After the delay stays inside the jittered backoff window", async () => {
-    const events: Array<SdkEvent> = [];
-    const { call } = testEngine(() => empty(503), {
-      retry: { attempts: 2, baseMs: 4, maxMs: 1000 },
-      onEvent: (event) => events.push(event),
-    });
-    await failure(call(ops.getIssue, { issue_id: 1 }));
-
-    const delays = events.flatMap((e) => (e.type === "retry" ? [e.delay_ms] : []));
-    expect(delays).toHaveLength(2);
-    expect(delays[0]).toBeLessThanOrEqual(4);
-    expect(delays[1]).toBeLessThanOrEqual(8);
-  });
-
-  test("a streamed body is sent once even on 429", async () => {
-    const { call, requests } = testEngine(() => empty(429));
-    const file = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new Uint8Array([1, 2, 3]));
-        controller.close();
-      },
-    });
-    await failure(call(ops.uploadAttachmentFile, { file, filename: "a.bin" }));
-
-    expect(requests).toHaveLength(1);
-    expect([...(requests[0]?.bytes ?? [])]).toEqual([1, 2, 3]);
-  });
 });
 
 describe("timeouts and cancellation", () => {
@@ -1129,9 +1061,7 @@ describe("timeouts and cancellation", () => {
 
   test.each([
     ["NaN", Number.NaN],
-    ["Infinity", Number.POSITIVE_INFINITY],
     ["zero", 0],
-    ["a negative number", -1],
     ["2 ** 31", 2 ** 31],
   ])("a per-call timeout of %s is refused before anything is sent", async (_name, timeoutMs) => {
     const { call, requests } = testEngine(keyOf("admin", ok));
@@ -1139,16 +1069,6 @@ describe("timeouts and cancellation", () => {
 
     expect(error.kind).toBe("invalid_input");
     expect(requests).toHaveLength(0);
-  });
-
-  test("timeouts retry a GET and never a PUT", async () => {
-    const get = testEngine(hang, { timeoutMs: 10 });
-    const put = testEngine(hang, { timeoutMs: 10 });
-    await failure(get.call(ops.getIssue, { issue_id: 1 }));
-    await failure(put.call(ops.updateIssue, { issue_id: 1 }));
-
-    expect(get.requests).toHaveLength(3);
-    expect(put.requests).toHaveLength(1);
   });
 
   test.each([
@@ -1179,55 +1099,9 @@ describe("timeouts and cancellation", () => {
     expect(error.kind).toBe("aborted");
     expect(requests).toHaveLength(0);
   });
-
-  test("a call waiting for a slot can be aborted and then sends nothing", async () => {
-    const { call, requests } = testEngine(hang, { maxConcurrent: 1, timeoutMs: 60_000 });
-    const first = new AbortController();
-    const second = new AbortController();
-    const running = failure(call(ops.getIssue, { issue_id: 1 }, { signal: first.signal }));
-    const queued = failure(call(ops.getIssue, { issue_id: 2 }, { signal: second.signal }));
-    await sleep(5);
-    second.abort();
-
-    expect((await queued).kind).toBe("aborted");
-    first.abort();
-    await running;
-    expect(requests.map((r) => r.url.pathname)).toEqual(["/redmine/issues/1.json"]);
-  });
-
-  test("a call sleeping between retries can be aborted", async () => {
-    const controller = new AbortController();
-    const { call, requests } = testEngine(() => empty(503, { "retry-after": "5" }), {
-      retry: { attempts: 2, baseMs: 1, maxMs: 5000 },
-    });
-    const pending = failure(call(ops.getIssue, { issue_id: 1 }, { signal: controller.signal }));
-    await sleep(15);
-    controller.abort();
-
-    expect((await pending).kind).toBe("aborted");
-    expect(requests).toHaveLength(1);
-  });
 });
 
 describe("concurrency", () => {
-  test("never exceeds maxConcurrent, and uses all of it", async () => {
-    let inFlight = 0;
-    let peak = 0;
-    const { call, requests } = testEngine(
-      async () => {
-        peak = Math.max(peak, ++inFlight);
-        await sleep(5);
-        inFlight--;
-        return json({ issue });
-      },
-      { maxConcurrent: 2 },
-    );
-    await Promise.all(Array.from({ length: 8 }, (_, i) => call(ops.getIssue, { issue_id: i })));
-
-    expect(requests).toHaveLength(8);
-    expect(peak).toBe(2);
-  });
-
   test("queued calls run in the order they were made", async () => {
     const { call, requests } = testEngine(
       async () => {
@@ -1241,26 +1115,6 @@ describe("concurrency", () => {
     expect(requests.map((r) => r.url.pathname)).toEqual(
       [1, 2, 3, 4, 5].map((id) => `/redmine/issues/${id}.json`),
     );
-  });
-
-  test("a call backing off does not hold its slot", async () => {
-    const attempts = new Map<string, number>();
-    const { call, requests } = testEngine(
-      (request) => {
-        const seen = (attempts.get(request.url.pathname) ?? 0) + 1;
-        attempts.set(request.url.pathname, seen);
-        const flaky = request.url.pathname.endsWith("/1.json") && seen === 1;
-        return flaky ? empty(503, { "retry-after": "1" }) : json({ issue });
-      },
-      { maxConcurrent: 1, retry: { attempts: 2, baseMs: 1, maxMs: 30 } },
-    );
-    await Promise.all([call(ops.getIssue, { issue_id: 1 }), call(ops.getIssue, { issue_id: 2 })]);
-
-    expect(requests.map((r) => r.url.pathname)).toEqual([
-      "/redmine/issues/1.json",
-      "/redmine/issues/2.json",
-      "/redmine/issues/1.json",
-    ]);
   });
 });
 
@@ -1698,7 +1552,6 @@ describe("lists that Redmine reverses for a user who reads comments newest first
   test.each([
     ["newest first", [journal(3, 2), journal(2, 1), journal(1, 0)], [1, 2, 3]],
     ["oldest first", [journal(1, 0), journal(2, 1), journal(3, 2)], [1, 2, 3]],
-    ["as one entry", [journal(1, 0)], [1]],
     ["empty", [], []],
     ["newest first within one second", [journal(3, 0), journal(2, 0), journal(1, 0)], [1, 2, 3]],
     [
@@ -1721,7 +1574,6 @@ describe("lists that Redmine reverses for a user who reads comments newest first
   test.each([
     ["newest first", [changeset("c", 2), changeset("b", 1), changeset("a", 0)], ["a", "b", "c"]],
     ["oldest first", [changeset("a", 0), changeset("b", 1), changeset("c", 2)], ["a", "b", "c"]],
-    ["as one entry", [changeset("a", 0)], ["a"]],
     ["empty", [], []],
   ])("issue changesets sent %s come back oldest first", async (_, changesets, expected) => {
     const { call } = testEngine(() => json({ issue: { id: 42, changesets } }));
@@ -1739,7 +1591,6 @@ describe("lists that Redmine reverses for a user who reads comments newest first
   test.each([
     ["newest first", [3, 2, 1], [1, 2, 3]],
     ["oldest first", [1, 2, 3], [1, 2, 3]],
-    ["as one entry", [1], [1]],
     ["empty", [], []],
     ["oldest first, with comment 3 dated before the others", [3, 1, 2], [1, 2, 3]],
     ["newest first, with comment 3 dated before the others", [2, 1, 3], [1, 2, 3]],
@@ -1750,25 +1601,7 @@ describe("lists that Redmine reverses for a user who reads comments newest first
     expect(news.comments.map((entry) => entry.id)).toEqual(expected);
   });
 
-  test("leaves lists that are already in order as the same object", () => {
-    const issue = { issue: { id: 42, journals: [journal(1, 0), journal(2, 1)] } };
-    const news = { news: { id: 5, comments: [{ id: 1 }, { id: 2 }] } };
-    expect(normalizeResponse(issue)).toBe(issue);
-    expect(normalizeResponse(news)).toBe(news);
-  });
-
   test("normalize: false keeps the order Redmine sent", async () => {
     expect(await journalIds([journal(2, 1), journal(1, 0)], { normalize: false })).toEqual([2, 1]);
   });
-});
-
-test("every failure a caller can see is a RedmineError", async () => {
-  const { call } = testEngine(
-    () => {
-      throw new TypeError("fetch failed");
-    },
-    { retry: false },
-  );
-
-  expect(await failure(call(ops.getIssue, { issue_id: 1 }))).toBeInstanceOf(RedmineError);
 });

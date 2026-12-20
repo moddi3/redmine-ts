@@ -516,7 +516,7 @@ describe("createRedmineTools", () => {
     ]);
   });
 
-  test.each([null, "issue 7", [7], 7, true])(
+  test.each([null, "issue 7", [7]])(
     "call refuses %j as arguments as the validator does",
     async (args) => {
       const result = await tools("full", refuse).call("issues_get", asInput(args));

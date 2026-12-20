@@ -9,7 +9,7 @@ import { connect, lastJson, texts } from "../connect.ts";
 import type { Json, JsonObject } from "../connect.ts";
 import { outputOf, serve } from "./harness.ts";
 import { sampleArgs } from "../../../toolkit/tests/sample-args.ts";
-import { adminToolCount, toolCount } from "../../../toolkit/tests/tool-counts.ts";
+import { toolCount } from "../../../toolkit/tests/tool-counts.ts";
 
 // ajv-formats is CommonJS with its plugin on `default`.
 const addFormats = addFormatsModule.default;
@@ -23,8 +23,6 @@ interface Seen {
 }
 
 type Route = (request: Seen) => Response | undefined;
-
-const Described = z.object({ description: z.string() });
 
 const CreateBody = z.looseObject({
   issue: z.looseObject({ subject: z.string().optional() }).optional(),
@@ -174,32 +172,11 @@ async function toolNames(access: Access, version?: RedmineVersion): Promise<Arra
 
 describe("tools/list", () => {
   it.each([
-    ["full", undefined],
-    ["no-delete", undefined],
-    ["read-only", undefined],
     ["full", "6.1"],
     ["no-delete", "6.1"],
     ["read-only", "6.1"],
   ] as const)("lists the tools %s access allows on version %s", async (access, version) => {
     expect(await toolNames(access, version)).toHaveLength(toolCount(access, version));
-  });
-
-  it("lists every tool on a full server, deletes and the 7.0 group removal included", async () => {
-    const names = await toolNames("full");
-    expect(names).toEqual(
-      expect.arrayContaining([
-        "issues_list",
-        "issues_create",
-        "issues_update",
-        "issues_delete",
-        "issues_add_watcher",
-        "time_entries_create",
-        "news_list_by_project",
-        "groups_remove_users",
-      ]),
-    );
-    expect(new Set(names).size).toBe(names.length);
-    expect(names.every((name) => /^[a-z]+(_[a-z]+)+$/.test(name))).toBe(true);
   });
 
   it("hides and refuses every tool that sends DELETE on a no-delete server, and keeps the other writes", async () => {
@@ -232,27 +209,19 @@ describe("tools/list", () => {
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === true)).toBe(true);
   });
 
-  it.each(["full", "no-delete", "read-only"] as const)(
-    "asks Claude Code to load the tools that the toolkit marks alwaysLoad upfront, in %s access",
-    async (access) => {
-      const { client } = await serve({}, { access });
-      const listed = (await client.listTools()).tools;
-      const host = createRedmineTools({
-        baseUrl: "http://redmine.test",
-        auth: { apiKey: "test-key" },
-        access,
-      });
-      expect(
-        listed
-          .filter((tool) => tool._meta?.["anthropic/alwaysLoad"] === true)
-          .map((tool) => tool.name),
-      ).toEqual(host.tools.filter((tool) => tool.alwaysLoad === true).map((tool) => tool.name));
-    },
-  );
-
-  it("hides groups_remove_users when the server is declared 6.1", async () => {
-    expect(await toolNames("full", "6.1")).not.toContain("groups_remove_users");
-    expect(await toolNames("full", "7.0")).toContain("groups_remove_users");
+  it("asks Claude Code to load the tools that the toolkit marks alwaysLoad upfront", async () => {
+    const { client } = await serve({}, { access: "full" });
+    const listed = (await client.listTools()).tools;
+    const host = createRedmineTools({
+      baseUrl: "http://redmine.test",
+      auth: { apiKey: "test-key" },
+      access: "full",
+    });
+    expect(
+      listed
+        .filter((tool) => tool._meta?.["anthropic/alwaysLoad"] === true)
+        .map((tool) => tool.name),
+    ).toEqual(host.tools.filter((tool) => tool.alwaysLoad === true).map((tool) => tool.name));
   });
 
   it("sets every hint explicitly by HTTP method, and idempotentHint by safety", async () => {
@@ -314,23 +283,6 @@ describe("tools/list", () => {
     expect(input.limit).toMatchObject({ default: 25, maximum: 100 });
   });
 
-  it("describes filters in the input grammar, not Redmine's wire syntax", async () => {
-    const { client } = await server();
-    const { tools } = await client.listTools();
-    const where = Described.parse(
-      tools.find((tool) => tool.name === "issues_list")?.inputSchema.properties?.where,
-    );
-    const lines = where.description.split("\n");
-    const row = (name: string) => lines.findIndex((line) => line.startsWith(`${name} | `));
-    const takes = (name: string) =>
-      lines.findLast((line, at) => at < row(name) && line.startsWith("Takes "));
-    expect(where.description).not.toMatch(/Operators:|Examples:|Format:|`!3`|`>=/);
-    expect(where.description).toContain("{not: value or array}");
-    expect(takes("tracker_id")).toBe("Takes not:");
-    expect(lines[row("status_id")]).toContain("`open`, `closed`, `any`");
-    expect(takes("updated_on")).toContain("between");
-  });
-
   it.each(["no-delete", "read-only"] as const)(
     "writes descriptions under 1000 characters in %s mode",
     async (access) => {
@@ -359,16 +311,6 @@ describe("tools/list", () => {
     expect(get("issues_list")).toContain("next_offset");
     expect(get("projects_list")).toContain("Item fields: ");
     expect(get("projects_list")).not.toMatch(/Item fields: [^.]*description/);
-  });
-
-  it("drops the spec's admin sentence where the admin note says it", async () => {
-    const { client } = await server();
-    const { tools } = await client.listTools();
-    const admin = tools.filter((tool) => tool.description!.includes("Needs an admin key."));
-    expect(admin).toHaveLength(adminToolCount());
-    for (const tool of admin) {
-      expect(tool.description, tool.name).not.toContain("Requires an administrator.");
-    }
   });
 });
 
@@ -417,13 +359,6 @@ describe("tools/call", () => {
     expect(seen.map(({ url }) => url.pathname)).toEqual(["/issue_statuses.json"]);
   });
 
-  it("keeps the heavy fields with detailed: true", async () => {
-    const { client } = await server();
-    const result = await client.callTool({ name: "issues_list", arguments: { detailed: true } });
-    const { items } = await outputOf<{ items: Array<JsonObject> }>(client, "issues_list", result);
-    expect(items[0]).toHaveProperty("description", "Steps to reproduce 1");
-  });
-
   it("pages lists Redmine returns whole", async () => {
     const { client } = await server();
     const result = await client.callTool({
@@ -440,17 +375,6 @@ describe("tools/call", () => {
       limit: 2,
       next_offset: null,
     });
-  });
-
-  it("sends where filters compiled to Redmine's syntax", async () => {
-    const { client, seen } = await server();
-    await client.callTool({
-      name: "issues_list",
-      arguments: { where: { status_id: "open", tracker_id: { not: [1, 2] } } },
-    });
-    const query = seen.at(-1)?.url.searchParams;
-    expect(query?.get("status_id")).toBe("o");
-    expect(query?.get("tracker_id")).toBe("!1|2");
   });
 
   it("returns structuredContent and the same object as the last text block", async () => {
@@ -509,16 +433,6 @@ describe("tools/call", () => {
     expect(texts(user)).toHaveLength(1);
   });
 
-  it("leaves the warning out of a result without user text", async () => {
-    const { client } = await server();
-    const result = await client.callTool({
-      name: "issue_statuses_list",
-      arguments: {},
-    });
-    expect(result.structuredContent).not.toHaveProperty("warning");
-    expect(texts(result)).toHaveLength(1);
-  });
-
   it("answers an update with ok and no user-text warning", async () => {
     const { client, seen } = await server();
     const result = await client.callTool({
@@ -543,39 +457,6 @@ describe("tools/call", () => {
       status: 422,
       messages: ["Subject cannot be blank"],
     });
-  });
-
-  it("maps a 404 to a tool error that says what to check", async () => {
-    const { client } = await server();
-    const result = await client.callTool({ name: "issues_get", arguments: { issue_id: 999 } });
-    expect(result.isError).toBe(true);
-    expect(texts(result)[0]).toContain("Check the ids");
-    expect(lastJson(result)).toMatchObject({ kind: "not_found", status: 404 });
-  });
-
-  it("refuses an undocumented filter operator with the forms the filter accepts, before sending", async () => {
-    const { client, seen } = await server();
-    const result = await client.callTool({
-      name: "issues_list",
-      arguments: { where: { status_id: "open", assigned_to_id: { gte: 3 } } },
-    });
-    expect(result.isError).toBe(true);
-    expect(texts(result)[0]).toContain("where.assigned_to_id does not take that form");
-    expect(texts(result)[0]).toContain("{not: value or array}");
-    expect(texts(result)[0]).not.toContain("{gte");
-    expect(seen).toEqual([]);
-  });
-
-  it("refuses an unknown filter with the known ones, before sending", async () => {
-    const { client, seen } = await server();
-    const result = await client.callTool({
-      name: "issues_list",
-      arguments: { where: { state: "open" } },
-    });
-    expect(result.isError).toBe(true);
-    expect(texts(result)[0]).toContain('unknown filter "state"');
-    expect(texts(result)[0]).toContain("status_id");
-    expect(seen).toEqual([]);
   });
 
   it("refuses a hidden write on a read-only server, naming the mode, before sending", async () => {

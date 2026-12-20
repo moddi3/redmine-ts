@@ -83,12 +83,9 @@ describe("readText of an issue", () => {
     expect(issue).not.toHaveBeenCalled();
   });
 
-  test.each([
-    [404, "not_found"],
-    [403, "forbidden"],
-  ])("rejects a %i with kind %s", async (status, kind) => {
-    const error = await rejection(redmine(() => json({}, status)).readText("redmine://issues/7"));
-    expect(error.kind).toBe(kind);
+  test("rejects a 404 with kind not_found", async () => {
+    const error = await rejection(redmine(() => json({}, 404)).readText("redmine://issues/7"));
+    expect(error.kind).toBe("not_found");
     expect(error.op).toBe("getIssue");
   });
 

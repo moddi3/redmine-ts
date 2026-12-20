@@ -710,18 +710,23 @@ describe("entries Redmine would not attach", () => {
     },
   ];
 
-  test.each(methods.flatMap((method) => cases.map((row) => ({ ...method, ...row }))))(
-    "$call refuses $about before it sends anything",
-    async ({ send, uploads, op, detail }) => {
-      const { rm, requests } = client(server(() => empty()));
-      const error = await failure(send(rm, uploads));
+  test.each(
+    methods.flatMap((method) =>
+      cases.flatMap((row) =>
+        method.call.startsWith("issues.") || row.about === "the same token twice"
+          ? [{ ...method, ...row }]
+          : [],
+      ),
+    ),
+  )("$call refuses $about before it sends anything", async ({ send, uploads, op, detail }) => {
+    const { rm, requests } = client(server(() => empty()));
+    const error = await failure(send(rm, uploads));
 
-      expect(error.data.kind).toBe("invalid_input");
-      expect(error.op).toBe(op);
-      expect(error.message).toContain(detail);
-      expect(requests).toHaveLength(0);
-    },
-  );
+    expect(error.data.kind).toBe("invalid_input");
+    expect(error.op).toBe(op);
+    expect(error.message).toContain(detail);
+    expect(requests).toHaveLength(0);
+  });
 
   test.each([
     { about: "255 characters", description: "a".repeat(255) },

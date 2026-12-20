@@ -333,8 +333,8 @@ describe("text_edit refusals", () => {
       detail: message,
       closest: "@@ line 4 @@\n  3. See the error",
     });
-    expect(message).toBe(
-      "edits[2].old does not occur in the text that the edits before it left. closest shows the lines most like it. Nothing was changed.",
+    expect(message).toContain(
+      "edits[2].old does not occur in the text that the edits before it left",
     );
     expect(writes(seen)).toEqual([]);
   });

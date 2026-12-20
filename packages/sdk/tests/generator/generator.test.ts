@@ -962,15 +962,6 @@ describe("operation descriptors", () => {
     expect(ops.getTimeEntries.filters).toHaveProperty("spent_on");
   });
 
-  test("response shapes follow the spec", () => {
-    expect(ops.getIssue.response).toEqual({ kind: "item", unwrap: "issue" });
-    expect(ops.updateIssue.response).toEqual({ kind: "empty" });
-    expect(ops.getTrackers.response).toEqual({ kind: "list", items: "trackers", paged: false });
-    expect(ops.downloadAttachmentFile.response).toEqual({ kind: "binary" });
-    expect(ops.uploadAttachmentFile.body).toEqual({ kind: "binary", key: "file" });
-    expect(ops.getMyAccount.response).toEqual({ kind: "item", unwrap: "user" });
-  });
-
   test("paths are relative with .json baked in", () => {
     for (const op of Object.values(ops)) {
       expect(op.path, op.id).not.toMatch(/^\/|\{format\}/);

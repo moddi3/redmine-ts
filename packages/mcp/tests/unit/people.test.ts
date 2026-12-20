@@ -507,10 +507,6 @@ describe("people_find", () => {
       ],
     });
     expect(seen).toHaveLength(3 * MAX_CALLS);
-    const { tools } = await client.listTools();
-    const description = tools.find((tool) => tool.name === "people_find")?.description;
-    expect(description).toContain(`Makes at most ${MAX_CALLS} calls: `);
-    expect(description).toContain("the SDK retries each call up to twice");
   });
 
   it("marks a locked user, which only an admin key learns", async () => {

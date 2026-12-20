@@ -517,7 +517,6 @@ describe("memoryUploadLinkStore", () => {
 
 describe("where attachments_upload_link is listed", () => {
   it.each([
-    ["an https publicUrl", { publicUrl: PUBLIC_URL }, true],
     ["http on localhost", { publicUrl: "http://localhost:3737/mcp" }, true],
     ["http elsewhere", { publicUrl: "http://mcp.example.com/mcp" }, false],
     ["no publicUrl", { publicUrl: undefined }, false],

@@ -2,11 +2,13 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { connect as dial } from "node:net";
 import { Server } from "@modelcontextprotocol/server";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { toNodeListener } from "../../src/node-http.ts";
 import { asInput, portOf } from "../../../toolkit/tests/input.ts";
+import { settings } from "../../../sdk/tests/properties.ts";
 
 const sleep = (ms: number) =>
   new Promise((resolve) => {
@@ -248,15 +250,23 @@ describe("a request body that arrives in time", () => {
   });
 });
 
-it.each([0, 0.5, -1, Number.NaN, 2 ** 31, null, "300"])(
-  "throws on bodyTimeoutMs %s when created",
-  (value) => {
-    expect(() => handler({ bodyTimeoutMs: asInput<number>(value) })).toThrow(/bodyTimeoutMs/);
-  },
-);
-
-it.each([1, 2 ** 31 - 1])("accepts bodyTimeoutMs %s", (value) => {
-  expect(() => handler({ bodyTimeoutMs: value })).not.toThrow();
+it("takes a bodyTimeoutMs from 1 to 2 ** 31 - 1 milliseconds and throws on any other when created", async () => {
+  const value = fc.oneof(
+    fc.constantFrom(0, 0.5, 1, 2 ** 31 - 1, 2 ** 31, Number.NaN, null, "300"),
+    fc.double(),
+    fc.integer({ min: -(2 ** 32), max: 2 ** 32 }),
+  );
+  await fc.assert(
+    fc.property(value, (bodyTimeoutMs) => {
+      const create = () => handler({ bodyTimeoutMs: asInput<number>(bodyTimeoutMs) });
+      if (typeof bodyTimeoutMs === "number" && bodyTimeoutMs >= 1 && bodyTimeoutMs <= 2 ** 31 - 1) {
+        expect(create).not.toThrow();
+      } else {
+        expect(create).toThrow(/bodyTimeoutMs/);
+      }
+    }),
+    settings({ runs: 200, because: "each run builds a handler" }),
+  );
 });
 
 describe("over node:http", () => {

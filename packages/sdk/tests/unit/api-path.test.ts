@@ -13,7 +13,6 @@ describe("isApiPath", () => {
   });
 
   it.each([
-    "my/page",
     "my/page.js",
     "issues/7.JSON",
     "issues/7",

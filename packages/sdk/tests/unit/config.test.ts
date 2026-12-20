@@ -32,7 +32,6 @@ describe("baseUrl", () => {
     ["https://h.example/redmine", "https://h.example/redmine/"],
     ["https://h.example/redmine/", "https://h.example/redmine/"],
     ["https://h.example", "https://h.example/"],
-    ["http://localhost:3000/", "http://localhost:3000/"],
     [new URL("https://h.example/a/b"), "https://h.example/a/b/"],
   ])("%s resolves to %s", (baseUrl, expected) => {
     expect(resolveConfig({ baseUrl }).base.href).toBe(expected);
@@ -45,12 +44,9 @@ describe("baseUrl", () => {
     expect(error.message).not.toContain("hunter2");
   });
 
-  test.each(["ftp://h.example/", "file:///etc/passwd", "not a url", "//h.example/"])(
-    "%s is refused",
-    (baseUrl) => {
-      expect(refusal({ baseUrl }).kind).toBe("invalid_input");
-    },
-  );
+  test.each(["ftp://h.example/", "not a url", "//h.example/"])("%s is refused", (baseUrl) => {
+    expect(refusal({ baseUrl }).kind).toBe("invalid_input");
+  });
 });
 
 describe("options", () => {

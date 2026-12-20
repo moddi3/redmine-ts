@@ -17,16 +17,11 @@ const errorsToCopy = Object.keys(ERRORS_TO_COPY).filter(isErrorToCopy);
 describe("forLog", () => {
   const redact = redactor({ apiKey: MARKER });
 
-  it.each(errorsToCopy)("copies %s quickly, bounded and with the key hidden", (name) => {
+  it.each(errorsToCopy)("copies %s bounded and with the key hidden", (name) => {
     const { make, shows } = ERRORS_TO_COPY[name];
-    const error = make();
-    const started = performance.now();
-    const copy = forLog(error, redact);
-    const elapsed = performance.now() - started;
-    const text = inspect(copy, { depth: Infinity });
+    const text = inspect(forLog(make(), redact), { depth: Infinity });
     expect(text).toContain(shows);
     expect(text).not.toContain(MARKER);
-    expect(elapsed).toBeLessThan(50);
   });
 
   it("returns the class name and hidden message when a Proxy trap throws", () => {

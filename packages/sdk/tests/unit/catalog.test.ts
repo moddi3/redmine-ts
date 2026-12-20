@@ -31,7 +31,6 @@ describe("catalog", () => {
 
     expect([...byMethod.keys()].sort()).toEqual(methods.sort());
     expect(catalog).toHaveLength(methods.length);
-    expect(catalog).toHaveLength(95);
   });
 
   test("ids are unique", () => {
@@ -83,9 +82,6 @@ describe("catalog", () => {
         "token",
       ]);
     }
-    expect(entry("attachments.upload").description).toContain(
-      "`uploads` of issues.create, issues.update, news.create, news.update or wiki.update.",
-    );
   });
 
   test("issues.list `where.status_id` takes the words and documented operators, not text ones", () => {

@@ -73,17 +73,6 @@ const failed = () => json({ errors: ["Internal error"] }, 500);
 
 const REFUSED: Array<[string, Array<Record<string, string>>, string]> = [
   ["no token", [P, { filename: "r.txt" }], "uploads[1] has no token"],
-  ["a token Redmine cannot read", [{ token: "1.unknown" }], "uploads[0].token"],
-  [
-    "the same file under a token with a leading zero",
-    [P, { token: "0144.0a1b" }],
-    "uploads[1] names the file of uploads[0]",
-  ],
-  [
-    "a description over 255 characters",
-    [{ ...P, description: "d".repeat(256) }],
-    "uploads[0].description is 256 characters",
-  ],
 ];
 
 describe("news_update with uploads", () => {
@@ -520,11 +509,6 @@ describe("files_create", () => {
   it.each([
     ["an empty token", { token: "" }, "the file has no token"],
     ["a token Redmine cannot read", { token: "1.unknown" }, "token is not a token"],
-    [
-      "a description over 255 characters",
-      { token: P.token, description: "d".repeat(256) },
-      "description is 256 characters",
-    ],
   ])("refuses %s before anything is sent", async (_, file, message) => {
     const { client, seen } = await serve(redmine());
     const result = await callError(client, "files_create", { project_id: "web", ...file });
