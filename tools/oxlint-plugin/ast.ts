@@ -11,6 +11,7 @@ export const FUNCTIONS = new Set([
 ]);
 
 const TEST_FUNCTIONS = new Set(["describe", "it", "suite", "test"]);
+const TEST_MODULES = new Set(["vite-plus/test", "vitest"]);
 
 export function unwrap(node: Node | null | undefined): Node | undefined {
   let current = node ?? undefined;
@@ -96,6 +97,17 @@ export function importSource(variable: Variable | undefined): string | undefined
 export function importedName(variable: Variable | undefined): string | undefined {
   const node = variable?.defs[0]?.node;
   return node?.type === "ImportSpecifier" ? propertyName(node.imported) : undefined;
+}
+
+export function isVi(sourceCode: SourceCode, node: Node | undefined): boolean {
+  if (node?.type !== "Identifier") {
+    return false;
+  }
+  const variable = resolve(sourceCode, node);
+  if (!variable || variable.defs.length === 0) {
+    return node.name === "vi";
+  }
+  return TEST_MODULES.has(importSource(variable) ?? "") && importedName(variable) === "vi";
 }
 
 export function enclosingFunction(node: Node): Node | undefined {

@@ -3,10 +3,9 @@
 import type { ESTree } from "vite-plus/lint/plugins";
 import { defineRule } from "vite-plus/lint/plugins";
 
-import { importSource, importedName, memberName, resolve, unwrap } from "../ast.ts";
+import { isVi, memberName, unwrap } from "../ast.ts";
 
 const MOCK_METHODS = new Set(["doMock", "mock"]);
-const TEST_MODULES = new Set(["vite-plus/test", "vitest"]);
 const OWN_SPECIFIER = /^(?:\.|\/|#|@redmine-ts\/)/u;
 
 function specifier(node: ESTree.Node | undefined): string | undefined {
@@ -33,24 +32,13 @@ export default defineRule({
     },
   },
   create(context) {
-    const isVi = (node: ESTree.Node | undefined): boolean => {
-      if (node?.type !== "Identifier") {
-        return false;
-      }
-      const variable = resolve(context.sourceCode, node);
-      if (!variable || variable.defs.length === 0) {
-        return node.name === "vi";
-      }
-      return TEST_MODULES.has(importSource(variable) ?? "") && importedName(variable) === "vi";
-    };
-
     return {
       CallExpression(node) {
         const callee = unwrap(node.callee);
         if (
           callee?.type !== "MemberExpression" ||
           !MOCK_METHODS.has(memberName(callee) ?? "") ||
-          !isVi(unwrap(callee.object))
+          !isVi(context.sourceCode, unwrap(callee.object))
         ) {
           return;
         }

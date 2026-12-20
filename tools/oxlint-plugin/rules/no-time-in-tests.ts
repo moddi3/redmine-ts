@@ -4,11 +4,11 @@ import type { ESTree, Variable } from "vite-plus/lint/plugins";
 import { defineRule } from "vite-plus/lint/plugins";
 
 import {
-  FUNCTIONS,
   contains,
   enclosingFunction,
   importSource,
   importedName,
+  isVi,
   memberName,
   propertyName,
   resolve,
@@ -33,7 +33,7 @@ function isClockCall(node: Node | undefined): boolean {
   return object?.type === "Identifier" && CLOCKS.has(`${object.name}.${memberName(callee) ?? ""}`);
 }
 
-function isZero(node: Node | undefined): boolean {
+function isZero(node: Node | null | undefined): boolean {
   const value = unwrap(node);
   return value === undefined || (value.type === "Literal" && value.value === 0);
 }
@@ -52,9 +52,7 @@ function faked(call: ESTree.CallExpression): ReadonlySet<Faked> {
   if (value?.type !== "ArrayExpression") {
     return new Set(["clock", "wait"]);
   }
-  const names = new Set(
-    value.elements.map((element) => propertyName(unwrap(element ?? undefined))),
-  );
+  const names = new Set(value.elements.map((element) => propertyName(unwrap(element))));
   const kinds = new Set<Faked>();
   if (names.has("Date") || names.has("performance")) {
     kinds.add("clock");
@@ -95,7 +93,7 @@ function parameterOf(
   fn: Node,
   variable: Variable | undefined,
 ): { index: number; fallback: Node | null } | undefined {
-  if (!variable || !FUNCTIONS.has(fn.type) || !("params" in fn)) {
+  if (!variable || !("params" in fn)) {
     return undefined;
   }
   for (const [index, param] of fn.params.entries()) {
@@ -130,17 +128,11 @@ export default defineRule({
 
     const isFakeTimersCall = (node: ESTree.CallExpression): boolean => {
       const callee = unwrap(node.callee);
-      if (callee?.type !== "MemberExpression" || memberName(callee) !== "useFakeTimers") {
-        return false;
-      }
-      const object = unwrap(callee.object);
-      if (object?.type !== "Identifier") {
-        return false;
-      }
-      const variable = resolve(sourceCode, object);
-      return !variable || variable.defs.length === 0
-        ? object.name === "vi"
-        : importedName(variable) === "vi";
+      return (
+        callee?.type === "MemberExpression" &&
+        memberName(callee) === "useFakeTimers" &&
+        isVi(sourceCode, unwrap(callee.object))
+      );
     };
 
     const timerPromiseDelay = (node: ESTree.CallExpression): Node | null | undefined => {
@@ -343,10 +335,10 @@ export default defineRule({
           }
         };
         const check = (node: ESTree.CallExpression, delay: Node | null): void => {
-          if (isZero(delay ?? undefined) || fake(node, "wait")) {
+          if (isZero(delay) || fake(node, "wait")) {
             return;
           }
-          const value = unwrap(delay ?? undefined);
+          const value = unwrap(delay);
           const variable = value ? variableOf(value) : undefined;
           for (let fn = enclosingFunction(node); fn; fn = enclosingFunction(fn)) {
             const parameter = parameterOf(fn, variable);

@@ -147,17 +147,13 @@ type Check = (schema: Schema, value: unknown) => string | undefined;
 const compiled = new WeakMap<Compile, WeakMap<Schema, Validate>>();
 
 function checker(compile: Compile): Check {
-  let validators = compiled.get(compile);
-  if (validators === undefined) {
-    validators = new WeakMap();
-    compiled.set(compile, validators);
-  }
-  const cache = validators;
+  const validators = compiled.get(compile) ?? new WeakMap<Schema, Validate>();
+  compiled.set(compile, validators);
   return (schema, value) => {
-    let validate = cache.get(schema);
+    let validate = validators.get(schema);
     if (validate === undefined) {
       validate = compile(schema);
-      cache.set(schema, validate);
+      validators.set(schema, validate);
     }
     const verdict = validate(value);
     return verdict.valid ? undefined : verdict.message;

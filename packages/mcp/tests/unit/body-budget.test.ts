@@ -577,10 +577,6 @@ describe("the buffer a body is charged for", () => {
   const free = 64 * KiB;
   const budget = (limit: number, maxBody = 8 * MiB) =>
     createBodyBudget({ limit, timeoutMs: 60_000, maxBody, free });
-  const settle = () =>
-    new Promise((resolve) => {
-      setImmediate(resolve);
-    });
 
   function arriving(budget: BodyBudget, declared?: number) {
     let body!: ReadableStreamDefaultController<Uint8Array>;
@@ -596,7 +592,7 @@ describe("the buffer a body is charged for", () => {
         for (const size of sizes) {
           body.enqueue(new Uint8Array(size));
         }
-        await settle();
+        await turn();
       },
       end: () => body.close(),
     };
@@ -716,7 +712,7 @@ describe("the buffer a body is charged for", () => {
     expect(await read).toMatchObject({ kind: "refused" });
     await vi.advanceTimersByTimeAsync(4999);
     body.enqueue(new Uint8Array(KiB));
-    await settle();
+    await turn();
     expect({ cancelled, unread: 1 - (body.desiredSize ?? 0) }).toEqual({
       cancelled: false,
       unread: 0,

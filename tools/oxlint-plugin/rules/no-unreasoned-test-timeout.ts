@@ -58,10 +58,7 @@ export default defineRule({
     // the property runs.
     const isImported = (node: ESTree.Node | undefined): boolean => {
       const value = unwrap(node);
-      if (value?.type === "Identifier") {
-        return importSource(resolve(sourceCode, value)) !== undefined;
-      }
-      return false;
+      return value?.type === "Identifier" && importSource(resolve(sourceCode, value)) !== undefined;
     };
 
     const timeoutIn = (node: ESTree.Node | undefined): ESTree.Node | undefined => {
