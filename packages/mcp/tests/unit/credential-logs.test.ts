@@ -260,11 +260,10 @@ describe("the CLI's stderr", () => {
         ["--http", "--port", "0"],
         { REDMINE_URL: baseUrl },
         async (lines) => {
-          const url = await until(() =>
-            lines.map((line) => /serving MCP at (\S+)/.exec(line)?.[1]).find(Boolean),
-          );
-          await fetch(toolsList({ "x-redmine-api-key": MARKER }, url));
-          await until(() => lines[1]);
+          const [, url] = /serving MCP at (\S+)/.exec(await until(() => lines[0])) ?? [];
+          expect(url).toBeDefined();
+          await (await fetch(toolsList({ "x-redmine-api-key": MARKER }, url))).text();
+          expect(lines).toHaveLength(2);
         },
       );
       expect(stderr).toMatch(/^redmine-mcp: (Redmine (rejected|answered)|Unexpected response)/m);
@@ -316,11 +315,7 @@ describe("the CLI's stderr", () => {
   ])("refuses a REDMINE_API_KEY with %s inside, and prints none of it", async (_, inside) => {
     const key = `${MARKER.slice(0, 17)}${inside}${MARKER.slice(17)}`;
     try {
-      const stderr = await cli(
-        [],
-        { REDMINE_URL: baseUrl, REDMINE_API_KEY: key },
-        async (lines) => void (await until(() => lines[0])),
-      );
+      const stderr = await cli([], { REDMINE_URL: baseUrl, REDMINE_API_KEY: key }, async () => {});
       expect(stderr).toMatch(/^redmine-mcp: REDMINE_API_KEY /);
       expect(stderr).not.toContain(MARKER.slice(0, 17));
       expect(stderr).not.toContain(MARKER.slice(17));
