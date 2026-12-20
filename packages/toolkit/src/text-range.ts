@@ -196,12 +196,11 @@ export function withTextField(
   field: string,
   shown: WholeText | TextPart,
 ): JsonObject {
-  if ("range" in shown) {
-    const { [`${field}_hash`]: _, ...rest } = record;
-    return { ...rest, [field]: shown.text, [`${field}_range`]: shown.range };
-  }
-  const { [`${field}_range`]: _, ...rest } = record;
-  return { ...rest, [field]: shown.text, [`${field}_hash`]: shown.hash };
+  const drop = "range" in shown ? `${field}_hash` : `${field}_range`;
+  const { [drop]: _, ...rest } = record;
+  return "range" in shown
+    ? { ...rest, [field]: shown.text, [`${field}_range`]: shown.range }
+    : { ...rest, [field]: shown.text, [`${field}_hash`]: shown.hash };
 }
 
 export async function cutField(

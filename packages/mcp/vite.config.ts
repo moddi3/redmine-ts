@@ -7,6 +7,9 @@ const toolkit = (file: string): string =>
 
 const contractLock = fileURLToPath(new URL("../../scripts/contract-lock.ts", import.meta.url));
 
+// A mutation run lifts the limit so that Stryker's timeout, scaled from each test's measured time, decides.
+const unitTimeout = process.env.STRYKER_MUTATOR_WORKER === undefined ? 20_000 : 600_000;
+
 export default defineConfig({
   pack: {
     tsconfig: "tsconfig.build.json",
@@ -36,7 +39,7 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: "unit", include: ["tests/unit/**/*.test.ts"], testTimeout: 20_000 },
+        test: { name: "unit", include: ["tests/unit/**/*.test.ts"], testTimeout: unitTimeout },
       },
       {
         extends: true,

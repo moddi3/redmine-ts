@@ -1083,6 +1083,21 @@ describe("the hash beside a whole text", () => {
     );
     expect(result.description_hash).toBe(hashOf("Fix the login."));
   });
+
+  it.each(["issues_get", "issue_context"])(
+    "%s drops a description_range that came with a whole description",
+    async (tool) => {
+      const { client } = await serve({
+        "GET /issues/7.json": () =>
+          json({ issue: { ...issue("Fix the login.", []), description_range: "stale" } }),
+      });
+      const result = (await callOk<Hashed & { issue?: Hashed }>(client, tool, { issue_id: 7 }))
+        .structuredContent;
+      const record = result.issue ?? result;
+      expect(record).not.toHaveProperty("description_range");
+      expect(record.description_hash).toBe(hashOf("Fix the login."));
+    },
+  );
 });
 
 describe("the key order of a text field", () => {

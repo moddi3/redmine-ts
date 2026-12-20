@@ -3,6 +3,9 @@ import { defineConfig } from "vite-plus";
 
 const contractLock = fileURLToPath(new URL("../../scripts/contract-lock.ts", import.meta.url));
 
+// A mutation run lifts the limit so that Stryker's timeout, scaled from each test's measured time, decides.
+const unitTimeout = process.env.STRYKER_MUTATOR_WORKER === undefined ? 20_000 : 600_000;
+
 export default defineConfig({
   pack: {
     entry: ["src/index.ts", "src/catalog.ts"],
@@ -20,7 +23,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["tests/unit/**/*.test.ts", "tests/generator/**/*.test.ts"],
-          testTimeout: 20_000,
+          testTimeout: unitTimeout,
         },
       },
       {
