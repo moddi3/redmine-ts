@@ -10,6 +10,7 @@ import type { BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.t
 import { toNodeListener } from "../../src/node-http.ts";
 import { asInput, portOf } from "../../../toolkit/tests/input.ts";
 import { settings } from "../../../sdk/tests/properties.ts";
+import { watchBodyReads } from "./body-reads.ts";
 
 const fakeClockDelay = (ms: number) =>
   new Promise<void>((resolve) => {
@@ -314,10 +315,8 @@ describe("over node:http", () => {
   it("answers 408, then reads and drops the rest for 5 seconds and stops reading it", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     onTestFinished(() => void vi.useRealTimers());
-    const { handle } = handler({ bodyTimeoutMs: 300 });
+    const { handle, bodies } = watchBodyReads(handler({ bodyTimeoutMs: 300 }).handle);
     const server = createServer(toNodeListener(handle, () => {}));
-    // Node closes a connection it has read nothing from for this long plus a second.
-    server.keepAliveTimeout = 1000;
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     close = () =>
@@ -328,7 +327,6 @@ describe("over node:http", () => {
     const socket = dial(portOf(server), "127.0.0.1");
     await once(socket, "connect");
     socket.on("error", () => undefined);
-    const closed = once(socket, "close");
     const answered = once(socket, "data");
     socket.write(
       [
@@ -347,11 +345,17 @@ describe("over node:http", () => {
     const received = String(data);
     expect(received).toMatch(/^HTTP\/1\.1 408 /);
     expect(received.toLowerCase()).not.toContain("connection: close");
-    await written(socket, "A".repeat(64 * 1024));
+    const [body] = bodies;
+    const piece = 64 * 1024;
+    await written(socket, "A".repeat(piece));
+    await body?.readTo(stalledUpload.length + piece);
+    expect(body).toMatchObject({ read: stalledUpload.length + piece, cancelled: false });
     await vi.advanceTimersByTimeAsync(4999);
-    await written(socket, "A".repeat(64 * 1024));
-    expect(socket.closed).toBe(false);
+    expect(body?.cancelled).toBe(false);
+    await written(socket, "A".repeat(piece));
+    await body?.readTo(stalledUpload.length + 2 * piece);
+    expect(body).toMatchObject({ read: stalledUpload.length + 2 * piece, cancelled: false });
     await vi.advanceTimersByTimeAsync(1);
-    await closed;
+    expect(body?.cancelled).toBe(true);
   });
 });
