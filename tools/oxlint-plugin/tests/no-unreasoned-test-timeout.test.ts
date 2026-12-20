@@ -35,6 +35,10 @@ tester.run("no-unreasoned-test-timeout", rule, {
       name: "a skip with a reason",
       code: '// Root reads every file, so the unreadable file cannot exist.\nit.skipIf(isRoot)("refuses an unreadable file", () => {});',
     },
+    {
+      name: "a runIf with a reason",
+      code: '// Runs only with UPDATE_LISTING=1, to rewrite the recorded answers.\ndescribe.runIf(UPDATE)("update", () => {});',
+    },
     { name: "a waitFor timeout", code: "await vi.waitFor(() => {}, { timeout: 1000 });" },
     { name: "a helper that takes a function and a number", code: "listen({}, () => {}, 1000);" },
   ],
@@ -80,6 +84,12 @@ tester.run("no-unreasoned-test-timeout", rule, {
     {
       name: "describe.skipIf",
       code: 'describe.skipIf(UPDATE)("answers", () => {});',
+      errors: skip,
+    },
+    { name: "it.runIf", code: 'it.runIf(isRoot)("drains", () => {});', errors: skip },
+    {
+      name: "describe.runIf",
+      code: 'describe.runIf(UPDATE)("update", () => {});',
       errors: skip,
     },
     { name: "test.skip.each", code: 'test.skip.each([1])("drains %s", () => {});', errors: skip },

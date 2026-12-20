@@ -13,7 +13,7 @@ import {
   unwrap,
 } from "../ast.ts";
 
-const SKIPS = new Set(["skip", "skipIf", "todo"]);
+const SKIPS = new Set(["skip", "skipIf", "runIf", "todo"]);
 
 function statementOf(node: ESTree.Node): ESTree.Node {
   let current = node;
