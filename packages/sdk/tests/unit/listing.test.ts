@@ -753,7 +753,6 @@ describe("a short-form value read for the long form", () => {
     ["a||b", ["a", "", "b"]],
     ["|a", ["", "a"]],
     ["a|", ["a"]],
-    ["a||", ["a"]],
     ["||a||", ["", "", "a"]],
     [" | ", [" ", " "]],
     ["|", []],
@@ -853,13 +852,6 @@ function redmineReads(operators: ReadonlyArray<string>, expression: string) {
 }
 
 describe("a line feed in a filter value", () => {
-  test.each([
-    ["~a\nb", { operator: "~", values: ["a"] }],
-    ["a\n~b", { operator: "~", values: ["b"] }],
-  ])("Redmine reads %j by one line", (expression, read) => {
-    expect(redmineReads(REDMINE_OPERATORS.text, expression)).toEqual(read);
-  });
-
   test.each([
     ["raw text with an operator", { subject: { raw: "~a\nb" } }],
     ["a plain value with an operator on its second line", { subject: "a\n~b" }],

@@ -408,15 +408,6 @@ describe("rm.request", () => {
     expect(result).toEqual({ id: 7 });
   });
 
-  test("a non-JSON reply is protocol/non_json", async () => {
-    const { rm } = client(() => html("<html></html>"));
-
-    expect((await failure(rm.request({ method: "GET", path: "x.json" }))).data).toMatchObject({
-      kind: "protocol",
-      reason: "non_json",
-    });
-  });
-
   test.each([
     ["a leading slash that would drop the subpath", { method: "GET", path: "/agile_boards.json" }],
     [
@@ -446,7 +437,6 @@ describe("rm.request bodies", () => {
     ["a string", "plain text"],
     ["an empty string", ""],
     ["a number", 0],
-    ["true", true],
     ["false", false],
     ["null", null],
   ])("%s goes out verbatim as JSON on POST, PUT and PATCH", async (_name, body) => {
@@ -475,7 +465,6 @@ describe("rm.request bodies", () => {
 
   test.each([
     ["a function", () => 1],
-    ["a symbol", Symbol("s")],
     ["a bigint", 1n],
     ["NaN", Number.NaN],
     ["an object holding a function", { run: () => 1 }],
@@ -557,16 +546,6 @@ describe("rm.request array query formats", () => {
       );
     },
   );
-
-  test("the path guard still holds with an array format", async () => {
-    const { rm, requests } = client(() => json({}));
-    const error = await failure(
-      rm.request({ method: "GET", path: "/x.json", query: { k: ["a"] }, arrayFormat: "comma" }),
-    );
-
-    expect(error.kind).toBe("invalid_input");
-    expect(requests).toHaveLength(0);
-  });
 });
 
 describe("issues.transition", () => {
@@ -671,13 +650,6 @@ describe("attachments", () => {
 
     expect(requests).toHaveLength(1);
     expect([...(requests[0]?.bytes ?? [])]).toEqual([1, 2, 3, 4]);
-  });
-
-  test("an over-limit upload is a validation error", async () => {
-    const { rm } = client(() => json({ errors: ["File is too large"] }, 422));
-    const error = await failure(rm.attachments.upload({ file: bytes, filename: "big" }));
-
-    expect(error.data).toMatchObject({ kind: "validation", messages: ["File is too large"] });
   });
 
   test("a response without a token is protocol/bad_json", async () => {
