@@ -183,7 +183,8 @@ describe("where schemas accept exactly the conditions compileWhere accepts", () 
         let byRuntime = true;
         try {
           compileWhere(op, { [field]: cond });
-        } catch {
+        } catch (error) {
+          expect(error).toMatchObject({ kind: "invalid_input" });
           byRuntime = false;
         }
         return bySchema === byRuntime
