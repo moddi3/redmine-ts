@@ -11,7 +11,7 @@ import { toNodeListener } from "../../src/node-http.ts";
 import { asInput, portOf } from "../../../toolkit/tests/input.ts";
 import { settings } from "../../../sdk/tests/properties.ts";
 
-const later = (ms: number) =>
+const fakeClockDelay = (ms: number) =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
   });
@@ -62,7 +62,7 @@ function handler(options: Partial<RedmineMcpHandlerOptions> = {}, slowMs = 0) {
     if (new URL(request.url).pathname === "/users/current.json") {
       return Response.json({ user: { id: 1, login: "alice", admin: false } });
     }
-    await later(slowMs);
+    await fakeClockDelay(slowMs);
     return Response.json({ issue_statuses: [{ id: 1, name: "New", is_closed: false }] });
   };
   const handle = createRedmineMcpHandler({
@@ -84,7 +84,7 @@ type Pause = () => Promise<void>;
 const pause =
   (ms: number): Pause =>
   () =>
-    later(ms);
+    fakeClockDelay(ms);
 
 function post(
   headers: Record<string, string>,

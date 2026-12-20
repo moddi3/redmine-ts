@@ -54,6 +54,7 @@ export default defineConfig({
         },
       },
       {
+        // The contract and plugins projects poll Docker, so real time is their subject.
         files: ["packages/*/tests/unit/**", "tools/*/tests/**"],
         rules: {
           "redmine/no-own-module-mocking": "error",

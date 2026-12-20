@@ -152,8 +152,10 @@ const turn = () =>
     setImmediate(resolve);
   });
 
+const TURNS_TO_SETTLE = 100;
+
 async function settled(): Promise<void> {
-  for (let count = 0; count < 100; count++) {
+  for (let count = 0; count < TURNS_TO_SETTLE; count++) {
     await turn();
   }
 }
@@ -192,7 +194,7 @@ async function heldStatuses() {
 }
 
 async function aborted(signal: AbortSignal | undefined): Promise<boolean> {
-  for (let count = 0; count < 100 && signal?.aborted === false; count++) {
+  for (let count = 0; count < TURNS_TO_SETTLE && signal?.aborted === false; count++) {
     await turn();
   }
   return signal?.aborted === true;

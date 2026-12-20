@@ -5,7 +5,7 @@ import type { RedmineMcpHandlerOptions } from "../../src/index.ts";
 
 type Handler = (request: Request) => Promise<Response>;
 
-const later = (ms: number, signal?: AbortSignal | null) =>
+const fakeClockDelay = (ms: number, signal?: AbortSignal | null) =>
   new Promise<void>((resolve, reject) => {
     const timer = setTimeout(resolve, ms);
     signal?.addEventListener("abort", () => {
@@ -191,9 +191,11 @@ describe("an X-Redmine-API-Key that Redmine refuses", () => {
   it("holds the rest of a small body while a slow key check runs, so no tool runs", async () => {
     vi.useFakeTimers();
     onTestFinished(() => void vi.useRealTimers());
-    const { handle, calls } = handler({ beforeCheck: (signal) => later(500, signal) });
+    const { handle, calls } = handler({ beforeCheck: (signal) => fakeClockDelay(500, signal) });
     const body = toolCall();
-    const response = handle(post("bogus", [body.slice(0, 30), later(1300), body.slice(30)]));
+    const response = handle(
+      post("bogus", [body.slice(0, 30), fakeClockDelay(1300), body.slice(30)]),
+    );
     await vi.advanceTimersByTimeAsync(1500);
     expect((await response).status).toBe(401);
     expect(calls).toEqual(["/users/current.json"]);
@@ -285,7 +287,9 @@ describe("an X-Redmine-API-Key when Redmine does not answer", () => {
     onTestFinished(() => void vi.useRealTimers());
     const { handle } = handler({ down: true });
     const body = toolsList();
-    const response = handle(post("good-key", [body.slice(0, 30), later(1300), body.slice(30)]));
+    const response = handle(
+      post("good-key", [body.slice(0, 30), fakeClockDelay(1300), body.slice(30)]),
+    );
     await vi.advanceTimersByTimeAsync(1300);
     expect((await response).status).toBe(503);
   });
@@ -293,7 +297,7 @@ describe("an X-Redmine-API-Key when Redmine does not answer", () => {
   it("logs nothing when the client leaves during the key check", async () => {
     vi.useFakeTimers();
     onTestFinished(() => void vi.useRealTimers());
-    const { handle, errors } = handler({ beforeCheck: (signal) => later(1000, signal) });
+    const { handle, errors } = handler({ beforeCheck: (signal) => fakeClockDelay(1000, signal) });
     const leaving = new AbortController();
     const request = new Request(post("good-key", [toolsList(100 * 1024)]), {
       signal: leaving.signal,
@@ -342,7 +346,9 @@ describe("an X-Redmine-API-Key that Redmine accepts", () => {
     onTestFinished(() => void vi.useRealTimers());
     const { handle, calls } = handler();
     const body = toolsList();
-    const answer = handle(post("good-key", [body.slice(0, 30), later(1300), body.slice(30)]));
+    const answer = handle(
+      post("good-key", [body.slice(0, 30), fakeClockDelay(1300), body.slice(30)]),
+    );
     await vi.advanceTimersByTimeAsync(1300);
     const response = await answer;
     expect(response.status).toBe(200);

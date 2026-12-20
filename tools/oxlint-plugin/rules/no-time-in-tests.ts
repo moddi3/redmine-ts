@@ -69,7 +69,7 @@ function callTaking(node: Node): ESTree.CallExpression | undefined {
     : undefined;
 }
 
-function governed(call: ESTree.CallExpression, program: Node): Node {
+function fakeTimerScope(call: ESTree.CallExpression, program: Node): Node {
   const fn = enclosingFunction(call);
   if (!fn) {
     return program;
@@ -210,7 +210,7 @@ export default defineRule({
       },
       "Program:exit"(program: ESTree.Program) {
         const regions = fakeTimerCalls.map((call) => ({
-          region: governed(call, program),
+          region: fakeTimerScope(call, program),
           kinds: faked(call),
         }));
         const fake = (node: Node, kind: Faked): boolean =>
@@ -294,7 +294,7 @@ export default defineRule({
           }
         }
 
-        const helpers = new Set<Variable>();
+        const helpersWithDelayParameter = new Set<Variable>();
         const waits: Array<{ node: ESTree.CallExpression; delay: Node | null }> = [];
         for (const node of calls) {
           const delay = timerPromiseDelay(node) ?? callbackTimerDelay(node);
@@ -338,8 +338,8 @@ export default defineRule({
             }
             const helper = isPromiseExecutor(fn) ? undefined : bindingOf(fn);
             if (helper && !isExported(helper)) {
-              if (!helpers.has(helper)) {
-                helpers.add(helper);
+              if (!helpersWithDelayParameter.has(helper)) {
+                helpersWithDelayParameter.add(helper);
                 for (const reference of helper.references) {
                   const call = reference.identifier.parent;
                   if (call?.type === "CallExpression" && call.callee === reference.identifier) {

@@ -41,6 +41,11 @@ const revokedChallenge = `Bearer error="invalid_token", error_description="Redmi
 const scopeChallenge = (scopes: string, needed: string) =>
   `Bearer error="insufficient_scope", error_description="This request needs ${needed}, which the sign-in did not grant. Sign in again and allow it.", scope="${scopes}", resource_metadata="${publicUrl}/.well-known/oauth-protected-resource"`;
 
+const yieldToRequestsInFlight = () =>
+  new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
+
 /**
  * Like Redmine 6.1 and 7.0, it answers 401 to my/page.js and my/page.JSON for any credential,
  * because neither is a path of its API.
@@ -49,9 +54,7 @@ function fakeRedmine() {
   const seen: Array<string | null> = [];
   const requests: Array<string> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
-    await new Promise((resolve) => {
-      setImmediate(resolve);
-    });
+    await yieldToRequestsInFlight();
     const request = new Request(input, init);
     const authorization = request.headers.get("authorization");
     const path = new URL(request.url).pathname;

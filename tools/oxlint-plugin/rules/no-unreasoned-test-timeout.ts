@@ -53,14 +53,14 @@ export default defineRule({
             comment.loc.end.line === node.loc.start.line - 1),
       );
 
-    const isImported = (node: ESTree.Node | undefined): boolean => {
+    const isHelperScaledTimeout = (node: ESTree.Node | undefined): boolean => {
       const value = unwrap(node);
       return value?.type === "Identifier" && importSource(resolve(sourceCode, value)) !== undefined;
     };
 
     const timeoutIn = (node: ESTree.Node | undefined): ESTree.Node | undefined => {
       const value = unwrap(node);
-      if (!value || FUNCTIONS.has(value.type) || isImported(value)) {
+      if (!value || FUNCTIONS.has(value.type) || isHelperScaledTimeout(value)) {
         return undefined;
       }
       if (value.type !== "ObjectExpression") {
@@ -70,7 +70,7 @@ export default defineRule({
         (entry): entry is ESTree.ObjectProperty =>
           entry.type === "Property" && propertyName(entry.key) === "timeout",
       );
-      return property && !isImported(property.value) ? property : undefined;
+      return property && !isHelperScaledTimeout(property.value) ? property : undefined;
     };
 
     return {

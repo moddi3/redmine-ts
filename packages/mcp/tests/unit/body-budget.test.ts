@@ -74,7 +74,7 @@ function upload(headers: Record<string, string> = { "x-redmine-api-key": "good-k
   });
   return {
     request,
-    taken: async () => {
+    allSentRead: async () => {
       while ((body.desiredSize ?? 0) <= 0) {
         await turn();
       }
@@ -137,7 +137,7 @@ describe("the budget for request bodies in flight", () => {
     const stalled = upload();
     const dropped = handle(stalled.request);
     stalled.send(head + "x".repeat(200 * KiB));
-    await stalled.taken();
+    await stalled.allSentRead();
     advanceClockPastStall();
     const arriving = await handle(whole(toolsList(250 * KiB)));
     expect(arriving.status).toBe(200);
@@ -154,10 +154,10 @@ describe("the budget for request bodies in flight", () => {
     const moving = upload();
     const served = handle(moving.request);
     moving.send(head + "x".repeat(200 * KiB));
-    await moving.taken();
+    await moving.allSentRead();
     advanceClockPastStall();
     moving.send("x".repeat(130 * KiB));
-    await moving.taken();
+    await moving.allSentRead();
     expect(await refusal(await handle(whole(toolsList(100 * KiB))))).toMatchObject({
       status: 503,
       connection: null,
@@ -178,7 +178,7 @@ describe("the budget for request bodies in flight", () => {
     const leaving = upload();
     const left = handle(leaving.request);
     leaving.send(head + "x".repeat(200 * KiB));
-    await leaving.taken();
+    await leaving.allSentRead();
     leaving.leave();
     expect(await refusal(await left)).toMatchObject({
       status: 400,
@@ -266,12 +266,12 @@ describe("the budget for request bodies in flight", () => {
     const first = upload();
     const firstDone = handle(first.request);
     first.send(head + "x".repeat(164 * KiB));
-    await first.taken();
+    await first.allSentRead();
     now += 1000;
     const second = upload();
     const secondDone = handle(second.request);
     second.send(head + "x".repeat(164 * KiB));
-    await second.taken();
+    await second.allSentRead();
     now += 6000;
     expect((await handle(whole(toolsList(214 * KiB)))).status).toBe(200);
     expect((await firstDone).status).toBe(408);
@@ -288,7 +288,7 @@ describe("the budget for request bodies in flight", () => {
     const partway = upload();
     const refused = handle(partway.request);
     partway.send(head + "x".repeat(164 * KiB));
-    await partway.taken();
+    await partway.allSentRead();
     partway.send("x".repeat(100 * KiB));
     expect(await refusal(await refused)).toMatchObject({ status: 503, retryAfter: "5" });
     growing.send(tail);
@@ -304,7 +304,7 @@ describe("the budget for request bodies in flight", () => {
     let answer: Response | undefined;
     void handle(stalled.request).then((response) => (answer = response));
     stalled.send(head + "x".repeat(264 * KiB));
-    await stalled.taken();
+    await stalled.allSentRead();
     await vi.advanceTimersByTimeAsync(299);
     expect(answer).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
@@ -409,7 +409,7 @@ describe("the budget for request bodies in flight", () => {
     const answers = uploads.map((sent) => handle(sent.request));
     for (const sent of uploads) {
       sent.sendBytes(piece);
-      await sent.taken();
+      await sent.allSentRead();
     }
     expect((await answers[4]!).status).toBe(503);
     expect(errors).toEqual([
@@ -550,8 +550,11 @@ describe("the budget for request bodies in flight", () => {
     it("reads and drops a body refused with 503 for 5 seconds, then stops reading it", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       onTestFinished(() => void vi.useRealTimers());
-      const { open } = await listen({ maxBodyBytesInFlight: 100 * KiB }, 1000);
-      const bodies = [154 * KiB, 84 * KiB].map((size) => {
+      const budget = 100 * KiB;
+      const free = 64 * KiB;
+      const chargedPercentOfBudget = (percent: number) => free + (budget * percent) / 100;
+      const { open } = await listen({ maxBodyBytesInFlight: budget }, 1000);
+      const bodies = [chargedPercentOfBudget(90), chargedPercentOfBudget(20)].map((size) => {
         const sent = open(`Content-Length: ${160 * KiB}\r\n`);
         sent.socket.write(head + "x".repeat(size));
         return sent;
