@@ -32,7 +32,7 @@ The repository's own rules live in `tools/oxlint-plugin/`: a suppression says wh
 
 A published package's `src/` exports nothing only for its tests. A test reaches the code through the public API, such as `createRedmine`, `createRedmineTools`, or the server.
 
-A new test names the production bug it would catch. A test that only restates the types, a mock's arguments, or a message copied from `src` catches none, so assert the part of a message that matters with `toContain`. Access-mode refusals, API key hiding, OAuth, the journal write guard, text ranges and hashes, the result budget, the docs excerpt and import checks, and a regression test for each fixed bug always keep their tests.
+A new test fails on a bug a user would hit. A test that only restates the types, a mock's arguments, or a message copied from `src` catches none. Assert the part of a message that matters with `toContain`, and a message the docs quote in full with `toBe`. These always keep their tests: access-mode refusals, API key hiding, OAuth, the journal write guard, text ranges and hashes, the result budget, the docs excerpt and import checks, the contract, type, property and oracle tests, and the regression test of each fixed bug.
 
 [tsrs](https://github.com/oxc-project/tsrs) runs the type check, the type-aware lint rules, and the declaration emit of every build. The repository installs no `typescript` package, so editors do not find a workspace TypeScript on their own. On macOS and Linux, in VS Code, install the TypeScript 7 extension (`TypeScriptTeam.native-preview`) and set `"js/ts.experimental.useTsgo": true` and `"js/ts.tsdk.path": "./node_modules/tsrs/tsdk"` in the workspace settings. Other editors run `node_modules/.bin/tsrs --lsp --stdio` as the language server.
 
