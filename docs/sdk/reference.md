@@ -6,7 +6,7 @@ This page lists the shape of a call, the client's namespaces, the exported types
 
 Every operation is `rm.<namespace>.<verb>(input, options?)`. `input` is one flat object with snake_case keys, named as in the Redmine API. It holds path parameters, query parameters, and body fields side by side. The client puts each key where Redmine expects it and adds the JSON envelope. For example, `rm.issues.update({ issue_id: 42, notes: "Fixed" })` sends `PUT issues/42.json` with the body `{ "issue": { "notes": "Fixed" } }`.
 
-A number in `input` must be finite. JSON would send `NaN` or `Infinity` as `null`, and `null` clears most fields. A URL would carry the word `NaN`. So the client throws `invalid_input` for a non-finite number in a path, query, body, or `where` value, before it sends anything. An `undefined` item in a body array fails the same way.
+A number in `input` must be finite. JSON would send `NaN` or `Infinity` as `null`, and `null` clears most fields. A URL would carry the word `NaN`. So the client throws `invalid_input` for a non-finite number in a path, query, body, or `where` value, before it sends anything. An `undefined` item in a body array fails the same way. A path parameter with a line feed is `invalid_input` too, because Redmine reads a project or repository id such as `1\nfoo` as 1. No identifier, login, or wiki page title holds a line feed.
 
 ## Namespaces
 

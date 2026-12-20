@@ -360,6 +360,12 @@ function fillPath(op: Op, input: Readonly<RawRecord>): string {
     if (text === "" || text === "." || text === "..") {
       throw invalidInput(`path parameter \`${key}\` is not a valid path segment`, op.id);
     }
+    if (text.includes("\n")) {
+      throw invalidInput(
+        `path parameter \`${key}\`: a line feed cannot be sent, because Redmine reads a project or repository id from one line of the value; remove the line feed`,
+        op.id,
+      );
+    }
     path = path.replace(`{${key}}`, () => encodeURIComponent(text));
   }
   return path;

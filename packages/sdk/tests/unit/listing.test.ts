@@ -1,6 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vite-plus/test";
 import { compileWhere, createListing, longForm } from "../../src/core/listing.ts";
+import { getIssues } from "../../src/generated/ops.ts";
 import type { Listing, Page } from "../../src/core/listing.ts";
 import type { Op } from "../../src/core/op.ts";
 import { failure, idOf, json, testEngine } from "./fixtures/fake-fetch.ts";
@@ -774,6 +775,17 @@ describe("a short-form value read for the long form", () => {
     );
   });
 
+  test.each([
+    ["U+FEFF", "\uFEFF", ["\uFEFF"]],
+    ["U+0085", "\u0085", [""]],
+    ["U+3000 and a space", "\u3000 ", [""]],
+  ])(
+    "reads %s after an operator as blank exactly when Ruby's blank? does",
+    (_name, rest, values) => {
+      expect(longValues({ contains: rest })).toEqual(values);
+    },
+  );
+
   test("gives back each value without a | that the short form joined", async () => {
     // A value starting with an operator, such as "~", reads as that operator, in Redmine too.
     const value = fc.string({
@@ -784,6 +796,175 @@ describe("a short-form value read for the long form", () => {
     await fc.assert(
       fc.property(fc.array(value, { minLength: 1, maxLength: 4 }), (values) => {
         expect(longValues(values.length === 1 ? values[0] : values)).toEqual(values);
+      }),
+      settings(),
+    );
+  });
+});
+
+/** Redmine's `operators_by_filter_type` in app/models/query.rb, on 6.1 and 7.0. */
+const REDMINE_OPERATORS = {
+  text: ["~", "*~", "!~", "^", "$", "!*", "*"],
+  date_past: [
+    "=",
+    ">=",
+    "<=",
+    "><",
+    ">t-",
+    "<t-",
+    "><t-",
+    "t-",
+    "t",
+    "ld",
+    "w",
+    "lw",
+    "l2w",
+    "m",
+    "lm",
+    "y",
+    "!*",
+    "*",
+  ],
+  list_status: ["o", "=", "!", "ev", "!ev", "cf", "c", "*"],
+} as const;
+
+/** ActiveSupport's `String#blank?`, `/\A[[:space:]]*\z/`. */
+function rubyBlank(text: string): boolean {
+  return /^[ \t\n\v\f\r\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$/u.test(
+    text,
+  );
+}
+
+/**
+ * Redmine's `Query#add_short_filter`, transcribed: the first operator in reverse sorted order for which
+ * `expression =~ /^op(.*)$/` matches. Ruby's `^` and `$` match at every line, and `.` matches anything but `\n`,
+ * so the leftmost match is the first line that starts with the operator, and `$1` is the rest of that line.
+ */
+function redmineReads(operators: ReadonlyArray<string>, expression: string) {
+  const lines = expression.split("\n");
+  for (const operator of [...operators].sort().reverse()) {
+    const line = lines.find((l) => l.startsWith(operator));
+    if (line !== undefined) {
+      const rest = line.slice(operator.length);
+      return { operator, values: rubyBlank(rest) ? [""] : rubySplit(rest) };
+    }
+  }
+  return { operator: "=", values: rubySplit(expression) };
+}
+
+describe("a line feed in a filter value", () => {
+  test.each([
+    ["~a\nb", { operator: "~", values: ["a"] }],
+    ["a\n~b", { operator: "~", values: ["b"] }],
+  ])("Redmine reads %j by one line", (expression, read) => {
+    expect(redmineReads(REDMINE_OPERATORS.text, expression)).toEqual(read);
+  });
+
+  test.each([
+    ["raw text with an operator", { subject: { raw: "~a\nb" } }],
+    ["a plain value with an operator on its second line", { subject: "a\n~b" }],
+    ["a CRLF in an operator object", { subject: { contains: "a\r\nb" } }],
+    ["a list value", { assigned_to_id: [1, "2\n3"] }],
+    ["a bound", { updated_on: { between: ["2026-01-01\n", "2026-02-01"] } }],
+    ["a custom field", { cf_7: { not: "x\ny" } }],
+    ["the long form", { project_id: [1, 2], subject: { contains: "a\nb" } }],
+  ])("refuses %s before any request, naming the field", async (_name, where) => {
+    const { list, requests } = testEngine(issueServer(5));
+    const error = await failure(list(ops.getIssues, { where }).all());
+
+    expect(error.kind).toBe("invalid_input");
+    expect(error.message).toMatch(
+      /filter "(subject|assigned_to_id|updated_on|cf_7)".*: a line feed /,
+    );
+    expect(requests).toHaveLength(0);
+  });
+
+  test("sends a carriage return alone, which Redmine reads within the line", async () => {
+    expect(await sentQuery(ops.getIssues, { subject: { contains: "a\rb" } })).toMatchObject({
+      subject: ["~a\rb"],
+    });
+  });
+
+  test("sends only values that Redmine reads as the client does", async () => {
+    const text = fc.string({
+      unit: fc.constantFrom(
+        "a",
+        "1",
+        " ",
+        "|",
+        "~",
+        "!",
+        "*",
+        "^",
+        "$",
+        "=",
+        ">",
+        "t",
+        "o",
+        "c",
+        "\n",
+        "\r",
+        "\r\n",
+        "\u0085",
+        "\uFEFF",
+      ),
+      maxLength: 10,
+    });
+    const word = text.filter((t) => !["open", "closed", "any"].includes(t));
+    const plain = fc.oneof(word, fc.array(word, { minLength: 1, maxLength: 3 }));
+    const filter = fc.oneof(
+      fc.record({
+        key: fc.constant("subject" as const),
+        cond: fc.oneof(
+          fc.record({ raw: text }),
+          fc.record({ contains: text }),
+          fc.record({ not_contains: text }),
+          fc.record({ starts_with: text }),
+          fc.record({ ends_with: text }),
+        ),
+      }),
+      fc.record({
+        key: fc.constant("created_on" as const),
+        cond: fc.oneof(
+          plain,
+          fc.record({ raw: text }),
+          fc.record({ gte: text }),
+          fc.record({ lte: text }),
+          fc.record({ between: fc.tuple(text, text) }),
+        ),
+      }),
+      fc.record({
+        key: fc.constant("status_id" as const),
+        cond: fc.oneof(plain, fc.record({ raw: text }), fc.record({ not: plain })),
+      }),
+    );
+    const types = { subject: "text", created_on: "date_past", status_id: "list_status" } as const;
+
+    await fc.assert(
+      fc.property(filter, fc.boolean(), ({ key, cond }, long) => {
+        const lineFeed = JSON.stringify(cond).includes(String.raw`\n`);
+        const projects = long ? PROJECTS_THAT_NEED_THE_LONG_FORM : { project_id: 1 };
+        let where: ReturnType<typeof compileWhere>;
+        try {
+          where = compileWhere(getIssues, { ...projects, [key]: cond });
+        } catch (error) {
+          expect(error).toMatchObject({
+            data: { kind: "invalid_input" },
+            message: expect.stringContaining(`filter "${key}" on getIssues: a line feed `),
+          });
+          expect(lineFeed).toBe(true);
+          return;
+        }
+        expect(lineFeed).toBe(false);
+        if (!long) {
+          return;
+        }
+        const sent = longForm(getIssues, where, {})!;
+        const client = {
+          operator: sent.find(([name]) => name === `op[${key}]`)?.[1],
+          values: sent.filter(([name]) => name === `v[${key}][]`).map(([, value]) => value),
+        };
+        expect(client).toEqual(redmineReads(REDMINE_OPERATORS[types[key]], where[key]!.wire));
       }),
       settings(),
     );

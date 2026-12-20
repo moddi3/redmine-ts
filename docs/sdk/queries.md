@@ -47,7 +47,7 @@ const untriaged: GetIssuesWhere = {
 };
 ```
 
-The operators are `not`, `gte`, `lte`, `between`, `contains`, `not_contains`, `starts_with`, `ends_with`, `any`, and `none`. Each field accepts only the operators the spec documents for it, so `status_id: { contains: "x" }` does not compile. Redmine ignores an unknown filter and returns every row. So when a key is unknown or an operator is undocumented, the client throws `invalid_input` before any request. `{ raw }` sends its string as is, for relative dates and for operators the object form does not cover. The exception is a custom field's `{ raw }` when `project_id` is anything but one id or identifier, as [Filter by several projects](#filter-by-several-projects) explains.
+The operators are `not`, `gte`, `lte`, `between`, `contains`, `not_contains`, `starts_with`, `ends_with`, `any`, and `none`. Each field accepts only the operators the spec documents for it, so `status_id: { contains: "x" }` does not compile. Redmine ignores an unknown filter and returns every row. So when a key is unknown or an operator is undocumented, the client throws `invalid_input` before any request. A value with a line feed is `invalid_input` too, in every form and in `{ raw }`. Redmine reads a line of such a value that starts with an operator as that operator and the rest of that line alone. A carriage return alone stays within the line, so the client sends it. `{ raw }` sends its string as is, for relative dates and for operators the object form does not cover. The exception is a custom field's `{ raw }` when `project_id` is anything but one id or identifier, as [Filter by several projects](#filter-by-several-projects) explains.
 
 ### Match one of several values
 
