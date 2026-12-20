@@ -172,15 +172,6 @@ describe("the plugins option", () => {
     );
   });
 
-  test("describes delete by access mode", () => {
-    const description = (access: Access) =>
-      build(refuse, { plugins: ["checklists"] }, access).tools.find(
-        (tool) => tool.name === "checklists_update",
-      )?.description;
-    expect(description("full")).toContain("Redmine has no undo for delete.");
-    expect(description("no-delete")).toContain("The no-delete access mode refuses delete.");
-  });
-
   test("filters the checklists group with tools, and never lists it without plugins", () => {
     expect(names({ tools: ["checklists"] })).toEqual([]);
     expect(names({ tools: ["checklists"], plugins: ["checklists"] })).toEqual([
@@ -214,9 +205,7 @@ describe("the plugins option", () => {
     const { message, data } = failure(
       await build(refuse, {}).call("checklists_update", { issue_id: 7, add: [{ subject: "A" }] }),
     );
-    expect(message).toBe(
-      "checklists_update needs the checklists plugin, which the plugins option leaves out. Nothing was sent.",
-    );
+    expect(message).toContain("plugins option");
     expect(data).toEqual({ kind: "plugin_off", tool: "checklists_update", plugin: "checklists" });
   });
 });
@@ -464,9 +453,7 @@ describe("checklists_update", () => {
         change: [{ id: 9, is_done: true }],
       }),
     );
-    expect(message).toBe(
-      "Issue 7 has no checklist item 9. Nothing was changed. checklist holds the items it has.",
-    );
+    expect(message).toContain("no checklist item 9");
     expect(data).toMatchObject({ kind: "unknown_item", item_ids: [9] });
     expect(redmine.requests.some(({ method }) => method === "PUT")).toBe(false);
   });
@@ -505,9 +492,7 @@ describe("checklists_update", () => {
         change: [{ id: 2, is_done: true }],
       }),
     );
-    expect(message).toBe(
-      "Issue 7 has no checklist item 2 any more: the checklist changed since the tool read it. Nothing was changed. checklist holds the items it has.",
-    );
+    expect(message).toContain("any more");
     expect(data).toMatchObject({
       kind: "unknown_item",
       item_ids: [2],

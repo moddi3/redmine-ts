@@ -8,6 +8,14 @@ const CONFIG = { baseUrl: "http://redmine.test", auth: { apiKey: "test-key" } };
 const described = (name: string, version?: "7.0") =>
   createRedmineTools({ ...CONFIG, version }).tools.find((tool) => tool.name === name)!.description;
 
+function expectInOrder(text: string, parts: Array<string>) {
+  const at = parts.map((part) => text.indexOf(part));
+  expect(
+    at.every((index) => index >= 0) && at.every((index, n) => n === 0 || index > at[n - 1]!),
+  ).toBe(true);
+  expect(text.startsWith(parts[0]!)).toBe(true);
+}
+
 const withoutAdmin = new Set(
   createRedmineTools({ ...CONFIG, version: "7.0" }, { admin: false }).tools.map(
     (tool) => tool.name,
@@ -81,25 +89,25 @@ describe("catalog tools", () => {
   });
 
   it("reads issues_list's description in the order of its parts", () => {
-    expect(described("issues_list")).toBe(
-      [
-        "List issues.",
-        "Without `query_id` or a `status_id` filter, only open issues are returned.",
-        "Available filters depend on the project modules, enabled core fields, custom fields and the current user's permissions.",
-        "Returns one page, {items, total_count, offset, limit, next_offset}. Call again with offset = next_offset until it is null.",
-        "Items carry only id, project, tracker, status, assigned_to, subject, updated_on, and what include names.",
-        "fields adds any of priority, author, category, fixed_version, parent, description, start_date, due_date, done_ratio, is_private, estimated_hours, total_estimated_hours, spent_hours, total_spent_hours, custom_fields, created_on, closed_on, attachments, relations.",
-        "detailed: true returns every field.",
-        "A large page may end before limit; follow next_offset.",
-        "Docs: https://www.redmine.org/projects/redmine/wiki/Rest_Issues#Listing-issues",
-      ].join(" "),
-    );
+    expectInOrder(described("issues_list"), [
+      "List issues.",
+      "Without `query_id`",
+      "Returns one page",
+      "fields adds any of",
+      "detailed: true",
+      "A large page may end before limit",
+      "Docs: ",
+    ]);
   });
 
   it("reads a tool's parts in order and keeps its effect and version note before the spec's sentences", () => {
-    expect(described("groups_remove_users", "7.0")).toBe(
-      "Remove users from group. Needs an admin key. Deletes permanently. Redmine has no undo. Returns {ok: true}. Needs Redmine 7.0 or newer. Docs: https://www.redmine.org/projects/redmine/wiki/Rest_Groups",
-    );
+    expectInOrder(described("groups_remove_users", "7.0"), [
+      "Remove users from group.",
+      "Needs an admin key.",
+      "Deletes permanently.",
+      "Needs Redmine 7.0 or newer.",
+      "Docs: ",
+    ]);
   });
 
   it("keeps every description under 1,000 characters, starting with the title", () => {

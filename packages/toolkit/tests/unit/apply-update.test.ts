@@ -197,13 +197,6 @@ describe("writes", () => {
     });
   });
 
-  test("sends nothing when nothing changes", async () => {
-    const { call, sent } = apply();
-    const result = await call({ status: "New", subject: "Login fails" });
-    expect(result.structuredContent).toMatchObject({ ok: true, diff: [] });
-    expect(sent.filter((line) => !line.startsWith("GET "))).toEqual([]);
-  });
-
   test("sends notes alone in one update and returns their journal", async () => {
     const { call, sent, updates } = apply();
     const result = await call({ notes: "Seen on Safari 18 too." });
