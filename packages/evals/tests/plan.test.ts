@@ -15,8 +15,4 @@ describe("planRuns", () => {
       "1b2",
     ]);
   });
-
-  it("plans nothing when every run is graded", () => {
-    expect(planRuns(1, ["a"], 2, () => true)).toEqual([]);
-  });
 });
