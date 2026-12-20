@@ -172,6 +172,15 @@ describe("the plugins option", () => {
     );
   });
 
+  test("describes delete by access mode", () => {
+    const description = (access: Access) =>
+      build(refuse, { plugins: ["checklists"] }, access).tools.find(
+        (tool) => tool.name === "checklists_update",
+      )?.description;
+    expect(description("full")).toContain("Redmine has no undo for delete.");
+    expect(description("no-delete")).toContain("The no-delete access mode refuses delete.");
+  });
+
   test("filters the checklists group with tools, and never lists it without plugins", () => {
     expect(names({ tools: ["checklists"] })).toEqual([]);
     expect(names({ tools: ["checklists"], plugins: ["checklists"] })).toEqual([

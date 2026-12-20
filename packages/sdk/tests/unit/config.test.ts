@@ -79,6 +79,9 @@ describe("options", () => {
     const config = resolveConfig({ baseUrl: "https://h.example" });
 
     expect(config).toMatchObject({
+      timeoutMs: 30_000,
+      maxConcurrent: 4,
+      retry: { attempts: 2, baseMs: 250, maxMs: 5000 },
       normalize: true,
       access: "full",
     });

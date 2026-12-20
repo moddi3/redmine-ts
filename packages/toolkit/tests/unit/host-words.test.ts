@@ -99,14 +99,11 @@ describe("noneListed", () => {
   });
 
   test("has a default English text that names the toolkit's options", () => {
-    const plugin = noneListedText({
-      kind: "plugin",
-      plugin: "checklists",
-      tool: "checklists_update",
-    });
-    expect(plugin).toContain("checklists");
-    expect(plugin).toContain("plugins option");
-    expect(plugin).toContain("checklists_update");
+    expect(
+      noneListedText({ kind: "plugin", plugin: "checklists", tool: "checklists_update" }),
+    ).toBe(
+      "no tool that is listed without the checklists plugin in the plugins option, which checklists_update needs",
+    );
     const filesDir = noneListedText({ kind: "files_dir", tool: "attachments_save" });
     expect(filesDir).toContain("files option");
     expect(filesDir).toContain("attachments_save");
