@@ -9,11 +9,12 @@ const described = (name: string, version?: "7.0") =>
   createRedmineTools({ ...CONFIG, version }).tools.find((tool) => tool.name === name)!.description;
 
 function expectInOrder(text: string, parts: Array<string>) {
-  const at = parts.map((part) => text.indexOf(part));
-  expect(
-    at.every((index) => index >= 0) && at.every((index, n) => n === 0 || index > at[n - 1]!),
-  ).toBe(true);
-  expect(text.startsWith(parts[0]!)).toBe(true);
+  let from = 0;
+  for (const part of parts) {
+    const at = text.indexOf(part, from);
+    expect(at, part).toBeGreaterThanOrEqual(from);
+    from = at + part.length;
+  }
 }
 
 const withoutAdmin = new Set(

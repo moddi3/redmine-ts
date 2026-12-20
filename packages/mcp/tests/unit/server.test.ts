@@ -209,23 +209,20 @@ describe("tools/list", () => {
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === true)).toBe(true);
   });
 
-  it.each(["full"] as const)(
-    "asks Claude Code to load the tools that the toolkit marks alwaysLoad upfront, in %s access",
-    async (access) => {
-      const { client } = await serve({}, { access });
-      const listed = (await client.listTools()).tools;
-      const host = createRedmineTools({
-        baseUrl: "http://redmine.test",
-        auth: { apiKey: "test-key" },
-        access,
-      });
-      expect(
-        listed
-          .filter((tool) => tool._meta?.["anthropic/alwaysLoad"] === true)
-          .map((tool) => tool.name),
-      ).toEqual(host.tools.filter((tool) => tool.alwaysLoad === true).map((tool) => tool.name));
-    },
-  );
+  it("asks Claude Code to load the tools that the toolkit marks alwaysLoad upfront", async () => {
+    const { client } = await serve({}, { access: "full" });
+    const listed = (await client.listTools()).tools;
+    const host = createRedmineTools({
+      baseUrl: "http://redmine.test",
+      auth: { apiKey: "test-key" },
+      access: "full",
+    });
+    expect(
+      listed
+        .filter((tool) => tool._meta?.["anthropic/alwaysLoad"] === true)
+        .map((tool) => tool.name),
+    ).toEqual(host.tools.filter((tool) => tool.alwaysLoad === true).map((tool) => tool.name));
+  });
 
   it("sets every hint explicitly by HTTP method, and idempotentHint by safety", async () => {
     const { client } = await server();
