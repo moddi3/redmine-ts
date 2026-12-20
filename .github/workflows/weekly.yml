@@ -118,8 +118,8 @@ jobs:
           node-version: "24"
           cache: true
       - run: vp run -r build
-      # The slowest module, listing, took 74 minutes. A run that passes this limit fails here, so the
-      # job keeps its log and uploads the reports.
+      # A run that passes the step's limit fails here, below the job's limit, so the job keeps its log
+      # and uploads the reports.
       - run: vp run mutation
         timeout-minutes: 110
       - if: ${{ !cancelled() }}
