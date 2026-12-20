@@ -79,7 +79,6 @@ function waiting(model: Model, owner: Who): number {
   ).length;
 }
 
-/** What the reference expects of one POST through a link, and what it leaves behind. */
 function expectUpload(
   model: Model,
   link: ModelLink | undefined,

@@ -26,10 +26,6 @@ export const longText: fc.Arbitrary<string> = fc.string({
   size: "max",
 });
 
-/**
- * Counts the histories of a property that reached each state, so a property can show that its
- * generated histories reach the states its laws are about.
- */
 export function reach<State extends string>(states: ReadonlyArray<State>) {
   const counts = new Map<State, number>(states.map((state) => [state, 0]));
   return {

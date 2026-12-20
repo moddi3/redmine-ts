@@ -211,7 +211,6 @@ function signInEnd(model: Readonly<Model>, signIn: SignIn): number {
   return model.store ? Number.POSITIVE_INFINITY : signIn.consentAt + SIGN_IN_LIFE;
 }
 
-/** Records tokens the server issued, after checking the lifetimes the reference allows. */
 function issue(
   model: Model,
   real: Real,
@@ -239,7 +238,6 @@ function issue(
   real.refreshes.push(answer.refresh);
 }
 
-/** The second use of a code or refresh token, which ends the sign-in when it comes late. */
 function reuse(model: Model, firstUse: number, signIn: SignIn, what: "code" | "refresh"): void {
   if (model.now < firstUse + RACE_WINDOW) {
     model.reached.add(what === "code" ? "code reused at once" : "refresh reused at once");
@@ -269,7 +267,6 @@ const pick: fc.Arbitrary<Choice> = fc.oneof(
   fc.nat({ max: 1000 }),
 );
 
-/** The newest item, the newest one already used, or any one, so histories come back to the same token. */
 function choose(list: ReadonlyArray<Code | Refresh | Access>, at: Choice): number {
   if (typeof at === "number") {
     return at % list.length;

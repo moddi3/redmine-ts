@@ -94,7 +94,6 @@ interface Real {
 
 type Step = fc.AsyncCommand<Model, Real>;
 
-/** setTimeout, clearTimeout and Date.now on a clock that moves only when a history moves it. */
 class Clock {
   now = 0;
   private seq = 0;
@@ -112,7 +111,6 @@ class Clock {
     }
   };
 
-  /** Fires every timer due by `until` in order, letting the work each one starts finish first. */
   async advanceTo(until: number): Promise<void> {
     for (;;) {
       await settle();
@@ -135,7 +133,6 @@ class Clock {
   }
 }
 
-/** Lets every promise chain the last event started run to its end. */
 async function settle(): Promise<void> {
   for (let turn = 0; turn < 3; turn++) {
     await new Promise<void>((resolve) => {
@@ -182,11 +179,6 @@ function leaveSlot(model: Model, call: number): void {
   dropTimer(model, call);
 }
 
-/**
- * A failed attempt, per "Which failures the client retries": a 429 for every method, 502 to 504,
- * network errors and timeouts for GET and DELETE, never a ReadableStream body, at most
- * `retry.attempts` times, after the Retry-After or a full-jitter backoff, capped at `retry.maxMs`.
- */
 function failed(
   model: Model,
   call: number,
@@ -235,7 +227,6 @@ function failed(
   addTimer(model, call, "wake", delay);
 }
 
-/** Takes the requests the client sent at this instant, each of which needs a waiting call and a free slot. */
 function adopt(model: Model, real: Real): void {
   invariants(model, real);
   const { maxConcurrent, timeoutMs } = model.policy;
@@ -260,7 +251,6 @@ function adopt(model: Model, real: Real): void {
   ).not.toEqual({ waiting: true, free: true });
 }
 
-/** The laws a fake transport sees directly, whatever the reference says. */
 function invariants(model: Model, real: Real): void {
   for (const { call, inFlight } of real.sent) {
     expect(
@@ -286,7 +276,6 @@ function invariants(model: Model, real: Real): void {
   }
 }
 
-/** Compares the client with the reference once an instant's work has run. */
 function compare(model: Model, real: Real): void {
   invariants(model, real);
   expect(
@@ -413,7 +402,6 @@ async function answer(model: Model, real: Real, index: number, reply: Answer): P
   compare(model, real);
 }
 
-/** Moves both clocks to `until`, the reference firing its timers in due order, instant by instant. */
 async function advance(model: Model, real: Real, ms: number): Promise<void> {
   const until = model.now + ms;
   await real.clock.advanceTo(until);
@@ -532,7 +520,6 @@ const commands = [
   advanceStep,
 ];
 
-/** Answers every request until no call is left, so a call that never settles fails the history. */
 async function drain(model: Model, real: Real): Promise<void> {
   for (
     let round = 0;
