@@ -1,13 +1,6 @@
 // Each floor is the module's mutation score on the run that set it, rounded down.
 const modules = {
-  "text-range": {
-    // Leaves out withTextField (lines 179-205): its instrumented computed-key destructuring throws "rest is not defined".
-    mutate: [
-      "packages/toolkit/src/text-range.ts:1-178",
-      "packages/toolkit/src/text-range.ts:206-236",
-    ],
-    break: 92,
-  },
+  "text-range": { mutate: ["packages/toolkit/src/text-range.ts"], break: 92 },
   "text-units": { mutate: ["packages/toolkit/src/workflows/text-units.ts"], break: 80 },
   "result-budget": { mutate: ["packages/toolkit/src/result-budget.ts"], break: 92 },
   "api-keys": { mutate: ["packages/toolkit/src/api-keys.ts"], break: 78 },
