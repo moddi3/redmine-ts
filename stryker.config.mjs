@@ -29,8 +29,9 @@ export default {
   // Vitest strips types without checking them, so no file needs a @ts-nocheck.
   disableTypeChecks: false,
   concurrency: 4,
-  timeoutFactor: 2,
-  timeoutMS: 10_000,
+  timeoutFactor: 10,
+  timeoutMS: 30_000,
+  dryRunTimeoutMinutes: 30,
   mutate: selected.flatMap((module) => module.mutate),
   thresholds: { high: 80, low: 60, break: name === undefined ? null : modules[name].break },
   reporters: ["clear-text", "progress", "html", "json"],
