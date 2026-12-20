@@ -118,8 +118,7 @@ jobs:
           node-version: "24"
           cache: true
       - run: vp run -r build
-      # A run that passes the step's limit fails here, below the job's limit, so the job keeps its log
-      # and uploads the reports.
+      # A slow run fails this step before the job's limit, so the job keeps its log.
       - run: vp run mutation
         timeout-minutes: 110
       - if: ${{ !cancelled() }}
