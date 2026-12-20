@@ -1,11 +1,12 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { RedmineMcpHandlerOptions } from "../../src/index.ts";
 
 type Handler = (request: Request) => Promise<Response>;
 
-const sleep = (ms: number, signal?: AbortSignal | null) =>
+/** A wait on the fake clock of the test that calls it. */
+const later = (ms: number, signal?: AbortSignal | null) =>
   new Promise<void>((resolve, reject) => {
     const timer = setTimeout(resolve, ms);
     signal?.addEventListener("abort", () => {
@@ -14,7 +15,10 @@ const sleep = (ms: number, signal?: AbortSignal | null) =>
     });
   });
 
-function fakeRedmine({ down = false, checkDelayMs = 0 } = {}) {
+function fakeRedmine({
+  down = false,
+  beforeCheck = async (_signal: AbortSignal) => {},
+}: { down?: boolean; beforeCheck?: (signal: AbortSignal) => Promise<void> } = {}) {
   const calls: Array<string> = [];
   const uploads: Array<Uint8Array> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
@@ -25,7 +29,7 @@ function fakeRedmine({ down = false, checkDelayMs = 0 } = {}) {
       throw new TypeError("fetch failed");
     }
     if (path === "/users/current.json") {
-      await sleep(checkDelayMs, request.signal);
+      await beforeCheck(request.signal);
     }
     if (request.headers.get("x-redmine-api-key") !== "good-key") {
       return new Response(null, { status: 401 });
@@ -45,7 +49,10 @@ function fakeRedmine({ down = false, checkDelayMs = 0 } = {}) {
   return { fetch, calls, uploads };
 }
 
-function handler(redmine = {}, options: Partial<RedmineMcpHandlerOptions> = {}) {
+function handler(
+  redmine: Parameters<typeof fakeRedmine>[0] = {},
+  options: Partial<RedmineMcpHandlerOptions> = {},
+) {
   const { fetch, calls, uploads } = fakeRedmine(redmine);
   const errors: Array<Error> = [];
   const handle = createRedmineMcpHandler({
@@ -70,7 +77,7 @@ const toolsList = (pad = 0, id = 7) =>
 
 function post(
   key: string,
-  chunksAndWaits: Array<string | number>,
+  chunksAndWaits: Array<string | Promise<unknown>>,
   { end = true, length = true, headers = {} } = {},
 ): Request {
   const encoder = new TextEncoder();
@@ -91,10 +98,10 @@ function post(
     body: new ReadableStream({
       async start(controller) {
         for (const part of chunksAndWaits) {
-          if (typeof part === "number") {
-            await sleep(part);
-          } else {
+          if (typeof part === "string") {
             controller.enqueue(encoder.encode(part));
+          } else {
+            await part;
           }
         }
         if (end) {
@@ -183,10 +190,13 @@ describe("an X-Redmine-API-Key that Redmine refuses", () => {
   });
 
   it("holds the rest of a small body while a slow key check runs, so no tool runs", async () => {
-    const { handle, calls } = handler({ checkDelayMs: 500 });
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const { handle, calls } = handler({ beforeCheck: (signal) => later(500, signal) });
     const body = toolCall();
-    const response = await handle(post("bogus", [body.slice(0, 30), 1300, body.slice(30)]));
-    expect(response.status).toBe(401);
+    const response = handle(post("bogus", [body.slice(0, 30), later(1300), body.slice(30)]));
+    await vi.advanceTimersByTimeAsync(1500);
+    expect((await response).status).toBe(401);
     expect(calls).toEqual(["/users/current.json"]);
   });
 
@@ -235,6 +245,8 @@ describe("an X-Redmine-API-Key that Redmine refuses", () => {
   });
 
   it("is never asked about once the SDK has answered: 413 by length, 415 by type", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
     const { handle, calls } = handler();
     const tooLarge = post("bogus", ['{"jsonrpc":"2.0","id":7'], {
       end: false,
@@ -245,7 +257,7 @@ describe("an X-Redmine-API-Key that Redmine refuses", () => {
       headers: { "content-type": "text/plain" },
     });
     expect((await handle(text)).status).toBe(415);
-    await sleep(1200);
+    await vi.advanceTimersByTimeAsync(1200);
     expect(calls).toEqual([]);
   });
 });
@@ -270,20 +282,28 @@ describe("an X-Redmine-API-Key when Redmine does not answer", () => {
   });
 
   it("gets 503 for a small body still arriving after a second", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
     const { handle } = handler({ down: true });
     const body = toolsList();
-    const response = await handle(post("good-key", [body.slice(0, 30), 1300, body.slice(30)]));
-    expect(response.status).toBe(503);
+    const response = handle(post("good-key", [body.slice(0, 30), later(1300), body.slice(30)]));
+    await vi.advanceTimersByTimeAsync(1300);
+    expect((await response).status).toBe(503);
   });
 
   it("logs nothing when the client leaves during the key check", async () => {
-    const { handle, errors } = handler({ checkDelayMs: 1000 });
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const { handle, errors } = handler({ beforeCheck: (signal) => later(1000, signal) });
     const leaving = new AbortController();
     const request = new Request(post("good-key", [toolsList(100 * 1024)]), {
       signal: leaving.signal,
     });
-    setTimeout(() => leaving.abort(), 50);
-    await handle(request).catch(() => undefined);
+    const answered = handle(request).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(50);
+    leaving.abort();
+    await vi.advanceTimersByTimeAsync(1000);
+    await answered;
     expect(errors).toEqual([]);
   });
 });
@@ -319,9 +339,13 @@ describe("an X-Redmine-API-Key that Redmine accepts", () => {
   });
 
   it("serves a small body still arriving after a second, after one key check", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
     const { handle, calls } = handler();
     const body = toolsList();
-    const response = await handle(post("good-key", [body.slice(0, 30), 1300, body.slice(30)]));
+    const answer = handle(post("good-key", [body.slice(0, 30), later(1300), body.slice(30)]));
+    await vi.advanceTimersByTimeAsync(1300);
+    const response = await answer;
     expect(response.status).toBe(200);
     expect(await response.text()).toContain("attachments_upload");
     expect(calls).toEqual(["/users/current.json"]);

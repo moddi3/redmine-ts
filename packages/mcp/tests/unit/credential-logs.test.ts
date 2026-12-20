@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { createServer } from "node:http";
 import { inspect } from "node:util";
 import { RedmineError } from "@redmine-ts/sdk";
@@ -208,13 +209,18 @@ describe.each(echoes)("when Redmine repeats the credential in %s", (name) => {
 });
 
 describe("the CLI's stderr", () => {
+  const logged = new EventTarget();
+
   async function cli(
     argv: Array<string>,
     env: Record<string, string>,
     drive: (lines: Array<string>) => Promise<void>,
   ) {
     const lines: Array<string> = [];
-    vi.spyOn(console, "error").mockImplementation((line: unknown) => void lines.push(String(line)));
+    vi.spyOn(console, "error").mockImplementation((line: unknown) => {
+      lines.push(String(line));
+      logged.dispatchEvent(new Event("line"));
+    });
     for (const [name, value] of Object.entries(env)) {
       vi.stubEnv(name, value);
     }
@@ -237,17 +243,14 @@ describe("the CLI's stderr", () => {
     return lines.join("\n");
   }
 
+  /** Waits for the CLI to log the line that `read` finds. */
   async function until<T>(read: () => T | undefined): Promise<T> {
-    for (let tries = 0; tries < 200; tries++) {
-      const value = read();
+    for (let value = read(); ; value = read()) {
       if (value !== undefined) {
         return value;
       }
-      await new Promise((resolve) => {
-        setTimeout(resolve, 10);
-      });
+      await once(logged, "line");
     }
-    throw new Error("timed out");
   }
 
   it.each(echoes)(

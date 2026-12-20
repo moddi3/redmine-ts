@@ -13,7 +13,7 @@ import {
   json,
   keyOf,
   sequence,
-  sleep,
+  turns,
   testEngine,
   BASE_URL,
 } from "./fixtures/fake-fetch.ts";
@@ -882,7 +882,7 @@ describe("the impersonation guard", () => {
   test("concurrent first calls share one check", async () => {
     const { call, requests } = testEngine(
       keyOf("admin", async (request) => {
-        await sleep(10);
+        await turns(10);
         return json({ issue, as: request.headers.get("x-redmine-switch-user") });
       }),
       { maxConcurrent: 8 },
@@ -992,7 +992,7 @@ describe("the impersonation guard", () => {
       call(ops.getIssue, { issue_id: 1 }, { as: "a", signal: controller.signal }),
     );
     const patient = call(ops.getIssue, { issue_id: 2 }, { as: "b" });
-    await sleep(5);
+    await turns(5);
     controller.abort();
     release();
 
@@ -1080,7 +1080,7 @@ describe("timeouts and cancellation", () => {
       const controller = new AbortController();
       const { call, requests } = testEngine(hang, { timeoutMs: 60_000 });
       const pending = failure(call(op, { issue_id: 1 }, { signal: controller.signal }));
-      await sleep(5);
+      await turns(5);
       controller.abort();
       const error = await pending;
 
@@ -1105,7 +1105,7 @@ describe("concurrency", () => {
   test("queued calls run in the order they were made", async () => {
     const { call, requests } = testEngine(
       async () => {
-        await sleep(2);
+        await turns(2);
         return json({ issue });
       },
       { maxConcurrent: 1 },
@@ -1157,7 +1157,7 @@ describe("authentication", () => {
           token: () => token,
           async refresh() {
             refreshes++;
-            await sleep(10);
+            await turns(10);
             token = "new";
             return token;
           },
@@ -1173,7 +1173,7 @@ describe("authentication", () => {
         if (request.headers.get("authorization") === "Bearer new") {
           return json({ issue });
         }
-        await sleep(call * 4);
+        await turns(call * 4);
         return empty(401);
       },
       { auth: bearer.auth, maxConcurrent: 10 },
@@ -1259,7 +1259,7 @@ describe("authentication", () => {
     const controller = new AbortController();
     const stuck = failure(call(ops.getIssue, { issue_id: 1 }, { signal: controller.signal }));
     const queued = call(ops.getIssue, { issue_id: 2 });
-    await sleep(5);
+    await turns(5);
     controller.abort();
 
     expect((await stuck).data).toEqual({ kind: "aborted" });
@@ -1279,7 +1279,7 @@ describe("authentication", () => {
     });
     const controller = new AbortController();
     const stuck = failure(call(ops.getIssue, { issue_id: 1 }, { signal: controller.signal }));
-    await sleep(5);
+    await turns(5);
     controller.abort(new RedmineError({ kind: "unauthorized", status: 401 }, {}));
 
     expect((await stuck).data).toEqual({ kind: "aborted" });
@@ -1363,7 +1363,7 @@ describe("authentication", () => {
     const controller = new AbortController();
     const aborted = failure(call(ops.getIssue, { issue_id: 1 }, { signal: controller.signal }));
     const patient = call(ops.getIssue, { issue_id: 2 });
-    await sleep(5);
+    await turns(5);
     controller.abort();
 
     expect((await aborted).data).toEqual({ kind: "aborted" });

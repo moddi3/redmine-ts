@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { connect as tcp } from "node:net";
 import type { Socket } from "node:net";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { createBodyBudget } from "../../src/body-budget.ts";
 import type { BodyBudget } from "../../src/body-budget.ts";
 import { createRedmineMcpHandler } from "../../src/index.ts";
@@ -16,9 +16,9 @@ const publicUrl = "http://localhost:3737/mcp";
 const head = '{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"pad":"';
 const tail = '"}}';
 const toolsList = (pad: number) => head + "x".repeat(pad) + tail;
-const sleep = (ms: number) =>
+const turn = () =>
   new Promise((resolve) => {
-    setTimeout(resolve, ms);
+    setImmediate(resolve);
   });
 
 afterEach(() => void vi.restoreAllMocks());
@@ -74,6 +74,12 @@ function upload(headers: Record<string, string> = { "x-redmine-api-key": "good-k
   });
   return {
     request,
+    /** Resolves once the handler has read every chunk sent so far. */
+    taken: async () => {
+      while ((body.desiredSize ?? 0) <= 0) {
+        await turn();
+      }
+    },
     send: (text: string) => body.enqueue(encoder.encode(text)),
     sendBytes: (bytes: Uint8Array) => body.enqueue(bytes),
     end: () => body.close(),
@@ -132,7 +138,7 @@ describe("the budget for request bodies in flight", () => {
     const stalled = upload();
     const dropped = handle(stalled.request);
     stalled.send(head + "x".repeat(200 * KiB));
-    await sleep(50);
+    await stalled.taken();
     advanceClockPastStall();
     const arriving = await handle(whole(toolsList(250 * KiB)));
     expect(arriving.status).toBe(200);
@@ -149,10 +155,10 @@ describe("the budget for request bodies in flight", () => {
     const moving = upload();
     const served = handle(moving.request);
     moving.send(head + "x".repeat(200 * KiB));
-    await sleep(50);
+    await moving.taken();
     advanceClockPastStall();
     moving.send("x".repeat(130 * KiB));
-    await sleep(20);
+    await moving.taken();
     expect(await refusal(await handle(whole(toolsList(100 * KiB))))).toMatchObject({
       status: 503,
       connection: null,
@@ -173,7 +179,7 @@ describe("the budget for request bodies in flight", () => {
     const leaving = upload();
     const left = handle(leaving.request);
     leaving.send(head + "x".repeat(200 * KiB));
-    await sleep(50);
+    await leaving.taken();
     leaving.leave();
     expect(await refusal(await left)).toMatchObject({
       status: 400,
@@ -261,12 +267,12 @@ describe("the budget for request bodies in flight", () => {
     const first = upload();
     const firstDone = handle(first.request);
     first.send(head + "x".repeat(164 * KiB));
-    await sleep(50);
+    await first.taken();
     now += 1000;
     const second = upload();
     const secondDone = handle(second.request);
     second.send(head + "x".repeat(164 * KiB));
-    await sleep(50);
+    await second.taken();
     now += 6000;
     expect((await handle(whole(toolsList(214 * KiB)))).status).toBe(200);
     expect((await firstDone).status).toBe(408);
@@ -283,7 +289,7 @@ describe("the budget for request bodies in flight", () => {
     const partway = upload();
     const refused = handle(partway.request);
     partway.send(head + "x".repeat(164 * KiB));
-    await sleep(50);
+    await partway.taken();
     partway.send("x".repeat(100 * KiB));
     expect(await refusal(await refused)).toMatchObject({ status: 503, retryAfter: "5" });
     growing.send(tail);
@@ -292,12 +298,18 @@ describe("the budget for request bodies in flight", () => {
   });
 
   it("answers 408 at the deadline to a stalled body nobody needs the room of, and frees what it held", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
     const { handle, errors } = handler({ maxBodyBytesInFlight: 300 * KiB, bodyTimeoutMs: 300 });
     const stalled = upload();
-    const started = Date.now();
-    const dropped = handle(stalled.request);
+    let answer: Response | undefined;
+    void handle(stalled.request).then((response) => (answer = response));
     stalled.send(head + "x".repeat(264 * KiB));
-    expect(await refusal(await dropped)).toMatchObject({
+    await stalled.taken();
+    await vi.advanceTimersByTimeAsync(299);
+    expect(answer).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await refusal(answer!)).toMatchObject({
       status: 408,
       connection: null,
       body: {
@@ -305,8 +317,6 @@ describe("the budget for request bodies in flight", () => {
         error: { message: "The request body took longer than 0.3 seconds to arrive." },
       },
     });
-    // setTimeout counts from the event loop's cached clock, which can lag Date.now() by a few ms.
-    expect(Date.now() - started).toBeGreaterThanOrEqual(290);
     expect(errors).toEqual(["The request body took longer than 0.3 seconds to arrive."]);
     expect((await handle(whole(toolsList(350 * KiB)))).status).toBe(200);
   });
@@ -400,7 +410,7 @@ describe("the budget for request bodies in flight", () => {
     const answers = uploads.map((sent) => handle(sent.request));
     for (const sent of uploads) {
       sent.sendBytes(piece);
-      await sleep(20);
+      await sent.taken();
     }
     expect((await answers[4]!).status).toBe(503);
     expect(errors).toEqual([
@@ -475,15 +485,24 @@ describe("the budget for request bodies in flight", () => {
 
     const chunk = (text: string) => `${text.length.toString(16)}\r\n${text}\r\n`;
 
-    /** Node closes it once it has read nothing for keepAliveTimeout plus a second. */
-    async function closedWhileSending(socket: Socket, piece: string): Promise<number> {
-      const answeredAt = Date.now();
-      const sending = setInterval(() => socket.write(piece), 250);
-      await new Promise((resolve) => {
-        socket.once("close", resolve);
+    const written = (socket: Socket, text: string) =>
+      new Promise<void>((resolve, reject) => {
+        socket.write(text, (error) => (error ? reject(error) : resolve()));
       });
-      clearInterval(sending);
-      return Date.now() - answeredAt;
+
+    /**
+     * Sends more of the body for the 5 seconds the server lingers on the fake clock, then sees the
+     * server close the connection. Node closes it once it has read nothing for keepAliveTimeout
+     * plus a second.
+     */
+    async function lingers(socket: Socket, piece: string): Promise<void> {
+      const closed = once(socket, "close");
+      await written(socket, piece);
+      await vi.advanceTimersByTimeAsync(4999);
+      await written(socket, piece);
+      expect(socket.closed).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await closed;
     }
 
     it("answers 413 by declared length to a fetch() still sending the body, every time", async () => {
@@ -524,29 +543,32 @@ describe("the budget for request bodies in flight", () => {
     });
 
     it("reads and drops a body refused with 413 for 5 seconds, then stops reading it", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      onTestFinished(() => void vi.useRealTimers());
       const { open } = await listen({ maxBodyBytesInFlight: 0 }, 1000);
       const { socket, answered } = open("Transfer-Encoding: chunked\r\n");
       socket.write(chunk(head + "x".repeat(100 * KiB)));
       expect(await answered(1)).toMatch(/^HTTP\/1\.1 413 /);
-      const closed = await closedWhileSending(socket, chunk("x".repeat(KiB)));
-      expect(closed).toBeGreaterThan(4500);
-      expect(closed).toBeLessThan(8500);
-    }, 12_000);
+      await lingers(socket, chunk("x".repeat(KiB)));
+    });
 
     it("reads and drops a body refused with 503 for 5 seconds, then stops reading it", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      onTestFinished(() => void vi.useRealTimers());
       const { open } = await listen({ maxBodyBytesInFlight: 100 * KiB }, 1000);
-      const holding = open(`Content-Length: ${160 * KiB}\r\n`);
-      holding.socket.write(head + "x".repeat(154 * KiB));
-      await sleep(100);
-      const { socket, answered } = open(`Content-Length: ${160 * KiB}\r\n`);
-      socket.write(head + "x".repeat(84 * KiB));
-      const answer = await answered(1);
-      expect(answer).toMatch(/^HTTP\/1\.1 503 /);
-      expect(answer.toLowerCase()).toContain("retry-after: 5");
-      const closed = await closedWhileSending(socket, "x".repeat(KiB));
-      expect(closed).toBeGreaterThan(4500);
-      expect(closed).toBeLessThan(8500);
-    }, 12_000);
+      // Whichever body the server reads second does not fit beside the other.
+      const bodies = [154 * KiB, 84 * KiB].map((size) => {
+        const sent = open(`Content-Length: ${160 * KiB}\r\n`);
+        sent.socket.write(head + "x".repeat(size));
+        return sent;
+      });
+      const refused = await Promise.race(
+        bodies.map(async (sent) => ({ ...sent, answer: await sent.answered(1) })),
+      );
+      expect(refused.answer).toMatch(/^HTTP\/1\.1 503 /);
+      expect(refused.answer.toLowerCase()).toContain("retry-after: 5");
+      await lingers(refused.socket, "x".repeat(KiB));
+    });
   });
 });
 
@@ -678,6 +700,29 @@ describe("the buffer a body is charged for", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("reads and drops a refused body for 5 seconds, then cancels it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    let cancelled = false;
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    const stream = new ReadableStream<Uint8Array>({
+      start: (controller) => void (body = controller),
+      cancel: () => void (cancelled = true),
+    });
+    const read = budget(0).read(new Headers(), stream);
+    body.enqueue(new Uint8Array(free + 1));
+    expect(await read).toMatchObject({ kind: "refused" });
+    await vi.advanceTimersByTimeAsync(4999);
+    body.enqueue(new Uint8Array(KiB));
+    await settle();
+    expect({ cancelled, unread: 1 - (body.desiredSize ?? 0) }).toEqual({
+      cancelled: false,
+      unread: 0,
+    });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(cancelled).toBe(true);
   });
 
   describe("when another body needs the room", () => {

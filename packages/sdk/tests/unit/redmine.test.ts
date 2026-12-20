@@ -13,7 +13,7 @@ import {
   json,
   keyOf,
   sequence,
-  sleep,
+  turns,
 } from "./fixtures/fake-fetch.ts";
 import type { Responder } from "./fixtures/fake-fetch.ts";
 import { createFixtureRedmine } from "./fixtures/registry.ts";
@@ -270,7 +270,7 @@ describe("rm.with", () => {
     const { rm } = client(
       keyOf("admin", async () => {
         peak = Math.max(peak, ++inFlight);
-        await sleep(5);
+        await turns(5);
         inFlight--;
         return json({ issue });
       }),
@@ -292,7 +292,7 @@ describe("rm.with", () => {
     const counted = (via: Array<string>, name: string) => async () => {
       via.push(name);
       peak = Math.max(peak, ++inFlight);
-      await sleep(5);
+      await turns(5);
       inFlight--;
       return json({ issue });
     };

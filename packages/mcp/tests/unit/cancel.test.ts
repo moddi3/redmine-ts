@@ -1,6 +1,5 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { setTimeout as delay } from "node:timers/promises";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import {
   Client,
@@ -148,6 +147,18 @@ const LOOKUPS = new Map<string, JsonObject>([
   ["/users/current.json", { user: { id: 1, login: "admin", firstname: "A", lastname: "B" } }],
 ]);
 
+const turn = () =>
+  new Promise((resolve) => {
+    setImmediate(resolve);
+  });
+
+/** The calls run in this process, so 100 turns of the event loop let all work in flight settle. */
+async function settled(): Promise<void> {
+  for (let count = 0; count < 100; count++) {
+    await turn();
+  }
+}
+
 async function heldStatuses() {
   const requests: Array<AbortSignal> = [];
   const waiting: Array<() => void> = [];
@@ -170,7 +181,7 @@ async function heldStatuses() {
     client.callTool({ name: "reference_data", arguments: {} }, { signal });
   const until = async (count: number) => {
     while (requests.length < count) {
-      await delay(1);
+      await turn();
     }
   };
   const release = () => {
@@ -181,9 +192,10 @@ async function heldStatuses() {
   return { referenceData, requests, until, release };
 }
 
+/** Whether `signal` aborts before the work in flight settles. */
 async function aborted(signal: AbortSignal | undefined): Promise<boolean> {
-  for (let tick = 0; tick < 100 && signal?.aborted === false; tick++) {
-    await delay(1);
+  for (let count = 0; count < 100 && signal?.aborted === false; count++) {
+    await turn();
   }
   return signal?.aborted === true;
 }
@@ -354,7 +366,7 @@ describe("a cancelled call of any listed tool", () => {
               { signal: cancel.signal },
             )
             .catch(() => {});
-          await delay(1);
+          await settled();
           const reached = signals.length > at;
           live.push(
             ...(await Promise.all(signals.slice(at).map(aborted))).flatMap((cancelled, index) =>
@@ -414,7 +426,7 @@ describe("a call cancelled before its tool runs", () => {
       method: "notifications/cancelled",
       params: { requestId: 2, reason: "the user stopped it" },
     });
-    await delay(20);
+    await settled();
     expect(replies).toHaveLength(1);
     expect(observations).toEqual([]);
   });

@@ -3,6 +3,7 @@ import { runInNewContext } from "node:vm";
 import { RedmineError } from "@redmine-ts/sdk";
 import { describe, expect, it } from "vite-plus/test";
 import { forLog, redactor } from "../../src/index.ts";
+import type { Redact } from "../../src/index.ts";
 import { makeErrorsToCopy, proxiedStoreError } from "../errors-to-copy.ts";
 import { asInput } from "../input.ts";
 
@@ -183,6 +184,23 @@ function withoutCycles() {
   };
 }
 
+interface Counted {
+  redact: Redact;
+  characters: () => number;
+}
+
+/** Wraps `redact` to count the characters of text it is given, which bounds the work of a copy. */
+function counting(redact: Redact): Counted {
+  let characters = 0;
+  const counted = new Proxy(redact, {
+    apply: (target, _self, [text]: [string]): string => {
+      characters += text.length;
+      return target(text);
+    },
+  });
+  return { redact: counted, characters: () => characters };
+}
+
 function expectNoKey(copy: Error) {
   const fields = Object.fromEntries(
     Object.getOwnPropertyNames(copy).map((name) => [
@@ -264,12 +282,12 @@ describe("forLog builds the copy only from values it copied itself", () => {
     expectNoKey(copy);
   });
 
-  it("copies a 2 MiB Buffer as message quickly, as a label", () => {
+  it("copies a 2 MiB Buffer as message as a label, reading its text once in the stack", () => {
     const message = Buffer.alloc(2 * 1024 * 1024, "x");
     const error = Object.defineProperty(new Error("store failed"), "message", { value: message });
-    const started = performance.now();
-    const copy = forLog(error, redact);
-    expect(performance.now() - started).toBeLessThan(50);
+    const counted = counting(redact);
+    const copy = forLog(error, counted.redact);
+    expect(counted.characters()).toBeLessThan(message.length + 10_000);
     expect(Object.getOwnPropertyNames(copy)).toContain("message");
     expect(copy.message).toBe(`[binary data of ${message.length} bytes]`);
   });
@@ -303,15 +321,17 @@ describe("forLog builds the copy only from values it copied itself", () => {
     expect(reads).toBe(50);
   });
 
-  it("copies 50 fields that wrap one shared 1 MiB string quickly", () => {
-    const shared = Object(`${"x".repeat(1024 * 1024)}${MARKER}`);
+  it("copies 50 fields that wrap one shared 1 MiB string as text, reading each once", () => {
+    const text = `${"x".repeat(1024 * 1024)}${MARKER}`;
+    const shared = Object(text);
     const error = Object.assign(
       new Error("store failed"),
       Object.fromEntries(Array.from({ length: 50 }, (_, field) => [`field${field}`, shared])),
     );
-    const started = performance.now();
-    const copy = forLog(error, redact);
-    expect(performance.now() - started).toBeLessThan(100);
+    const counted = counting(redact);
+    const copy = forLog(error, counted.redact);
+    expect(counted.characters()).toBeLessThan(50 * text.length + 10_000);
+    expect(copy).toMatchObject({ field0: `${"x".repeat(1024 * 1024)}${HIDDEN}` });
     expect(inspect(copy, { maxStringLength: Infinity })).not.toContain(MARKER);
   });
 
@@ -510,11 +530,21 @@ describe("forLog, given a hostile error", () => {
     expect(forLog(HOSTILE[name](), redact)).toMatchObject({ detail: label });
   });
 
-  it("copies a Proxy over a 1 MiB Uint8Array quickly", () => {
-    const error = HOSTILE["a Proxy over a 1 MiB Uint8Array"]();
-    const started = performance.now();
-    forLog(error, redact);
-    expect(performance.now() - started).toBeLessThan(50);
+  it("copies a Proxy over a 1 MiB Uint8Array without listing or reading its bytes", () => {
+    let reads = 0;
+    const detail = new Proxy(new Uint8Array(1024 * 1024), {
+      ownKeys: (target) => {
+        reads += target.length;
+        return Reflect.ownKeys(target);
+      },
+      getOwnPropertyDescriptor: (target, key) => {
+        reads++;
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+    });
+    const copy = forLog(Object.assign(new Error("e"), { detail }), redact);
+    expect(copy).toMatchObject({ detail: "[binary data]" });
+    expect(reads).toBeLessThan(100);
   });
 
   it("keeps the name it read when an own name field is an object", () => {

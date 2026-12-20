@@ -6,7 +6,7 @@ import {
 } from "@modelcontextprotocol/client";
 import type { AuthProvider } from "@modelcontextprotocol/client";
 import { Server } from "@modelcontextprotocol/server";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerGrant, BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { texts } from "../connect.ts";
@@ -43,16 +43,15 @@ const scopeChallenge = (scopes: string, needed: string) =>
 
 /**
  * Like Redmine 6.1 and 7.0, it answers 401 to my/page.js and my/page.JSON for any credential,
- * because neither is a path of its API.
+ * because neither is a path of its API. It answers on a later turn of the event loop, so requests
+ * in flight overlap.
  */
-const REDMINE_LATENCY_MS = 5;
-
 function fakeRedmine() {
   const seen: Array<string | null> = [];
   const requests: Array<string> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     await new Promise((resolve) => {
-      setTimeout(resolve, REDMINE_LATENCY_MS);
+      setImmediate(resolve);
     });
     const request = new Request(input, init);
     const authorization = request.headers.get("authorization");
@@ -536,6 +535,8 @@ describe("a bearer subscriptions/listen", () => {
       .spyOn(Server.prototype, "getCapabilities")
       .mockReturnValue({ tools: { listChanged: true } });
     try {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      onTestFinished(() => void vi.useRealTimers());
       const { send } = gated();
       const response = await send(
         { ...listen.headers, Authorization: "Bearer alice" },
@@ -545,13 +546,10 @@ describe("a bearer subscriptions/listen", () => {
       const reader = response.body!.getReader();
       const first = new TextDecoder().decode((await reader.read()).value);
       expect(first).toContain("notifications/subscriptions/acknowledged");
-      const next = await Promise.race([
-        reader.read().then(() => "more"),
-        new Promise((resolve) => {
-          setTimeout(() => resolve("still open"), 100);
-        }),
-      ]);
-      expect(next).toBe("still open");
+      let more = false;
+      void reader.read().then(() => (more = true));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(more).toBe(false);
       await reader.cancel();
     } finally {
       honoring.mockRestore();

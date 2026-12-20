@@ -10,7 +10,7 @@ import {
   hang,
   json,
   keyOf,
-  sleep,
+  turns,
 } from "./fixtures/fake-fetch.ts";
 import type { Recorded, Responder } from "./fixtures/fake-fetch.ts";
 import { createFixtureRedmine } from "./fixtures/registry.ts";
@@ -170,7 +170,7 @@ describe("inline uploads", () => {
     const { rm } = client(
       async (request, call) => {
         if (call === 1) {
-          await sleep(20);
+          await turns(20);
           firstAnswered = true;
           return uploaded("1.f");
         }
@@ -379,7 +379,7 @@ describe("a failed call hands back its uploads", () => {
       ),
     );
     while (requests.length < 2) {
-      await sleep(1);
+      await turns();
     }
     controller.abort();
     const error = await pending;
