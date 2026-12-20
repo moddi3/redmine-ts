@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import * as fc from "fast-check";
 import { expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
-import { reach, settings } from "../../../sdk/tests/properties.ts";
+import { reach, settings, timeout } from "../../../sdk/tests/properties.ts";
 import { memoryGrantStore } from "../../src/index.ts";
 import { createAuthorizationServer } from "../../src/oauth/server.ts";
 import type { AuthorizationServer } from "../../src/oauth/server.ts";
@@ -40,6 +40,7 @@ const STATES = [
   "restart forgets a used code",
   "refresh token reused without a store",
   "sign-in ran out",
+  "access cut at the sign-in's end",
 ] as const;
 
 type Reached = (typeof STATES)[number];
@@ -219,9 +220,13 @@ function checkLifetimeAndRecordTokens(
 ) {
   const signIn = model.signIns[signInAt]!;
   const left = signInEnd(model, signIn) - model.now;
-  expect(answer.expiresIn * SECOND, "an access token lasts at most an hour").toBeLessThanOrEqual(
-    Math.min(HOUR, left),
-  );
+  if (left < HOUR) {
+    model.reached.add("access cut at the sign-in's end");
+  }
+  expect(
+    answer.expiresIn * SECOND,
+    "an access token lasts at most an hour, and never past its sign-in",
+  ).toBeLessThanOrEqual(Math.min(HOUR, left));
   expect(answer.expiresIn, "an access token lasts a while").toBeGreaterThan(0);
   model.accesses.push({
     signIn: signInAt,
@@ -545,6 +550,23 @@ const advance = fc.constantFrom(...ADVANCES).map(([label, seconds]) =>
   ),
 );
 
+const toSignInEnd = fc
+  .record({ offset: fc.constantFrom(-1800, -1, 1), refreshNow: fc.constantFrom(true, true, false) })
+  .map(({ offset, refreshNow }) =>
+    step(
+      `move the clock to ${Math.abs(offset)} s ${offset < 0 ? "before" : "after"} the end of the newest refresh token's sign-in${refreshNow ? " and refresh with it" : ""}`,
+      (model) => !model.store && model.refreshes.length > 0,
+      async (model, real) => {
+        const signIn = model.signIns[model.refreshes.at(-1)!.signIn]!;
+        model.now = Math.max(model.now, signInEnd(model, signIn) + offset * SECOND);
+        vi.setSystemTime(model.now);
+        if (refreshNow) {
+          await refreshWith(model, real, { at: "newest", client: "own" });
+        }
+      },
+    ),
+  );
+
 const commands = [
   signInStep,
   exchange,
@@ -557,45 +579,56 @@ const commands = [
   revoke,
   rotate,
   advance,
+  toSignInEnd,
 ];
 
-test("the authorization server keeps the reference model's grants", async () => {
-  const reached = reach(STATES);
-  await fc.assert(
-    fc.asyncProperty(
-      fc.boolean(),
-      fc.commands(commands, { maxCommands: 40, size: "max" }),
-      async (withStore, steps) => {
-        vi.useFakeTimers({ toFake: ["Date"] });
-        vi.setSystemTime(START_MS);
-        const store = withStore ? memoryGrantStore() : undefined;
-        const base = {
-          store,
-          secrets: [secret()],
-          keys: new Set(PEOPLE.map((person) => `${person}-key`)),
-        };
-        const real: Real = { ...base, server: build(base), codes: [], refreshes: [], accesses: [] };
-        const model: Model = {
-          store: withStore,
-          now: START_MS,
-          epoch: 0,
-          revoked: [false, false],
-          signIns: [],
-          codes: [],
-          refreshes: [],
-          accesses: [],
-          lastTried: undefined,
-          reached: new Set(),
-        };
-        try {
-          await fc.asyncModelRun(() => ({ model, real }), steps);
-        } finally {
-          vi.useRealTimers();
-        }
-        reached.history(model.reached);
-      },
-    ),
-    settings({ runs: 200, because: "each run signs in and trades tokens up to 40 times" }),
-  );
-  reached.expectEvery();
-});
+test(
+  "the authorization server keeps the reference model's grants",
+  async () => {
+    const reached = reach(STATES);
+    await fc.assert(
+      fc.asyncProperty(
+        fc.boolean(),
+        fc.commands(commands, { maxCommands: 40, size: "max" }),
+        async (withStore, steps) => {
+          vi.useFakeTimers({ toFake: ["Date"] });
+          vi.setSystemTime(START_MS);
+          const store = withStore ? memoryGrantStore() : undefined;
+          const base = {
+            store,
+            secrets: [secret()],
+            keys: new Set(PEOPLE.map((person) => `${person}-key`)),
+          };
+          const real: Real = {
+            ...base,
+            server: build(base),
+            codes: [],
+            refreshes: [],
+            accesses: [],
+          };
+          const model: Model = {
+            store: withStore,
+            now: START_MS,
+            epoch: 0,
+            revoked: [false, false],
+            signIns: [],
+            codes: [],
+            refreshes: [],
+            accesses: [],
+            lastTried: undefined,
+            reached: new Set(),
+          };
+          try {
+            await fc.asyncModelRun(() => ({ model, real }), steps);
+          } finally {
+            vi.useRealTimers();
+          }
+          reached.history(model.reached);
+        },
+      ),
+      settings({ runs: 200, because: "each run signs in and trades tokens up to 40 times" }),
+    );
+    reached.expectEvery();
+  },
+  timeout,
+);
