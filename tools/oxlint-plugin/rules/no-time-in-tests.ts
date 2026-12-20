@@ -16,12 +16,16 @@ import {
 } from "../ast.ts";
 
 type Node = ESTree.Node;
-type Faked = "clock" | "wait";
+type Timer = "setTimeout" | "setInterval";
+type Faked = "clock" | Timer;
 
 const CLOCKS = new Set(["Date.now", "performance.now"]);
 const RELATIONS = new Set(["<", "<=", ">", ">="]);
 const TIMER_PROMISES = new Set(["node:timers/promises", "timers/promises"]);
 const HOOKS = new Set(["afterAll", "afterEach", "beforeAll", "beforeEach"]);
+const TIMERS: ReadonlyArray<Timer> = ["setTimeout", "setInterval"];
+const timerNamed = (name: string | undefined): Timer | undefined =>
+  TIMERS.find((timer) => timer === name);
 
 function isClockCall(node: Node | undefined): boolean {
   const value = unwrap(node);
@@ -49,15 +53,17 @@ function faked(call: ESTree.CallExpression): ReadonlySet<Faked> {
       : undefined;
   const value = unwrap(list?.value);
   if (value?.type !== "ArrayExpression") {
-    return new Set(["clock", "wait"]);
+    return new Set(["clock", "setTimeout", "setInterval"]);
   }
   const names = new Set(value.elements.map((element) => propertyName(unwrap(element))));
   const kinds = new Set<Faked>();
   if (names.has("Date") || names.has("performance")) {
     kinds.add("clock");
   }
-  if (names.has("setTimeout")) {
-    kinds.add("wait");
+  for (const timer of TIMERS) {
+    if (names.has(timer)) {
+      kinds.add(timer);
+    }
   }
   return kinds;
 }
@@ -103,7 +109,7 @@ export default defineRule({
     type: "problem",
     docs: {
       description:
-        "Forbid real time in unit tests: elapsed wall-clock thresholds and waits on a real timer.",
+        "Forbid real time in unit tests: elapsed wall-clock thresholds and real timers with a delay.",
     },
     messages: {
       realTime:
@@ -157,16 +163,23 @@ export default defineRule({
       return callee?.type === "Identifier" && callee.name === "Promise";
     };
 
-    const callbackTimerDelay = (node: ESTree.CallExpression): Node | null | undefined => {
+    const isGlobal = (node: Node): boolean => {
+      const variable = resolve(sourceCode, node);
+      return !variable || variable.defs.length === 0;
+    };
+
+    const callbackTimer = (node: ESTree.CallExpression): Timer | undefined => {
       const callee = unwrap(node.callee);
-      if (callee?.type !== "Identifier" || callee.name !== "setTimeout") {
+      if (callee?.type === "Identifier") {
+        return isGlobal(callee) ? timerNamed(callee.name) : undefined;
+      }
+      if (callee?.type !== "MemberExpression") {
         return undefined;
       }
-      const variable = resolve(sourceCode, callee);
-      if (variable && variable.defs.length > 0) {
-        return undefined;
-      }
-      return isPromiseExecutor(enclosingFunction(node)) ? (node.arguments[1] ?? null) : undefined;
+      const object = unwrap(callee.object);
+      return object?.type === "Identifier" && object.name === "globalThis" && isGlobal(object)
+        ? timerNamed(memberName(callee))
+        : undefined;
     };
 
     return {
@@ -295,11 +308,14 @@ export default defineRule({
         }
 
         const helpersWithDelayParameter = new Set<Variable>();
-        const waits: Array<{ node: ESTree.CallExpression; delay: Node | null }> = [];
+        const waits: Array<{ node: ESTree.CallExpression; delay: Node | null; timer: Timer }> = [];
         for (const node of calls) {
-          const delay = timerPromiseDelay(node) ?? callbackTimerDelay(node);
+          const delay = timerPromiseDelay(node);
+          const timer = callbackTimer(node);
           if (delay !== undefined) {
-            waits.push({ node, delay });
+            waits.push({ node, delay, timer: "setTimeout" });
+          } else if (timer) {
+            waits.push({ node, delay: node.arguments[1] ?? null, timer });
           }
         }
         const isExported = (variable: Variable): boolean =>
@@ -325,8 +341,8 @@ export default defineRule({
             context.report({ node, messageId: "realTime" });
           }
         };
-        const check = (node: ESTree.CallExpression, delay: Node | null): void => {
-          if (isZero(delay) || fake(node, "wait")) {
+        const check = (node: ESTree.CallExpression, delay: Node | null, timer: Timer): void => {
+          if (isZero(delay) || fake(node, timer)) {
             return;
           }
           const value = unwrap(delay);
@@ -343,7 +359,7 @@ export default defineRule({
                 for (const reference of helper.references) {
                   const call = reference.identifier.parent;
                   if (call?.type === "CallExpression" && call.callee === reference.identifier) {
-                    check(call, call.arguments[parameter.index] ?? parameter.fallback);
+                    check(call, call.arguments[parameter.index] ?? parameter.fallback, timer);
                   }
                 }
               }
@@ -353,8 +369,8 @@ export default defineRule({
           }
           report(node);
         };
-        for (const { node, delay } of waits) {
-          check(node, delay);
+        for (const { node, delay, timer } of waits) {
+          check(node, delay, timer);
         }
       },
     };

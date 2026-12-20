@@ -23,8 +23,36 @@ tester.run("no-time-in-tests", rule, {
       code: 'import { setTimeout as delay } from "node:timers/promises";\nawait delay(0);',
     },
     {
-      name: "a timer that is not a wait",
-      code: "setTimeout(() => controller.abort(), 50);",
+      name: "a zero-delay setTimeout outside a Promise",
+      code: "setTimeout(() => controller.abort(), 0);",
+    },
+    {
+      name: "a setInterval with no delay",
+      code: "const ticking = setInterval(tick);",
+    },
+    {
+      name: "a zero-delay globalThis.setTimeout",
+      code: "globalThis.setTimeout(() => controller.abort(), 0);",
+    },
+    {
+      name: "a setTimeout outside a Promise under fake timers",
+      code: `${vi}it("aborts", () => {\n  vi.useFakeTimers();\n  setTimeout(() => controller.abort(), 50);\n});`,
+    },
+    {
+      name: "a setInterval under fake timers that fake setInterval",
+      code: `${vi}it("ticks", () => {\n  vi.useFakeTimers({ toFake: ["setInterval"] });\n  setInterval(tick, 250);\n});`,
+    },
+    {
+      name: "a globalThis.setTimeout under fake timers",
+      code: `${vi}it("aborts", () => {\n  vi.useFakeTimers({ toFake: ["setTimeout"] });\n  globalThis.setTimeout(() => controller.abort(), 50);\n});`,
+    },
+    {
+      name: "a helper that passes its delay parameter to setInterval, called with none",
+      code: "function every(run, ms = 0) {\n  return setInterval(run, ms);\n}\nevery(tick);",
+    },
+    {
+      name: "a setTimeout on an object of the test's own",
+      code: "clock.setTimeout(() => controller.abort(), 50);",
     },
     {
       name: "a setTimeout of the test's own",
@@ -135,6 +163,41 @@ tester.run("no-time-in-tests", rule, {
     {
       name: "an exported sleep helper",
       code: "export const sleep = (ms) =>\n  new Promise((resolve) => {\n    setTimeout(resolve, ms);\n  });",
+      errors,
+    },
+    {
+      name: "a setTimeout outside a Promise",
+      code: "setTimeout(() => controller.abort(), 50);",
+      errors,
+    },
+    {
+      name: "a setTimeout in a ReadableStream's pull",
+      code: "new ReadableStream({\n  pull: (controller) => {\n    setTimeout(() => controller.close(), 20);\n  },\n});",
+      errors,
+    },
+    {
+      name: "a setInterval with a delay",
+      code: "const sending = setInterval(() => socket.write(piece), 250);",
+      errors,
+    },
+    {
+      name: "a globalThis.setTimeout with a delay",
+      code: "globalThis.setTimeout(() => controller.abort(), 50);",
+      errors,
+    },
+    {
+      name: "a globalThis.setInterval with a delay",
+      code: "globalThis.setInterval(tick, 50);",
+      errors,
+    },
+    {
+      name: "a helper that passes its delay parameter to setInterval",
+      code: "function every(run, ms) {\n  return setInterval(run, ms);\n}\nevery(tick, 100);",
+      errors,
+    },
+    {
+      name: "a setInterval under fake timers that fake only setTimeout",
+      code: `${vi}it("ticks", () => {\n  vi.useFakeTimers({ toFake: ["setTimeout"] });\n  setInterval(tick, 250);\n});`,
       errors,
     },
     {
