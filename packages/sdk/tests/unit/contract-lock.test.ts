@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, onTestFinished } from "vite-plus/test";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { acquireContractLock, readPidFile } from "../../../../scripts/contract-lock.ts";
 
 const fresh = () => {
@@ -26,17 +26,18 @@ describe("the contract lock", () => {
     const lock = fresh();
     mkdirSync(lock);
     writeFileSync(join(lock, "pid"), JSON.stringify({ pid: 1, by: "/elsewhere", since: "then" }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    onTestFinished(() => void vi.useRealTimers());
     const lines: Array<string> = [];
     let release: (() => void) | undefined;
     const waiting = acquireContractLock(lock, { ...fast, log: (line) => lines.push(line) }).then(
       (taken) => (release = taken),
     );
-    await new Promise((done) => {
-      setTimeout(done, 200);
-    });
+    await vi.advanceTimersByTimeAsync(10 * fast.pollMs);
     expect(release).toBeUndefined();
     expect(lines).toEqual([`${lock} is held by pid 1 (/elsewhere) since then; waiting`]);
     rmSync(lock, { recursive: true });
+    await vi.advanceTimersByTimeAsync(fast.pollMs);
     await waiting;
     expect(pidIn(lock)).toBe(process.pid);
     release!();

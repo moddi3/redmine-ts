@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { createServer } from "node:http";
 import { inspect } from "node:util";
 import { RedmineError } from "@redmine-ts/sdk";
@@ -208,13 +209,18 @@ describe.each(echoes)("when Redmine repeats the credential in %s", (name) => {
 });
 
 describe("the CLI's stderr", () => {
+  const logged = new EventTarget();
+
   async function cli(
     argv: Array<string>,
     env: Record<string, string>,
     drive: (lines: Array<string>) => Promise<void>,
   ) {
     const lines: Array<string> = [];
-    vi.spyOn(console, "error").mockImplementation((line: unknown) => void lines.push(String(line)));
+    vi.spyOn(console, "error").mockImplementation((line: unknown) => {
+      lines.push(String(line));
+      logged.dispatchEvent(new Event("line"));
+    });
     for (const [name, value] of Object.entries(env)) {
       vi.stubEnv(name, value);
     }
@@ -238,16 +244,12 @@ describe("the CLI's stderr", () => {
   }
 
   async function until<T>(read: () => T | undefined): Promise<T> {
-    for (let tries = 0; tries < 200; tries++) {
-      const value = read();
+    for (let value = read(); ; value = read()) {
       if (value !== undefined) {
         return value;
       }
-      await new Promise((resolve) => {
-        setTimeout(resolve, 10);
-      });
+      await once(logged, "line");
     }
-    throw new Error("timed out");
   }
 
   it.each(echoes)(
@@ -258,11 +260,10 @@ describe("the CLI's stderr", () => {
         ["--http", "--port", "0"],
         { REDMINE_URL: baseUrl },
         async (lines) => {
-          const url = await until(() =>
-            lines.map((line) => /serving MCP at (\S+)/.exec(line)?.[1]).find(Boolean),
-          );
-          await fetch(toolsList({ "x-redmine-api-key": MARKER }, url));
-          await until(() => lines[1]);
+          const [, url] = /serving MCP at (\S+)/.exec(await until(() => lines[0])) ?? [];
+          expect(url).toBeDefined();
+          await (await fetch(toolsList({ "x-redmine-api-key": MARKER }, url))).text();
+          expect(lines).toHaveLength(2);
         },
       );
       expect(stderr).toMatch(/^redmine-mcp: (Redmine (rejected|answered)|Unexpected response)/m);
@@ -314,11 +315,7 @@ describe("the CLI's stderr", () => {
   ])("refuses a REDMINE_API_KEY with %s inside, and prints none of it", async (_, inside) => {
     const key = `${MARKER.slice(0, 17)}${inside}${MARKER.slice(17)}`;
     try {
-      const stderr = await cli(
-        [],
-        { REDMINE_URL: baseUrl, REDMINE_API_KEY: key },
-        async (lines) => void (await until(() => lines[0])),
-      );
+      const stderr = await cli([], { REDMINE_URL: baseUrl, REDMINE_API_KEY: key }, async () => {});
       expect(stderr).toMatch(/^redmine-mcp: REDMINE_API_KEY /);
       expect(stderr).not.toContain(MARKER.slice(0, 17));
       expect(stderr).not.toContain(MARKER.slice(17));

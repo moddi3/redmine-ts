@@ -1,9 +1,11 @@
-import type { CallOptions } from "../../../src/core/config.ts";
+import type { CallOptions, RedmineConfig } from "../../../src/core/config.ts";
+import type { Download } from "../../../src/core/files.ts";
 import type { Listing } from "../../../src/core/listing.ts";
 import type { Op, ResponseShape, ReturnOf, SlotTable } from "../../../src/core/op.ts";
 import { isRecord, own } from "../../../src/core/util.ts";
 import type { planRequest } from "../../../src/core/wire.ts";
 import type { RedmineVersion } from "../../../src/generated/versions.ts";
+import { createClient } from "../../../src/redmine.ts";
 import type { Core, Extras } from "../../../src/redmine.ts";
 
 const defaults = {
@@ -19,19 +21,24 @@ const defaults = {
   stability: "stable",
 } as const;
 
-export type FixtureOp<R extends ResponseShape = ResponseShape> = Op<
-  string,
-  Parameters<typeof planRequest>[2],
-  R extends { kind: "list" } ? Listing<unknown> : Promise<unknown>
->;
+type PlanInput = Parameters<typeof planRequest>[2];
 
-function op<const R extends ResponseShape>(
-  fields: Pick<Op, "id" | "method" | "path"> & { response: R } & Partial<FixtureOp<R>>,
-): FixtureOp<R> {
+type Returned<R extends ResponseShape> = R extends { kind: "list" }
+  ? Listing<unknown>
+  : Promise<unknown>;
+
+function op<const R extends ResponseShape, In = PlanInput, Ret = Returned<R>>(
+  fields: Pick<Op, "id" | "method" | "path"> & { response: R } & Partial<Op<string, In, Ret>>,
+): Op<string, In, Ret> {
   return { ...defaults, ...fields };
 }
 
-const getIssue = op({
+type Binary = { readonly kind: "binary" };
+
+const getIssue = op<
+  { readonly kind: "item"; readonly unwrap: "issue" },
+  { issue_id: number; include?: ReadonlyArray<string> }
+>({
   id: "getIssue",
   method: "GET",
   path: "issues/{issue_id}.json",
@@ -105,7 +112,11 @@ const getTimeEntries = op({
   response: { kind: "list", items: "time_entries", paged: true },
 });
 
-const updateIssue = op({
+const updateIssue = op<
+  { readonly kind: "empty" },
+  { issue_id: number; status_id?: number; notes?: string },
+  Promise<void>
+>({
   id: "updateIssue",
   method: "PUT",
   path: "issues/{issue_id}.json",
@@ -254,7 +265,11 @@ const uploadAttachmentFile = op({
   safety: "write",
 });
 
-const downloadAttachmentFile = op({
+const downloadAttachmentFile = op<
+  Binary,
+  { attachment_id: number; filename: string },
+  Promise<Download>
+>({
   id: "downloadAttachmentFile",
   method: "GET",
   path: "attachments/download/{attachment_id}/{filename}",
@@ -262,7 +277,7 @@ const downloadAttachmentFile = op({
   response: { kind: "binary" },
 });
 
-const downloadThumbnail = op({
+const downloadThumbnail = op<Binary, { attachment_id: number; size?: number }, Promise<Download>>({
   id: "downloadThumbnail",
   method: "GET",
   path: "attachments/thumbnail/{attachment_id}",
@@ -327,7 +342,7 @@ export const ops = {
   getCurrentUser,
 } satisfies Readonly<Record<string, Op>>;
 
-export const SLOTS = {
+const SLOTS = {
   issues: {
     get: getIssue,
     list: getIssues,
@@ -348,10 +363,6 @@ const EXTRA_VERBS = { issues: ["transition"], attachments: ["upload", "download"
 
 type Slots = typeof SLOTS;
 
-/**
- * A client built while `vi.mock` swaps the generated ops and slots for this registry. Inputs stay
- * `unknown` so a test can send what the runtime must refuse; extras keep their real signatures.
- */
 export type FixtureRedmine = {
   [N in keyof Slots]: {
     [V in keyof Slots[N]]: (input?: unknown, options?: CallOptions) => ReturnOf<Slots[N][V]>;
@@ -379,10 +390,10 @@ function isFixtureRedmine(value: unknown): value is FixtureRedmine {
   );
 }
 
-/** Checks that `client` carries every slot and extra of this registry, and types it that way. */
-export function asFixtureRedmine(client: unknown): FixtureRedmine {
+export function createFixtureRedmine(config: RedmineConfig): FixtureRedmine {
+  const client: unknown = createClient(config, { ops, slots: SLOTS });
   if (!isFixtureRedmine(client)) {
-    throw new TypeError("the client was not built from the fixture registry");
+    throw new TypeError("the client lacks a slot or an extra of the fixture registry");
   }
   return client;
 }

@@ -1,27 +1,10 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assert, describe, expect, onTestFinished, test, vi } from "vite-plus/test";
+import { assert, describe, expect, onTestFinished, test } from "vite-plus/test";
 import { createRedmineTools } from "../../src/index.ts";
 import type { RedmineToolsOptions } from "../../src/index.ts";
 import { localFiles } from "../../src/node.ts";
-
-/**
- * The SDK asks for a file with an Accept header of its own choosing. These tests send downloads with another
- * one, so they fail if a file's bytes depend on that header.
- */
-vi.mock(import("../../../sdk/src/core/wire.ts"), async (importOriginal) => {
-  const wire = await importOriginal();
-  return {
-    ...wire,
-    planRequest: (...args: Parameters<typeof wire.planRequest>) => {
-      const plan = wire.planRequest(...args);
-      return plan.headers.Accept === "*/*"
-        ? { ...plan, headers: { ...plan.headers, Accept: "application/octet-stream" } }
-        : plan;
-    },
-  };
-});
 
 const CREDENTIAL = "0d1e2a3d4b5e6e7f8a9b0c1d2e3f4a5b6c7d8e9f";
 const HIDDEN = "[hidden by @redmine-ts/toolkit]";

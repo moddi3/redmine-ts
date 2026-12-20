@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { Auth, SdkEvent } from "../../src/core/config.ts";
-import type { Download } from "../../src/core/files.ts";
-import { createRedmine } from "../../src/redmine.ts";
+import { createRedmine } from "../../src/index.ts";
 import { BASE_URL, failure, fakeFetch, json, testEngine } from "./fixtures/fake-fetch.ts";
 import type { Responder } from "./fixtures/fake-fetch.ts";
 import { ops } from "./fixtures/registry.ts";
@@ -120,11 +119,10 @@ describe("a download redirected outside baseUrl", () => {
             : to(`https://storage.test/signed?sig=${SIGNATURE}&expires=1`),
       { auth: { apiKey: KEY }, onEvent: (event) => events.push(event) },
     );
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the test engine returns unknown; this op returns a Download
-    const download = (await call(ops.downloadAttachmentFile, {
+    const download = await call(ops.downloadAttachmentFile, {
       attachment_id: 7,
       filename: "a.txt",
-    })) as Download;
+    });
 
     expect(new TextDecoder().decode(await download.bytes())).toBe("file bytes");
     expect(requests.map((r) => r.url.searchParams.get("sig"))).toEqual([

@@ -108,6 +108,7 @@ describe("reading a file of the files directory", () => {
     await expect(file.bytes()).rejects.toThrow("changed while it was read");
   });
 
+  // Root opens a file of mode 000, so this runs only as another user.
   it.skipIf(process.getuid?.() === 0)(
     "refuses a file it cannot open, naming the error",
     async () => {

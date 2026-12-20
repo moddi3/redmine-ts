@@ -4,7 +4,6 @@ import { afterEach, describe, expect, test } from "vite-plus/test";
 import { resolveConfig } from "../../src/core/config.ts";
 import type { Auth, RedmineConfig, SdkEvent } from "../../src/core/config.ts";
 import { createEngine } from "../../src/core/engine.ts";
-import type { Download } from "../../src/core/files.ts";
 import { portOf } from "../input.ts";
 import { failure } from "./fixtures/fake-fetch.ts";
 import { ops } from "./fixtures/registry.ts";
@@ -397,11 +396,10 @@ describe("attachment downloads", () => {
             ? to("https://cdn.test/signed?sig=2", 307)
             : { status: 200, headers: { "content-type": "image/png" }, body: "file bytes" },
         );
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the engine returns unknown here; these ops return a Download
-        const download = (await engineAt(`${server.origin}/redmine`, {
+        const download = await engineAt(`${server.origin}/redmine`, {
           auth,
           fetch: tls.fetch,
-        }).call(op, input)) as Download;
+        }).call(op, input);
 
         expect(new TextDecoder().decode(await download.bytes())).toBe("file bytes");
         expect(server.seen[0]?.headers).toMatchObject(
@@ -498,11 +496,10 @@ describe("attachment downloads", () => {
         ? { status: 200, body: "file bytes" }
         : to("/redmine/attachments/download/7/b.txt"),
     );
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the engine returns unknown here; this op returns a Download
-    const download = (await engineAt(`${server.origin}/redmine`).call(ops.downloadAttachmentFile, {
+    const download = await engineAt(`${server.origin}/redmine`).call(ops.downloadAttachmentFile, {
       attachment_id: 7,
       filename: "a.txt",
-    })) as Download;
+    });
 
     expect(new TextDecoder().decode(await download.bytes())).toBe("file bytes");
     expect(server.seen.map((s) => [s.path, s.headers["x-redmine-api-key"]])).toEqual([

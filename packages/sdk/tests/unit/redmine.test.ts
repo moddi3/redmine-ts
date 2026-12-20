@@ -1,7 +1,6 @@
-import { describe, expect, test, vi } from "vite-plus/test";
+import { describe, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { RedmineError } from "../../src/core/errors.ts";
 import type { RedmineConfig } from "../../src/core/config.ts";
-import { createRedmine } from "../../src/redmine.ts";
 import {
   BASE_URL,
   empty,
@@ -14,17 +13,10 @@ import {
   json,
   keyOf,
   sequence,
-  sleep,
+  turns,
 } from "./fixtures/fake-fetch.ts";
 import type { Responder } from "./fixtures/fake-fetch.ts";
-import { asFixtureRedmine } from "./fixtures/registry.ts";
-
-vi.mock("../../src/generated/ops.ts", async () => ({
-  ops: (await import("./fixtures/registry.ts")).ops,
-}));
-vi.mock("../../src/generated/slots.ts", async () => ({
-  SLOTS: (await import("./fixtures/registry.ts")).SLOTS,
-}));
+import { createFixtureRedmine } from "./fixtures/registry.ts";
 
 const issue = { id: 42, subject: "Printer on fire" };
 const journalsNewestFirst = [
@@ -34,15 +26,13 @@ const journalsNewestFirst = [
 
 function client(respond: Responder, config: Partial<RedmineConfig> = {}) {
   const fake = fakeFetch(respond);
-  const rm = asFixtureRedmine(
-    createRedmine({
-      baseUrl: BASE_URL,
-      auth: { apiKey: "secret-key" },
-      fetch: fake.fetch,
-      retry: { attempts: 2, baseMs: 1, maxMs: 5 },
-      ...config,
-    }),
-  );
+  const rm = createFixtureRedmine({
+    baseUrl: BASE_URL,
+    auth: { apiKey: "secret-key" },
+    fetch: fake.fetch,
+    retry: { attempts: 2, baseMs: 1, maxMs: 5 },
+    ...config,
+  });
   return { rm, requests: fake.requests };
 }
 
@@ -280,7 +270,7 @@ describe("rm.with", () => {
     const { rm } = client(
       keyOf("admin", async () => {
         peak = Math.max(peak, ++inFlight);
-        await sleep(5);
+        await turns(5);
         inFlight--;
         return json({ issue });
       }),
@@ -302,7 +292,7 @@ describe("rm.with", () => {
     const counted = (via: Array<string>, name: string) => async () => {
       via.push(name);
       peak = Math.max(peak, ++inFlight);
-      await sleep(5);
+      await turns(5);
       inFlight--;
       return json({ issue });
     };
@@ -718,33 +708,46 @@ describe("attachments", () => {
     expect(requests[1]?.url.href).toBe(`${BASE_URL}/attachments/thumbnail/9`);
   });
 
-  function slowBody(request: { signal: AbortSignal }, afterMs: number): Response {
-    return new Response(
+  function heldBody(request: { signal: AbortSignal }) {
+    let release = (): void => undefined;
+    const response = new Response(
       new ReadableStream<Uint8Array>({
         start(controller) {
-          const timer = setTimeout(() => {
+          release = () => {
             controller.enqueue(bytes);
             controller.close();
-          }, afterMs);
+          };
           request.signal.addEventListener("abort", () => {
-            clearTimeout(timer);
             controller.error(request.signal.reason);
           });
         },
       }),
     );
+    return { response, release: () => release() };
   }
 
   test("the timeout covers the request until headers arrive, not the body", async () => {
-    const { rm } = client((request) => slowBody(request, 60), { timeoutMs: 20 });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const held: Array<ReturnType<typeof heldBody>> = [];
+    const { rm } = client(
+      (request) => {
+        const body = heldBody(request);
+        held.push(body);
+        return body.response;
+      },
+      { timeoutMs: 20 },
+    );
     const file = await rm.attachments.download({ id: 1, filename: "a.bin" });
+    await vi.advanceTimersByTimeAsync(60);
+    held[0]?.release();
 
     expect([...(await file.bytes())]).toEqual([1, 2, 3, 4]);
   });
 
   test("the caller's signal still cancels the body stream after headers", async () => {
     const controller = new AbortController();
-    const { rm } = client((request) => slowBody(request, 500));
+    const { rm } = client((request) => heldBody(request).response);
     const file = await rm.attachments.download(
       { id: 1, filename: "a.bin" },
       { signal: controller.signal },
@@ -761,7 +764,7 @@ describe("attachments", () => {
   test("the concurrency slot is free once headers arrive", async () => {
     const { rm, requests } = client(
       (request) =>
-        request.url.pathname.includes("download") ? slowBody(request, 10_000) : json({ issue }),
+        request.url.pathname.includes("download") ? heldBody(request).response : json({ issue }),
       { maxConcurrent: 1 },
     );
     const controller = new AbortController();

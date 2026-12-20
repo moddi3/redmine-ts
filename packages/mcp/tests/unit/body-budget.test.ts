@@ -3,22 +3,24 @@ import { createServer } from "node:http";
 import { connect as tcp } from "node:net";
 import type { Socket } from "node:net";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { createBodyBudget } from "../../src/body-budget.ts";
 import type { BodyBudget } from "../../src/body-budget.ts";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { toNodeListener } from "../../src/node-http.ts";
 import { asInput, portOf } from "../../../toolkit/tests/input.ts";
+import { watchBodyReads } from "./body-reads.ts";
+import type { BodyReads } from "./body-reads.ts";
 
 const KiB = 1024;
 const publicUrl = "http://localhost:3737/mcp";
 const head = '{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"pad":"';
 const tail = '"}}';
 const toolsList = (pad: number) => head + "x".repeat(pad) + tail;
-const sleep = (ms: number) =>
+const turn = () =>
   new Promise((resolve) => {
-    setTimeout(resolve, ms);
+    setImmediate(resolve);
   });
 
 afterEach(() => void vi.restoreAllMocks());
@@ -74,6 +76,11 @@ function upload(headers: Record<string, string> = { "x-redmine-api-key": "good-k
   });
   return {
     request,
+    allSentRead: async () => {
+      while ((body.desiredSize ?? 0) <= 0) {
+        await turn();
+      }
+    },
     send: (text: string) => body.enqueue(encoder.encode(text)),
     sendBytes: (bytes: Uint8Array) => body.enqueue(bytes),
     end: () => body.close(),
@@ -132,7 +139,7 @@ describe("the budget for request bodies in flight", () => {
     const stalled = upload();
     const dropped = handle(stalled.request);
     stalled.send(head + "x".repeat(200 * KiB));
-    await sleep(50);
+    await stalled.allSentRead();
     advanceClockPastStall();
     const arriving = await handle(whole(toolsList(250 * KiB)));
     expect(arriving.status).toBe(200);
@@ -149,10 +156,10 @@ describe("the budget for request bodies in flight", () => {
     const moving = upload();
     const served = handle(moving.request);
     moving.send(head + "x".repeat(200 * KiB));
-    await sleep(50);
+    await moving.allSentRead();
     advanceClockPastStall();
     moving.send("x".repeat(130 * KiB));
-    await sleep(20);
+    await moving.allSentRead();
     expect(await refusal(await handle(whole(toolsList(100 * KiB))))).toMatchObject({
       status: 503,
       connection: null,
@@ -173,7 +180,7 @@ describe("the budget for request bodies in flight", () => {
     const leaving = upload();
     const left = handle(leaving.request);
     leaving.send(head + "x".repeat(200 * KiB));
-    await sleep(50);
+    await leaving.allSentRead();
     leaving.leave();
     expect(await refusal(await left)).toMatchObject({
       status: 400,
@@ -261,12 +268,12 @@ describe("the budget for request bodies in flight", () => {
     const first = upload();
     const firstDone = handle(first.request);
     first.send(head + "x".repeat(164 * KiB));
-    await sleep(50);
+    await first.allSentRead();
     now += 1000;
     const second = upload();
     const secondDone = handle(second.request);
     second.send(head + "x".repeat(164 * KiB));
-    await sleep(50);
+    await second.allSentRead();
     now += 6000;
     expect((await handle(whole(toolsList(214 * KiB)))).status).toBe(200);
     expect((await firstDone).status).toBe(408);
@@ -283,7 +290,7 @@ describe("the budget for request bodies in flight", () => {
     const partway = upload();
     const refused = handle(partway.request);
     partway.send(head + "x".repeat(164 * KiB));
-    await sleep(50);
+    await partway.allSentRead();
     partway.send("x".repeat(100 * KiB));
     expect(await refusal(await refused)).toMatchObject({ status: 503, retryAfter: "5" });
     growing.send(tail);
@@ -292,12 +299,18 @@ describe("the budget for request bodies in flight", () => {
   });
 
   it("answers 408 at the deadline to a stalled body nobody needs the room of, and frees what it held", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
     const { handle, errors } = handler({ maxBodyBytesInFlight: 300 * KiB, bodyTimeoutMs: 300 });
     const stalled = upload();
-    const started = Date.now();
-    const dropped = handle(stalled.request);
+    let answer: Response | undefined;
+    void handle(stalled.request).then((response) => (answer = response));
     stalled.send(head + "x".repeat(264 * KiB));
-    expect(await refusal(await dropped)).toMatchObject({
+    await stalled.allSentRead();
+    await vi.advanceTimersByTimeAsync(299);
+    expect(answer).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await refusal(answer!)).toMatchObject({
       status: 408,
       connection: null,
       body: {
@@ -305,8 +318,6 @@ describe("the budget for request bodies in flight", () => {
         error: { message: "The request body took longer than 0.3 seconds to arrive." },
       },
     });
-    // setTimeout counts from the event loop's cached clock, which can lag Date.now() by a few ms.
-    expect(Date.now() - started).toBeGreaterThanOrEqual(290);
     expect(errors).toEqual(["The request body took longer than 0.3 seconds to arrive."]);
     expect((await handle(whole(toolsList(350 * KiB)))).status).toBe(200);
   });
@@ -362,28 +373,24 @@ describe("the budget for request bodies in flight", () => {
     ["invalid UTF-8", badUtf8(10), 200],
     ["invalid UTF-8 past 64 KiB", badUtf8(100 * KiB), 200],
     ["a batch of 101", batch, 400],
-  ])(
-    "answers %s as main does, whole or two bytes at a time",
-    async (_, body, status) => {
-      const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
-      const { handle } = handler({ publicUrl, verifier });
-      for (const headers of Object.values(credentials)) {
-        for (const size of [bytes.byteLength || 1, 2]) {
-          const sent = upload(headers);
-          for (let at = 0; at < bytes.byteLength; at += size) {
-            sent.sendBytes(bytes.subarray(at, at + size));
-          }
-          sent.end();
-          expect({ headers, size, status: (await handle(sent.request)).status }).toEqual({
-            headers,
-            size,
-            status,
-          });
+  ])("answers %s as main does, whole or two bytes at a time", async (_, body, status) => {
+    const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
+    const { handle } = handler({ publicUrl, verifier });
+    for (const headers of Object.values(credentials)) {
+      for (const size of [bytes.byteLength || 1, 2]) {
+        const sent = upload(headers);
+        for (let at = 0; at < bytes.byteLength; at += size) {
+          sent.sendBytes(bytes.subarray(at, at + size));
         }
+        sent.end();
+        expect({ headers, size, status: (await handle(sent.request)).status }).toEqual({
+          headers,
+          size,
+          status,
+        });
       }
-    },
-    20_000,
-  );
+    }
+  });
 
   it("answers a large body of invalid UTF-8 that is not JSON from the bytes sent, as main does", async () => {
     const { handle } = handler();
@@ -404,7 +411,7 @@ describe("the budget for request bodies in flight", () => {
     const answers = uploads.map((sent) => handle(sent.request));
     for (const sent of uploads) {
       sent.sendBytes(piece);
-      await sleep(20);
+      await sent.allSentRead();
     }
     expect((await answers[4]!).status).toBe(503);
     expect(errors).toEqual([
@@ -414,7 +421,7 @@ describe("the budget for request bodies in flight", () => {
       sent.leave();
     }
     await Promise.all(answers);
-  }, 10_000);
+  });
 
   it("gives a body 300 seconds by default", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -443,12 +450,9 @@ describe("the budget for request bodies in flight", () => {
     let close: (() => void) | undefined;
     afterEach(() => close?.());
 
-    async function listen(options: Partial<RedmineMcpHandlerOptions>, keepAliveTimeout?: number) {
-      const { handle } = handler(options);
+    async function listen(options: Partial<RedmineMcpHandlerOptions>) {
+      const { handle, bodies } = watchBodyReads(handler(options).handle);
       const server = createServer(toNodeListener(handle, () => undefined));
-      if (keepAliveTimeout !== undefined) {
-        server.keepAliveTimeout = keepAliveTimeout;
-      }
       server.listen(0, "127.0.0.1");
       await once(server, "listening");
       close = () => {
@@ -474,20 +478,33 @@ describe("the budget for request bodies in flight", () => {
         };
         return { socket, answered };
       };
-      return { port, open };
+      return { port, open, bodies };
     }
 
     const chunk = (text: string) => `${text.length.toString(16)}\r\n${text}\r\n`;
 
-    /** Node closes it once it has read nothing for keepAliveTimeout plus a second. */
-    async function closedWhileSending(socket: Socket, piece: string): Promise<number> {
-      const answeredAt = Date.now();
-      const sending = setInterval(() => socket.write(piece), 250);
-      await new Promise((resolve) => {
-        socket.once("close", resolve);
+    const written = (socket: Socket, text: string) =>
+      new Promise<void>((resolve, reject) => {
+        socket.write(text, (error) => (error ? reject(error) : resolve()));
       });
-      clearInterval(sending);
-      return Date.now() - answeredAt;
+
+    async function lingers(
+      socket: Socket,
+      body: BodyReads | undefined,
+      sent: number,
+      frame: (text: string) => string,
+    ): Promise<void> {
+      const piece = "x".repeat(KiB);
+      await written(socket, frame(piece));
+      await body?.readTo(sent + KiB);
+      expect(body).toMatchObject({ read: sent + KiB, cancelled: false });
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(body?.cancelled).toBe(false);
+      await written(socket, frame(piece));
+      await body?.readTo(sent + 2 * KiB);
+      expect(body).toMatchObject({ read: sent + 2 * KiB, cancelled: false });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(body?.cancelled).toBe(true);
     }
 
     it("answers 413 by declared length to a fetch() still sending the body, every time", async () => {
@@ -510,7 +527,7 @@ describe("the budget for request bodies in flight", () => {
           body: { id: null, error: { message: expect.stringContaining("Payload Too Large") } },
         });
       }
-    }, 30_000);
+    });
 
     it("reads the rest of a body refused mid-read, so the connection serves the next request", async () => {
       const { open } = await listen({ maxBodyBytesInFlight: 0 });
@@ -525,32 +542,39 @@ describe("the budget for request bodies in flight", () => {
           `X-Redmine-API-Key: good-key\r\nContent-Length: ${small.length}\r\n\r\n${small}`,
       );
       expect((await answered(2)).split("HTTP/1.1 ")[2]).toMatch(/^200 /);
-    }, 3000);
+    });
 
     it("reads and drops a body refused with 413 for 5 seconds, then stops reading it", async () => {
-      const { open } = await listen({ maxBodyBytesInFlight: 0 }, 1000);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      onTestFinished(() => void vi.useRealTimers());
+      const { open, bodies } = await listen({ maxBodyBytesInFlight: 0 });
       const { socket, answered } = open("Transfer-Encoding: chunked\r\n");
-      socket.write(chunk(head + "x".repeat(100 * KiB)));
+      const first = head + "x".repeat(100 * KiB);
+      socket.write(chunk(first));
       expect(await answered(1)).toMatch(/^HTTP\/1\.1 413 /);
-      const closed = await closedWhileSending(socket, chunk("x".repeat(KiB)));
-      expect(closed).toBeGreaterThan(4500);
-      expect(closed).toBeLessThan(8500);
-    }, 12_000);
+      await lingers(socket, bodies[0], first.length, chunk);
+    });
 
     it("reads and drops a body refused with 503 for 5 seconds, then stops reading it", async () => {
-      const { open } = await listen({ maxBodyBytesInFlight: 100 * KiB }, 1000);
-      const holding = open(`Content-Length: ${160 * KiB}\r\n`);
-      holding.socket.write(head + "x".repeat(154 * KiB));
-      await sleep(100);
-      const { socket, answered } = open(`Content-Length: ${160 * KiB}\r\n`);
-      socket.write(head + "x".repeat(84 * KiB));
-      const answer = await answered(1);
-      expect(answer).toMatch(/^HTTP\/1\.1 503 /);
-      expect(answer.toLowerCase()).toContain("retry-after: 5");
-      const closed = await closedWhileSending(socket, "x".repeat(KiB));
-      expect(closed).toBeGreaterThan(4500);
-      expect(closed).toBeLessThan(8500);
-    }, 12_000);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      onTestFinished(() => void vi.useRealTimers());
+      const budget = 100 * KiB;
+      const free = 64 * KiB;
+      const chargedPercentOfBudget = (percent: number) => free + (budget * percent) / 100;
+      const { open, bodies } = await listen({ maxBodyBytesInFlight: budget });
+      const uploads = [chargedPercentOfBudget(90), chargedPercentOfBudget(20)].map((size) => {
+        const sent = open(`Content-Length: ${160 * KiB}\r\n`);
+        sent.socket.write(head + "x".repeat(size));
+        return { ...sent, size };
+      });
+      const refused = await Promise.race(
+        uploads.map(async (sent) => ({ ...sent, answer: await sent.answered(1) })),
+      );
+      expect(refused.answer).toMatch(/^HTTP\/1\.1 503 /);
+      expect(refused.answer.toLowerCase()).toContain("retry-after: 5");
+      const body = bodies.find(({ status }) => status === 503);
+      await lingers(refused.socket, body, head.length + refused.size, (text) => text);
+    });
   });
 });
 
@@ -559,10 +583,6 @@ describe("the buffer a body is charged for", () => {
   const free = 64 * KiB;
   const budget = (limit: number, maxBody = 8 * MiB) =>
     createBodyBudget({ limit, timeoutMs: 60_000, maxBody, free });
-  const settle = () =>
-    new Promise((resolve) => {
-      setImmediate(resolve);
-    });
 
   function arriving(budget: BodyBudget, declared?: number) {
     let body!: ReadableStreamDefaultController<Uint8Array>;
@@ -578,7 +598,7 @@ describe("the buffer a body is charged for", () => {
         for (const size of sizes) {
           body.enqueue(new Uint8Array(size));
         }
-        await settle();
+        await turn();
       },
       end: () => body.close(),
     };
@@ -682,6 +702,29 @@ describe("the buffer a body is charged for", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("reads and drops a refused body for 5 seconds, then cancels it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    let cancelled = false;
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    const stream = new ReadableStream<Uint8Array>({
+      start: (controller) => void (body = controller),
+      cancel: () => void (cancelled = true),
+    });
+    const read = budget(0).read(new Headers(), stream);
+    body.enqueue(new Uint8Array(free + 1));
+    expect(await read).toMatchObject({ kind: "refused" });
+    await vi.advanceTimersByTimeAsync(4999);
+    body.enqueue(new Uint8Array(KiB));
+    await turn();
+    expect({ cancelled, unread: 1 - (body.desiredSize ?? 0) }).toEqual({
+      cancelled: false,
+      unread: 0,
+    });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(cancelled).toBe(true);
   });
 
   describe("when another body needs the room", () => {

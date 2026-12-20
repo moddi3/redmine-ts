@@ -6,7 +6,7 @@ import {
 } from "@modelcontextprotocol/client";
 import type { AuthProvider } from "@modelcontextprotocol/client";
 import { Server } from "@modelcontextprotocol/server";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerGrant, BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { texts } from "../connect.ts";
@@ -41,19 +41,20 @@ const revokedChallenge = `Bearer error="invalid_token", error_description="Redmi
 const scopeChallenge = (scopes: string, needed: string) =>
   `Bearer error="insufficient_scope", error_description="This request needs ${needed}, which the sign-in did not grant. Sign in again and allow it.", scope="${scopes}", resource_metadata="${publicUrl}/.well-known/oauth-protected-resource"`;
 
+const yieldToRequestsInFlight = () =>
+  new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
+
 /**
  * Like Redmine 6.1 and 7.0, it answers 401 to my/page.js and my/page.JSON for any credential,
  * because neither is a path of its API.
  */
-const REDMINE_LATENCY_MS = 5;
-
 function fakeRedmine() {
   const seen: Array<string | null> = [];
   const requests: Array<string> = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, REDMINE_LATENCY_MS);
-    });
+    await yieldToRequestsInFlight();
     const request = new Request(input, init);
     const authorization = request.headers.get("authorization");
     const path = new URL(request.url).pathname;
@@ -536,6 +537,8 @@ describe("a bearer subscriptions/listen", () => {
       .spyOn(Server.prototype, "getCapabilities")
       .mockReturnValue({ tools: { listChanged: true } });
     try {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      onTestFinished(() => void vi.useRealTimers());
       const { send } = gated();
       const response = await send(
         { ...listen.headers, Authorization: "Bearer alice" },
@@ -545,13 +548,10 @@ describe("a bearer subscriptions/listen", () => {
       const reader = response.body!.getReader();
       const first = new TextDecoder().decode((await reader.read()).value);
       expect(first).toContain("notifications/subscriptions/acknowledged");
-      const next = await Promise.race([
-        reader.read().then(() => "more"),
-        new Promise((resolve) => {
-          setTimeout(() => resolve("still open"), 100);
-        }),
-      ]);
-      expect(next).toBe("still open");
+      let more = false;
+      void reader.read().then(() => (more = true));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(more).toBe(false);
       await reader.cancel();
     } finally {
       honoring.mockRestore();

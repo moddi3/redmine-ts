@@ -1,5 +1,18 @@
+import type { Access, RedmineConfig } from "./core/config.ts";
+import { ops } from "./generated/ops.ts";
+import { SLOTS } from "./generated/slots.ts";
+import type { LatestVersion, RedmineVersion } from "./generated/versions.ts";
+import { createClient } from "./redmine.ts";
+import type { Redmine } from "./redmine.ts";
+
+export function createRedmine<
+  const V extends RedmineVersion = LatestVersion,
+  const A extends Access = "full",
+>(config: RedmineConfig<V, A>): Redmine<V, A> {
+  return createClient(config, { ops, slots: SLOTS });
+}
+
 export { ACCESS_MODES, isAtLeastAsStrict } from "./core/config.ts";
-export { createRedmine } from "./redmine.ts";
 export type { ArrayFormat, Core, Extras, RawRequest, Redmine } from "./redmine.ts";
 export type {
   Access,

@@ -27,7 +27,7 @@ export default {
     {
       name: "engine-imports-no-generated-operations",
       comment:
-        "The engine never imports generated operation data; redmine.ts hands it to the engine. " +
+        "The engine never imports generated operation data; index.ts hands it to the engine through redmine.ts. " +
         "core/ may take the version ladder from generated/versions.ts and types from generated/schemas.ts.",
       severity: "error",
       from: { path: "^packages/sdk/src/core/" },

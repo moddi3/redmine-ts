@@ -18,7 +18,7 @@ const MATCHES_NOTHING = "source-imports-no-dist";
 /** Edges that only a working resolver finds: a path alias, an `imports` alias, a type-only import. */
 const KNOWN_EDGES = [
   ["packages/mcp/src/server.ts", "packages/toolkit/src/index.ts", "aliased-tsconfig-paths"],
-  ["packages/toolkit/src/tool-layer.ts", "packages/toolkit/src/validator/ajv.ts", "aliased"],
+  ["packages/toolkit/src/index.ts", "packages/toolkit/src/validator/ajv.ts", "aliased"],
   ["packages/sdk/src/core/files.ts", "packages/sdk/src/generated/schemas.ts", "type-only"],
 ] as const;
 

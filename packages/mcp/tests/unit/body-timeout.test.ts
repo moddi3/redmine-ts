@@ -1,20 +1,42 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { connect as dial } from "node:net";
+import type { Socket } from "node:net";
 import { Server } from "@modelcontextprotocol/server";
 import * as fc from "fast-check";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { createRedmineMcpHandler } from "../../src/index.ts";
 import type { BearerVerifier, RedmineMcpHandlerOptions } from "../../src/index.ts";
 import { toNodeListener } from "../../src/node-http.ts";
 import { asInput, portOf } from "../../../toolkit/tests/input.ts";
 import { settings } from "../../../sdk/tests/properties.ts";
+import { watchBodyReads } from "./body-reads.ts";
 
-const sleep = (ms: number) =>
-  new Promise((resolve) => {
+const fakeClockDelay = (ms: number) =>
+  new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
   });
 const publicUrl = "http://localhost:3737/mcp";
+
+async function whileClockRuns<T>(event: Promise<T>): Promise<T> {
+  let done = false;
+  void event.then(
+    () => (done = true),
+    () => (done = true),
+  );
+  while (!done) {
+    await vi.advanceTimersByTimeAsync(10);
+    await new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+  }
+  return event;
+}
+
+const written = (socket: Socket, text: string) =>
+  new Promise<void>((resolve, reject) => {
+    socket.write(text, (error) => (error ? reject(error) : resolve()));
+  });
 
 const verifier: BearerVerifier = {
   issuer: "https://auth.example.com",
@@ -41,7 +63,7 @@ function handler(options: Partial<RedmineMcpHandlerOptions> = {}, slowMs = 0) {
     if (new URL(request.url).pathname === "/users/current.json") {
       return Response.json({ user: { id: 1, login: "alice", admin: false } });
     }
-    await sleep(slowMs);
+    await fakeClockDelay(slowMs);
     return Response.json({ issue_statuses: [{ id: 1, name: "New", is_closed: false }] });
   };
   const handle = createRedmineMcpHandler({
@@ -58,11 +80,12 @@ const credentials = {
   bearer: { authorization: "Bearer alice" },
 };
 
-interface Pause {
-  pauseMs: number;
-}
+type Pause = () => Promise<void>;
 
-const pause = (pauseMs: number): Pause => ({ pauseMs });
+const pause =
+  (ms: number): Pause =>
+  () =>
+    fakeClockDelay(ms);
 
 function post(
   headers: Record<string, string>,
@@ -85,7 +108,7 @@ function post(
           if (typeof part === "string") {
             controller.enqueue(encoder.encode(part));
           } else {
-            await sleep(part.pauseMs);
+            await part();
           }
         }
         if (end) {
@@ -140,18 +163,29 @@ describe("a request body that does not arrive in time", () => {
   );
 
   it("gets 408 for a body that keeps trickling past the limit", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
     const { handle } = handler({ bodyTimeoutMs: 300 });
     const trickle = [stalledUpload, ...Array.from({ length: 20 }, () => [pause(50), "A"]).flat()];
-    const response = await handle(post(credentials.key, trickle, { end: false }));
-    expect(response.status).toBe(408);
+    let answer: Response | undefined;
+    void handle(post(credentials.key, trickle, { end: false })).then((response) => {
+      answer = response;
+    });
+    await vi.advanceTimersByTimeAsync(299);
+    expect(answer).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(answer?.status).toBe(408);
   });
 
   it.each(Object.entries(credentials))(
     "gets 408 for a %s request that sends no body at all",
     async (_, headers) => {
+      vi.useFakeTimers();
+      onTestFinished(() => void vi.useRealTimers());
       const { handle } = handler({ publicUrl, verifier, bodyTimeoutMs: 300 });
-      const response = await handle(post(headers, [], { end: false }));
-      expect(response.status).toBe(408);
+      const answer = handle(post(headers, [], { end: false }));
+      await vi.advanceTimersByTimeAsync(300);
+      expect((await answer).status).toBe(408);
     },
   );
 
@@ -166,8 +200,10 @@ describe("a request body that does not arrive in time", () => {
 
 describe("a request body that arrives in time", () => {
   it("is served though it pauses, once the key check passes", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
     const { handle } = handler({ bodyTimeoutMs: 10_000 });
-    const response = await handle(
+    const answer = handle(
       post(credentials.key, [
         toolsList.slice(0, 30),
         pause(700),
@@ -176,6 +212,8 @@ describe("a request body that arrives in time", () => {
         toolsList.slice(50),
       ]),
     );
+    await vi.advanceTimersByTimeAsync(1400);
+    const response = await answer;
     expect(response.status).toBe(200);
     expect(await response.text()).toContain("attachments_upload");
   });
@@ -202,6 +240,8 @@ describe("a request body that arrives in time", () => {
     ["past the limit", { bodyTimeoutMs: 50 }],
     ["with a budget of 0", { maxBodyBytesInFlight: 0 }],
   ])("keeps a 2026-07-28 subscriptions/listen stream open %s", async (_, options) => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
     const honoring = vi
       .spyOn(Server.prototype, "getCapabilities")
       .mockReturnValue({ tools: { listChanged: true } });
@@ -238,11 +278,10 @@ describe("a request body that arrives in time", () => {
       expect(new TextDecoder().decode((await reader.read()).value)).toContain(
         "notifications/subscriptions/acknowledged",
       );
-      const next = await Promise.race([
-        reader.read().then(() => "more"),
-        sleep(300).then(() => "still open"),
-      ]);
-      expect(next).toBe("still open");
+      let more = false;
+      void reader.read().then(() => (more = true));
+      await vi.advanceTimersByTimeAsync(300);
+      expect(more).toBe(false);
       await reader.cancel();
     } finally {
       honoring.mockRestore();
@@ -274,10 +313,10 @@ describe("over node:http", () => {
   afterEach(() => close?.());
 
   it("answers 408, then reads and drops the rest for 5 seconds and stops reading it", async () => {
-    const { handle } = handler({ bodyTimeoutMs: 300 });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const { handle, bodies } = watchBodyReads(handler({ bodyTimeoutMs: 300 }).handle);
     const server = createServer(toNodeListener(handle, () => {}));
-    // Node closes a connection it has read nothing from for this long plus a second.
-    server.keepAliveTimeout = 1000;
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     close = () =>
@@ -287,6 +326,8 @@ describe("over node:http", () => {
       });
     const socket = dial(portOf(server), "127.0.0.1");
     await once(socket, "connect");
+    socket.on("error", () => undefined);
+    const answered = once(socket, "data");
     socket.write(
       [
         "POST /mcp HTTP/1.1",
@@ -300,17 +341,21 @@ describe("over node:http", () => {
         stalledUpload,
       ].join("\r\n"),
     );
-    socket.on("error", () => undefined);
-    const [data] = await once(socket, "data");
+    const [data] = await whileClockRuns(answered);
     const received = String(data);
-    const answeredAt = Date.now();
     expect(received).toMatch(/^HTTP\/1\.1 408 /);
     expect(received.toLowerCase()).not.toContain("connection: close");
-    const sending = setInterval(() => socket.write("A".repeat(1024)), 250);
-    await new Promise((resolve) => {
-      socket.once("close", resolve);
-    });
-    clearInterval(sending);
-    expect(Date.now() - answeredAt).toBeGreaterThan(4500);
+    const [body] = bodies;
+    const piece = 64 * 1024;
+    await written(socket, "A".repeat(piece));
+    await body?.readTo(stalledUpload.length + piece);
+    expect(body).toMatchObject({ read: stalledUpload.length + piece, cancelled: false });
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(body?.cancelled).toBe(false);
+    await written(socket, "A".repeat(piece));
+    await body?.readTo(stalledUpload.length + 2 * piece);
+    expect(body).toMatchObject({ read: stalledUpload.length + 2 * piece, cancelled: false });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(body?.cancelled).toBe(true);
   });
 });
