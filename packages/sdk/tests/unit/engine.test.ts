@@ -1,4 +1,5 @@
 import type { JSONSchemaType } from "ajv/dist/2020.js";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import type { SdkEvent } from "../../src/core/config.ts";
 import { RedmineError } from "../../src/core/errors.ts";
@@ -16,7 +17,7 @@ import {
   testEngine,
   BASE_URL,
 } from "./fixtures/fake-fetch.ts";
-import type { Responder } from "./fixtures/fake-fetch.ts";
+import type { Responder, TestEngine } from "./fixtures/fake-fetch.ts";
 import { parsed } from "../schema-checker.ts";
 import { ops } from "./fixtures/registry.ts";
 import { normalizeResponse } from "../../src/core/quirks.ts";
@@ -24,6 +25,13 @@ import { createServer } from "node:http";
 import type { ServerResponse } from "node:http";
 import { createEngine } from "../../src/core/engine.ts";
 import { resolveConfig } from "../../src/core/config.ts";
+import {
+  addRelatedIssue,
+  getIssuesByProject,
+  getProject,
+  getWikiPage,
+} from "../../src/generated/ops.ts";
+import { settings } from "../properties.ts";
 
 const issue = { id: 42, subject: "Printer on fire" };
 const ok: Responder = () => json({ issue });
@@ -78,6 +86,80 @@ describe("building requests", () => {
 
     expect(error.kind).toBe("invalid_input");
     expect(requests).toHaveLength(0);
+  });
+
+  test.each([
+    [
+      "a project id",
+      "project_id",
+      (t: TestEngine) => t.list(getIssuesByProject, { project_id: "1\nfoo" }).page(),
+    ],
+    [
+      "a CRLF in a project identifier",
+      "project_id",
+      (t: TestEngine) => t.call(getProject, { project_id: "web\r\n" }),
+    ],
+    [
+      "a repository id",
+      "repository_id",
+      (t: TestEngine) =>
+        t.call(addRelatedIssue, {
+          project_id: "web",
+          repository_id: "2\nmain",
+          revision: "abc",
+          issue_id: 7,
+        }),
+    ],
+    [
+      "a wiki page title",
+      "wiki_page_title",
+      (t: TestEngine) => t.call(getWikiPage, { project_id: "web", wiki_page_title: "A\nB" }),
+    ],
+  ])("refuses a line feed in %s before the network, naming it", async (_name, key, send) => {
+    const engine = testEngine(ok);
+    const error = await failure(send(engine));
+
+    expect(error.kind).toBe("invalid_input");
+    expect(error.message).toContain(`path parameter \`${key}\`: a line feed`);
+    expect(engine.requests).toHaveLength(0);
+  });
+
+  test("sends a path parameter with a carriage return alone", async () => {
+    const { call, requests } = testEngine(ok);
+    await call(ops.getIssue, { issue_id: "a\rb" });
+
+    expect(requests[0]?.url.pathname).toBe("/redmine/issues/a%0Db.json");
+  });
+
+  test("refuses a path parameter exactly when it holds a line feed", async () => {
+    const text = fc
+      .string({ unit: fc.constantFrom("a", "1", " ", "/", "\n", "\r", "\r\n"), maxLength: 8 })
+      .filter((t) => t !== "");
+    await fc.assert(
+      fc.asyncProperty(text, async (project_id) => {
+        const { list, requests } = testEngine(() => json({ issues: [], total_count: 0 }));
+        const sent = await list(getIssuesByProject, { project_id })
+          .page()
+          .then(
+            () => undefined,
+            (error: unknown) => error,
+          );
+
+        if (project_id.includes("\n")) {
+          expect(sent).toMatchObject({
+            kind: "invalid_input",
+            message: expect.stringContaining("a line feed"),
+          });
+          expect(requests).toHaveLength(0);
+        } else {
+          expect(sent).toBeUndefined();
+          expect(requests[0]?.url.pathname).toBe(
+            `/redmine/projects/${encodeURIComponent(project_id)}/issues.json`,
+          );
+        }
+      }),
+      settings(),
+    );
   });
 
   test.each([
