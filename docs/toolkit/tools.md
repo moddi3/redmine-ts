@@ -69,7 +69,7 @@ A definition leaves out the Redmine versions that a tool supports and whether it
 - It cuts the result to the [result budget](../mcp/tools.md#result-size).
 - It puts the warning about text written by Redmine users first in a result that holds such text.
 
-The package checks inputs with the same JSON Schema validator as the MCP SDK, so a refusal reads the same. On Node and Bun that validator is Ajv. On Cloudflare Workers and in browsers, where Ajv cannot compile code, it is `@cfworker/json-schema`, which the package picks through the `workerd` and `browser` conditions of its `#validator` import. The unit tests run both validators on Node.
+The package checks inputs with the same JSON Schema validator as the MCP SDK, so a refusal reads the same. On Node and Bun that validator is Ajv. On Cloudflare Workers and in browsers, where Ajv cannot compile code, it is `@cfworker/json-schema`, which the package picks through the `workerd` and `browser` conditions of its `#validator` import.
 
 `call` runs any tool of the package, listed or not. A tool that the access mode hides comes back refused before it runs, with kind `access_denied`, the mode and the method of the tool's write, and nothing is sent. So does a tool that `tools` leaves out, with `kind` `not_listed`, the tool and its group in the error's JSON. A tool that needs an admin key answers Redmine's 403 to another key. Redmine answers 401 outside its API even to valid credentials, so a `raw_request` 401 on such a path has `outside_api: true` in its JSON.
 

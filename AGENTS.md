@@ -14,7 +14,7 @@ This repository holds three npm packages. `@redmine-ts/sdk` in `packages/sdk` is
 - A change to the tools reruns `vp run listing-size` in `packages/mcp` and updates [Listing size](docs/mcp/tools.md#listing-size). Other pages link there instead of repeating its numbers.
 - Write documentation as [docs/style-guide.md](docs/style-guide.md) describes.
 - `vp check` runs the comment and suppression rules in `tools/oxlint-plugin/`. A suppression ends with ` -- <reason>`, and a comment keeps only what the code cannot say.
-- In unit tests, those rules forbid real time, a `vi.mock` of our own modules, and a per-test timeout. Use fake timers or an event, and pass a fake through the public API. A skipped test says why on the line above.
+- In unit tests and `tools/*/tests`, those rules forbid real time, a `vi.mock` of our own modules, and a per-test timeout unless a comment on the line above says why or the timeout comes from a shared helper. Use fake timers or an event, and pass a fake through the public API. A skipped test says why on the line above.
 - A swallowed error needs a one-line reason inside the `catch`.
 - `vp run deps:check` checks the package boundaries with the dependency-cruiser rules in `.dependency-cruiser.mjs`. A new boundary in `docs/architecture.md` gets a rule there.
 

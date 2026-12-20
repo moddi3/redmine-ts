@@ -30,7 +30,7 @@ The lint rules come from [`@cloudflare/oxlint-config`](https://github.com/cloudf
 
 The repository's own rules live in `tools/oxlint-plugin/`: a suppression says why after `--`, and a comment says what the code cannot, in four lines or fewer, unless it is a license, links its source, or is JSDoc on the public API.
 
-In the unit tests, three more of these rules keep the suite fast and stable under load. A test drives time with `vi.useFakeTimers()` or waits for an event, and it bounds work by a count of operations, not by elapsed time. A test reaches our modules through the public API, not `vi.mock`. A test needs no timeout of its own, and a skipped test says why on the line above.
+In the unit tests and `tools/*/tests`, three more of these rules keep the suite fast and stable under load. A test drives time with `vi.useFakeTimers()` or waits for an event, and it bounds work by a count of operations, not by elapsed time. A test reaches our modules through the public API, not `vi.mock`. A test needs no timeout of its own, unless a comment on the line above says why or it imports the timeout from a shared helper. A skipped test says why on the line above.
 
 A published package's `src/` exports nothing only for its tests. A test reaches the code through the public API, such as `createRedmine`, `createRedmineTools`, or the server.
 
