@@ -28,6 +28,7 @@ export default {
   mutate: selected.flatMap((module) => module.mutate),
   thresholds: { high: 80, low: 60, break: name === undefined ? null : modules[name].break },
   reporters: ["clear-text", "progress", "html", "json"],
+  clearTextReporter: { reportTests: false },
   htmlReporter: { fileName: `${report}.html` },
   jsonReporter: { fileName: `${report}.json` },
 };
