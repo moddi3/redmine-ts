@@ -72,6 +72,12 @@ export function compileWhere(op: Op, where: Readonly<RawRecord>): CompiledFilter
       throw invalidInput(`unknown filter "${key}" on ${op.id}, known: ${known}`, op.id);
     }
     const { code, wire } = compileCond(cond, spec, `${op.id}.${key}`);
+    if (wire.includes("\n")) {
+      throw invalidInput(
+        `filter "${key}" on ${op.id}: a line break cannot be sent in a filter value, because Redmine reads a line that starts with an operator as that operator and the rest of that line alone; remove the line break`,
+        op.id,
+      );
+    }
     if (code !== "=" && code !== null && !spec.ops.includes(code)) {
       throw invalidInput(
         `filter "${key}" on ${op.id} does not document operator "${code}", legal: ${spec.ops.join(" ")}`,
