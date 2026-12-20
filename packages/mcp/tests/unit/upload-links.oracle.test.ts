@@ -1,13 +1,8 @@
 import * as fc from "fast-check";
-import { afterEach, expect, test, vi } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { reach, settings } from "../../../sdk/tests/properties.ts";
 import { createUploadLinks } from "../../src/upload-links.ts";
 import type { UploadLinkIssuer } from "../../src/upload-links.ts";
-
-/*
- * A reference model of one-time upload links, written from "Upload links" in docs/mcp/http-server.md
- * and docs/mcp/security.md, checked against createUploadLinks with its memory store.
- */
 
 const CAP = 100;
 const START_MS = Date.UTC(2026, 0, 5, 9);
@@ -90,10 +85,11 @@ function expectUpload(
   link: ModelLink | undefined,
   { presented, size, declared, answer }: UploadShape,
 ): number {
-  if (link === undefined || link.used) {
-    if (link !== undefined) {
-      model.reached.add("reused");
-    }
+  if (link === undefined) {
+    return 404;
+  }
+  if (link.used) {
+    model.reached.add("reused");
     return 404;
   }
   link.used = true;
@@ -305,24 +301,15 @@ const commands = [
       () => true,
       async (model, real) => {
         const token = "A".repeat(43);
-        const response = await post(real, token, 0, {
-          presented: "none",
-          size: 1,
-          declared: "honest",
-          answer: "ok",
-        });
+        const shape: UploadShape = { presented: "none", size: 1, declared: "honest", answer: "ok" };
+        const response = await post(real, token, 0, shape);
         model.reached.add("forged");
         compare(
           model,
           real,
           "an unknown link refuses",
           response.status,
-          expectUpload(model, undefined, {
-            presented: "none",
-            size: 1,
-            declared: "honest",
-            answer: "ok",
-          }),
+          expectUpload(model, undefined, shape),
         );
       },
     ),
@@ -365,10 +352,6 @@ function fakeRedmine(redmine: FakeRedmine): typeof fetch {
     );
   };
 }
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 test("upload links keep the reference model's answers", async () => {
   const reached = reach(STATES);

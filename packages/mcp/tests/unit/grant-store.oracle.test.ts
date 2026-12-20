@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import * as fc from "fast-check";
-import { afterEach, expect, test, vi } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { z } from "zod";
 import { reach, settings } from "../../../sdk/tests/properties.ts";
 import { memoryGrantStore } from "../../src/index.ts";
@@ -8,12 +8,6 @@ import { createAuthorizationServer } from "../../src/oauth/server.ts";
 import type { AuthorizationServer } from "../../src/oauth/server.ts";
 import type { GrantStore } from "../../src/oauth/store.ts";
 import { publicPaths } from "../../src/oauth/web.ts";
-
-/*
- * A reference model of sign-ins, codes and tokens, written from "Sign out and revoke", "Change the
- * secret" and "Grant store" in docs/mcp/authentication.md, checked against the authorization server
- * with API key sign-in, with and without a grant store.
- */
 
 const PUBLIC_URL = "https://mcp.example.com/mcp";
 const PATHS = publicPaths(new URL(PUBLIC_URL));
@@ -196,22 +190,20 @@ async function token(real: Real, params: Record<string, string>) {
     PATHS.token,
   )!;
   const body = TokenAnswer.parse(await response.json());
-  return body.access_token !== undefined && body.refresh_token !== undefined
-    ? {
+  return "error" in body
+    ? { ok: false as const, error: body.error }
+    : {
         ok: true as const,
         access: body.access_token,
         refresh: body.refresh_token,
-        expiresIn: Number(body.expires_in),
-      }
-    : { ok: false as const, error: String(body.error) };
+        expiresIn: body.expires_in,
+      };
 }
 
-const TokenAnswer = z.object({
-  access_token: z.string().optional(),
-  refresh_token: z.string().optional(),
-  expires_in: z.number().optional(),
-  error: z.string().optional(),
-});
+const TokenAnswer = z.union([
+  z.object({ access_token: z.string(), refresh_token: z.string(), expires_in: z.number() }),
+  z.object({ error: z.string() }),
+]);
 
 const opens = (model: Readonly<Model>, epoch: number) => epoch >= model.epoch - 1;
 
@@ -247,13 +239,8 @@ function issue(
   real.refreshes.push(answer.refresh);
 }
 
-/** The second use of a code or refresh token: the reference's answer, and whether it ends the sign-in. */
-function reuse(
-  model: Model,
-  firstUse: number,
-  signIn: SignIn,
-  what: "code" | "refresh",
-): "invalid_grant" {
+/** The second use of a code or refresh token, which ends the sign-in when it comes late. */
+function reuse(model: Model, firstUse: number, signIn: SignIn, what: "code" | "refresh"): void {
   if (model.now < firstUse + RACE_WINDOW) {
     model.reached.add(what === "code" ? "code reused at once" : "refresh reused at once");
   } else {
@@ -262,7 +249,6 @@ function reuse(
       signIn.ended = true;
     }
   }
-  return "invalid_grant";
 }
 
 function sealedTooOld(model: Model, epoch: number): boolean {
@@ -332,7 +318,8 @@ async function exchangeWith(
     model.reached.add("wrong verifier");
     expected = "invalid_grant";
   } else if (code.firstUse !== undefined) {
-    expected = reuse(model, code.firstUse, signIn, "code");
+    reuse(model, code.firstUse, signIn, "code");
+    expected = "invalid_grant";
   } else {
     code.firstUse = model.now;
     model.reached.add("code exchanged");
@@ -426,7 +413,8 @@ async function refreshWith(
     model.reached.add("refresh after end");
     expected = "invalid_grant";
   } else if (model.store && old.firstUse !== undefined) {
-    expected = reuse(model, old.firstUse, signIn, "refresh");
+    reuse(model, old.firstUse, signIn, "refresh");
+    expected = "invalid_grant";
   } else if (model.revoked[signIn.person]) {
     model.reached.add("key revoked");
     expected = "invalid_grant";
@@ -568,10 +556,6 @@ const commands = [
   rotate,
   advance,
 ];
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 test("the authorization server keeps the reference model's grants", async () => {
   const reached = reach(STATES);

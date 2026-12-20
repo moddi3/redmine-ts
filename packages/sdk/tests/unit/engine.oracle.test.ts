@@ -1,14 +1,8 @@
 import * as fc from "fast-check";
-import { afterEach, expect, test, vi } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { createRedmine, RedmineError } from "../../src/index.ts";
 import type { Redmine } from "../../src/index.ts";
 import { reach, settings } from "../properties.ts";
-
-/*
- * A reference model of the client's request limit, retries and cancellation, written from "Set
- * retries, timeouts, and concurrency" in docs/sdk/configuration.md and the error kinds in
- * docs/sdk/errors.md, checked against createRedmine on a fake clock and a fake transport.
- */
 
 const STATES = [
   "waited for a slot",
@@ -104,11 +98,11 @@ type Step = fc.AsyncCommand<Model, Real>;
 class Clock {
   now = 0;
   private seq = 0;
-  private readonly timers = new Map<number, { due: number; seq: number; run: () => void }>();
+  private readonly timers = new Map<number, { due: number; run: () => void }>();
 
   setTimeout = (run: () => void, ms = 0): number => {
     const id = ++this.seq;
-    this.timers.set(id, { due: this.now + Math.max(0, ms), seq: id, run });
+    this.timers.set(id, { due: this.now + Math.max(0, ms), run });
     return id;
   };
 
@@ -122,7 +116,7 @@ class Clock {
   async advanceTo(until: number): Promise<void> {
     for (;;) {
       await settle();
-      let next: [number, { due: number; seq: number; run: () => void }] | undefined;
+      let next: [number, { due: number; run: () => void }] | undefined;
       for (const entry of this.timers) {
         const [, timer] = entry;
         if (timer.due <= until && (next === undefined || timer.due < next[1].due)) {
@@ -339,7 +333,7 @@ function start(real: Real, call: number, kind: Kind): void {
   const controller = new AbortController();
   const fetch: typeof globalThis.fetch = (_input, init) =>
     new Promise<Response>((resolve, reject) => {
-      const signal = init?.signal ?? undefined;
+      const signal = init?.signal;
       const leave = () => {
         signal?.removeEventListener("abort", aborted);
         real.pending.splice(real.pending.indexOf(entry), 1);
@@ -554,11 +548,6 @@ async function drain(model: Model, real: Real): Promise<void> {
     "every call settles",
   ).toEqual([]);
 }
-
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
 
 test("the client keeps the reference model's limit, retries and cancellation", async () => {
   const reached = reach(STATES);
