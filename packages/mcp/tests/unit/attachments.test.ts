@@ -405,6 +405,7 @@ describe("attachments_upload", () => {
       expect(new TextDecoder().decode(await file.bytes())).toBe("line 2\n");
     });
 
+    // Root reads a file of mode 000, so this runs only as another user.
     it.skipIf(process.getuid?.() === 0)(
       "refuses a file it cannot read before sending anything",
       async () => {

@@ -261,7 +261,7 @@ describe("REDMINE_MCP_READ_ROOTS", () => {
     expect((await upload(client, join(filesDir, "a.txt"))).isError).toBeFalsy();
     expect((await upload(client, join(other, "notes.txt"))).isError).toBeFalsy();
     expect(uploaded).toEqual(["a", "notes"]);
-  }, 2000);
+  });
 });
 
 // The SDK refuses a root that is not a file: URL in a roots/list result, so only the 2026-07-28 answer can carry one.

@@ -106,6 +106,7 @@ describe.runIf(UPDATE)("update the listing", () => {
   });
 });
 
+// UPDATE_LISTING=1 rewrites the recorded answers instead of comparing with them.
 describe.skipIf(UPDATE)("the server's answers", () => {
   it.each(ACCESS)("stay the same for %s access, byte for byte", async (access) => {
     const shared = readTools();

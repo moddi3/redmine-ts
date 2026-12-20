@@ -362,28 +362,24 @@ describe("the budget for request bodies in flight", () => {
     ["invalid UTF-8", badUtf8(10), 200],
     ["invalid UTF-8 past 64 KiB", badUtf8(100 * KiB), 200],
     ["a batch of 101", batch, 400],
-  ])(
-    "answers %s as main does, whole or two bytes at a time",
-    async (_, body, status) => {
-      const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
-      const { handle } = handler({ publicUrl, verifier });
-      for (const headers of Object.values(credentials)) {
-        for (const size of [bytes.byteLength || 1, 2]) {
-          const sent = upload(headers);
-          for (let at = 0; at < bytes.byteLength; at += size) {
-            sent.sendBytes(bytes.subarray(at, at + size));
-          }
-          sent.end();
-          expect({ headers, size, status: (await handle(sent.request)).status }).toEqual({
-            headers,
-            size,
-            status,
-          });
+  ])("answers %s as main does, whole or two bytes at a time", async (_, body, status) => {
+    const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
+    const { handle } = handler({ publicUrl, verifier });
+    for (const headers of Object.values(credentials)) {
+      for (const size of [bytes.byteLength || 1, 2]) {
+        const sent = upload(headers);
+        for (let at = 0; at < bytes.byteLength; at += size) {
+          sent.sendBytes(bytes.subarray(at, at + size));
         }
+        sent.end();
+        expect({ headers, size, status: (await handle(sent.request)).status }).toEqual({
+          headers,
+          size,
+          status,
+        });
       }
-    },
-    20_000,
-  );
+    }
+  });
 
   it("answers a large body of invalid UTF-8 that is not JSON from the bytes sent, as main does", async () => {
     const { handle } = handler();
@@ -414,7 +410,7 @@ describe("the budget for request bodies in flight", () => {
       sent.leave();
     }
     await Promise.all(answers);
-  }, 10_000);
+  });
 
   it("gives a body 300 seconds by default", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -510,7 +506,7 @@ describe("the budget for request bodies in flight", () => {
           body: { id: null, error: { message: expect.stringContaining("Payload Too Large") } },
         });
       }
-    }, 30_000);
+    });
 
     it("reads the rest of a body refused mid-read, so the connection serves the next request", async () => {
       const { open } = await listen({ maxBodyBytesInFlight: 0 });
@@ -525,7 +521,7 @@ describe("the budget for request bodies in flight", () => {
           `X-Redmine-API-Key: good-key\r\nContent-Length: ${small.length}\r\n\r\n${small}`,
       );
       expect((await answered(2)).split("HTTP/1.1 ")[2]).toMatch(/^200 /);
-    }, 3000);
+    });
 
     it("reads and drops a body refused with 413 for 5 seconds, then stops reading it", async () => {
       const { open } = await listen({ maxBodyBytesInFlight: 0 }, 1000);
