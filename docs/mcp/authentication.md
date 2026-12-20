@@ -94,7 +94,7 @@ A failed check gets 401 `invalid_client`, with the failed check in `error_descri
 - An access token lasts at most an hour, and never longer than the Redmine token inside it. A refresh token lasts 30 days, and each refresh brings a new one. Without a grant store, an API-key sign-in ends 30 days after consent, refreshed or not.
 - People revoke the application in Redmine, under Authorized applications (`/oauth/authorized_applications`). Redmine then refuses its tokens at once. Every MCP client that a person signed in through this server uses the same Redmine application. So revoking the application ends all of those clients, not only one. The next typed tool call gets HTTP 401 `invalid_token`, and so does any call to a `.json` or `.xml` path through `raw_request`. The client's refresh then fails, and the client asks the person to sign in again.
 - An admin who deletes the Redmine application ends every session the same way.
-- With a grant store, a refresh token or a code that comes back more than 30 seconds after its first use ends every token of that sign-in.
+- With a grant store, a refresh token or a code that comes back 30 seconds or more after its first use ends every token of that sign-in.
 - Changing `REDMINE_MCP_AUTH_SECRET` without keeping the old one signs every client out.
 - When you turn `--api-key-login` off, the server refuses the key-based codes and refresh tokens at once. Their access tokens keep working until they expire, within the hour. To end them sooner, change the secret.
 
@@ -114,7 +114,7 @@ With a store:
 
 - Codes of both sign-in methods, Redmine states, consent pages, and [client assertions](#clients-with-keys) work once across every instance.
 - Refresh tokens rotate, so each one works once. A refresh token or a code that comes back a second time means that one leaked. The server then ends every token of that sign-in, and refuses its access tokens from then on.
-- The exception is a second use within 30 seconds of the first. The server treats it as the same client racing itself, such as two processes that refresh at once, or a client that retries after a timeout. The server refuses the second use, and the sign-in stays. The window is the price of not signing people out in those cases. The server also refuses someone who steals a refresh token and uses it within those 30 seconds, but that use does not end the sign-in.
+- The exception is a second use less than 30 seconds after the first. The server treats it as the same client racing itself, such as two processes that refresh at once, or a client that retries after a timeout. The server refuses the second use, and the sign-in stays. The window is the price of not signing people out in those cases. The server also refuses someone who steals a refresh token and uses it in those 30 seconds, but that use does not end the sign-in.
 - The server checks a code or refresh token before it asks Redmine, and marks it after Redmine answers. So a Redmine outage spends nothing, and the client can retry.
 - A store that fails, by throwing or rejecting, fails closed. The token endpoint answers 503 `temporarily_unavailable`. The consent page and Redmine's return show an error page to retry from. The MCP endpoint answers 503, and `onError` gets the cause.
 
