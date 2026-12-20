@@ -211,7 +211,7 @@ function signInEnd(model: Readonly<Model>, signIn: SignIn): number {
   return model.store ? Number.POSITIVE_INFINITY : signIn.consentAt + SIGN_IN_LIFE;
 }
 
-function issue(
+function checkLifetimeAndRecordTokens(
   model: Model,
   real: Real,
   signInAt: number,
@@ -238,14 +238,16 @@ function issue(
   real.refreshes.push(answer.refresh);
 }
 
-function reuse(model: Model, firstUse: number, signIn: SignIn, what: "code" | "refresh"): void {
-  if (model.now < firstUse + RACE_WINDOW) {
-    model.reached.add(what === "code" ? "code reused at once" : "refresh reused at once");
-  } else {
-    model.reached.add(what === "code" ? "code reused late" : "refresh reused late");
-    if (model.store) {
-      signIn.ended = true;
-    }
+function lateReuseEndsSignIn(
+  model: Model,
+  firstUse: number,
+  signIn: SignIn,
+  what: "code" | "refresh",
+): void {
+  const late = model.now >= firstUse + RACE_WINDOW;
+  model.reached.add(`${what} reused ${late ? "late" : "at once"}`);
+  if (late && model.store) {
+    signIn.ended = true;
   }
 }
 
@@ -260,19 +262,19 @@ function sealedTooOld(model: Model, epoch: number): boolean {
   return false;
 }
 
-type Choice = "newest" | "used" | number;
+type ReturnsToUsedToken = "newest" | "last used" | number;
 
-const pick: fc.Arbitrary<Choice> = fc.oneof(
-  fc.constantFrom<Choice>("newest", "used"),
+const pickReturningToUsedToken: fc.Arbitrary<ReturnsToUsedToken> = fc.oneof(
+  fc.constantFrom<ReturnsToUsedToken>("newest", "last used"),
   fc.nat({ max: 1000 }),
 );
 
-function choose(list: ReadonlyArray<Code | Refresh | Access>, at: Choice): number {
+function choose(list: ReadonlyArray<Code | Refresh | Access>, at: ReturnsToUsedToken): number {
   if (typeof at === "number") {
     return at % list.length;
   }
   const used =
-    at === "used"
+    at === "last used"
       ? list.findLastIndex((item) => "firstUse" in item && item.firstUse !== undefined)
       : -1;
   return used === -1 ? list.length - 1 : used;
@@ -288,7 +290,7 @@ async function exchangeWith(
     client,
     right,
     redirect,
-  }: { at: Choice; client: "own" | "other"; right: boolean; redirect: boolean },
+  }: { at: ReturnsToUsedToken; client: "own" | "other"; right: boolean; redirect: boolean },
 ): Promise<void> {
   const index = choose(model.codes, at);
   model.lastTried = { what: "code", index };
@@ -315,7 +317,7 @@ async function exchangeWith(
     model.reached.add("wrong verifier");
     expected = "invalid_grant";
   } else if (code.firstUse !== undefined) {
-    reuse(model, code.firstUse, signIn, "code");
+    lateReuseEndsSignIn(model, code.firstUse, signIn, "code");
     expected = "invalid_grant";
   } else {
     code.firstUse = model.now;
@@ -327,7 +329,7 @@ async function exchangeWith(
     "a code works once, for its own client, before it expires",
   ).toBe(expected);
   if (answer.ok) {
-    issue(model, real, code.signIn, answer);
+    checkLifetimeAndRecordTokens(model, real, code.signIn, answer);
   }
 }
 
@@ -369,7 +371,7 @@ const signInStep = fc
 
 const exchange = fc
   .record({
-    at: pick,
+    at: pickReturningToUsedToken,
     client: fc.constantFrom<"own" | "other">("own", "own", "own", "other"),
     right: fc.constantFrom(true, true, true, false),
     redirect: fc.boolean(),
@@ -385,7 +387,7 @@ const exchange = fc
 async function refreshWith(
   model: Model,
   real: Real,
-  { at, client }: { at: Choice; client: "own" | "other" },
+  { at, client }: { at: ReturnsToUsedToken; client: "own" | "other" },
 ): Promise<void> {
   const index = choose(model.refreshes, at);
   model.lastTried = { what: "refresh", index };
@@ -410,7 +412,7 @@ async function refreshWith(
     model.reached.add("refresh after end");
     expected = "invalid_grant";
   } else if (model.store && old.firstUse !== undefined) {
-    reuse(model, old.firstUse, signIn, "refresh");
+    lateReuseEndsSignIn(model, old.firstUse, signIn, "refresh");
     expected = "invalid_grant";
   } else if (model.revoked[signIn.person]) {
     model.reached.add("key revoked");
@@ -428,12 +430,15 @@ async function refreshWith(
     "a refresh token works once and its successor works; an ended or revoked grant refuses",
   ).toBe(expected);
   if (answer.ok) {
-    issue(model, real, old.signIn, answer);
+    checkLifetimeAndRecordTokens(model, real, old.signIn, answer);
   }
 }
 
 const refresh = fc
-  .record({ at: pick, client: fc.constantFrom<"own" | "other">("own", "own", "own", "other") })
+  .record({
+    at: pickReturningToUsedToken,
+    client: fc.constantFrom<"own" | "other">("own", "own", "own", "other"),
+  })
   .map(({ at, client }) =>
     step(
       `refresh with token ${at}${client === "other" ? " as the other client" : ""}`,
@@ -479,7 +484,7 @@ async function verifyAt(model: Model, real: Real, index: number): Promise<void> 
   expect(opened, "an access token opens until it expires or its grant ends").toBe(expected);
 }
 
-const verify = pick.map((at) =>
+const verify = pickReturningToUsedToken.map((at) =>
   step(
     `verify access token ${at}`,
     (model) => model.accesses.length > 0,

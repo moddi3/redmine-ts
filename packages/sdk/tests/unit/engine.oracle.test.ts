@@ -85,7 +85,7 @@ interface Pending {
 
 interface Real {
   readonly rm: Redmine;
-  readonly clock: Clock;
+  readonly clock: HandMovedClock;
   readonly sent: Array<Sent>;
   readonly pending: Array<Pending>;
   readonly settled: Map<number, Settled>;
@@ -94,7 +94,7 @@ interface Real {
 
 type Step = fc.AsyncCommand<Model, Real>;
 
-class Clock {
+class HandMovedClock {
   now = 0;
   private seq = 0;
   private readonly timers = new Map<number, { due: number; run: () => void }>();
@@ -133,8 +133,10 @@ class Clock {
   }
 }
 
+const EVENT_LOOP_TURNS_FOR_PROMISE_CHAINS = 3;
+
 async function settle(): Promise<void> {
-  for (let turn = 0; turn < 3; turn++) {
+  for (let turn = 0; turn < EVENT_LOOP_TURNS_FOR_PROMISE_CHAINS; turn++) {
     await new Promise<void>((resolve) => {
       setImmediate(resolve);
     });
@@ -179,18 +181,21 @@ function leaveSlot(model: Model, call: number): void {
   dropTimer(model, call);
 }
 
-function failed(
-  model: Model,
-  call: number,
-  error: "unavailable" | "limited" | "refused" | "network" | "timeout",
-  retryAfter: number | undefined,
-): void {
+type Failure = Exclude<Outcome, "ok"> | "timeout";
+
+const isIdempotent = (kind: Kind) => kind === "get" || kind === "delete";
+
+function isRetryable(kind: Kind, error: Failure): boolean {
+  const transient = error === "unavailable" || error === "network" || error === "timeout";
+  return error === "limited" || (transient && isIdempotent(kind));
+}
+
+function failed(model: Model, call: number, error: Failure, retryAfter: number | undefined): void {
   const entry = model.calls[call]!;
   leaveSlot(model, call);
   const { attempts, baseMs, maxMs, jitter } = model.policy;
-  const idempotent = entry.kind === "get" || entry.kind === "delete";
-  const transient = error === "unavailable" || error === "network" || error === "timeout";
-  const retryable = error === "limited" || (transient && idempotent);
+  const idempotent = isIdempotent(entry.kind);
+  const retryable = isRetryable(entry.kind, error);
   if (entry.kind === "upload" && retryable) {
     model.reached.add("stream not retried");
   }
@@ -227,8 +232,8 @@ function failed(
   addTimer(model, call, "wake", delay);
 }
 
-function adopt(model: Model, real: Real): void {
-  invariants(model, real);
+function adoptRequestsSentNow(model: Model, real: Real): void {
+  checkWhatTransportSaw(model, real);
   const { maxConcurrent, timeoutMs } = model.policy;
   while (model.seen < real.sent.length && real.sent[model.seen]!.at === model.now) {
     const { call } = real.sent[model.seen]!;
@@ -251,7 +256,7 @@ function adopt(model: Model, real: Real): void {
   ).not.toEqual({ waiting: true, free: true });
 }
 
-function invariants(model: Model, real: Real): void {
+function checkWhatTransportSaw(model: Model, real: Real): void {
   for (const { call, inFlight } of real.sent) {
     expect(
       inFlight,
@@ -276,8 +281,8 @@ function invariants(model: Model, real: Real): void {
   }
 }
 
-function compare(model: Model, real: Real): void {
-  invariants(model, real);
+function compareAfterInstant(model: Model, real: Real): void {
+  checkWhatTransportSaw(model, real);
   expect(
     real.sent.slice(model.seen),
     "the client sends only the requests the policy owes, when it owes them",
@@ -398,8 +403,8 @@ async function answer(model: Model, real: Real, index: number, reply: Answer): P
   } else {
     failed(model, call, reply.outcome, reply.outcome === "limited" ? reply.retryAfter : undefined);
   }
-  adopt(model, real);
-  compare(model, real);
+  adoptRequestsSentNow(model, real);
+  compareAfterInstant(model, real);
 }
 
 async function advance(model: Model, real: Real, ms: number): Promise<void> {
@@ -428,10 +433,10 @@ async function advance(model: Model, real: Real, ms: number): Promise<void> {
         failed(model, call, "timeout", undefined);
       }
     }
-    adopt(model, real);
+    adoptRequestsSentNow(model, real);
   }
   model.now = until;
-  compare(model, real);
+  compareAfterInstant(model, real);
 }
 
 const kinds = fc.constantFrom<Kind>("get", "get", "delete", "create", "upload");
@@ -445,8 +450,8 @@ const startStep = kinds.map((kind) =>
       model.calls.push({ kind, state: "waiting", retries: 0, timer: undefined, result: undefined });
       start(real, call, kind);
       await settle();
-      adopt(model, real);
-      compare(model, real);
+      adoptRequestsSentNow(model, real);
+      compareAfterInstant(model, real);
     },
   ),
 );
@@ -495,8 +500,8 @@ const cancelStep = fc.nat({ max: 7 }).map((at) =>
         leaveSlot(model, call);
         finish(model, call, "aborted");
       }
-      adopt(model, real);
-      compare(model, real);
+      adoptRequestsSentNow(model, real);
+      compareAfterInstant(model, real);
     },
   ),
 );
@@ -520,10 +525,12 @@ const commands = [
   advanceStep,
 ];
 
+const MAX_DRAIN_ROUNDS = 100;
+
 async function drain(model: Model, real: Real): Promise<void> {
   for (
     let round = 0;
-    round < 100 && model.calls.some((entry) => entry.state !== "settled");
+    round < MAX_DRAIN_ROUNDS && model.calls.some((entry) => entry.state !== "settled");
     round++
   ) {
     await (model.inflight.length > 0
@@ -550,7 +557,7 @@ test("the client keeps the reference model's limit, retries and cancellation", a
       }),
       fc.commands(commands, { maxCommands: 40, size: "max" }),
       async (policy, steps) => {
-        const clock = new Clock();
+        const clock = new HandMovedClock();
         vi.stubGlobal("setTimeout", clock.setTimeout);
         vi.stubGlobal("clearTimeout", clock.clearTimeout);
         vi.spyOn(Date, "now").mockImplementation(() => clock.now);

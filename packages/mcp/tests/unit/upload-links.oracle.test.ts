@@ -79,7 +79,7 @@ function waiting(model: Model, owner: Who): number {
   ).length;
 }
 
-function expectUpload(
+function markUsedAndExpectStatus(
   model: Model,
   link: ModelLink | undefined,
   { presented, size, declared, answer }: UploadShape,
@@ -157,6 +157,17 @@ function compare(
   expect(real.redmine.stored.length, "a refusal leaves no partial state").toBe(model.stored);
 }
 
+const CAP_REFUSAL = new RegExp(
+  `^this credential has \\d+ upload links waiting and may have ${CAP}, so \\d+ more do not fit\\.`,
+);
+
+function refusedByCap(error: unknown): "refused" {
+  if (error instanceof Error && CAP_REFUSAL.test(error.message)) {
+    return "refused";
+  }
+  throw error;
+}
+
 const pick = fc.nat({ max: 1000 });
 
 const SIZES = ["1 byte", "max - 1", "max", "max + 1", "3 × max"] as const;
@@ -173,17 +184,13 @@ const create = fc
       async (model, real) => {
         const fits = waiting(model, who) + count <= CAP;
         const everMine = model.links.filter((link) => link.owner === who).length;
-        let made: number | "refused";
-        try {
-          const links = await real.issuer
-            .forCaller({ apiKey: `${PEOPLE[who]}-key` }, `${PEOPLE[who]}-key`)
-            .create(Array.from({ length: count }, (_, at) => ({ filename: `f${at}.png` })));
-          real.tokens.push(...links.map((link) => link.url.slice(PREFIX.length)));
-          made = links.length;
-        } catch {
-          // A refused create is the observation itself; the reference says whether it was owed.
-          made = "refused";
-        }
+        const made = await real.issuer
+          .forCaller({ apiKey: `${PEOPLE[who]}-key` }, `${PEOPLE[who]}-key`)
+          .create(Array.from({ length: count }, (_, at) => ({ filename: `f${at}.png` })))
+          .then((links) => {
+            real.tokens.push(...links.map((link) => link.url.slice(PREFIX.length)));
+            return links.length;
+          }, refusedByCap);
         if (fits) {
           for (let at = 0; at < count; at++) {
             model.links.push({
@@ -226,7 +233,7 @@ const upload = fc
         const link = model.links[index]!;
         const shape = { presented, size: sizeFor(model.config, size), declared, answer };
         const response = await post(real, real.tokens[index]!, link.owner, shape);
-        const expected = expectUpload(model, link, shape);
+        const expected = markUsedAndExpectStatus(model, link, shape);
         compare(
           model,
           real,
@@ -267,8 +274,8 @@ const commands = [
           post(real, real.tokens[index]!, link.owner, shape),
           post(real, real.tokens[index]!, link.owner, shape),
         ]);
-        const first = expectUpload(model, link, shape);
-        const second = expectUpload(model, link, shape);
+        const first = markUsedAndExpectStatus(model, link, shape);
+        const second = markUsedAndExpectStatus(model, link, shape);
         if (first === 201) {
           model.reached.add("race");
         }
@@ -308,7 +315,7 @@ const commands = [
           real,
           "an unknown link refuses",
           response.status,
-          expectUpload(model, undefined, shape),
+          markUsedAndExpectStatus(model, undefined, shape),
         );
       },
     ),
