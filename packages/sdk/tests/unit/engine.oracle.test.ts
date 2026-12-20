@@ -2,7 +2,7 @@ import * as fc from "fast-check";
 import { expect, test, vi } from "vite-plus/test";
 import { createRedmine, RedmineError } from "../../src/index.ts";
 import type { Redmine } from "../../src/index.ts";
-import { reach, settings } from "../properties.ts";
+import { reach, settings, timeout } from "../properties.ts";
 
 const STATES = [
   "waited for a slot",
@@ -11,7 +11,11 @@ const STATES = [
   "Retry-After capped",
   "zero delay retry",
   "retries exhausted",
-  "write not retried on 503",
+  "retried on 502",
+  "retried on 503",
+  "retried on 504",
+  "Retry-After on a 5xx",
+  "write not retried on a 5xx",
   "write retried on 429",
   "stream not retried",
   "timeout",
@@ -24,7 +28,7 @@ const STATES = [
 
 type Reached = (typeof STATES)[number];
 type Kind = "get" | "delete" | "create" | "upload";
-type Outcome = "ok" | "unavailable" | "limited" | "refused" | "network";
+type Outcome = "ok" | 502 | 503 | 504 | "limited" | "refused" | "network";
 
 interface Answer {
   outcome: Outcome;
@@ -152,7 +156,9 @@ function step(
 }
 
 const SETTLED_KIND: Record<Exclude<Outcome, "ok">, string> = {
-  unavailable: "http",
+  502: "http",
+  503: "http",
+  504: "http",
   limited: "http",
   refused: "validation",
   network: "network",
@@ -186,7 +192,7 @@ type Failure = Exclude<Outcome, "ok"> | "timeout";
 const isIdempotent = (kind: Kind) => kind === "get" || kind === "delete";
 
 function isRetryable(kind: Kind, error: Failure): boolean {
-  const transient = error === "unavailable" || error === "network" || error === "timeout";
+  const transient = typeof error === "number" || error === "network" || error === "timeout";
   return error === "limited" || (transient && isIdempotent(kind));
 }
 
@@ -199,8 +205,8 @@ function failed(model: Model, call: number, error: Failure, retryAfter: number |
   if (entry.kind === "upload" && retryable) {
     model.reached.add("stream not retried");
   }
-  if (error === "unavailable" && !idempotent) {
-    model.reached.add("write not retried on 503");
+  if (typeof error === "number" && !idempotent) {
+    model.reached.add("write not retried on a 5xx");
   }
   if (!retryable || entry.kind === "upload" || entry.retries >= attempts) {
     if (retryable && entry.kind !== "upload") {
@@ -223,6 +229,12 @@ function failed(model: Model, call: number, error: Failure, retryAfter: number |
   }
   if (error === "network") {
     model.reached.add("network retried");
+  }
+  if (typeof error === "number") {
+    model.reached.add(`retried on ${error}`);
+    if (retryAfter !== undefined) {
+      model.reached.add("Retry-After on a 5xx");
+    }
   }
   if (error === "limited" && !idempotent) {
     model.reached.add("write retried on 429");
@@ -309,11 +321,12 @@ function responseFor(kind: Kind, { outcome, retryAfter }: Answer): Response | Ty
               : { issue: { id: 1, subject: "Printer" } },
             { status: kind === "get" ? 200 : 201 },
           );
-    case "unavailable":
-      return new Response("busy", { status: 503 });
+    case 502:
+    case 503:
+    case 504:
     case "limited":
-      return new Response("slow down", {
-        status: 429,
+      return new Response("busy", {
+        status: outcome === "limited" ? 429 : outcome,
         headers: retryAfter === undefined ? {} : { "Retry-After": String(retryAfter) },
       });
     case "refused":
@@ -401,7 +414,12 @@ async function answer(model: Model, real: Real, index: number, reply: Answer): P
     leaveSlot(model, call);
     finish(model, call, "ok");
   } else {
-    failed(model, call, reply.outcome, reply.outcome === "limited" ? reply.retryAfter : undefined);
+    failed(
+      model,
+      call,
+      reply.outcome,
+      carriesRetryAfter(reply.outcome) ? reply.retryAfter : undefined,
+    );
   }
   adoptRequestsSentNow(model, real);
   compareAfterInstant(model, real);
@@ -456,13 +474,18 @@ const startStep = kinds.map((kind) =>
   ),
 );
 
+const carriesRetryAfter = (outcome: Outcome) =>
+  outcome === "limited" || typeof outcome === "number";
+
 const answerStep = fc
   .record({
     at: fc.nat({ max: 7 }),
     outcome: fc.constantFrom<Outcome>(
       "ok",
       "ok",
-      "unavailable",
+      502,
+      503,
+      504,
       "limited",
       "limited",
       "refused",
@@ -472,7 +495,7 @@ const answerStep = fc
   })
   .map(({ at, outcome, retryAfter }) =>
     step(
-      `answer request ${at} with ${outcome}${outcome === "limited" && retryAfter !== undefined ? `, Retry-After ${retryAfter}` : ""}`,
+      `answer request ${at} with ${outcome}${carriesRetryAfter(outcome) && retryAfter !== undefined ? `, Retry-After ${retryAfter}` : ""}`,
       (model) => model.inflight.length > 0,
       (model, real) => answer(model, real, at % model.inflight.length, { outcome, retryAfter }),
     ),
@@ -543,60 +566,64 @@ async function drain(model: Model, real: Real): Promise<void> {
   ).toEqual([]);
 }
 
-test("the client keeps the reference model's limit, retries and cancellation", async () => {
-  const reached = reach(STATES);
-  await fc.assert(
-    fc.asyncProperty(
-      fc.record({
-        maxConcurrent: fc.constantFrom(1, 2, 3),
-        attempts: fc.constantFrom(0, 1, 2, 3),
-        baseMs: fc.constantFrom(100, 250),
-        maxMs: fc.constantFrom(300, 2000, 5000),
-        timeoutMs: fc.constantFrom(6000, 9000),
-        jitter: fc.constantFrom(0, 0.5, 0.999),
-      }),
-      fc.commands(commands, { maxCommands: 40, size: "max" }),
-      async (policy, steps) => {
-        const clock = new HandMovedClock();
-        vi.stubGlobal("setTimeout", clock.setTimeout);
-        vi.stubGlobal("clearTimeout", clock.clearTimeout);
-        vi.spyOn(Date, "now").mockImplementation(() => clock.now);
-        vi.spyOn(Math, "random").mockReturnValue(policy.jitter);
-        const real: Real = {
-          rm: createRedmine({
-            baseUrl: "https://tracker.example.com",
-            auth: { apiKey: "secret-key" },
-            maxConcurrent: policy.maxConcurrent,
-            timeoutMs: policy.timeoutMs,
-            retry: { attempts: policy.attempts, baseMs: policy.baseMs, maxMs: policy.maxMs },
-          }),
-          clock,
-          sent: [],
-          pending: [],
-          settled: new Map(),
-          cancels: new Map(),
-        };
-        const model: Model = {
-          policy,
-          now: 0,
-          seq: 0,
-          calls: [],
-          timers: [],
-          inflight: [],
-          seen: 0,
-          reached: new Set(),
-        };
-        try {
-          await fc.asyncModelRun(() => ({ model, real }), steps);
-          await drain(model, real);
-        } finally {
-          vi.restoreAllMocks();
-          vi.unstubAllGlobals();
-        }
-        reached.history(model.reached);
-      },
-    ),
-    settings({ runs: 150, because: "each run drives up to 40 calls, answers and clock steps" }),
-  );
-  reached.expectEvery();
-});
+test(
+  "the client keeps the reference model's limit, retries and cancellation",
+  async () => {
+    const reached = reach(STATES);
+    await fc.assert(
+      fc.asyncProperty(
+        fc.record({
+          maxConcurrent: fc.constantFrom(1, 2, 3),
+          attempts: fc.constantFrom(0, 1, 2, 3),
+          baseMs: fc.constantFrom(100, 250),
+          maxMs: fc.constantFrom(300, 2000, 5000),
+          timeoutMs: fc.constantFrom(6000, 9000),
+          jitter: fc.constantFrom(0, 0.5, 0.999),
+        }),
+        fc.commands(commands, { maxCommands: 40, size: "max" }),
+        async (policy, steps) => {
+          const clock = new HandMovedClock();
+          vi.stubGlobal("setTimeout", clock.setTimeout);
+          vi.stubGlobal("clearTimeout", clock.clearTimeout);
+          vi.spyOn(Date, "now").mockImplementation(() => clock.now);
+          vi.spyOn(Math, "random").mockReturnValue(policy.jitter);
+          const real: Real = {
+            rm: createRedmine({
+              baseUrl: "https://tracker.example.com",
+              auth: { apiKey: "secret-key" },
+              maxConcurrent: policy.maxConcurrent,
+              timeoutMs: policy.timeoutMs,
+              retry: { attempts: policy.attempts, baseMs: policy.baseMs, maxMs: policy.maxMs },
+            }),
+            clock,
+            sent: [],
+            pending: [],
+            settled: new Map(),
+            cancels: new Map(),
+          };
+          const model: Model = {
+            policy,
+            now: 0,
+            seq: 0,
+            calls: [],
+            timers: [],
+            inflight: [],
+            seen: 0,
+            reached: new Set(),
+          };
+          try {
+            await fc.asyncModelRun(() => ({ model, real }), steps);
+            await drain(model, real);
+          } finally {
+            vi.restoreAllMocks();
+            vi.unstubAllGlobals();
+          }
+          reached.history(model.reached);
+        },
+      ),
+      settings({ runs: 150, because: "each run drives up to 40 calls, answers and clock steps" }),
+    );
+    reached.expectEvery();
+  },
+  timeout,
+);
