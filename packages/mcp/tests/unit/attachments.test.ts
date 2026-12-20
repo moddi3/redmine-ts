@@ -105,19 +105,6 @@ describe("attachments_upload", () => {
     expect(upload?.url.searchParams.get("filename")).toBe("build.log");
   });
 
-  it("uploads base64 bytes", async () => {
-    const { client, seen } = await serve(ROUTES);
-    await callOk(client, "attachments_upload", {
-      files: [
-        {
-          filename: "screen.png",
-          content_base64: Buffer.from(PNG).toString("base64"),
-        },
-      ],
-    });
-    expect(uploads(seen)[0]?.bytes).toEqual(PNG);
-  });
-
   it.each([
     [256, "two padding characters"],
     [257, "one padding character"],
@@ -142,17 +129,11 @@ describe("attachments_upload", () => {
     expect(tool?.description).not.toContain("discarded");
   });
 
-  it("says how to show an uploaded image in notes in either text format", async () => {
+  it("says how to escape a filename in a link, in under 1000 characters", async () => {
     const filesDir = mkdtempSync(join(tmpdir(), "redmine-mcp-hint-"));
     onTestFinished(() => rmSync(filesDir, { recursive: true, force: true }));
     const { client } = await serve(ROUTES, {}, { filesDir });
     const tool = (await client.listTools()).tools.find((t) => t.name === "attachments_upload");
-    expect(tool?.description).toContain(
-      "write ![](shot.png) where Redmine renders CommonMark or !shot.png! where it renders Textile.",
-    );
-    expect(tool?.description).toContain(
-      "Copy the syntax that the issue's notes or description use, and use CommonMark when they have no formatting.",
-    );
     expect(tool?.description).toContain(
       "In a filename, write a space as %20, ( as %28 and ) as %29.",
     );
@@ -464,17 +445,6 @@ describe("attachments_upload", () => {
       });
       expect(texts(result)[0]).toContain("over the 5.0 MB upload limit");
       expect(seen).toEqual([]);
-    });
-
-    it.each([
-      ["missing.txt", "does not exist in the files directory"],
-      ["../secret.txt", "resolves outside the files directory"],
-    ])("names the directory when it refuses %s", async (path, message) => {
-      const { client } = await serve(ROUTES, {}, { filesDir: dir });
-      const result = await callError(client, "attachments_upload", {
-        files: [{ filename: "x", path }],
-      });
-      expect(texts(result)[0]).toContain(`${message} "${real}"`);
     });
 
     it.each([

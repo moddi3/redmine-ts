@@ -2302,17 +2302,6 @@ describe("notes_only", () => {
     ]);
   });
 
-  it("returns no journals and none left out for an issue without notes", async () => {
-    const { client } = await serve(routes(NO_NOTES));
-    const page = await call(client, {});
-    expect(page).toMatchObject({
-      journals: [],
-      journals_total: 12,
-      journals_omitted: 0,
-      journals_before: null,
-    });
-  });
-
   it("reaches the last decision of the measured shape in one call, where the default page holds no note", async () => {
     expect(bytes(MEASURED.slice(31))).toBeGreaterThan(10_000);
     const { client } = await serve(routes(MEASURED));

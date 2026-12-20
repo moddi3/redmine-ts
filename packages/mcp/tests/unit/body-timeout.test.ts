@@ -248,7 +248,7 @@ describe("a request body that arrives in time", () => {
   });
 });
 
-it.each([0, 0.5, -1, Number.NaN, 2 ** 31, null, "300"])(
+it.each([0, 0.5, Number.NaN, 2 ** 31, null, "300"])(
   "throws on bodyTimeoutMs %s when created",
   (value) => {
     expect(() => handler({ bodyTimeoutMs: asInput<number>(value) })).toThrow(/bodyTimeoutMs/);

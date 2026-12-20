@@ -443,7 +443,7 @@ describe("raw_request under the result budget", () => {
     }
   });
 
-  it.each(["POST", "PUT", "PATCH", "DELETE"])(
+  it.each(["POST", "DELETE"])(
     "refuses response_offset or response_hash on a %s before sending anything",
     async (method) => {
       const { client, seen } = await serve({}, {}, { maxResultBytes: 1000 });

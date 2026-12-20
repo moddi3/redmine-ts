@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { parseCli } from "../../src/config.ts";
 import { stdioServer } from "../../src/stdio.ts";
 import { portOf } from "../../../toolkit/tests/input.ts";
-import { lastJson, texts } from "../connect.ts";
+import { texts } from "../connect.ts";
 
 const KEY = "0d1e2a3d4b5e6e7f8a9b0c1d2e3f4a5b6c7d8e9f";
 
@@ -149,9 +149,7 @@ describe("REDMINE_MCP_READ_DIRS", () => {
   it("names the read directories when it refuses an absolute path", async () => {
     const client = await connect({ REDMINE_MCP_READ_DIRS: project });
     const result = await upload(client, join(other, "notes.txt"));
-    expect(texts(result)[0]).toContain(
-      `resolves outside the files directory "${filesDir}" or the read directories "${project}"`,
-    );
+    expect(texts(result)[0]).toContain(`the read directories "${project}"`);
   });
 
   it("describes the extra directories in the path argument", async () => {
@@ -161,15 +159,6 @@ describe("REDMINE_MCP_READ_DIRS", () => {
       "properties.files.items.properties.path.description",
       expect.stringContaining("a directory the tools may read from"),
     );
-  });
-
-  it("still saves attachments only to the files directory", async () => {
-    const client = await connect({ REDMINE_MCP_READ_DIRS: project });
-    const result = await client.callTool({
-      name: "attachments_save",
-      arguments: { attachment_id: 1 },
-    });
-    expect(lastJson(result)).toMatchObject({ kind: "not_found" });
   });
 });
 

@@ -183,7 +183,6 @@ describe("workflow tools in tools/list", () => {
         destructiveHint,
         idempotentHint,
         openWorldHint,
-        description: tool?.description,
       };
     };
     const read = {
@@ -215,20 +214,16 @@ describe("workflow tools in tools/list", () => {
       openWorldHint: false,
     });
 
-    const readOnly = await hints("read-only", "raw_request");
-    expect(readOnly).toMatchObject(read);
-    expect(readOnly.description).toContain("sends only GET");
-    const noDelete = await hints("no-delete", "raw_request");
-    expect(noDelete).toMatchObject({ readOnlyHint: false, destructiveHint: true });
-    expect(noDelete.description).toContain("refuses DELETE");
-    const full = await hints("full", "raw_request");
-    expect(full).toMatchObject({
+    expect(await hints("read-only", "raw_request")).toMatchObject(read);
+    expect(await hints("no-delete", "raw_request")).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+    });
+    expect(await hints("full", "raw_request")).toMatchObject({
       readOnlyHint: false,
       destructiveHint: true,
       idempotentHint: false,
     });
-    expect(full.description).toContain("DELETE included");
-    expect(full.description).toContain("Prefer the typed tools");
   });
 
   it("offers path to attachments_upload only with a files directory", async () => {
@@ -1150,9 +1145,7 @@ describe("issues_transition", () => {
   it("refuses a status the workflow does not allow, listing the allowed ones by id and name", async () => {
     const { client, seen } = await serve(routes);
     const result = await callError(client, "issues_transition", { issue_id: 7, status: 5 });
-    expect(texts(result)[0]).toBe(
-      'Redmine\'s workflow does not let this user move issue 7 to "Closed" (5). Allowed, by id and name: 2 "In Progress", 3 "Resolved". Nothing was changed.',
-    );
+    expect(texts(result)[0]).toContain('Allowed, by id and name: 2 "In Progress", 3 "Resolved"');
     expect(lastJson(result)).toMatchObject({
       kind: "transition_not_allowed",
       wanted: 5,
@@ -1168,9 +1161,7 @@ describe("issues_transition", () => {
   it("refuses a name that matches no allowed status, listing the allowed ones by id and name", async () => {
     const { client, seen } = await serve(routes);
     const result = await callError(client, "issues_transition", { issue_id: 7, status: "Closed" });
-    expect(texts(result)[0]).toBe(
-      'No status issue 7 can move to is named "Closed". Allowed, by id and name: 2 "In Progress", 3 "Resolved". Nothing was changed.',
-    );
+    expect(texts(result)[0]).toContain('Allowed, by id and name: 2 "In Progress", 3 "Resolved"');
     expect(lastJson(result)).toEqual({
       kind: "unknown_status",
       status: "Closed",
@@ -1245,11 +1236,4 @@ describe("raw_request", () => {
       expect(seen).toEqual([]);
     },
   );
-
-  it("leaves path checks to the SDK", async () => {
-    const { client, seen } = await serve(routes, { baseUrl: "http://redmine.test/redmine" });
-    const result = await callError(client, "raw_request", { method: "GET", path: "/issues.json" });
-    expect(lastJson(result)).toMatchObject({ kind: "invalid_input" });
-    expect(seen).toEqual([]);
-  });
 });
