@@ -111,7 +111,7 @@ Dropping a version that reached end of life is a major release.
 
 ## Lint the workflows
 
-CI lints `.github/workflows/` with [jactionlint](https://github.com/jdx/jactionlint), which runs actionlint's checks plus security and pinning rules. Every action is pinned to a commit SHA, and Dependabot updates the pins after a 7-day cooldown. To run it locally, use `docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/jdx/jactionlint:2.2.0`, or `mise use jactionlint` and then `jactionlint`. `jactionlint --online --fix` pins a newly added action.
+CI lints `.github/workflows/` with [arbitre](https://github.com/jdx/arbitre), formerly jactionlint, which runs actionlint's checks plus security and pinning rules. Every action is pinned to a commit SHA, and Dependabot updates the pins after a 7-day cooldown. To run it locally, use `docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/jdx/arbitre:3.1.0`, or `mise use arbitre` and then `arbitre`. `arbitre --online --fix` pins a newly added action.
 
 ## Update the docs with your change
 
