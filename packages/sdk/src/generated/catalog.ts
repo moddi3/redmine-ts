@@ -274,14 +274,21 @@ const inCustomFieldValues: JsonSchema = {
 
 const inUploads: JsonSchema = {
   description:
-    "Attach files using the tokens returned by the upload endpoint. Redmine can save the record and skip attachments that fail metadata validation. Check the record's attachment list to see which files were attached. If Redmine skips a file for invalid metadata, correct the metadata and retry the attachment with the same token.\n\nTo display an attached image inline, reference its filename using the server's [configured text format](https://www.redmine.org/projects/redmine/wiki/RedmineTextFormatting).",
+    "Attach files using the tokens returned by the upload endpoint. List each token once per request.\nRedmine can save the record and skip attachments that fail metadata validation. Read the record with `include=attachments` to check which files were attached. If Redmine skips a file for invalid metadata, correct the metadata and retry with the same token.\n\nTo display an attached image inline, reference its filename using the server's [configured text format](https://www.redmine.org/projects/redmine/wiki/RedmineTextFormatting).",
   type: "array",
   items: {
     type: "object",
     properties: {
-      token: { type: "string" },
+      token: {
+        description: "Redmine skips the attachment entry if the token is missing or blank.",
+        type: "string",
+      },
       filename: { type: "string" },
-      description: { type: "string" },
+      description: {
+        description:
+          "Redmine skips the attachment if its description exceeds 255 characters after trimming.",
+        type: "string",
+      },
       content_type: { type: "string" },
     },
     additionalProperties: false,
@@ -369,7 +376,7 @@ const outIssue: JsonSchema = {
     },
     journals: {
       description:
-        "Included with `include=journals`. Private journals are visible to their author and users with the View private notes permission.\nRedmine omits journals with no notes and no changes visible to the current user.\nOrdered by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
+        "Included with `include=journals`. When an update changes issue fields and adds a private note, Redmine records the changes and the note in separate journals.\nPrivate journals are visible to their author and users with the View private notes permission. Redmine omits journals with no notes and no changes visible to the current user.\nOrdered by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.",
       type: "array",
       items: {
         type: "object",
@@ -1358,14 +1365,14 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             },
             "author.role": {
               description:
-                "Filter by author's role.\nValue: role id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {raw: \"...\"} in Redmine's own syntax, such as a relative date.",
+                "Filter by the author's project role.\nValue: role id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {raw: \"...\"} in Redmine's own syntax, such as a relative date.",
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal)\nExamples: `1|2`",
+                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (any listed role, default), `!` (none of the listed roles)\nExamples: `1|2`",
                 },
                 opNot,
               ],
@@ -1388,14 +1395,14 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             },
             assigned_to_role: {
               description:
-                "Filter by assignee's role.\nValue: role id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: \"...\"} in Redmine's own syntax, such as a relative date.",
+                "Filter by the assignee's project role.\nValue: role id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: \"...\"} in Redmine's own syntax, such as a relative date.",
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (none)\nExamples: `1`, `*`",
+                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (any listed role, default), `!` (none of the listed roles), `*` (project member), `!*` (no project membership)\nUnassigned issues match `!` and `!*`.\nExamples: `1`, `*`",
                 },
                 opNot,
                 opAny,
@@ -1507,7 +1514,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `<operator>value`\nOperators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `^prefix`",
+                    "Format: `[operator]value`\nFor exact matching, omit the operator and separate multiple values with pipes (`|`). Redmine treats a leading `=` as text.\nOperators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `^prefix`",
                 },
                 opContains,
                 opNotContains,
@@ -1526,7 +1533,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `<operator>value`\nOperators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `!~excluded`",
+                    "Format: `[operator]value`\nFor exact matching, omit the operator and separate multiple values with pipes (`|`). Redmine treats a leading `=` as text.\nOperators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `!~excluded`",
                 },
                 opContains,
                 opNotContains,
@@ -1545,7 +1552,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `<operator>value`\nOperators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`",
+                    "Format: `[operator]value`\nFor exact matching, omit the operator and separate multiple values with pipes (`|`). Redmine treats a leading `=` as text.\nOperators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`",
                 },
                 opContains,
                 opNotContains,
@@ -1690,7 +1697,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nOperators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)\nExamples: `>=50`, `><0|99`, `100`",
+                    "Format: `[operator]value`\nOperators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)\nFor equality, separate multiple percentages with commas.\nExamples: `30,40`, `>=50`, `><0|99`, `100`",
                 },
                 opGte,
                 opLte,
@@ -1795,7 +1802,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             },
             "project.status": {
               description:
-                'Filter by project status.\nValue: `1` for active, `5` for closed.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by project status. Ignored next to one `project_id` without subprojects.\nValue: `1` for active, `5` for closed.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
@@ -1809,7 +1816,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             },
             relates: {
               description:
-                'Filter by `relates to` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `relates to`.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
@@ -1825,7 +1832,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             },
             duplicates: {
               description:
-                'Filter by `duplicates` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `duplicates`.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
@@ -1841,7 +1848,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             },
             duplicated: {
               description:
-                'Filter by `duplicated by` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `duplicated by`.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
@@ -1857,7 +1864,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             },
             blocks: {
               description:
-                'Filter by `blocks` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `blocks`.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
@@ -1873,7 +1880,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             },
             blocked: {
               description:
-                'Filter by `blocked by` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `blocked by`.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
@@ -1889,7 +1896,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             },
             precedes: {
               description:
-                'Filter by `precedes` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `precedes`.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
@@ -1905,7 +1912,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             },
             follows: {
               description:
-                'Filter by `follows` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `follows`.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
@@ -1921,7 +1928,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             },
             copied_to: {
               description:
-                'Filter by `copied to` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `copied to`.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
@@ -1937,7 +1944,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             },
             copied_from: {
               description:
-                'Filter by `copied from` relation.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by `copied from`.\nValue: issue id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
@@ -2031,7 +2038,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
           type: "array",
           items: { type: "string", enum: ["attachments", "watchers"] },
           description:
-            "List of issue associations to include in the 201 response.\nUse `attachments` for the attached files and `watchers` for users watching the issue. The `watchers` field requires the View watchers list permission.",
+            "List of issue associations to include in the 201 response.\nUse `attachments` for the attached files. If the request repeats a token in `uploads`, Redmine can list the same attachment more than once in the response.\nUse `watchers` for users watching the issue. This field requires the View watchers list permission.",
         },
         copy_from: {
           type: "integer",
@@ -2294,7 +2301,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
     verb: "addWatcher",
     title: "Add watcher",
     description:
-      "Adds a user or regular group as a watcher. Unknown IDs are ignored and still return 204. A nonexistent issue returns 403.",
+      "Adds a user or regular group as a watcher. Redmine skips unknown IDs, inactive users, and users who cannot view the issue. Redmine returns 204 even when it skips the watcher. A nonexistent issue returns 403.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Issues#Adding-a-watcher",
     method: "POST",
     safety: "write",
@@ -2368,7 +2375,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             ],
           },
           description:
-            "List of associations to include for each project in the response.\nThe `trackers`, `issue_categories`, and `issue_custom_fields` fields require the View issues permission for the project.\nThe `time_entry_activities` field requires the View spent time permission for the project.",
+            "List of associations to include for each project in the response.\nThe `trackers`, `issue_categories`, and `issue_custom_fields` fields require the View issues permission for the project.\nThe `time_entry_activities` field requires the View spent time permission for the project.\nAn association that meets the inclusion conditions appears as an empty array when it has no entries.",
         },
         query_id: {
           type: "integer",
@@ -2417,7 +2424,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `<operator>value`\nOperators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `^prefix`",
+                    "Format: `[operator]value`\nFor exact matching, omit the operator and separate multiple values with pipes (`|`). Redmine treats a leading `=` as text.\nOperators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `^prefix`",
                 },
                 opContains,
                 opNotContains,
@@ -2436,7 +2443,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `<operator>value`\nOperators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `!~excluded`",
+                    "Format: `[operator]value`\nFor exact matching, omit the operator and separate multiple values with pipes (`|`). Redmine treats a leading `=` as text.\nOperators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `!~excluded`",
                 },
                 opContains,
                 opNotContains,
@@ -2581,7 +2588,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             ],
           },
           description:
-            "List of associations to include for each project in the response.\nThe `trackers`, `issue_categories`, and `issue_custom_fields` fields require the View issues permission for the project.\nThe `time_entry_activities` field requires the View spent time permission for the project.",
+            "List of associations to include for each project in the response.\nThe `trackers`, `issue_categories`, and `issue_custom_fields` fields require the View issues permission for the project.\nThe `time_entry_activities` field requires the View spent time permission for the project.\nAn association that meets the inclusion conditions appears as an empty array when it has no entries.",
         },
         name: { type: "string" },
         identifier: {
@@ -2673,7 +2680,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             ],
           },
           description:
-            "List of associations to include for each project in the response.\nThe `trackers`, `issue_categories`, and `issue_custom_fields` fields require the View issues permission for the project.\nThe `time_entry_activities` field requires the View spent time permission for the project.",
+            "List of associations to include for each project in the response.\nThe `trackers`, `issue_categories`, and `issue_custom_fields` fields require the View issues permission for the project.\nThe `time_entry_activities` field requires the View spent time permission for the project.\nAn association that meets the inclusion conditions appears as an empty array when it has no entries.",
         },
       },
       required: ["project_id"],
@@ -2784,7 +2791,8 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
     namespace: "projects",
     verb: "archive",
     title: "Archive project",
-    description: "Requires an administrator.",
+    description:
+      "Archives the selected project and all its descendants. Requires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Projects#Archiving-a-project",
     method: "PUT",
     safety: "write",
@@ -2806,7 +2814,8 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
     namespace: "projects",
     verb: "unarchive",
     title: "Unarchive project",
-    description: "Requires an administrator.",
+    description:
+      "Unarchives the selected project and its archived ancestors. Redmine restores the unarchived projects to closed status if the selected project has a closed ancestor and to active status otherwise. Requires an administrator.",
     docsUrl: "https://www.redmine.org/projects/redmine/wiki/Rest_Projects#Unarchiving-a-project",
     method: "PUT",
     safety: "write",
@@ -2959,7 +2968,8 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
     namespace: "projects",
     verb: "close",
     title: "Close project",
-    description: "",
+    description:
+      "Changes the selected project and its descendants from active to closed. Requires the Close / reopen the project permission.",
     docsUrl: null,
     method: "PUT",
     safety: "write",
@@ -2981,7 +2991,8 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
     namespace: "projects",
     verb: "reopen",
     title: "Reopen project",
-    description: "",
+    description:
+      "Changes the selected project and its descendants from closed to active. Requires the Close / reopen the project permission.",
     docsUrl: null,
     method: "PUT",
     safety: "write",
@@ -3024,12 +3035,12 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
         name: {
           type: "string",
           description:
-            "Filter by name, login, or email (contains search).\nThe API always uses the `~` (contains) operator regardless of any operator prefix.\nWith `query_id`, Redmine applies this search and replaces any saved `name` filter.\nExamples: `john`, `admin`",
+            "Search for a substring in the user's name, login, or email address.\nRedmine treats an operator prefix such as `~` or `!` as part of the search text.\nWith `query_id`, Redmine applies this search and replaces any saved `name` filter.\nExamples: `john`, `admin`",
         },
         group_id: {
           type: "string",
           description:
-            "Filter by group membership using one group ID. Redmine applies the ID as an `=` filter on `is_member_of_group`.\nWith `query_id`, Redmine applies this filter and replaces any saved `is_member_of_group` filter.",
+            "Filter by group membership using one group ID. Redmine applies the ID as an `=` filter on `is_member_of_group`.\nThis shortcut replaces any `is_member_of_group` filter in the request or saved query.",
         },
         query_id: {
           type: "integer",
@@ -3721,7 +3732,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nA value without an operator uses exact matching. A leading `=` is part of the literal value.\nOperators: `~` (contains), `*~` (contains any word), `!~` (does not contain), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `^prefix`, `$suffix`",
+                    "Format: `[operator]value`\nFor exact matching, omit the operator and separate multiple values with pipes (`|`). Redmine treats a leading `=` as text.\nOperators: `~` (contains), `*~` (contains any word), `!~` (does not contain), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `^prefix`, `$suffix`",
                 },
                 opContains,
                 opNotContains,
@@ -3749,14 +3760,14 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             },
             "user.role": {
               description:
-                "Filter by user's role.\nValue: role id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: \"...\"} in Redmine's own syntax, such as a relative date.",
+                "Filter by the user's role in the time entry's project.\nValue: role id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: \"...\"} in Redmine's own syntax, such as a relative date.",
               anyOf: [
                 scalar,
                 scalars,
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (default), `!` (not equal), `*` (any), `!*` (none)\nExamples: `1|2`, `*`",
+                    "Format: `[operator]value[|value2|...]`\nOperators: `=` (any listed role, default), `!` (none of the listed roles), `*` (project member), `!*` (no project membership)\nExamples: `1|2`, `*`",
                 },
                 opNot,
                 opAny,
@@ -3781,7 +3792,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             },
             activity_id: {
               description:
-                'Filter by activity.\nValue: id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
+                'Filter by activity. A system-wide activity ID also matches its project-specific overrides. The `!` operator excludes both.\nValue: id.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
@@ -3795,7 +3806,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
             },
             "project.status": {
               description:
-                "Filter by project's status.\nValue: `1` for active, `5` for closed.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {raw: \"...\"} in Redmine's own syntax, such as a relative date.",
+                'Filter by project status. Ignored next to one `project_id` without subprojects.\nValue: `1` for active, `5` for closed.\nAccepts a value, an array meaning any of them, or one of {not: value or array}, {raw: "..."} in Redmine\'s own syntax, such as a relative date.',
               anyOf: [
                 scalar,
                 scalars,
@@ -3816,7 +3827,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
                 {
                   ...opRaw,
                   description:
-                    "Format: `[operator]value`\nA value without an operator uses exact matching. A leading `=` is part of the literal value.\nOperators: `~` (contains), `*~` (contains any word), `!~` (does not contain), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `^prefix`",
+                    "Format: `[operator]value`\nFor exact matching, omit the operator and separate multiple values with pipes (`|`). Redmine treats a leading `=` as text.\nOperators: `~` (contains), `*~` (contains any word), `!~` (does not contain), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)\nExamples: `~keyword`, `^prefix`",
                 },
                 opContains,
                 opNotContains,
@@ -4505,7 +4516,8 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
         },
         version: {
           type: "integer",
-          description: "Historical content version; an alternative to the versioned page path.",
+          description:
+            "Historical content version. Supply `version` again when following a redirect, or use the versioned page path to retain the version in the redirect URL.",
         },
       },
       required: ["project_id", "wiki_page_title"],
@@ -5728,7 +5740,8 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
         },
         version: {
           type: "integer",
-          description: "Historical content version; an alternative to the versioned page path.",
+          description:
+            "Historical version of the start page. Supply `version` again when following a redirect to read that version.",
         },
       },
       required: ["project_id"],
@@ -5743,7 +5756,7 @@ export const CATALOG: ReadonlyArray<CatalogEntry> = [
     verb: "add",
     title: "Add watchers to resources",
     description:
-      "Adds users or regular groups as watchers of one or more resources. Requires permission to add watchers for each resource type and access to the selected projects. Unknown IDs are ignored.",
+      "Adds users or regular groups as watchers of one or more resources. Requires permission to add watchers for each resource type and access to the selected projects. Redmine ignores unknown IDs and inactive users. It skips a user for each resource they cannot view.",
     docsUrl: null,
     method: "POST",
     safety: "write",

@@ -4,8 +4,8 @@
 
 | File            | Upstream tag | OpenAPI version | Redmine version it describes |
 | --------------- | ------------ | --------------- | ---------------------------- |
-| `6.1.7-r2.yaml` | `6.1.7-r2`   | 3.0.3           | 6.1                          |
-| `7.0.4-r4.yaml` | `7.0.4-r4`   | 3.1.2           | 7.0                          |
+| `6.1.7-r3.yaml` | `6.1.7-r3`   | 3.0.3           | 6.1                          |
+| `7.0.4-r5.yaml` | `7.0.4-r5`   | 3.1.2           | 7.0                          |
 
 The files are byte-for-byte copies of the upstream tags. The generator in `packages/sdk/generator/` reads every file here, takes the Redmine version from the file name, and merges them into one superset. It reads OpenAPI 3.0 and 3.1, and `parseSpec` in `packages/sdk/generator/spec.ts` rewrites both into one form before the merge. Edit nothing in `redmine-openapi/` by hand: a fix belongs upstream, and a decision about this SDK's surface belongs in `packages/sdk/generator/overlay.ts`.
 

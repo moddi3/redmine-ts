@@ -215,7 +215,7 @@ export interface IssuesNamespace {
   /**
    * Add watcher
    *
-   * Adds a user or regular group as a watcher. Unknown IDs are ignored and still return 204. A nonexistent issue returns 403.
+   * Adds a user or regular group as a watcher. Redmine skips unknown IDs, inactive users, and users who cannot view the issue. Redmine returns 204 even when it skips the watcher. A nonexistent issue returns 403.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Issues#Adding-a-watcher
    */
   addWatcher(input: AddWatcherInput, options?: CallOptions): Promise<void>;
@@ -282,7 +282,7 @@ export interface ProjectsNamespace {
   /**
    * Archive project
    *
-   * Requires an administrator.
+   * Archives the selected project and all its descendants. Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Projects#Archiving-a-project
    */
   archive(input: ArchiveProjectInput, options?: CallOptions): Promise<void>;
@@ -290,18 +290,22 @@ export interface ProjectsNamespace {
   /**
    * Unarchive project
    *
-   * Requires an administrator.
+   * Unarchives the selected project and its archived ancestors. Redmine restores the unarchived projects to closed status if the selected project has a closed ancestor and to active status otherwise. Requires an administrator.
    * @see https://www.redmine.org/projects/redmine/wiki/Rest_Projects#Unarchiving-a-project
    */
   unarchive(input: UnarchiveProjectInput, options?: CallOptions): Promise<void>;
 
   /**
    * Close project
+   *
+   * Changes the selected project and its descendants from active to closed. Requires the Close / reopen the project permission.
    */
   close(input: CloseProjectInput, options?: CallOptions): Promise<void>;
 
   /**
    * Reopen project
+   *
+   * Changes the selected project and its descendants from closed to active. Requires the Close / reopen the project permission.
    */
   reopen(input: ReopenProjectInput, options?: CallOptions): Promise<void>;
 }
@@ -1009,7 +1013,7 @@ export interface WatchersNamespace {
   /**
    * Add watchers to resources
    *
-   * Adds users or regular groups as watchers of one or more resources. Requires permission to add watchers for each resource type and access to the selected projects. Unknown IDs are ignored.
+   * Adds users or regular groups as watchers of one or more resources. Requires permission to add watchers for each resource type and access to the selected projects. Redmine ignores unknown IDs and inactive users. It skips a user for each resource they cannot view.
    * @stability alpha
    */
   add(input: AddWatchersInput, options?: CallOptions): Promise<void>;

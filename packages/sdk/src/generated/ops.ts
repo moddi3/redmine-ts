@@ -280,13 +280,13 @@ export interface GetIssuesByProjectWhere {
    */
   "author.group"?: Cond<string | number, "not">;
   /**
-   * Filter by author's role.
+   * Filter by the author's project role.
    * Value: role id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value[|value2|...]`
-   * Operators: `=` (default), `!` (not equal)
+   * Operators: `=` (any listed role, default), `!` (none of the listed roles)
    * Examples: `1|2`
    */
   "author.role"?: Cond<string | number, "not">;
@@ -302,13 +302,14 @@ export interface GetIssuesByProjectWhere {
    */
   member_of_group?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by assignee's role.
+   * Filter by the assignee's project role.
    * Value: role id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value[|value2|...]`
-   * Operators: `=` (default), `!` (not equal), `*` (any), `!*` (none)
+   * Operators: `=` (any listed role, default), `!` (none of the listed roles), `*` (project member), `!*` (no project membership)
+   * Unassigned issues match `!` and `!*`.
    * Examples: `1`, `*`
    */
   assigned_to_role?: Cond<string | number, "not" | "presence">;
@@ -388,7 +389,8 @@ export interface GetIssuesByProjectWhere {
    * Accepts a value, an array meaning any of them, or one of {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `<operator>value`
+   * Format: `[operator]value`
+   * For exact matching, omit the operator and separate multiple values with pipes (`|`). Redmine treats a leading `=` as text.
    * Operators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
    * Examples: `~keyword`, `^prefix`
    */
@@ -399,7 +401,8 @@ export interface GetIssuesByProjectWhere {
    * Accepts a value, an array meaning any of them, or one of {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `<operator>value`
+   * Format: `[operator]value`
+   * For exact matching, omit the operator and separate multiple values with pipes (`|`). Redmine treats a leading `=` as text.
    * Operators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
    * Examples: `~keyword`, `!~excluded`
    */
@@ -410,7 +413,8 @@ export interface GetIssuesByProjectWhere {
    * Accepts a value, an array meaning any of them, or one of {contains: "text"}, {not_contains: "text"}, {starts_with: "text"}, {ends_with: "text"}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
-   * Format: `<operator>value`
+   * Format: `[operator]value`
+   * For exact matching, omit the operator and separate multiple values with pipes (`|`). Redmine treats a leading `=` as text.
    * Operators: `~` (contains), `!~` (not contains), `*~` (contains any word), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
    * Examples: `~keyword`
    */
@@ -507,7 +511,8 @@ export interface GetIssuesByProjectWhere {
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
    * Operators: `=` (default), `>=`, `<=`, `><` (between, pipe-separated), `*` (any), `!*` (none)
-   * Examples: `>=50`, `><0|99`, `100`
+   * For equality, separate multiple percentages with commas.
+   * Examples: `30,40`, `>=50`, `><0|99`, `100`
    */
   done_ratio?: Cond<string | number, "range" | "presence">;
   /**
@@ -583,7 +588,7 @@ export interface GetIssuesByProjectWhere {
    */
   last_updated_by?: Cond<string | number, "not">;
   /**
-   * Filter by project status.
+   * Filter by project status. Redmine ignores this filter when the project in the path has no subprojects.
    * Value: `1` for active, `5` for closed.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -595,7 +600,7 @@ export interface GetIssuesByProjectWhere {
    */
   "project.status"?: Cond<string | number, "not">;
   /**
-   * Filter by `relates to` relation.
+   * Filter by `relates to`.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -608,7 +613,7 @@ export interface GetIssuesByProjectWhere {
    */
   relates?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by `duplicates` relation.
+   * Filter by `duplicates`.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -621,7 +626,7 @@ export interface GetIssuesByProjectWhere {
    */
   duplicates?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by `duplicated by` relation.
+   * Filter by `duplicated by`.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -634,7 +639,7 @@ export interface GetIssuesByProjectWhere {
    */
   duplicated?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by `blocks` relation.
+   * Filter by `blocks`.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -647,7 +652,7 @@ export interface GetIssuesByProjectWhere {
    */
   blocks?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by `blocked by` relation.
+   * Filter by `blocked by`.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -660,7 +665,7 @@ export interface GetIssuesByProjectWhere {
    */
   blocked?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by `precedes` relation.
+   * Filter by `precedes`.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -673,7 +678,7 @@ export interface GetIssuesByProjectWhere {
    */
   precedes?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by `follows` relation.
+   * Filter by `follows`.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -686,7 +691,7 @@ export interface GetIssuesByProjectWhere {
    */
   follows?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by `copied to` relation.
+   * Filter by `copied to`.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -699,7 +704,7 @@ export interface GetIssuesByProjectWhere {
    */
   copied_to?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by `copied from` relation.
+   * Filter by `copied from`.
    * Value: issue id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -753,7 +758,8 @@ export interface CreateIssueUnderProjectInput<
   project_id: number | string;
   /**
    * List of issue associations to include in the 201 response.
-   * Use `attachments` for the attached files and `watchers` for users watching the issue. The `watchers` field requires the View watchers list permission.
+   * Use `attachments` for the attached files. If the request repeats a token in `uploads`, Redmine can list the same attachment more than once in the response.
+   * Use `watchers` for users watching the issue. This field requires the View watchers list permission.
    */
   include?: ReadonlyArray<I>;
   /**
@@ -1078,7 +1084,7 @@ export interface GetTimeEntriesByProjectWhere {
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
-   * A value without an operator uses exact matching. A leading `=` is part of the literal value.
+   * For exact matching, omit the operator and separate multiple values with pipes (`|`). Redmine treats a leading `=` as text.
    * Operators: `~` (contains), `*~` (contains any word), `!~` (does not contain), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
    * Examples: `~keyword`, `^prefix`, `$suffix`
    */
@@ -1095,13 +1101,13 @@ export interface GetTimeEntriesByProjectWhere {
    */
   "user.group"?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by user's role.
+   * Filter by the user's role in the time entry's project.
    * Value: role id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {any: true} for any value set, {none: true} for no value, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value[|value2|...]`
-   * Operators: `=` (default), `!` (not equal), `*` (any), `!*` (none)
+   * Operators: `=` (any listed role, default), `!` (none of the listed roles), `*` (project member), `!*` (no project membership)
    * Examples: `1|2`, `*`
    */
   "user.role"?: Cond<string | number, "not" | "presence">;
@@ -1118,7 +1124,7 @@ export interface GetTimeEntriesByProjectWhere {
    */
   author_id?: Cond<string | number, "not" | "presence">;
   /**
-   * Filter by activity.
+   * Filter by activity. A system-wide activity ID also matches its project-specific overrides. The `!` operator excludes both.
    * Value: id.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -1129,7 +1135,7 @@ export interface GetTimeEntriesByProjectWhere {
    */
   activity_id?: Cond<string | number, "not">;
   /**
-   * Filter by project's status.
+   * Filter by project status. Redmine ignores this filter when the project in the path has no subprojects.
    * Value: `1` for active, `5` for closed.
    * Accepts a value, an array meaning any of them, or one of {not: value or array}, {raw: "..."} in Redmine's own syntax, such as a relative date.
    *
@@ -1147,7 +1153,7 @@ export interface GetTimeEntriesByProjectWhere {
    *
    * `raw` takes Redmine's own syntax:
    * Format: `[operator]value`
-   * A value without an operator uses exact matching. A leading `=` is part of the literal value.
+   * For exact matching, omit the operator and separate multiple values with pipes (`|`). Redmine treats a leading `=` as text.
    * Operators: `~` (contains), `*~` (contains any word), `!~` (does not contain), `^` (starts with), `$` (ends with), `*` (any), `!*` (none)
    * Examples: `~keyword`, `^prefix`
    */
