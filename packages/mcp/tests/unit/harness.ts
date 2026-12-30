@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Client } from "@modelcontextprotocol/client";
+import type { Client, Tool } from "@modelcontextprotocol/client";
 import type { RedmineConfig } from "@redmine-ts/sdk";
 import { expect } from "vite-plus/test";
 import { connect, texts } from "../connect.ts";
@@ -67,13 +67,35 @@ export const UNTRUSTED =
 export const hashOf = (text: string): string =>
   createHash("sha256").update(text, "utf8").digest("hex").slice(0, 12);
 
+// Each tools/list makes the client recompile the output schema of every tool, so a client lists once.
+const listed = new WeakMap<Client, Promise<ReadonlyArray<Tool>>>();
+// Ajv caches a compiled schema by object, so a schema that every client lists is one object.
+const ajv = createAjv();
+const schemas = new Map<string, Tool["outputSchema"]>();
+
+function sharedSchema(tool: Tool): Tool {
+  const key = JSON.stringify(tool.outputSchema);
+  if (!schemas.has(key)) {
+    schemas.set(key, tool.outputSchema);
+  }
+  return { ...tool, outputSchema: schemas.get(key) };
+}
+
+function toolsOf(client: Client): Promise<ReadonlyArray<Tool>> {
+  let tools = listed.get(client);
+  if (tools === undefined) {
+    tools = client.listTools().then((result) => result.tools.map(sharedSchema));
+    listed.set(client, tools);
+  }
+  return tools;
+}
+
 export async function outputOf<T>(
   client: Client,
   name: string,
   result: { structuredContent?: unknown },
 ): Promise<T> {
-  const { tools } = await client.listTools();
-  return checkedOutput<T>(createAjv(), tools, name, result.structuredContent);
+  return checkedOutput<T>(ajv, await toolsOf(client), name, result.structuredContent);
 }
 
 export async function callOk<T = ToolResult["structuredContent"]>(

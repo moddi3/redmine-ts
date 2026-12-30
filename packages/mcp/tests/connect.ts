@@ -1,7 +1,33 @@
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import type {
+  JsonSchemaType,
+  JsonSchemaValidator,
+  jsonSchemaValidator,
+} from "@modelcontextprotocol/client";
+import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
 import type { RedmineConfig } from "@redmine-ts/sdk";
 import { createRedmineMcpServer } from "../src/index.ts";
 import { localFiles } from "@redmine-ts/toolkit/node";
+
+const ajvValidators = new AjvJsonSchemaValidator();
+const compiled = new Map<string, JsonSchemaValidator<unknown>>();
+
+/**
+ * The client's own validator, compiled once per schema for every client in the file. A client
+ * compiles the output schema of every listed tool, which took most of the time of a short test.
+ */
+const sharedValidators: jsonSchemaValidator = {
+  getValidator<T>(schema: JsonSchemaType): JsonSchemaValidator<T> {
+    const key = JSON.stringify(schema);
+    let validate = compiled.get(key);
+    if (validate === undefined) {
+      validate = ajvValidators.getValidator<unknown>(schema);
+      compiled.set(key, validate);
+    }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the compiled function is the same for every T
+    return validate as JsonSchemaValidator<T>;
+  },
+};
 
 export interface ServerSettings {
   filesDir?: string;
@@ -25,7 +51,10 @@ export async function connect(
     tools,
   });
   await server.connect(serverEnd);
-  const client = new Client({ name: "redmine-mcp-tests", version: "0.0.0" });
+  const client = new Client(
+    { name: "redmine-mcp-tests", version: "0.0.0" },
+    { jsonSchemaValidator: sharedValidators },
+  );
   await client.connect(clientEnd);
   return client;
 }
