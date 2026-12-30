@@ -116,6 +116,8 @@ Done: `REDMINE_MCP_TOOLS` lists only the groups and tools a deployment names (#1
 
 Open: a default profile with the workflow tools and the REST tools that agents use most, chosen from real sessions. The evals below would then check that tool choice does not get worse.
 
+Open: room in the input schema of `issues_list`. It is a few dozen bytes under 5,000, where `filter-table.test.ts` fails because Codex drops the descriptions of a larger schema. A spec revision that lengthens a filter description will need a shorter overlay text or a smaller filter table.
+
 ### Spec gaps the generator covers
 
 The SDK vendors the spec tags `6.1.7-r3` and `7.0.4-r5`. Where those specs are wrong or silent, the generator covers the gap. Each entry below should go once upstream fixes it.

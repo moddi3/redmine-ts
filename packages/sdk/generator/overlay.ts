@@ -110,7 +110,7 @@ const AUTHOR_ROLE: Replacement = {
   replaces: "Filter by the author's role in the issue's project.",
   text: "Filter by the author's project role.",
   reason:
-    "The same fact in fewer bytes, so the MCP input schema of issues_list stays under Codex's 5,000 bytes.",
+    "Shorter, so the MCP input schema of issues_list stays under Codex's 5,000 bytes. It drops which project, which is the issue's, as for every issue filter.",
 };
 
 const ASSIGNEE_ROLE: Replacement = {
@@ -124,7 +124,7 @@ const PROJECT_STATUS: Replacement = {
     "Redmine ignores this filter when the project selected by the `project_id` query parameter has no subprojects.",
   text: "Ignored next to one `project_id` without subprojects.",
   reason:
-    "The specs speak of the URL's project_id. listing.ts sends one project id as that parameter, and two or more in the long form, where no project is selected. The spec's sentence pushed the MCP input schema of issues_list over Codex's 5,000 bytes.",
+    "The specs speak of the URL's project_id. listing.ts sends one project id as that parameter, and any other value in the long form, where no project is selected. The spec's sentence pushed the MCP input schema of issues_list over Codex's 5,000 bytes.",
 };
 
 const NO_TOKENS = {
