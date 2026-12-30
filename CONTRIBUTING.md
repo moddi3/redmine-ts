@@ -4,7 +4,7 @@ This guide covers the local setup, the checks a change must pass, and the conven
 
 ## Set up the repository
 
-You need Node 22.18 or later and the [Vite+](https://viteplus.dev) CLI, `vp`, on your `PATH`. Every command in this repository goes through `vp`. Contract tests also need Docker.
+You need Node 22.18 or later and the [Vite+](https://viteplus.dev) CLI, `vp`, on your `PATH`. Every command in this repository goes through `vp`. `mise.toml` pins its version, so with [mise](https://mise.jdx.dev), run `mise install`. Contract tests also need Docker.
 
 ```sh
 vp install
