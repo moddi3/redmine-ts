@@ -106,6 +106,27 @@ const OLDEST_FIRST: Replacement = {
     "normalizeResponse puts journals, changesets and news comments oldest first, and the MCP server always normalizes, on 6.1 and 7.0: tests/contract/comments-sorting.test.ts.",
 };
 
+const AUTHOR_ROLE: Replacement = {
+  replaces: "Filter by the author's role in the issue's project.",
+  text: "Filter by the author's project role.",
+  reason:
+    "The same fact in fewer bytes, so the MCP input schema of issues_list stays under Codex's 5,000 bytes.",
+};
+
+const ASSIGNEE_ROLE: Replacement = {
+  replaces: "Filter by the assignee's role in the issue's project.",
+  text: "Filter by the assignee's project role.",
+  reason: AUTHOR_ROLE.reason,
+};
+
+const PROJECT_STATUS: Replacement = {
+  replaces:
+    "Redmine ignores this filter when the project selected by the `project_id` query parameter has no subprojects.",
+  text: "Ignored next to one `project_id` without subprojects.",
+  reason:
+    "The specs speak of the URL's project_id. listing.ts sends one project id as that parameter, and two or more in the long form, where no project is selected. The spec's sentence pushed the MCP input schema of issues_list over Codex's 5,000 bytes.",
+};
+
 const NO_TOKENS = {
   replaces:
     "If the query is omitted or has no usable tokens, Redmine returns an empty result and `total_count: null`.",
@@ -195,7 +216,7 @@ export const overlay: Overlay = {
       filters: Object.fromEntries(
         Object.entries(RELATIONS).map(([name, relation]) => [
           name,
-          `Filter by \`${relation}\` relation.\nOperators: \`=\` (default), \`!\`, \`=p\`, \`=!p\`, \`!p\`, \`*o\`, \`!o\`, \`*\`, \`!*\``,
+          `Filter by \`${relation}\`.\nOperators: \`=\` (default), \`!\`, \`=p\`, \`=!p\`, \`!p\`, \`*o\`, \`!o\`, \`*\`, \`!*\``,
         ]),
       ),
       reason:
@@ -231,9 +252,9 @@ export const overlay: Overlay = {
   ],
   plainParams: {
     getUsers: {
-      name: "The specs say Redmine always matches `~` (contains) and ignores an operator prefix.",
+      name: "The specs say Redmine always searches for a substring and reads an operator prefix as part of the search text.",
       group_id:
-        "The specs call it the legacy shortcut that Redmine turns into is_member_of_group with `=`; the filter takes the operators.",
+        "The specs call it a shortcut for one group ID that Redmine turns into is_member_of_group with `=`; the filter takes the operators.",
     },
   },
   queryIdIgnores: [
@@ -301,6 +322,12 @@ export const overlay: Overlay = {
       reason:
         "listing.ts#longForm adds status_id=o when it sends `f[]` without a status_id filter, so the client keeps the open default that Redmine drops for the long form: tests/contract/project-filter.test.ts.",
     },
+    "#/paths/~1issues.json/get/parameters/author.role": AUTHOR_ROLE,
+    "#/paths/~1issues.json/get/parameters/assigned_to_role": ASSIGNEE_ROLE,
+    "#/paths/~1projects~1{project_id}~1issues.json/get/parameters/author.role": AUTHOR_ROLE,
+    "#/paths/~1projects~1{project_id}~1issues.json/get/parameters/assigned_to_role": ASSIGNEE_ROLE,
+    "#/paths/~1issues.json/get/parameters/project.status": PROJECT_STATUS,
+    "#/paths/~1time_entries.json/get/parameters/project.status": PROJECT_STATUS,
     "#/paths/~1search.json/get/parameters/q": NO_TOKENS,
     "#/paths/~1projects~1{project_id}~1search.json/get/parameters/q": NO_TOKENS,
   },

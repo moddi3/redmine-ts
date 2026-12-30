@@ -116,13 +116,20 @@ export type CustomFields = Array<{
 export type CustomFieldValues = Record<string, CustomFieldRequestValueType>;
 
 /**
- * Attach files using the tokens returned by the upload endpoint. Redmine can save the record and skip attachments that fail metadata validation. Check the record's attachment list to see which files were attached. If Redmine skips a file for invalid metadata, correct the metadata and retry the attachment with the same token.
+ * Attach files using the tokens returned by the upload endpoint. List each token once per request.
+ * Redmine can save the record and skip attachments that fail metadata validation. Read the record with `include=attachments` to check which files were attached. If Redmine skips a file for invalid metadata, correct the metadata and retry with the same token.
  *
  * To display an attached image inline, reference its filename using the server's [configured text format](https://www.redmine.org/projects/redmine/wiki/RedmineTextFormatting).
  */
 export type Uploads = Array<{
+  /**
+   * Redmine skips the attachment entry if the token is missing or blank.
+   */
   token?: string;
   filename?: string;
+  /**
+   * Redmine skips the attachment if its description exceeds 255 characters after trimming.
+   */
   description?: string;
   content_type?: string;
 }>;
@@ -189,8 +196,8 @@ export interface Issue {
    */
   relations?: Array<IssueRelation>;
   /**
-   * Included with `include=journals`. Private journals are visible to their author and users with the View private notes permission.
-   * Redmine omits journals with no notes and no changes visible to the current user.
+   * Included with `include=journals`. When an update changes issue fields and adds a private note, Redmine records the changes and the note in separate journals.
+   * Private journals are visible to their author and users with the View private notes permission. Redmine omits journals with no notes and no changes visible to the current user.
    * Ordered by creation time, oldest first by default. This client keeps that order whatever the current user's `comments_sorting` preference; with `normalize: false`, a `desc` preference reverses it.
    */
   journals?: Array<{
@@ -328,7 +335,8 @@ export interface Membership {
 }
 
 /**
- * Provide `user_id` for one user or group, or `user_ids` for several users or groups. Batch creation returns the first membership. If creating another membership fails, memberships already created can remain.
+ * Provide `user_id` for one user or group, or `user_ids` for several. If both fields are supplied, Redmine uses `user_id`.
+ * Redmine rolls back the batch if any membership fails validation.
  * @stability alpha
  */
 export interface CreateMembership {
